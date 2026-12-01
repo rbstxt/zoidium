@@ -52,9 +52,9 @@ function removeLegacyResolutionPatch(){
 function createRuntime(){
   const material=new THREE.ShaderMaterial({vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:effect._zoidiumGetAsset("text",root+"shaders/reconstruct.glsl"),uniforms:{tCurrent:uniform(null),tFlow:uniform(null),uvScale:v2(),resolution:v2(),levelSize:v2(),strength:uniform(.5)},blending:THREE.NoBlending,premultipliedAlpha:true,depthTest:false,depthWrite:false});
   const analysisCopy=ZoidiumPluginApis.gl.createCopyPass(THREE);analysisCopy.material.blending=THREE.NoBlending;
-  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlases:null,pairedStorage:null,texture:null,current:null,previous:null,cache:null};
+  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlases:null,analysisStorages:null,texture:null,current:null,previous:null,cache:null};
 }
-function clearTargets(runtime){for(const atlas of runtime.analysisAtlases?.values()||[])atlas.dispose();runtime.analysisAtlases=null;runtime.pairedStorage=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
+function clearTargets(runtime){for(const atlas of runtime.analysisAtlases?.values()||[])atlas.dispose();runtime.analysisAtlases=null;runtime.analysisStorages=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
 function equal(a,b){if(!a||!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
 function readImage(renderer,target,storage,width,height){
   if(target.texture.type!==THREE.UnsignedByteType)throw new Error("Motion reference input must be an RGBA8 compositor target");
@@ -118,10 +118,11 @@ function draw(renderer,write,read){
   // Two identically sized viewports preserve the original copy shader's UV
   // interpolation. A size is sampled at most once per draw, so a cache check
   // and the retry that follows share one fresh readback instead of reading it
-  // twice.
-  const sampled=new Map();
+  // twice. Each size keeps its own readback buffer, so memoizing the coarse
+  // pair survives the finer sample that follows it.
+  const sampled=new Map(),storages=runtime.analysisStorages||(runtime.analysisStorages=new Map());
   function pairFor(size){
-    const memo=sampled.get(size.width+"x"+size.height);
+    const sizeKey=size.width+"x"+size.height,memo=sampled.get(sizeKey);
     if(memo)return memo;
     const aw=size.width,ah=size.height;
     let pair;
@@ -135,11 +136,11 @@ function draw(renderer,write,read){
       pass.uniforms.uvScale.value.copy(uv);pass.render(renderer,atlas,read,true);
       atlas.viewport.set(0,ah,aw,ah);atlas.scissor.set(0,ah,aw,ah);
       pass.uniforms.uvScale.value.set(w/previous.width,h/previous.height);pass.render(renderer,atlas,previous,true);
-      runtime.pairedStorage=readImage(renderer,atlas,runtime.pairedStorage,aw,ah*2);
-      const bytes=aw*ah*4;
-      pair={current:runtime.pairedStorage.subarray(0,bytes),previous:runtime.pairedStorage.subarray(bytes,bytes*2)};
+      storages.set(sizeKey,readImage(renderer,atlas,storages.get(sizeKey),aw,ah*2));
+      const bytes=aw*ah*4,storage=storages.get(sizeKey);
+      pair={current:storage.subarray(0,bytes),previous:storage.subarray(bytes,bytes*2)};
     }
-    sampled.set(size.width+"x"+size.height,pair);
+    sampled.set(sizeKey,pair);
     return pair;
   }
   const cache=runtime.cache,coarse=pairFor(plan);

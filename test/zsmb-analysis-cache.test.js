@@ -335,6 +335,24 @@ test("the atlas grows only when a retry samples the finer input", () => {
   }
 });
 
+test("the coarse readback survives the finer sample in one draw", () => {
+  // A retried draw reads the coarse pair, then the finer pair. The cache must
+  // keep the coarse bytes, because those are what the next frame's cache check
+  // compares; only the finer pair may describe the retried image.
+  const harness = makeDrawHarness({ quality: 3 });
+  try {
+    harness.draw({ previousLeft: 22, currentLeft: 32, frame: 30, stamp: 1 });
+    const cache = harness.sandbox._smbLite.cache;
+    assert.equal(cache.current.length, 10 * 6 * 4, "the cache keeps the coarse bytes");
+    assert.deepEqual([...cache.current], [...frameBytes(32, 10, 6)], "the cached current image is the coarse one");
+    assert.deepEqual([...cache.previous], [...frameBytes(22, 10, 6)], "the cached previous image is the coarse one");
+    assert.deepEqual([...cache.finer.current], [...frameBytes(32, 20, 11)], "the finer pair is kept separately");
+    assert.equal(cache.finer.previous.length, 20 * 11 * 4);
+  } finally {
+    harness.unload();
+  }
+});
+
 test("a still pair at 1/8 adds no second estimate in the draw path", () => {
   const harness = makeDrawHarness({ quality: 3 });
   try {
