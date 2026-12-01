@@ -10,7 +10,7 @@ const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.j
 const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
-const { collectLetterRun, containerLetterRun, containerTexts, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent } = require("./expresstext-run.js");
+const { collectLetterRun, containerLetterRun, containerTexts, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent } = require("./expresstext-run.js");
 
 function getSplitState(textObject) {
   let splitState = state.splitStates.get(textObject);
@@ -471,9 +471,60 @@ function applyLetterTransform(THREE, node, base, controls, pivotPoint, eulerOrde
 
 /* ------------------------------------------------- connected letter run */
 
+// Geometry-producing sections (Repeater copies, Voronoi chunks) need the
+// renderer that creates and updates their extra meshes. The shared Text+ glyph
+// path only carries transforms, so a text whose stack produces geometry falls
+// back to the standalone ExpressText+ renderer and keeps its own meshes.
+function voronoiSpecFor(stack, frame) {
+  // Voronoi partition from the first layer asking for chunks; motion
+  // sums every layer per frame below. Seed rides the signature so a
+  // re-roll rebuilds the cells.
+  for (const layer of stack) {
+    if (layer && layer.kind === "voronoi" && numberValue(readProp(layer.props, "voronoiEnable", frame, 1), 1)) {
+      const chunks = Math.max(
+        0,
+        Math.min(64, Math.floor(numberValue(readProp(layer.props, "voronoiChunks", frame, 8), 8)))
+      );
+      if (chunks > 0) return { chunks, seed: readProp(layer.props, "voronoiSeed", frame, 1) };
+    }
+  }
+  return null;
+}
+
+// What one text's stack asks for this frame, computed once and cached on the
+// frame's update record so the letter run and the renderer agree.
+function expressPlanFor(container, text, layers, frame, update) {
+  const cached = update?.plans.get(text);
+  if (cached) return cached;
+  const stack = stackLayersFor(container, layers);
+  const repeaters = repeaterSpecsFor(stack, frame);
+  const voronoi = voronoiSpecFor(stack, frame);
+  const plan = {
+    container,
+    stack,
+    repeaters,
+    voronoi,
+    producesGeometry: !!voronoi || repeaters.some(spec => spec.copies > 0),
+  };
+  update?.plans.set(text, plan);
+  return plan;
+}
+
+function expressPlan(text, frame, layers = collectExpressObjects(text), container = expressContainerOf(layers)) {
+  if (!container) return null;
+  const update = expressUpdateOf(container, frame);
+  return expressPlanFor(container, text, layers, frame, update);
+}
+
+// Text+ asks before it splits: a geometry-producing stack keeps the standalone
+// ExpressText+ renderer, so Text+ must restore the native text and stay out.
+function usesExpressGeometry(text, frame) {
+  return state.liveExpressCount > 0 && expressPlan(text, frame)?.producesGeometry === true;
+}
+
 // Prepare geometry for every Text before evaluating the connected run. Native
 // source rebuilds can otherwise occur later in the Group update traversal.
-function prepareExpressRendering(textObject, splitState, stack, frame) {
+function prepareExpressRendering(textObject, splitState, { repeaters, voronoi: voronoiSpec }) {
   if (textObject.fontNeedsUpdate && typeof textObject.updateFont === "function") {
     textObject.updateFont();
     textObject.fontNeedsUpdate = false;
@@ -483,24 +534,7 @@ function prepareExpressRendering(textObject, splitState, stack, frame) {
     textObject.geometryNeedsUpdate = false;
   }
   const signature = expressSignature(textObject);
-  const repeaters = repeaterSpecsFor(stack, frame);
   const repeatKey = repeaters.map((r) => r.copies).join(",");
-  // Voronoi partition from the first layer asking for chunks; motion
-  // sums every layer per frame below. Seed rides the signature so a
-  // re-roll rebuilds the cells.
-  let voronoiSpec = null;
-  for (const layer of stack) {
-    if (layer && layer.kind === "voronoi" && numberValue(readProp(layer.props, "voronoiEnable", frame, 1), 1)) {
-      const chunks = Math.max(
-        0,
-        Math.min(64, Math.floor(numberValue(readProp(layer.props, "voronoiChunks", frame, 8), 8)))
-      );
-      if (chunks > 0) {
-        voronoiSpec = { chunks, seed: readProp(layer.props, "voronoiSeed", frame, 1) };
-        break;
-      }
-    }
-  }
   const voronoiKey = voronoiSpec ? `${voronoiSpec.chunks}:${voronoiSpec.seed}` : "";
   const fullSig = signature == null ? null : `${signature}|repeat:${repeatKey}|voronoi:${voronoiKey}`;
   // Stable section identities (reorder-safe): wrapper layers churn every
@@ -525,19 +559,24 @@ function prepareExpressRendering(textObject, splitState, stack, frame) {
 function prepareExpressRun(container, textObject, stack, frame, ownSharedEntries) {
   const texts = containerTexts(container);
   if (!texts.includes(textObject)) texts.push(textObject);
+  const update = expressUpdateOf(container, frame);
   const textPlus = state.PZ?.object3d?.text?.zoidiumTextPlusRendering;
   const sharedEntries = new Map();
   let repeaters;
   for (const text of texts) {
     if (text === textObject && ownSharedEntries) continue;
-    if (textPlus?.owns(text)) {
+    const plan = text === textObject
+      ? expressPlanFor(container, text, collectExpressObjects(text), frame, update)
+      : expressPlan(text, frame, collectExpressObjects(text), container);
+    // Geometry-producing sections need the extra meshes the shared path does
+    // not build; such a text keeps the standalone renderer instead.
+    if (textPlus?.owns(text) && !plan?.producesGeometry) {
       const shared = textPlus.prepare(text, frame);
       sharedEntries.set(text, shared?.entries.filter(entry => entry.mesh) || []);
       continue;
     }
     textPlus?.restore(text);
-    const prepared = prepareExpressRendering(text, getSplitState(text),
-      text === textObject ? stack : stackLayersFor(container, collectExpressObjects(text)), frame);
+    const prepared = plan ? prepareExpressRendering(text, getSplitState(text), plan) : null;
     if (text === textObject) repeaters = prepared;
   }
   const entries = ownSharedEntries || state.splitStates.get(textObject)?.entries;
@@ -585,7 +624,9 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
   const sourceMesh = textObject.threeObj;
   const container = expressContainerOf(layers);
   if (!THREE || !sourceMesh || !container) return;
-  const stack = stackLayersFor(container, layers);
+  const plan = expressPlan(textObject, frame, layers, container);
+  if (!plan) return;
+  const { stack } = plan;
   const { repeaters, run } = prepareExpressRun(container, textObject, stack, frame);
   if (!repeaters) return;
   // The split root is a sibling of the native mesh. Its actual parent
@@ -741,8 +782,10 @@ function prepareSharedExpressTransform(textObject, frame, splitState, textPlusLa
   const layers = collectExpressObjects(textObject);
   const container = expressContainerOf(layers);
   if (!container) return [];
-  const stack = stackLayersFor(container, layers);
-  if (!stack.length) return [];
+  const plan = expressPlan(textObject, frame, layers, container);
+  // A geometry-producing stack owns its own render: Text+ must not mirror it.
+  if (!plan?.stack.length || plan.producesGeometry) return [];
+  const { stack } = plan;
   const { run } = prepareExpressRun(container, textObject, stack, frame,
     splitState.entries.filter(entry => entry.mesh));
   const groups = expressTransformGroups(textObject, container, stack, textPlusLayers);
@@ -772,12 +815,15 @@ function prepareSharedExpressTransform(textObject, frame, splitState, textPlusLa
 
 function syncExpressRendering(textObject, frame) {
   try {
-    if (state.PZ?.object3d?.text?.zoidiumTextPlusRendering?.owns(textObject)) return;
     const layers = collectExpressObjects(textObject);
-    if (!layers.length) {
+    const plan = expressPlan(textObject, frame, layers);
+    if (!plan) {
       if (state.splitStates.get(textObject)) restoreExpressRendering(textObject);
       return;
     }
+    // Transform-only stacks render through the Text+ glyphs; geometry stacks
+    // keep the standalone renderer, which supplies the extra meshes.
+    if (!plan.producesGeometry && state.PZ?.object3d?.text?.zoidiumTextPlusRendering?.owns(textObject)) return;
     updateExpressRendering(textObject, getSplitState(textObject), layers, frame);
   } catch (error) {
     try {
@@ -787,4 +833,4 @@ function syncExpressRendering(textObject, frame) {
   }
 }
 
-module.exports = { retainNativeGeometry, EXTRUDE_OPTION_KEYS, applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, expressSignature, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, setChunkAttribute, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering };
+module.exports = { retainNativeGeometry, EXTRUDE_OPTION_KEYS, applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, expressSignature, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, setChunkAttribute, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering, usesExpressGeometry };

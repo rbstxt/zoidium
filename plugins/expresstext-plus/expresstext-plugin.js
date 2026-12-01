@@ -15,7 +15,8 @@ const { EFFECTOR_KINDS, EFFECTOR_NAMES, EFFECTOR_ORDER, EFFECTOR_TYPES, createCo
 const { installSectionRow, markSections, recoverSectionValues, uninstallSectionRow, watchSections } = require("./expresstext-section-values.js");
 const { collectExpressObjects, expressContainerOf, expressStackOf, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressTextCenter, lettersScopeOf, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
 const { installSplitCommand, runSplitTextIntoLetters, shouldOfferSplit, splitLetterPlacements, splitLetterUnits } = require("./expresstext-split.js");
-const { applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, retainNativeGeometry, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering } = require("./expresstext-render.js");
+const { applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, retainNativeGeometry, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering, usesExpressGeometry } = require("./expresstext-render.js");
+const { withExpressUpdate } = require("./expresstext-run.js");
 
 /* ------------------------------------------------- container + patching */
 
@@ -368,6 +369,13 @@ function createExpressObjectClass(PZ, definition) {
       } catch (_hook) {}
     }
 
+    update(frame) {
+      // The container scopes one frame's plans and prepared layouts so the
+      // connected run prepares each text once per update, not once per pair.
+      if (!this.zoidiumExpressTextObject) return super.update(frame);
+      return withExpressUpdate(this, frame, () => super.update(frame));
+    }
+
     toJSON() {
       const data = super.toJSON();
       data.type = definition.type;
@@ -487,6 +495,7 @@ const expressTextRendering = {
   },
   prepare: prepareSharedExpressTransform,
   restore: restoreExpressRendering,
+  usesGeometry: usesExpressGeometry,
 };
 
 function activate(context) {

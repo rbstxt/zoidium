@@ -10,6 +10,28 @@ const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = r
 const { rawArray } = require("./expresstext-sections.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
 
+const activeUpdates = new WeakMap();
+
+// One container update is synchronous. Keep the per-frame plans and prepared
+// layouts only until its children finish, so same-frame edits and outliner
+// moves are visible on the next draw.
+function withExpressUpdate(container, frame, update) {
+  const previous = activeUpdates.get(container);
+  const current = { frame, plans: new Map(), prepared: new Map() };
+  activeUpdates.set(container, current);
+  try {
+    return update();
+  } finally {
+    if (previous) activeUpdates.set(container, previous);
+    else activeUpdates.delete(container);
+  }
+}
+
+function expressUpdateOf(container, frame) {
+  const update = activeUpdates.get(container);
+  return update && Object.is(update.frame, frame) ? update : undefined;
+}
+
 // Ordered Text objects under a container (outliner order, descending
 // through plain Group wrappers): the connected letter run. Texts count
 // wherever they sit — directly under the container or nested in groups.
@@ -205,6 +227,6 @@ function letterRunFor(container, text, entries, frame, sharedEntries) {
 }
 
 module.exports = {
-  collectLetterRun, containerLetterRun, containerTexts, layoutLetterCount,
-  letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent,
+  collectLetterRun, containerLetterRun, containerTexts, expressUpdateOf, layoutLetterCount,
+  letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent, withExpressUpdate,
 };

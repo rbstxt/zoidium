@@ -600,7 +600,14 @@ function installTextPatches(PZ) {
     }
     const layers = collectTextPlusObjects(this);
     const express = textClass.zoidiumExpressTextRendering;
-    if (layers.length || hasCharacterSplitRequest(this)) {
+    const wantsSplit = layers.length > 0 || hasCharacterSplitRequest(this);
+    // A geometry-producing ExpressText+ stack (Repeater copies, Voronoi
+    // chunks) needs its own renderer. Give the text back untouched instead
+    // of splitting it into glyphs that would drop those meshes.
+    const expressOwnsGeometry = wantsSplit && express?.usesGeometry?.(this, frame);
+    if (expressOwnsGeometry) {
+      restoreTextRendering(this);
+    } else if (wantsSplit) {
       express?.restore(this);
     } else if (state.splitStates.has(this) && express?.tracks(this)) {
       restoreTextRendering(this);
@@ -625,7 +632,7 @@ function installTextPatches(PZ) {
       }
     }
     try {
-      syncTextRendering(this, frame, layers);
+      if (!expressOwnsGeometry) syncTextRendering(this, frame, layers);
       rebuildWarned = false;
     } catch (error) {
       restoreTextRendering(this);
