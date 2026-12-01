@@ -323,6 +323,43 @@ module.exports = function createHost(state, deps) {
     state.PZ.material.fnList.layersource = state.materialFactory;
   }
 
+  // CM3's static property load treats a falsy saved value as absent and keeps
+  // the whole serialized record instead. A custom property saves as
+  // { type, properties, value }, so a Layer Input saved on its empty value
+  // would reload holding the definition object and report a missing track.
+  // Load the record's own empty value and keep the nested property list.
+  function installSourceLoadPatch() {
+    const prototype = state.PZ?.property?.static?.prototype;
+    const baseLoad = state.PZ?.property?.prototype?.load;
+    if (!prototype || typeof baseLoad !== "function") return false;
+    if (prototype.load === state.patchedPropertyLoad) return true;
+    state.propertyPrototype = prototype;
+    const originalLoad = state.originalPropertyLoad = shared.unwrapInactivePatch(prototype.load);
+    state.patchedPropertyLoad = function (data) {
+      if (
+        this.definition?._zoidiumLayerSource &&
+        data &&
+        typeof data === "object" &&
+        !(data instanceof state.PZ.property) &&
+        Object.prototype.hasOwnProperty.call(data, "value") &&
+        data.value === ""
+      ) {
+        baseLoad.call(this, data);
+        this.set("");
+        return;
+      }
+      return originalLoad.apply(this, arguments);
+    };
+    state.patchedPropertyLoad = shared.guardPatch(
+      prototype,
+      "load",
+      state.patchedPropertyLoad,
+      originalLoad
+    );
+    prototype.load = state.patchedPropertyLoad;
+    return true;
+  }
+
   function installCompositorPatch() {
     const prototype = state.PZ.compositor?.prototype;
     if (
@@ -462,6 +499,9 @@ module.exports = function createHost(state, deps) {
     if (state.trackPrototype?.toJSON === state.patchedTrackToJSON) {
       state.trackPrototype.toJSON = state.originalTrackToJSON;
     }
+    if (state.propertyPrototype?.load === state.patchedPropertyLoad) {
+      state.propertyPrototype.load = state.originalPropertyLoad;
+    }
     for (const shader of Array.from(state.shaderWatchers.keys())) removeShaderWatcher(shader);
     if (state.shaderPrototype?.load === state.patchedShaderLoad) {
       state.shaderPrototype.load = state.originalShaderLoad;
@@ -496,6 +536,9 @@ module.exports = function createHost(state, deps) {
     state.patchedTrackLoad = null;
     state.originalTrackToJSON = null;
     state.patchedTrackToJSON = null;
+    state.propertyPrototype = null;
+    state.originalPropertyLoad = null;
+    state.patchedPropertyLoad = null;
     state.shaderPrototype = null;
     state.originalShaderLoad = null;
     state.patchedShaderLoad = null;
@@ -528,6 +571,7 @@ module.exports = function createHost(state, deps) {
     installShaderPatches,
     installShaderPropertyType,
     installShaderStage,
+    installSourceLoadPatch,
     installViewportPatch,
     patchShaderInputUniforms,
     registerShaderInstance,
