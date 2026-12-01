@@ -75,6 +75,14 @@
     return ms < 10 ? ms.toFixed(2) : ms.toFixed(1);
   }
 
+  // One name column and one auto column per child, the same rule the base
+  // track label applies (plugins/core/timeline-track-swipe.js). A plugin track
+  // button can appear or disappear while the timing cell is visible, so the
+  // grid is sized from the live children, never from a saved template.
+  function liveColumns(row) {
+    return ["1fr", ...Array(Math.max(1, row.children.length) - 1).fill("auto")].join(" ");
+  }
+
   const gpuReasons = {
     pending: "GPU pending: waiting for the timer query",
     unavailable: "GPU not measured: this context has no timer query",
@@ -126,7 +134,7 @@
       if (entry.cell) {
         entry.cell.remove();
         entry.cell = null;
-        if (kind === "track") row.style.gridTemplateColumns = entry.columns;
+        if (kind === "track") row.style.gridTemplateColumns = liveColumns(row);
       }
       return;
     }
@@ -136,7 +144,6 @@
       cell.style.cssText = "display:inline-block;box-sizing:border-box;width:" + width + ";padding:0 5px;" +
         "font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap";
       if (kind === "track") {
-        entry.columns = row.style.gridTemplateColumns;
         row.insertBefore(cell, row.lastElementChild);
         row.style.gridTemplateColumns = ["minmax(0, 1fr)", ...Array(row.children.length - 1).fill("auto")].join(" ");
       } else {

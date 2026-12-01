@@ -131,3 +131,25 @@ test('project preparation restores every registered field on the loaded project 
   apis.timeline.restoreTrackFields(loaded);
   assert.equal(loadedTrack.track3d, false, 'restoration does not undo live edits');
 });
+
+test('removing a track button sizes the grid from the live children, including a timing cell', () => {
+  const label = element(); label.children = [element(), element(), element()];
+  const track = { active: false };
+  const tracks = { prototype: { createTrackLabel() { const next = element(); next.children = [element(), element(), element()]; return next; } } };
+  const editor = { project: { sequence: { videoTracks: [track] } } };
+  const context = { console, CM: editor, PZ: { ui: { timeline: { tracks } } }, document: { createElement: element, querySelectorAll: () => [] } };
+  vm.runInNewContext(fs.readFileSync('zoidium/plugin-apis.js', 'utf8'), context);
+  const timeline = context.ZoidiumPluginApis.timeline;
+  const dispose = timeline.registerTrackButton({ id: '3d', label: '3D', kinds: ['video'], isActive: () => false, onToggle() {} });
+  const created = tracks.prototype.createTrackLabel.call({ timeline: { editor } }, track, 0);
+  assert.equal(created.children.length, 4, 'the badge joins the three base controls');
+  assert.equal(created.style.gridTemplateColumns, '1fr auto auto auto');
+  // A Render Time cell is inserted while the badge is visible.
+  created.insertBefore(element(), created.children[created.children.length - 1]);
+  assert.equal(created.children.length, 5);
+  // Removing the badge keeps one column per live child; a saved template from
+  // before the timing cell would leave one column too few.
+  dispose();
+  assert.equal(created.children.length, 4);
+  assert.equal(created.style.gridTemplateColumns, '1fr auto auto auto');
+});
