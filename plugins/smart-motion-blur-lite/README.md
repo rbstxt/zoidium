@@ -33,6 +33,12 @@ project resolution analyses one eighth of the project width. An export larger
 than the project never analyses more than the project frame, which keeps a
 1/2 export much faster than a Full export.
 
+At 1/8, the analysis input can be small enough to sample a moving shape at the
+same centres in both frames. The inputs then look identical and the motion
+field is zero. When that happens, the analysis repeats once at the 1/4 size.
+The two finer inputs are compared first, so a still frame keeps the zero field
+and runs no second estimate.
+
 Projects store the Quality value with the effect. `qualityPresetVersion` is 2
 for projects saved by this build. Projects saved before it store 0 (Full) or 1
 (1/2) and keep that meaning. The older migration, which mapped Quarter and
@@ -49,6 +55,7 @@ Eighth values to 1/2, now applies only to projects below version 2.
 | `video-decoder.js` | Preview sample decoding with bounded caching and a native parity check. |
 | `shaders/reconstruct.glsl` | Reconstruction pass from the current image and the motion field. |
 | `analysis-mode.js` | Chooses the analysis size from the Quality level, the project frame, and the rendered frame. |
+| `analysis-retry.js` | Chooses the coarse motion field, or the one 1/4 retry, for one frame pair. |
 | `tooltips.js` | Host integration for hover text. |
 
 The preview decoder embeds Mediabunny 1.62.0 from `plugins/mp4-export/vendor/`
