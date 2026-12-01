@@ -861,3 +861,122 @@ test("cells show both metrics, frame age and cached output", () => {
   h.api.cached(h.viewport, 1);
   assert.equal(cell.textContent, "Cached");
 });
+
+// The base track label sizes one name column and one auto column per child
+// (plugins/core/timeline-track-swipe.js). A timing cell that is removed must
+// use the live child count, because a plugin track button can appear or
+// disappear while the cell is visible.
+function labelHarness() {
+  const h = install();
+  const document = { createElement: () => new Element(), head: null };
+  class Element {
+    constructor() {
+      this.ownerDocument = document;
+      this.children = [];
+      this.dataset = {};
+      this.attributes = new Map();
+      const classes = new Set();
+      this.classList = { add: value => classes.add(value), remove: value => classes.delete(value),
+        contains: value => classes.has(value) };
+      this.style = { width: "200px", left: "200px", gridTemplateColumns: "1fr auto",
+        setProperty: () => {}, removeProperty: () => {} };
+    }
+    get lastElementChild() { return this.children.at(-1); }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    addEventListener() {}
+    querySelector() { return null; }
+    appendChild(node) { node.parentNode = this; this.children.push(node); }
+    insertBefore(node, before) {
+      node.parentNode = this;
+      this.children.splice(this.children.indexOf(before), 0, node);
+    }
+    remove() { this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); }
+  }
+  document.head = new Element();
+  h.window.document = document;
+  const baseColumns = row => ["1fr", ...Array(row.children.length - 1).fill("auto")].join(" ");
+  class Timeline {
+    create() {
+      this.timestamp = new Element();
+      new Element().appendChild(this.timestamp);
+      this.timerule = new Element();
+      this.scrollBar = new Element();
+      this.markermask = new Element();
+    }
+  }
+  Timeline.tracks = class {
+    create() {
+      for (const key of ["labels", "videoLabels", "audioLabels", "container"]) this[key] = new Element();
+    }
+    // The real base label adds its own child count columns; the buttons here
+    // stand in for the name, eye, solo, lock and delete controls.
+    createTrackLabel() {
+      const label = new Element();
+      for (let index = 0; index < this.childCount; index++) label.appendChild(new Element());
+      label.style.gridTemplateColumns = baseColumns(label);
+      return label;
+    }
+  };
+  Timeline.keyframes = class {
+    createKeyframeTrack() { return new Element(); }
+  };
+  h.window.PZ.ui = { timeline: Timeline };
+  runInNewContext(readFileSync(join(__dirname, "../plugins/core/render-time-column.js"), "utf8"),
+    { window: h.window, WeakRef });
+  const timeline = new Timeline();
+  timeline.editor = h.editor;
+  timeline.create();
+  timeline.tracks = new Timeline.tracks();
+  timeline.tracks.childCount = 5;
+  timeline.tracks.timeline = timeline;
+  timeline.keyframes = new Timeline.keyframes();
+  timeline.keyframes.timeline = timeline;
+  timeline.keyframes.labels = new Element();
+  timeline.keyframes.container = new Element();
+  timeline.tracks.create();
+  const toggle = timeline.timestamp.parentNode.lastElementChild;
+  const columns = row => row.style.gridTemplateColumns.trim().replace(/minmax\([^)]*\)/g, "1fr")
+    .split(/\s+/).filter(Boolean);
+  const track = { getCurrentClip: () => null };
+  const label = timeline.tracks.createTrackLabel(track, 0);
+  timeline.tracks.childCount = 3;
+  const audio = timeline.tracks.createTrackLabel({ getCurrentClip: () => null }, 1);
+  return { h, timeline, toggle, columns, label, audio, Element, baseColumns };
+}
+
+test("hiding a timing cell sizes the grid from the live children, not a saved template", () => {
+  const { h, toggle, columns, label, audio, Element, baseColumns } = labelHarness();
+  assert.deepEqual(columns(label), ["1fr", "auto", "auto", "auto", "auto"]);
+
+  toggle.onclick({ stopPropagation() {} });
+  assert.equal(h.api.enabled, true);
+  assert.equal(label.children.length, 6, "the timing cell joins the five controls");
+  assert.equal(columns(label).length, 6);
+
+  // A plugin track button appears while the timing cell is visible. The plugin
+  // API resizes the grid from the live children when it decorates the label.
+  label.insertBefore(new Element(), label.children[1]);
+  label.style.gridTemplateColumns = baseColumns(label);
+  assert.equal(label.children.length, 7);
+  assert.equal(columns(label).length, 7);
+
+  // Turning Render Time off removes the cell and must keep six columns.
+  // Restoring the template saved before the cell appeared leaves five.
+  toggle.onclick({ stopPropagation() {} });
+  assert.equal(h.api.enabled, false);
+  assert.equal(label.children.length, 6);
+  assert.equal(columns(label).length, 6, "six children keep six columns after the cell is removed");
+
+  // The same rule when a button disappears while the timing cell is visible.
+  toggle.onclick({ stopPropagation() {} });
+  assert.equal(label.children.length, 7);
+  label.children[1].remove();
+  label.style.gridTemplateColumns = baseColumns(label);
+  assert.equal(label.children.length, 6);
+  toggle.onclick({ stopPropagation() {} });
+  assert.equal(label.children.length, 5);
+  assert.equal(columns(label).length, 5);
+
+  // An audio row has no timing cell and no dynamic buttons, so it must not change.
+  assert.deepEqual(columns(audio), ["1fr", "auto", "auto"]);
+});

@@ -731,7 +731,7 @@
     trackLabels.forEach(function (entry) {
       if (!entry.label.isConnected) trackLabels.delete(entry);
     });
-    if (!Array.from(trackLabels).some(function (entry) { return entry.label === label; })) trackLabels.add({ label: label, track: track, kind: kind, editor: editor, grid: label.style.gridTemplateColumns });
+    if (!Array.from(trackLabels).some(function (entry) { return entry.label === label; })) trackLabels.add({ label: label, track: track, kind: kind, editor: editor });
     trackButtons.forEach(function (spec) {
       if (!spec.kinds.includes(kind) || Array.from(label.children).some(function (child) { return child.dataset?.zoidiumTrackButton === spec.id; })) return;
       var button = global.document.createElement("button");
@@ -782,7 +782,7 @@
       trackButtons.delete(spec.id);
       trackLabels.forEach(function (entry) {
         entry.label.querySelectorAll("[data-zoidium-track-button]").forEach(function (button) { if (button.dataset.zoidiumTrackButton === spec.id) button.remove(); });
-        entry.label.style.gridTemplateColumns = entry.label.querySelector("[data-zoidium-track-button]") ? "1fr " + "auto ".repeat(entry.label.children.length - 1).trim() : entry.grid;
+        entry.label.style.gridTemplateColumns = "1fr " + "auto ".repeat(Math.max(0, entry.label.children.length - 1)).trim();
       });
       if (!trackButtons.size && restoreTrackLabels) { restoreTrackLabels(); restoreTrackLabels = null; trackLabels.clear(); }
     };
