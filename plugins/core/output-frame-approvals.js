@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "5a4f1c28ff752adeaf3e6acfdd548a47af373b43900298ad0e11baa73e9abc34",
+  "fingerprint": "fedcdd7bde396c44ecb2a41e7e559cc2adebea7178a8c28b05089e421fb7030c",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -59,7 +59,7 @@
       ]
     },
     "text-plus": {
-      "version": "35",
+      "version": "37",
       "cases": [
         "Character Transform",
         "Gradient Transform",
@@ -130,7 +130,7 @@
       ]
     },
     "expresstext-plus": {
-      "version": "9",
+      "version": "12",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
@@ -159,7 +159,7 @@
       ]
     },
     "layer-input": {
-      "version": "21",
+      "version": "22",
       "cases": [
         "animated-source",
         "nested-source",
