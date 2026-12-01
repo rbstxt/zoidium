@@ -381,6 +381,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "timeline-clip-move",
+      "source": "./plugins/core/timeline-clip-move.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "timeline-track-lock",
       "source": "./plugins/core/timeline-track-lock.js",
       "phase": "pre-init"
