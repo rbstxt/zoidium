@@ -8,7 +8,7 @@
     // loader appends it automatically, so per-file ?v= queries are never
     // hand-edited here. Plugin asset URLs are versioned separately by
     // tools/build-plugin-bundles.js from each manifest's own version.
-    assetVersion: 334,
+    assetVersion: 335,
     // Plugin registry consumed by plugins/plugin-manager.js. It is preloaded
     // below, so its URL lives here as the single source.
     registryUrl: "./plugins/registry.json?v=291",
@@ -16,7 +16,7 @@
     // before runtime-fonts.css) so the font files are not discovered only
     // after an @import chain has finished downloading.
     overlayStyles: [
-      "./fonts/fonts.css?v=5",
+      "./fonts/fonts.css?v=6",
       "./zoidium/ui-overrides.css",
       "./zoidium/ui-window.css",
       "./zoidium/ui-node-editor.css",

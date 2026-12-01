@@ -23,6 +23,7 @@ The settings panel also bundles the following OFL-licensed families:
 - `cascadia-mono-regular.woff2` — Cascadia Mono by Microsoft Corporation, SIL Open Font License 1.1.
 - `fira-code-regular.woff2` — Fira Code by the Fira Code Project Authors, SIL Open Font License 1.1.
 - `paper-mono-regular.woff2` — Paper Mono by the Paper-Mono.Git Project Authors, SIL Open Font License 1.1. The unmodified Regular WOFF2 from v1.000 is used for editor chrome and code surfaces. See [the original license notice](./LICENSE-Paper-Mono-OFL.txt).
+- `openmono-regular.woff2` — OpenMono by Anomaly, a custom build of Iosevka by Renzhi Li, SIL Open Font License 1.1. The unmodified Regular WOFF2 from v1.001 is used for editor chrome and code surfaces. See [the original license notice](./LICENSE-OpenMono-OFL.txt).
 - `inter-regular.woff2` — Inter by the Inter Project Authors, SIL Open Font License 1.1. The unmodified `web/Inter-Regular.woff2` from v4.1 is used for editor chrome; code surfaces keep Source Code Pro. See [the original license notice](./LICENSE-Inter-OFL.txt).
 - `source-sans-3-regular.woff2` — Source Sans 3 by Adobe, SIL Open Font License 1.1. The unmodified Regular TrueType WOFF2 is used for editor chrome; code surfaces keep Source Code Pro. See [the original license notice](./LICENSE-Source-Sans-3-OFL.txt).
 - `atkinson-hyperlegible-next-regular.woff2` — Atkinson Hyperlegible Next by the Atkinson Hyperlegible Next Project Authors, SIL Open Font License 1.1. The unmodified Regular WOFF2 is used for editor chrome; code surfaces keep Source Code Pro. See [the original license notice](./LICENSE-Atkinson-Hyperlegible-Next-OFL.txt).
@@ -35,6 +36,7 @@ The additional font sources and checksums are:
 - Cascadia Mono: <https://github.com/microsoft/cascadia-code/releases/tag/v2407.24> — `abbf67cceb200508c9590ac9b75b37dd2211f58ea56279f1fa6ec87265f9d713`
 - Fira Code: <https://github.com/tonsky/FiraCode/releases/tag/6.2> — `a6ce59520b90e15d7062ffef214f94c8add5a4085c0bbb1683602ef227a4d1fe`
 - Paper Mono: <https://github.com/paper-design/paper-mono/releases/tag/v1.000> — `ebfbaa0f177a172a207b38dc5708f6e0b648f75cd3fa523d5097380fa2a707f0`
+- OpenMono: <https://github.com/anomalyco/openmono/blob/v1.001/fonts/OpenMono/woff2/OpenMono-Regular.woff2> — `ad22946d643f79cd1e25e2df49f69b129ea9f720bdb9fb8019c1fa6a42894aa1`
 - Inter: <https://github.com/rsms/inter/releases/tag/v4.1> — `e06f6b1bc553aaea4e4668023ed0ab0a147129c3107f511bc7d03d361b0ae085`
 - Source Sans 3: <https://github.com/adobe-fonts/source-sans/blob/87b37a2daaed80fcb8e8ccb0085c4d72ddade12e/WOFF2/TTF/SourceSans3-Regular.ttf.woff2> — `53492fb3a0def77354f166a55d09b63a10855e91c206c7620a81cf56e97f8ec3`
 - Atkinson Hyperlegible Next: <https://github.com/googlefonts/atkinson-hyperlegible-next/blob/7925f50f649b3813257faf2f4c0b381011f434f1/fonts/webfonts/AtkinsonHyperlegibleNext-Regular.woff2> — `378aea0f5c1d179f4e0b5382c06bfc87571b98cfcc4fd1352bc979e2e2259c54`

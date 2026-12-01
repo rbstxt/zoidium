@@ -10,6 +10,8 @@ each line describes one visible change.
 
 ### Added
 
+- **Settings** › **Editor font** has **OpenMono**, a monospaced font used for the
+  editor interface and the code and expression editors.
 - Moving clips no longer overwrites other clips. Dropping clips where they would
   overlap another clip puts them on a new track directly above that row, and
   dropping on the boundary between two tracks, or past the first or last track,

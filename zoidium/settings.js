@@ -72,6 +72,11 @@
       family: '"Paper Mono", monospace',
     },
     {
+      value: "openmono",
+      label: "OpenMono",
+      family: '"OpenMono", monospace',
+    },
+    {
       value: "inter",
       label: "Inter",
       family: '"Inter", sans-serif',
