@@ -26,14 +26,14 @@
       "id": "core",
       "name": "Zoidium Core",
       "author": "Zoidium",
-      "version": "184",
+      "version": "185",
       "visibility": "hidden",
       "alwaysEnabled": true,
       "tagline": "Built-in core extensions",
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
-      "manifest": "./plugins/core/manifest.json?v=184",
-      "bundle": "./plugins/core/bundle.json?v=184",
-      "integrity": "sha256-sVGpIc4L3qTnsJCETkiATFetMtbqrb6sT/VeI6luLL4="
+      "manifest": "./plugins/core/manifest.json?v=185",
+      "bundle": "./plugins/core/bundle.json?v=185",
+      "integrity": "sha256-fpWSfdbDZPjvhd07ZPrnpeAwf1nl+nprnCklAXxXmTg="
     },
     {
       "id": "easing-plus",
