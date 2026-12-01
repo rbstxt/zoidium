@@ -1,16 +1,7 @@
 "use strict";
 
 const { createConverter } = require("./yuv-convert.js");
-
-// The canvas holds sRGB-encoded pixels, so the transfer stays sRGB (13) and
-// only the levels and the matrix follow BT.709. Both the MP4 `colr` box and
-// the SPS VUI must say exactly this, or players disagree about the range.
-const LIMITED_BT709 = Object.freeze({
-  primaries: "bt709",
-  transfer: "iec61966-2-1",
-  matrix: "bt709",
-  fullRange: false,
-});
+const { LIMITED_BT709 } = require("./avc-vui.js");
 
 function encoderConfig(bunny, options) {
   return {
@@ -56,6 +47,8 @@ function createSampleSource(bunny, options, converter) {
   config.onEncodedPacket = options.onEncodedPacket;
   const source = new bunny.VideoSampleSource(config);
   async function submitFrame(frame, timestamp, duration, checkBeforeSubmit) {
+    // Tag the original sRGB-encoded values as BT.709 for SDR video. Chromium
+    // displays both transfer tags with the same curve. YouTube converts sRGB tags.
     const sample = new bunny.VideoSample(frame.data, {
       format: "I420",
       codedWidth: options.width,

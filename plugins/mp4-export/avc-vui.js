@@ -1,19 +1,22 @@
 "use strict";
 
-// Tags an H.264 stream as limited-range BT.709 with the sRGB transfer, in both
-// the avcC record (which becomes the MP4 `colr` and SPS VUI) and any in-band
-// SPS that an encoder might emit. Players that ignore `colr` read the SPS VUI;
-// players that ignore both assume limited range, which the encoder output now
-// matches because `yuv-convert.js` converts the levels itself.
+// Keep the MP4 `colr` box and the H.264 SPS VUI in agreement. The avcC record
+// and any in-band SPS both carry the VUI.
 const SPS_NAL_TYPE = 7;
 // Profiles that carry the High-profile SPS fields between level_idc and
 // log2_max_frame_num_minus4 (ITU-T H.264 7.3.2.1.1).
 const HIGH_PROFILES = new Set([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135]);
 // H.264 colour names for the values the container and the SPS must both carry.
 const TARGET_PRIMARIES = 1;
-const TARGET_TRANSFER = 13;
+const TARGET_TRANSFER = 1;
 const TARGET_MATRIX = 1;
 const VIDEO_FORMAT_UNSPECIFIED = 5;
+const LIMITED_BT709 = Object.freeze({
+  primaries: "bt709",
+  transfer: "bt709",
+  matrix: "bt709",
+  fullRange: false,
+});
 
 class BitReader {
   constructor(bytes) {
@@ -450,11 +453,7 @@ function createPacketTagger(warn) {
         }
         config.description = patched;
       }
-      if (config) {
-        config.colorSpace = {
-          primaries: "bt709", transfer: "iec61966-2-1", matrix: "bt709", fullRange: false,
-        };
-      }
+      if (config) config.colorSpace = { ...LIMITED_BT709 };
       if (packet && packet.type === "key") {
         const patchedData = rewriteInBandSps(packet.data, lengthSize);
         if (patchedData) {
@@ -471,6 +470,7 @@ function createPacketTagger(warn) {
 }
 
 module.exports = {
+  LIMITED_BT709,
   TARGET_MATRIX,
   TARGET_PRIMARIES,
   TARGET_TRANSFER,

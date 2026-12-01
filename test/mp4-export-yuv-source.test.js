@@ -136,7 +136,7 @@ test("the GPU path builds one I420 sample per frame with the packed layout", asy
   assert.equal(init.codedHeight, 4);
   assert.deepEqual(init.layout, layout.layout);
   assert.deepEqual(init.colorSpace, {
-    primaries: "bt709", transfer: "iec61966-2-1", matrix: "bt709", fullRange: false,
+    primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false,
   });
   assert.equal(init.timestamp, 0.5);
   assert.equal(init.duration, 1 / 30);
