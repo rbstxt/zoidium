@@ -107,6 +107,7 @@ const LayerInput = (() => {
     state.PZ.layerInput = state.api;
     deps.installStyle();
     deps.installTrackIdentityPatch();
+    deps.installSourceLoadPatch();
     deps.installSourceInputPatch();
     deps.installShaderPropertyType();
     deps.installShaderStage();

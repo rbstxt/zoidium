@@ -114,6 +114,48 @@ module.exports = function createSources(state, deps) {
     }
   }
 
+  // A legacy token names a track by its position. The position is read once,
+  // when the token is first resolved, and the result is kept while the token
+  // stays the same. A later reorder or delete must not point the token at the
+  // track that took over the old slot.
+  function isAddressToken(value) {
+    if (typeof value !== "string" || !value.startsWith(shared.SOURCE_PREFIX)) return false;
+    if (value.startsWith(shared.SOURCE_ID_PREFIX)) return false;
+    return Boolean(parseTrackToken(value)?.address);
+  }
+
+  function isSequenceMember(track, project) {
+    return getProjectTracks(project).includes(track);
+  }
+
+  // True while a positional token keeps the binding it was first resolved to.
+  // The stored token is unchanged and the binding must not be resolved again.
+  function isPinnedSource(sourceState, value, project) {
+    return Boolean(
+      sourceState?._zoidiumSourcePinned &&
+        sourceState._zoidiumSourceToken === value &&
+        value &&
+        sourceState._zoidiumSourcePinProject === project
+    );
+  }
+
+  function pinSource(sourceState, value, track, project) {
+    if (!sourceState) return;
+    sourceState._zoidiumSourceToken = value;
+    sourceState._zoidiumSourceTrack = track || null;
+    sourceState._zoidiumSourcePinProject = project || null;
+    // Only a resolved position is pinned; an unknown one can still bind later.
+    sourceState._zoidiumSourcePinned = Boolean(track) && isAddressToken(value);
+  }
+
+  function clearSourceBinding(sourceState) {
+    if (!sourceState) return;
+    sourceState._zoidiumSourceToken = "";
+    sourceState._zoidiumSourceTrack = null;
+    sourceState._zoidiumSourcePinProject = null;
+    sourceState._zoidiumSourcePinned = false;
+  }
+
   function resolveTrackToken(consumer, value) {
     const parsed = parseTrackToken(value);
     if (!parsed) return null;
@@ -156,25 +198,52 @@ module.exports = function createSources(state, deps) {
     return property && property !== consumer?.properties?.source ? property : consumer;
   }
 
+  // Only a string can be a source token. A saved empty source can arrive as
+  // the serialized definition record, which CM3's static property load keeps
+  // when the saved value is falsy; that reads as no source, not as a missing
+  // track.
+  function readSourceValue(property) {
+    const value = property?.get?.();
+    return typeof value === "string" ? value : "";
+  }
+
   function getConsumerTrack(consumer, sourceProperty) {
     if (!consumer) return null;
     const property = getSourceProperty(consumer, sourceProperty);
     const sourceState = getSourceState(consumer, property);
-    if (property?.get?.() === "image" && consumer.properties?.sourceImage) {
-      sourceState._zoidiumSourceTrack = null;
-      sourceState._zoidiumSourceError = "";
+    const value = readSourceValue(property);
+    if (value === "image" && consumer.properties?.sourceImage) {
+      if (sourceState) {
+        clearSourceBinding(sourceState);
+        sourceState._zoidiumSourceError = "";
+      }
       return null;
     }
     const project = getProject(consumer) || state.editor?.project;
-    if (isAttachedTrack(sourceState?._zoidiumSourceTrack, project)) {
+    // A positional token keeps the binding it was resolved to. Reordering or
+    // deleting tracks must not point it at the track that took the old slot.
+    if (isPinnedSource(sourceState, value, project)) {
+      const pinned = sourceState._zoidiumSourceTrack;
+      if (isAttachedTrack(pinned, project) && isSequenceMember(pinned, project)) {
+        if (sourceState._zoidiumSourceError !== "cycle") sourceState._zoidiumSourceError = "";
+        return pinned;
+      }
+      sourceState._zoidiumSourceError = "missing";
+      return null;
+    }
+    // The cached track stays valid only while the stored token still names
+    // it; an undo or a reset that bypasses the source edit clears the result.
+    if (
+      isAttachedTrack(sourceState?._zoidiumSourceTrack, project) &&
+      sourceState._zoidiumSourceToken === value
+    ) {
       return sourceState._zoidiumSourceTrack;
     }
-    const track = resolveTrackToken(consumer, property?.get?.());
-    if (sourceState) sourceState._zoidiumSourceTrack = track || null;
-    if (property?.get?.()) {
-      if (sourceState) sourceState._zoidiumSourceError = track ? "" : "missing";
-    } else if (sourceState?._zoidiumSourceError !== "cycle" && sourceState) {
-      sourceState._zoidiumSourceError = "";
+    const track = resolveTrackToken(consumer, value);
+    if (sourceState) {
+      pinSource(sourceState, value, track, project);
+      if (value) sourceState._zoidiumSourceError = track ? "" : "missing";
+      else if (sourceState._zoidiumSourceError !== "cycle") sourceState._zoidiumSourceError = "";
     }
     return track;
   }
@@ -308,14 +377,14 @@ module.exports = function createSources(state, deps) {
     const sourceState = getSourceState(consumer, property);
     const sourceValue = typeof value === "string" ? value : "";
     if (!sourceValue || (sourceValue === "image" && consumer.properties?.sourceImage)) {
-      sourceState._zoidiumSourceTrack = null;
+      clearSourceBinding(sourceState);
       sourceState._zoidiumSourceError = "";
       return true;
     }
 
     const target = resolveTrackToken(consumer, sourceValue);
     if (!target) {
-      sourceState._zoidiumSourceTrack = null;
+      clearSourceBinding(sourceState);
       sourceState._zoidiumSourceError = "missing";
       if (options.fromUser && !sourceState._zoidiumSourceUpdating) {
         clearSourceProperty(consumer, property);
@@ -324,14 +393,14 @@ module.exports = function createSources(state, deps) {
       return false;
     }
     if (wouldCreateCycle(consumer, target, property)) {
-      sourceState._zoidiumSourceTrack = null;
+      clearSourceBinding(sourceState);
       sourceState._zoidiumSourceError = "cycle";
       clearSourceProperty(consumer, property);
       sourceState._zoidiumSourceError = "cycle";
       return false;
     }
 
-    sourceState._zoidiumSourceTrack = target;
+    pinSource(sourceState, sourceValue, target, getProject(consumer) || state.editor?.project);
     sourceState._zoidiumSourceError = "";
     if (property && property.get?.() !== sourceValue && !sourceState._zoidiumSourceUpdating) {
       sourceState._zoidiumSourceUpdating = true;
@@ -349,7 +418,7 @@ module.exports = function createSources(state, deps) {
   function getCurrentSourceToken(consumer, sourceProperty) {
     const property = getSourceProperty(consumer, sourceProperty);
     const target = getConsumerTrack(consumer, property);
-    return target ? trackToken(target) : property?.get?.() || "";
+    return target ? trackToken(target) : readSourceValue(property);
   }
 
   function getClipLabel(track) {
@@ -431,10 +500,12 @@ module.exports = function createSources(state, deps) {
     getSourceStatus,
     hasTrackId,
     isAttachedTrack,
+    isPinnedSource,
     isVideoTrack,
     normalizeSourceMode,
     parseTrackToken,
     readNumericProperty,
+    readSourceValue,
     resolveTrackToken,
     setConsumerSource,
     setSourceMode,

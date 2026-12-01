@@ -462,7 +462,7 @@
       "category": "experimental",
       "name": "Layer Input",
       "author": "Zoidium",
-      "version": "21",
+      "version": "22",
       "itemCount": 4,
       "format": "layer sources",
       "tagline": "Layer-to-Layer Inputs",
@@ -470,9 +470,9 @@
       "description": "Lets effects, 3D materials, and Custom Shaders use another video track as an information source.",
       "zoidiumOnly": true,
       "warning": "Layer Input projects require Zoidium. This feature is extremely experimental and may cause unexpected crashes.",
-      "manifest": "./plugins/layer-input/manifest.json?v=21",
-      "bundle": "./plugins/layer-input/bundle.json?v=21",
-      "integrity": "sha256-hcUzAUewrlaJ9BZrmkW3N3RSIFmyEZyl0NwGY6fLI5M="
+      "manifest": "./plugins/layer-input/manifest.json?v=22",
+      "bundle": "./plugins/layer-input/bundle.json?v=22",
+      "integrity": "sha256-O9dk9jr2d0AhgL6INDtq0gAJ7AKPQex9bBHlvMFoF4o="
     },
     {
       "id": "shape-plus",

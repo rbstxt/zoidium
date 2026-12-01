@@ -322,11 +322,22 @@ module.exports = function createRender(state, deps) {
     for (const consumer of state.consumers) {
       if (deps.getProject(consumer) !== project) continue;
       for (const property of deps.getSourceProperties(consumer)) {
+        // A track that was deleted since the last resolve must be reported
+        // as missing, so drop the cached result before re-resolving. A
+        // positional legacy token keeps its binding instead: re-resolving
+        // it would follow whoever now holds its old slot.
+        const sourceState = deps.getSourceState(consumer, property);
+        if (
+          sourceState &&
+          !deps.isPinnedSource(sourceState, deps.readSourceValue(property), project)
+        ) {
+          sourceState._zoidiumSourceToken = null;
+        }
         const target = deps.getConsumerTrack(consumer, property);
         if (!target) continue;
         if (deps.wouldCreateCycle(consumer, target, property)) {
-          const sourceState = deps.getSourceState(consumer, property);
           sourceState._zoidiumSourceTrack = null;
+          sourceState._zoidiumSourceToken = "";
           sourceState._zoidiumSourceError = "cycle";
           deps.clearSourceProperty(consumer, property);
           sourceState._zoidiumSourceError = "cycle";
