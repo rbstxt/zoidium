@@ -556,31 +556,45 @@ function prepareExpressRendering(textObject, splitState, { repeaters, voronoi: v
   return repeaters;
 }
 
-function prepareExpressRun(container, textObject, stack, frame, ownSharedEntries) {
-  const texts = containerTexts(container);
+// Prepare the whole connected run once per container update. Every Text used to
+// prepare all its siblings again, which costs n*(n-1) sibling preparations a
+// frame (90 for 10 texts, 1560 for 40). The update record keeps the first
+// result and hands it back while the frame lasts; the record dies with the
+// update, so live layout and outliner edits are seen on the next draw.
+function prepareExpressRun(container, textObject, frame, ownEntries) {
+  const record = expressUpdateOf(container, frame) || { frame, plans: new Map(), prepared: new Map() };
+  const texts = record.texts || (record.texts = containerTexts(container));
   if (!texts.includes(textObject)) texts.push(textObject);
-  const update = expressUpdateOf(container, frame);
   const textPlus = state.PZ?.object3d?.text?.zoidiumTextPlusRendering;
-  const sharedEntries = new Map();
-  let repeaters;
-  for (const text of texts) {
-    if (text === textObject && ownSharedEntries) continue;
+  const prepare = (text) => {
+    if (record.prepared.has(text)) return record.prepared.get(text);
     const plan = text === textObject
-      ? expressPlanFor(container, text, collectExpressObjects(text), frame, update)
+      ? expressPlanFor(container, text, collectExpressObjects(text), frame, record)
       : expressPlan(text, frame, collectExpressObjects(text), container);
-    // Geometry-producing sections need the extra meshes the shared path does
-    // not build; such a text keeps the standalone renderer instead.
-    if (textPlus?.owns(text) && !plan?.producesGeometry) {
+    let result;
+    if (text === textObject && ownEntries) {
+      // The caller already has this text's own letters and their repeated or
+      // chunked meshes for the frame; it only needs the run around them.
+      result = { entries: Array.isArray(ownEntries) ? ownEntries : ownEntries.entries };
+    } else if (text !== textObject && !plan?.producesGeometry && textPlus?.owns(text)) {
       const shared = textPlus.prepare(text, frame);
-      sharedEntries.set(text, shared?.entries.filter(entry => entry.mesh) || []);
-      continue;
+      result = { entries: shared?.entries.filter(entry => entry.mesh) || [] };
+    } else {
+      textPlus?.restore(text);
+      result = {
+        repeaters: plan ? prepareExpressRendering(text, getSplitState(text), plan) : null,
+        entries: state.splitStates.get(text)?.entries || [],
+      };
     }
-    textPlus?.restore(text);
-    const prepared = plan ? prepareExpressRendering(text, getSplitState(text), plan) : null;
-    if (text === textObject) repeaters = prepared;
-  }
-  const entries = ownSharedEntries || state.splitStates.get(textObject)?.entries;
-  return { repeaters, run: letterRunFor(container, textObject, entries, frame, sharedEntries) };
+    record.prepared.set(text, result);
+    return result;
+  };
+  const layout = record.layout || (record.layout = collectLetterRun(texts, frame,
+    (text) => prepare(text).entries));
+  return {
+    repeaters: record.prepared.get(textObject)?.repeaters,
+    run: runForText(layout, textObject, lettersScopeOf(container, frame) === LETTERS_SCOPE_PER_TEXT, frame),
+  };
 }
 
 function createLetterEvaluator(textObject, stack, container, run, center, frame, selectionLayers = stack) {
@@ -627,7 +641,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
   const plan = expressPlan(textObject, frame, layers, container);
   if (!plan) return;
   const { stack } = plan;
-  const { repeaters, run } = prepareExpressRun(container, textObject, stack, frame);
+  const { repeaters, run } = prepareExpressRun(container, textObject, frame);
   if (!repeaters) return;
   // The split root is a sibling of the native mesh. Its actual parent
   // already applies every Group transform, so copy only the native local pose.
@@ -786,7 +800,7 @@ function prepareSharedExpressTransform(textObject, frame, splitState, textPlusLa
   // A geometry-producing stack owns its own render: Text+ must not mirror it.
   if (!plan?.stack.length || plan.producesGeometry) return [];
   const { stack } = plan;
-  const { run } = prepareExpressRun(container, textObject, stack, frame,
+  const { run } = prepareExpressRun(container, textObject, frame,
     splitState.entries.filter(entry => entry.mesh));
   const groups = expressTransformGroups(textObject, container, stack, textPlusLayers);
   return Array.from(groups, ([index, segment]) => {
