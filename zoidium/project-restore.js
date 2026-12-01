@@ -379,10 +379,19 @@
     var reuse = Boolean(options && options.reuse);
     var isAutomatic = automatic !== false;
     if (state.snapshotPromise) {
+      // A pre-replace request joins the build that is already running instead
+      // of queueing a second one behind it. It reports "nothing new" only when
+      // the running point covers the current content.
+      if (!isAutomatic && reuse) {
+        return state.snapshotPromise.then(function (record) {
+          if (record || unchangedSinceLastBackup()) return null;
+          return createSnapshot(showResult, false, options);
+        });
+      }
       // A manual request must not inherit the metadata and result UI of an
       // automatic snapshot already in flight. Queue one manual point behind
       // it; repeated clicks still join the same queued operation.
-      if (!isAutomatic && (reuse || state.snapshotAutomatic !== false)) {
+      if (!isAutomatic && state.snapshotAutomatic !== false) {
         if (!state.manualSnapshotPromise) {
           state.manualSnapshotRequest = { showResult: showResult, options: options };
           state.manualSnapshotPromise = state.snapshotPromise
@@ -396,7 +405,7 @@
               state.manualSnapshotPromise = null;
               state.manualSnapshotRequest = null;
             });
-        } else if (!reuse) {
+        } else {
           // An explicit Backup now upgrades a queued pre-replace request.
           state.manualSnapshotRequest = { showResult: showResult, options: options };
         }
@@ -551,6 +560,20 @@
     return restoreSnapshot(record);
   }
 
+  // A click that a running project operation ignores must say what it is
+  // waiting for instead of doing nothing visible.
+  function runningProjectOperation() {
+    var progress = editor._zoidiumTransitionProgress;
+    return (progress && progress.title) || editor._zoidiumTransitionLabel || "A project operation";
+  }
+
+  function notifyProjectBusy(action) {
+    showToast({
+      title: "Already working",
+      message: runningProjectOperation() + " is still running. Wait for it to finish, then " + action + ".",
+    });
+  }
+
   async function restoreSnapshot(snapshot) {
     if (!snapshot) return;
     if (snapshot.blob && isStaleFileReference(snapshot.blob)) {
@@ -562,8 +585,13 @@
       return;
     }
     if (projectFiles.refuseDuringExport(editor)) return;
-    if (state.restoring || editor._zoidiumTransitionPromise || !editor.confirmIfDirty()) return;
+    if (state.restoring || editor._zoidiumTransitionPromise) {
+      notifyProjectBusy("restore a project");
+      return;
+    }
+    if (!editor.confirmIfDirty()) return;
     state.restoring = true;
+    editor._zoidiumTransitionLabel = "Restoring a project";
     var releaseTransition;
     editor._zoidiumTransitionPromise = new Promise(function (resolve) { releaseTransition = resolve; });
 
@@ -607,6 +635,7 @@
       });
     } finally {
       state.restoring = false;
+      editor._zoidiumTransitionLabel = null;
       releaseTransition();
       editor._zoidiumTransitionPromise = null;
     }
@@ -810,7 +839,12 @@
     global.clearInterval(toolbarTimer);
   }
 
-  parts.panel = { recoverFromLatestBackup: recoverFromLatestBackup, createSnapshot: createSnapshot };
+  parts.panel = {
+    recoverFromLatestBackup: recoverFromLatestBackup,
+    createSnapshot: createSnapshot,
+    // True when the newest restore point already covers the current project.
+    isCurrentProjectBackedUp: unchangedSinceLastBackup,
+  };
   global.addEventListener("zoidium:ready", function () {
     var manager = global.ZoidiumPluginManagerInternals;
     if (!manager) return;

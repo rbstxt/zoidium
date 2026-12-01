@@ -295,9 +295,35 @@
     };
   }
 
-  function transitionBusy(editor) {
+  // The project operation a click would have to wait for. Restore sets only a
+  // label; Open and New also show a progress toast.
+  function transitionDescription(editor) {
+    var progress = editor && editor._zoidiumTransitionProgress;
+    return (progress && progress.title) ||
+      (editor && editor._zoidiumTransitionLabel) ||
+      "A project operation";
+  }
+
+  function notifyBusy(editor, action) {
+    try {
+      global.dispatchEvent(new CustomEvent("zoidium:notification", {
+        detail: {
+          title: "Already working",
+          message: transitionDescription(editor) + " is still running. Wait for it to finish, then " +
+            (action || "try again") + ".",
+        },
+      }));
+    } catch (_error) {
+      // A failed notification must not change what the operation does.
+    }
+  }
+
+  function transitionBusy(editor, action) {
     if (!editor._zoidiumTransitionPromise) return false;
+    // The running operation already shows its progress toast, which names
+    // what it is doing; repeat it instead of stacking a second notice.
     if (editor._zoidiumTransitionProgress) editor._zoidiumTransitionProgress.show(true);
+    else notifyBusy(editor, action);
     return true;
   }
 
@@ -308,6 +334,7 @@
     var begin = Date.now();
     var timer = global.setTimeout(function () { progress.show(false); }, 300);
     var progress = {
+      title: title,
       show: function (repeated) {
         visible = true;
         global.__zoidiumRestoreParts?.toasts?.showToast({

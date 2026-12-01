@@ -3,7 +3,7 @@
   "id": "core",
   "name": "Zoidium Core",
   "author": "Zoidium",
-  "version": "184",
+  "version": "185",
   "kind": "core",
   "visibility": "hidden",
   "alwaysEnabled": true,
@@ -318,6 +318,11 @@
     {
       "id": "project-files-shared",
       "source": "./plugins/core/project-files-shared.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "project-replace-backup",
+      "source": "./plugins/core/project-replace-backup.js",
       "phase": "pre-init"
     },
     {
