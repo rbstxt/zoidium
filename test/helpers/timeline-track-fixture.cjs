@@ -399,6 +399,9 @@ function setup(options = {}) {
   for (let index = 0; index < audioCount; index += 1) tracks.addTrack(1);
   tracks.layout();
 
+  // Modules that patch the prototype before the drop wrapper are installed
+  // first, so the drop wrapper stays outermost as it does in the runtime.
+  if (typeof options.preInstall === "function") options.preInstall(Tracks);
   const installed = installTimelineTrackInsert(
     { ui: { timeline: { tracks: Tracks } } },
     { document, isLocked: options.isLocked },
