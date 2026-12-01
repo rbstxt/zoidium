@@ -427,6 +427,31 @@ each line describes one visible change.
 
 ### Fixed
 
+- Opening, creating or restoring a project no longer waits on a restore point
+  when nothing would be lost: a new untouched project, a project unchanged since
+  it was saved or opened, or one the newest restore point already covers opens
+  the next project at once. When saving the restore point takes longer than 8
+  seconds, a dialog offers **Continue without backup**, **Keep waiting** or
+  **Cancel**. Clicking Open, New or Restore while another project operation is
+  running says what is still running instead of doing nothing.
+- Moving a Camera+ clip together with a linked clip no longer throws an error
+  and breaks the clip and the track controls. Dropping several clips at once
+  keeps every dropped clip and its links.
+- Resetting an effect to its defaults shows its Layer Input as having no source
+  instead of **(Missing source)**. In projects saved with the older track
+  numbering, reordering tracks no longer switches a Layer Input to another
+  track; deleting its track reports the source as missing.
+- Smart Motion Blur at Quality **1/8** no longer leaves some moving frames
+  unblurred when the reduced analysis image is too small to see the motion.
+- Turning **Render Time** off after a track gained a button (such as the
+  Camera+ **3D** badge) no longer pushes that track's delete button onto a
+  second line.
+- Text+ effectors placed between ExpressText+ and a 3D Text no longer cancel
+  the ExpressText+ letter animation: both apply, in scene order. With an
+  ExpressText+ Repeater or Voronoi section, the text keeps the ExpressText+
+  result.
+- MP4 exports are tagged with the BT.709 transfer instead of sRGB, so YouTube
+  no longer shows them darker. The pixel values are unchanged.
 - A video that stops getting new frames for 1.5 seconds while the playhead moves
   switches to the browser's built-in decoder, and the debug log records the
   switch. Repeated requests for the same frame are no longer sent while one is
