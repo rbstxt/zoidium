@@ -1,11 +1,13 @@
 "use strict";
 
-// Every MP4 export must be tagged limited-range BT.709 with the sRGB transfer
-// in the avcC SPS and in any in-band SPS. The fixtures are SPS NAL units from
+// The MP4 export tagger writes limited-range BT.709 in the `colr` box, the
+// avcC SPS, and any in-band SPS. The fixtures are SPS NAL units from
 // real encoders, pasted as hex: a Main-profile SPS with VUI timing, a
 // High-profile SPS without a VUI, and a High-profile SPS with scaling lists.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } =
+  require("../plugins/mp4-export/vendor/mediabunny-1.62.0.cjs");
 const {
   avcCLengthSize, createPacketTagger, parseSps, rewriteAvcC, rewriteInBandSps, rewriteSps,
 } = require("../plugins/mp4-export/avc-vui.js");
@@ -57,7 +59,7 @@ test("a Main-profile SPS with VUI timing keeps every field and gains the signal"
   assert.equal(after.videoFullRangeFlag, 0);
   assert.equal(after.colourDescriptionPresent, 1);
   assert.equal(after.colourPrimaries, 1);
-  assert.equal(after.transferCharacteristics, 13);
+  assert.equal(after.transferCharacteristics, 1);
   assert.equal(after.matrixCoefficients, 1);
 });
 
@@ -82,7 +84,7 @@ test("a High-profile SPS without a VUI gets one appended", () => {
   assert.equal(after.videoFormat, 5);
   assert.equal(after.videoFullRangeFlag, 0);
   assert.equal(after.colourPrimaries, 1);
-  assert.equal(after.transferCharacteristics, 13);
+  assert.equal(after.transferCharacteristics, 1);
   assert.equal(after.matrixCoefficients, 1);
 });
 
@@ -102,7 +104,7 @@ test("a High-profile SPS with scaling lists keeps them bit-exactly", () => {
   assert.equal(after.videoSignalTypePresent, 1);
   assert.equal(after.videoFullRangeFlag, 0);
   assert.equal(after.colourPrimaries, 1);
-  assert.equal(after.transferCharacteristics, 13);
+  assert.equal(after.transferCharacteristics, 1);
   assert.equal(after.matrixCoefficients, 1);
   assert.equal(after.numUnitsInTick, before.numUnitsInTick);
   assert.equal(after.timeScale, before.timeScale);
@@ -149,7 +151,7 @@ test("an avcC record keeps its profile, PPS and trailing bytes", () => {
   assert.equal(spsLength, record.length - 15);
   const sps = parseSps(record.subarray(8, 8 + spsLength));
   assert.equal(sps.videoSignalTypePresent, 1);
-  assert.equal(sps.transferCharacteristics, 13);
+  assert.equal(sps.transferCharacteristics, 1);
   const pps = record.subarray(8 + spsLength);
   assert.equal(pps[0], 1);
   assert.equal(toHex(pps.subarray(3)), SPS_PPS);
@@ -196,7 +198,9 @@ test("in-band SPS NAL units in a key packet are rewritten with their length", ()
   assert.equal(offset, patched.length);
   assert.equal(lengths.length, 3);
   assert.equal(lengths[0], units[0].length);
-  assert.equal(parseSps(units[0]).videoSignalTypePresent, 1);
+  const signal = parseSps(units[0]);
+  assert.equal(signal.videoSignalTypePresent, 1);
+  assert.equal(signal.transferCharacteristics, 1);
   assert.equal(toHex(units[1]), HIGH_PPS);
   assert.equal(toHex(units[2]), toHex(idr));
 });
@@ -232,7 +236,7 @@ test("the packet tagger rewrites the decoder config the muxer receives", () => {
   };
   tagger.handle({ type: "key", data: hex("6588840015ff") }, meta);
   assert.deepEqual(meta.decoderConfig.colorSpace, {
-    primaries: "bt709", transfer: "iec61966-2-1", matrix: "bt709", fullRange: false,
+    primaries: "bt709", transfer: "bt709", matrix: "bt709", fullRange: false,
   });
   const patched = meta.decoderConfig.description;
   assert.ok(patched instanceof Uint8Array);
@@ -240,9 +244,39 @@ test("the packet tagger rewrites the decoder config the muxer receives", () => {
   const spsLength = (patched[6] << 8) | patched[7];
   const sps = parseSps(patched.subarray(8, 8 + spsLength));
   assert.equal(sps.videoFullRangeFlag, 0);
-  assert.equal(sps.transferCharacteristics, 13);
+  assert.equal(sps.transferCharacteristics, 1);
   assert.equal(sps.colourPrimaries, 1);
   assert.equal(sps.matrixCoefficients, 1);
+});
+
+test("the MP4 colr box and avcC SPS both signal limited-range BT.709", async () => {
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
+  const source = new EncodedVideoPacketSource("avc");
+  output.addVideoTrack(source);
+  await output.start();
+
+  const packet = new EncodedPacket(hex("000000066588840015ff"), "key", 0, 1 / 30);
+  const meta = { decoderConfig: {
+    codec: "avc1.640028", codedWidth: 1920, codedHeight: 1080, description: hex(HIGH_AVCC),
+    colorSpace: { primaries: "bt709", transfer: "iec61966-2-1", matrix: "bt709", fullRange: false },
+  } };
+  createPacketTagger((message) => assert.fail(message)).handle(packet, meta);
+  await source.add(packet, meta);
+  await output.finalize();
+
+  const bytes = Buffer.from(target.buffer);
+  const colr = bytes.indexOf("colrnclx");
+  assert.ok(colr >= 4, "the video sample entry has a colr box");
+  assert.equal(bytes.readUInt32BE(colr - 4), 19);
+  assert.deepEqual([...bytes.subarray(colr + 8, colr + 15)], [0, 1, 0, 1, 0, 1, 0]);
+
+  const avcC = bytes.indexOf("avcC");
+  assert.ok(avcC >= 4, "the video sample entry has an avcC box");
+  const start = avcC + 4 + 8;
+  const sps = parseSps(bytes.subarray(start, start + bytes.readUInt16BE(start - 2)));
+  assert.deepEqual([sps.colourPrimaries, sps.transferCharacteristics, sps.matrixCoefficients, sps.videoFullRangeFlag],
+    [1, 1, 1, 0]);
 });
 
 test("a tagger failure keeps the stream and warns once", () => {
