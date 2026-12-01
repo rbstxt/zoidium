@@ -735,15 +735,18 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
     buildCharacterRendering(textObject, splitState, layers);
   }
   syncScaledLayout(splitState);
+  // ExpressText+ layers insert at their scene positions inside the Text+
+  // chain, so one glyph can carry several transform nodes.
   const express = state.PZ?.object3d?.text?.zoidiumExpressTextRendering
-    ?.prepare(textObject, frame, splitState, layers);
+    ?.prepare(textObject, frame, splitState, layers) || [];
+  const expressSlots = express.map(group => group.index);
 
   for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
     const range = getEffectiveCharacterRange(textObject, frame, entry.index, entry.count);
     characterMaterials.apply(entry, sourceMesh.material,
       characterMaterials.resolve(layers, frame, range.index, range.count));
-    const expressNode = syncExpressNode(entry, express?.index);
+    const expressNodes = syncExpressNodes(entry, expressSlots);
     for (let index = 0; index < layers.length; index += 1) {
       const controls = getTextPlusControls(
         layers[index],
@@ -764,33 +767,47 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
         textScale
       );
     }
-    if (expressNode) express.apply(expressNode, entry, splitTextScaleOf(splitState));
+    for (let index = 0; index < expressNodes.length; index += 1) {
+      express[index].apply(expressNodes[index].node, entry, splitState.textScale);
+    }
   }
 }
 
-function syncExpressNode(entry, index) {
-  const previous = entry.expressNode;
-  if (previous && previous.index !== index) {
-    const { node, child } = previous;
-    if (child) node.parent.add(child);
-    node.parent.remove(node);
-    entry.expressNode = null;
+// One ExpressText+ node per slot. Slots are the indices in the Text+
+// chain below which ExpressText+ layers sit, so a glyph whose wrapper chain
+// has a standalone effector between two wrappers gets one node per gap.
+function syncExpressNodes(entry, slots) {
+  if (!entry.mesh) {
+    entry.expressNodes = [];
+    return entry.expressNodes;
   }
-  if (index === undefined || !entry.mesh) return null;
-  if (!entry.expressNode) {
-    const node = new state.THREE.Object3D();
-    node.name = "ExpressText+ transform";
-    const child = entry.nodes[index] || entry.mesh;
-    child.parent.add(node);
-    node.add(child);
-    entry.expressNode = { index, node, child };
+  const nodes = entry.expressNodes || [];
+  entry.expressNodes = nodes;
+  const stale = nodes.length !== slots.length || nodes.some(({ index }, part) => index !== slots[part]);
+  if (stale) {
+    // Rebuild from scratch: unwrap in reverse so nested nodes unstack cleanly.
+    for (let part = nodes.length - 1; part >= 0; part -= 1) {
+      const { node, child } = nodes[part];
+      if (child && node.parent) node.parent.add(child);
+      node.parent?.remove(node);
+    }
+    entry.expressNodes = slots.map(index => {
+      const node = new state.THREE.Object3D();
+      node.name = "ExpressText+ transform";
+      const child = entry.nodes[index] || entry.mesh;
+      child.parent.add(node);
+      node.add(child);
+      return { index, node, child };
+    });
   }
-  const { node } = entry.expressNode;
   // Text+ reference-space controls measure the Text+ chain before ExpressText+.
-  node.position.set(0, 0, 0);
-  node.rotation.set(0, 0, 0);
-  node.scale.set(1, 1, 1);
-  return node;
+  for (const { node } of entry.expressNodes) {
+    node.matrixAutoUpdate = true;
+    node.position.set(0, 0, 0);
+    node.rotation.set(0, 0, 0);
+    node.scale.set(1, 1, 1);
+  }
+  return entry.expressNodes;
 }
 
 // Reads the Text's own "Index offset" / "Total characters" properties at the

@@ -118,6 +118,43 @@ test("standalone ExpressText+ effectors compose between Text+ wrappers", () => {
   } finally { h.close(); }
 });
 
+test("each standalone effector keeps its own slot between Text+ wrappers", () => {
+  // Two effectors in two different gaps: the outer one composes after the
+  // outer wrapper, the inner one after the inner wrapper. Merging both into
+  // one transform at either gap moves the glyph to the wrong place.
+  const h = setup();
+  try {
+    const outer = h.wrapper("Character Transform", h.container, { charRotation: [0, 0, Math.PI / 2] });
+    const outerEffector = standalone(h, "plain", outer, {
+      plainPosition: [0, 8, 0], plainEnable: 0, plainLetters: "1",
+    });
+    const inner = h.wrapper("Character Transform", outerEffector, {});
+    const innerEffector = standalone(h, "plain", inner, {
+      plainPosition: [0, 4, 0], plainEnable: 0, plainLetters: "1",
+    });
+    const text = h.text(innerEffector);
+    h.plain("1");
+    h.update(h.container, 4);
+    const baseline = split(text).entries[0].mesh.matrixWorld.clone();
+    const second = split(text).entries[1].mesh.matrixWorld.clone();
+    const expects = (x) => {
+      const want = baseline.clone();
+      want.elements[12] += x;
+      return want;
+    };
+    outerEffector.expressProperties.plainEnable.set(1, 0);
+    h.update(h.container, 4);
+    // The outer wrapper rotates the outer effector's +Y by 90 degrees to -X.
+    assertMatrix(split(text).entries[0].mesh.matrixWorld, expects(-8));
+    innerEffector.expressProperties.plainEnable.set(1, 0);
+    h.update(h.container, 4);
+    assertMatrix(split(text).entries[0].mesh.matrixWorld, expects(-12));
+    // Only letter 1 is selected; letter 2 must not move.
+    assertMatrix(split(text).entries[1].mesh.matrixWorld, second);
+    assert.equal(visibleMeshes(h.container).length, 2);
+  } finally { h.close(); }
+});
+
 for (const [kind, values, count] of [
   ["Repeater", { repeaterCopies: 2, repeaterOffset: [0, 8, 0] }, 6],
   ["Voronoi", { voronoiChunks: 4, voronoiExplode: 8 }, 8],

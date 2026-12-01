@@ -3,7 +3,7 @@
   "id": "expresstext-plus",
   "name": "ExpressText+",
   "author": "DaviFX",
-  "version": "10",
+  "version": "11",
   "kind": "object",
   "description": "Tracked-letter text effector stack: its Custom properties + offers only Shake, Plain, Random, Formula, Delay, Spline, Orbit, Repeater, Twist, Wrap and Voronoi with letter fields and C4D-style animation.",
   "objectClassParent": {
@@ -119,6 +119,11 @@
       "id": "expresstext-render",
       "type": "text",
       "source": "./plugins/expresstext-plus/expresstext-render.js?v=10"
+    },
+    {
+      "id": "expresstext-run",
+      "type": "text",
+      "source": "./plugins/expresstext-plus/expresstext-run.js?v=11"
     },
     {
       "id": "expresstext-split",

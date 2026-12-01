@@ -141,7 +141,7 @@ function evaluateEffectors(layers, frame, index, list, base, plainLists, aux) {
 // still out). aux carries shared line data both paths can use (notably
 // the Spline Relative extent); without it those fall back gracefully.
 // Unknown kinds are ignored so future effectors compose without changes.
-function evaluateStack(stack, containerProps, frame, index, list, base, aux) {
+function evaluateStack(stack, containerProps, frame, index, list, base, aux, selectionLayers = stack) {
   const out = blankControls();
   const order = readProp(containerProps, "rotationOrder", frame, "XYZ");
   out.eulerOrder = PZ_EULER_ORDERS.has(order) ? order : "XYZ";
@@ -151,13 +151,13 @@ function evaluateStack(stack, containerProps, frame, index, list, base, aux) {
     if (layer && layer.kind === "delay") delays.push(layer);
   }
   if (!delays.length) {
-    const pose = evaluateEffectors(layers, frame, index, list, base, plainListsAt(layers, frame), aux);
+    const pose = evaluateEffectors(layers, frame, index, list, base, plainListsAt(selectionLayers, frame), aux);
     out.position = pose.position;
     out.rotation = pose.rotation;
     out.scale = pose.scale;
     return out;
   }
-  const controls = simulateDelayLetter(layers, delays, frame, index, list, base, aux);
+  const controls = simulateDelayLetter(layers, delays, frame, index, list, base, aux, selectionLayers);
   out.position = controls.position;
   out.rotation = controls.rotation;
   out.scale = controls.scale;
@@ -217,14 +217,14 @@ function copyDelayVelocity(velocity) {
   };
 }
 
-function sampleStageTarget(layers, stepFrame, letterIndex, list, base, aux) {
+function sampleStageTarget(layers, stepFrame, letterIndex, list, base, aux, selectionLayers = layers) {
   const pose = evaluateEffectors(
     layers,
     stepFrame,
     letterIndex,
     list,
     base,
-    plainListsAt(layers, stepFrame),
+    plainListsAt(selectionLayers, stepFrame),
     aux
   );
   return {
@@ -448,16 +448,16 @@ function prevStageCovers(checks, extended, stage, oldLast, lastStep) {
   return oldLast >= prev.extendedFrom && lastStep <= prev.lastStep;
 }
 
-function simulateDelayLetter(layers, delays, frame, index, list, base, aux) {
+function simulateDelayLetter(layers, delays, frame, index, list, base, aux, selectionLayers = layers) {
   const endFrame = numberValue(frame, 0);
   if (!(endFrame > 0)) {
     // Pre-roll: the letter starts exactly on the target.
-    return sampleStageTarget(layers, endFrame, index, list, base, aux);
+    return sampleStageTarget(layers, endFrame, index, list, base, aux, selectionLayers);
   }
   const lastStep = Math.floor(endFrame);
-  const cache = delayCacheFor(layers, index, list, base, aux);
+  const cache = delayCacheFor(layers, index, list, base, aux, selectionLayers);
   const checks = cache ? cache.checks || (cache.checks = []) : null;
-  const target = (stepFrame) => sampleStageTarget(layers, stepFrame, index, list, base, aux);
+  const target = (stepFrame) => sampleStageTarget(layers, stepFrame, index, list, base, aux, selectionLayers);
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   // samplers[stage] feeds stage `stage` (samplers[0] is the stage target).
   const samplers = [(stepFrame) => cachedDelayTarget(cache, stepFrame, target)];
@@ -465,7 +465,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux) {
   for (let stage = 0; stage < delays.length; stage += 1) {
     const delay = delays[stage];
     const paramsFor = (stepFrame) => cachedDelayParams(cache, stage, stepFrame, (f) =>
-      delayLinkParams(delay.props, f, index, list, base, plainListsAt(layers, f)));
+      delayLinkParams(delay.props, f, index, list, base, plainListsAt(selectionLayers, f)));
     const checkpoint = checks ? checks[stage] : null;
     let staged = null;
     if (checkpoint && checkpoint.firstStep === firstStep && lastStep >= checkpoint.lastStep &&
@@ -486,7 +486,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux) {
     for (let j = from; j <= stage; j += 1) {
       const resumed = delays[j];
       const resumedParams = (stepFrame) => cachedDelayParams(cache, j, stepFrame, (f) =>
-        delayLinkParams(resumed.props, f, index, list, base, plainListsAt(layers, f)));
+        delayLinkParams(resumed.props, f, index, list, base, plainListsAt(selectionLayers, f)));
       const full = runDelayLetterStage(
         layers,
         resumed.props,

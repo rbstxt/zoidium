@@ -207,11 +207,15 @@ function pushStackInput(parts, layers, depth) {
 // layout, world and easing identities the targets depend on. Rebuilt per
 // letter per frame on purpose: in-place keyframe and value edits keep every
 // object identity, so only a full re-read detects them.
-function fingerprintFor(layers, list, aux) {
+function fingerprintFor(layers, list, aux, selectionLayers) {
   const world = aux && aux.selfWorld;
   const tween = state.PZ && state.PZ.tween;
   const parts = ["["];
   pushStackInput(parts, layers, 1);
+  if (selectionLayers && selectionLayers !== layers) {
+    parts.push(",");
+    pushStackInput(parts, selectionLayers, 1);
+  }
   parts.push(",");
   pushValue(parts, list.total, 1);
   parts.push(",");
@@ -236,9 +240,9 @@ function clearDelayCache() {
   nextIdentity = 1;
 }
 
-function delayCacheFor(layers, index, list, base, aux) {
+function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
   try {
-    const fingerprint = fingerprintFor(layers, list, aux);
+    const fingerprint = fingerprintFor(layers, list, aux, selectionLayers);
     if (fingerprint.length > MAX_FINGERPRINT) return null;
     let gen = generations.get(fingerprint);
     if (gen) {
