@@ -51,7 +51,7 @@
   "modules": [
     {
       "id": "expresstext-runtime",
-      "source": "./plugins/expresstext-plus/expresstext.js?v=10"
+      "source": "./plugins/expresstext-plus/expresstext.js?v=12"
     }
   ],
   "resources": [
