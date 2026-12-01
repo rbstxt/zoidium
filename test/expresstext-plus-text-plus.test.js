@@ -74,6 +74,107 @@ function assertMatrix(actual, expected) {
   });
 }
 
+function standalone(h, kind, parent, values) {
+  const definition = h.T.getExpressDefinitions().find(entry => entry.kind === kind);
+  const Effector = h.T.createExpressObjectClass(h.PZ, definition);
+  const object = new Effector();
+  parent.objects.push(object);
+  object.load({ objects: [], expressProperties: {} });
+  for (const [key, value] of Object.entries(values)) object.expressProperties[key].set(value, 0);
+  return object;
+}
+
+function visibleMeshes(root) {
+  const meshes = [];
+  root.threeObj.traverseVisible(node => {
+    if (node.isMesh && (node.geometry?.vertices?.length || node.geometry?.attributes?.position?.count)) {
+      meshes.push(node);
+    }
+  });
+  return meshes;
+}
+
+test("standalone ExpressText+ effectors compose between Text+ wrappers", () => {
+  const h = setup();
+  try {
+    const outer = h.wrapper("Character Transform", h.container, { charRotation: [0, 0, Math.PI / 2] });
+    const effector = standalone(h, "plain", outer, { plainPosition: [0, 8, 0], plainEnable: 0 });
+    const inner = h.wrapper("Character Transform", effector, { charPosition: [3, 0, 0], charScale: [1, 2, 1] });
+    const text = h.text(inner);
+    h.plain();
+    h.update(h.container, 4);
+    const baseline = split(text).entries[0].mesh.matrixWorld.clone();
+    effector.expressProperties.plainEnable.set(1, 0);
+    h.update(h.container, 4);
+    assertMatrix(split(text).entries[0].mesh.matrixWorld,
+      new h.THREE.Matrix4().makeTranslation(-8, 0, 0).multiply(baseline));
+    h.move(effector, outer, inner);
+    h.move(inner, effector, outer);
+    h.move(text, inner, effector);
+    h.update(h.container, 4);
+    assertMatrix(split(text).entries[0].mesh.matrixWorld,
+      new h.THREE.Matrix4().makeTranslation(-16, 0, 0).multiply(baseline));
+    assert.equal(visibleMeshes(h.container).length, 2);
+  } finally { h.close(); }
+});
+
+for (const [kind, values, count] of [
+  ["Repeater", { repeaterCopies: 2, repeaterOffset: [0, 8, 0] }, 6],
+  ["Voronoi", { voronoiChunks: 4, voronoiExplode: 8 }, 8],
+]) {
+  for (const textPlusFirst of [false, true]) {
+    test(`${kind} keeps its geometry with Text+ activated ${textPlusFirst ? "first" : "last"}`, () => {
+      const h = setup(textPlusFirst);
+      try {
+        const wrapper = h.wrapper("Character Transform", h.container, { charPosition: [2, 0, 0] });
+        const text = h.text(wrapper);
+        const section = h.section(kind, values);
+        const enable = section.objects.find(row => row.definition.effectorKey === `${kind.toLowerCase()}Enable`);
+        for (const enabled of [1, 0, 1]) {
+          enable.set(enabled, 0);
+          h.update(h.container, 0);
+          assert.equal(visibleMeshes(h.container).length, enabled ? count : 2);
+        }
+      } finally { h.close(); }
+    });
+  }
+}
+
+test("each update prepares a connected run once and sees same-frame layout edits", () => {
+  const h = setup();
+  try {
+    h.container.expressProperties.lettersMode.set(1, 0);
+    const wrapper = h.wrapper("Character Transform", h.container, {});
+    const texts = Array.from({ length: 10 }, () => h.text(wrapper));
+    h.plain("3");
+    h.update(h.container, 8);
+    const renderer = h.PZ.object3d.text.zoidiumTextPlusRendering;
+    const prepare = renderer.prepare;
+    let calls = 0;
+    renderer.prepare = (...args) => {
+      calls += 1;
+      return prepare(...args);
+    };
+    try {
+      h.update(h.container, 8);
+      assert.ok(calls <= texts.length, `${calls} preparations for ${texts.length} texts`);
+      const position = text => split(text).entries[0].mesh.matrixWorld.elements[13];
+      const raised = position(texts[1]);
+      const rest = position(texts[2]);
+      assert.equal(raised - rest, 8);
+      h.move(texts[0], wrapper, wrapper);
+      h.update(h.container, 8);
+      assert.equal(position(texts[1]), rest);
+      assert.equal(position(texts[2]), raised);
+      texts[1].properties.text.set("A", 0);
+      texts[1].geometryNeedsUpdate = true;
+      h.update(h.container, 8);
+      assert.equal(position(texts[2]), rest);
+      assert.equal(split(texts[2]).entries[1].mesh.matrixWorld.elements[13], raised);
+    } finally { renderer.prepare = prepare; }
+  } finally { h.close(); }
+});
+
 for (const [name, values] of scenarios) {
   test(`animated ExpressText+ and ${name} share glyphs in both scene orders`, async () => {
     const h = setup();
