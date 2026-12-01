@@ -127,8 +127,8 @@ function isAboveExpressScope(object) {
 }
 
 // Ancestor layers above a Text, outermost first: the tracking container
-// plus every ExpressText+ effector stacked over it. Bails out (returns [])
-// when a Text+ container owns the text, so the two trackers never fight.
+// plus every ExpressText+ effector stacked over it. Text+ can own the
+// glyph meshes while ExpressText+ supplies the per-letter transforms.
 function collectExpressObjects(textObject) {
   const layers = [];
   const visited = new Set();
@@ -137,7 +137,7 @@ function collectExpressObjects(textObject) {
     if (isAboveExpressScope(current)) break;
     if (visited.has(current)) break;
     visited.add(current);
-    if (current.zoidiumTextPlusObject === true) return [];
+    if (current.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) return [];
     if (current.zoidiumExpressTextObject === true || current.zoidiumExpressEffector) {
       layers.push(current);
     }

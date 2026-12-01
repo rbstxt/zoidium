@@ -474,8 +474,7 @@ function applyLetterTransform(THREE, node, base, controls, pivotPoint, eulerOrde
 // Ordered Text objects under a container (outliner order, descending
 // through plain Group wrappers): the connected letter run. Texts count
 // wherever they sit — directly under the container or nested in groups.
-// Effector instances (flagged), nested ExpressText+ containers and Text+
-// owners never count as texts, and their subtrees are skipped entirely.
+// Nested ExpressText+ containers and effector instances have their own scope.
 // Saved/array-like lists normalize via rawArray.
 function containerTexts(container) {
   const out = [];
@@ -492,7 +491,7 @@ function containerTexts(container) {
     for (const child of kids) {
       if (!child || visited.has(child)) continue;
       if (child.zoidiumExpressTextObject || child.zoidiumExpressEffector) continue;
-      if (child.zoidiumTextPlusObject === true) continue;
+      if (child.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) continue;
       if (child.font && child.font.font3d && child.properties && "text" in Object(child.properties)) {
         out.push(child);
         continue;
@@ -558,7 +557,7 @@ function textWorldOf(textObject, frame) {
     let current = getAncestorObject(textObject);
     for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
       if (current.zoidiumExpressTextObject === true) break;
-      if (current.zoidiumTextPlusObject === true) break;
+      if (current.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) break;
       world = throughParent(ownTransformOf(current, frame), world);
       current = getAncestorObject(current);
     }
@@ -588,7 +587,7 @@ function layoutLetterCount(textObject, frame) {
 // its texts in outliner order, so selections, id/u/count, ranks and
 // centers span texts. Counts come from layout (exact from frame 0);
 // all undeformed bases are prepared from current source data before evaluation.
-function containerLetterRun(container, selfText, selfEntries, frame) {
+function containerLetterRun(container, selfText, selfEntries, frame, sharedEntries) {
   const fallbackWorld = textWorldOf(selfText, frame);
   if (!selfText) {
     return {
@@ -641,7 +640,7 @@ function containerLetterRun(container, selfText, selfEntries, frame) {
     let entries = null;
     try {
       const split = state.splitStates.get(texts[ti]);
-      entries = split && split.entries;
+      entries = sharedEntries?.get(texts[ti]) || split?.entries;
     } catch (_split) {}
     placeEntries(texts[ti], entries, starts[ti], textWorldOf(texts[ti], frame));
   }
@@ -663,8 +662,8 @@ function containerLetterRun(container, selfText, selfEntries, frame) {
 // selections, id/u/count, ranks, centers and draws the text would get
 // alone under a copy of the container — while placement still composes
 // through any Group wrappers around the text.
-function letterRunFor(container, selfText, selfEntries, frame) {
-  const run = containerLetterRun(container, selfText, selfEntries, frame);
+function letterRunFor(container, selfText, selfEntries, frame, sharedEntries) {
+  const run = containerLetterRun(container, selfText, selfEntries, frame, sharedEntries);
   if (lettersScopeOf(container, frame) !== LETTERS_SCOPE_PER_TEXT) return run;
   const total = run.selfCount;
   const order = [];
@@ -743,26 +742,72 @@ function prepareExpressRendering(textObject, splitState, stack, frame) {
   return repeaters;
 }
 
+function prepareExpressRun(container, textObject, stack, frame, ownSharedEntries) {
+  const texts = containerTexts(container);
+  if (!texts.includes(textObject)) texts.push(textObject);
+  const textPlus = state.PZ?.object3d?.text?.zoidiumTextPlusRendering;
+  const sharedEntries = new Map();
+  let repeaters;
+  for (const text of texts) {
+    if (text === textObject && ownSharedEntries) continue;
+    if (textPlus?.owns(text)) {
+      const shared = textPlus.prepare(text, frame);
+      sharedEntries.set(text, shared?.entries.filter(entry => entry.mesh) || []);
+      continue;
+    }
+    textPlus?.restore(text);
+    const prepared = prepareExpressRendering(text, getSplitState(text),
+      text === textObject ? stack : stackLayersFor(container, collectExpressObjects(text)), frame);
+    if (text === textObject) repeaters = prepared;
+  }
+  const entries = ownSharedEntries || state.splitStates.get(textObject)?.entries;
+  return { repeaters, run: letterRunFor(container, textObject, entries, frame, sharedEntries) };
+}
+
+function createLetterEvaluator(textObject, stack, container, run, center, frame) {
+  const containerProps = getExpressProperties(container);
+  const globalList = { order: run.order, total: run.total };
+  // One shared pivot per frame: when any stacked effector asks for the
+  // Text pivot the whole stack rotates/scales about the string center,
+  // otherwise each letter turns about its own center.
+  let textPivot = false;
+  for (const layer of stack) {
+    const pivotKey = EFFECTOR_PIVOT_KEYS[layer.kind];
+    if (
+      pivotKey &&
+      Math.round(numberValue(readProp(layer.props, pivotKey, frame, 0), 0)) === 1
+    ) {
+      textPivot = true;
+      break;
+    }
+  }
+  const sharedPivot = textPivot ? center || [0, 0, 0] : null;
+  let sequence;
+  try { sequence = textObject.getParentOfType?.(state.PZ?.sequence); } catch (_detached) {}
+  sequence ||= textObject.parentProject?.sequence;
+  const aux = {
+    rate: propertyValue(sequence?.properties?.rate, frame, 30),
+    extent: run.extent,
+    bases: run.bases,
+    selfWorld: run.selfWorld,
+  };
+  return {
+    globalList,
+    sharedPivot,
+    evaluate(entry, at = frame) {
+      return evaluateStack(stack, containerProps, at, run.selfStart + entry.index, globalList, entry.base, aux);
+    },
+  };
+}
+
 function updateExpressRendering(textObject, splitState, layers, frame) {
   const THREE = state.THREE;
   const sourceMesh = textObject.threeObj;
   const container = expressContainerOf(layers);
   if (!THREE || !sourceMesh || !container) return;
-  const containerProps = getExpressProperties(container);
   const stack = stackLayersFor(container, layers);
-  const texts = containerTexts(container);
-  if (!texts.includes(textObject)) texts.push(textObject);
-  let repeaters;
-  for (const text of texts) {
-    const prepared = prepareExpressRendering(text, getSplitState(text),
-      text === textObject ? stack : stackLayersFor(container, collectExpressObjects(text)), frame);
-    if (text === textObject) repeaters = prepared;
-  }
+  const { repeaters, run } = prepareExpressRun(container, textObject, stack, frame);
   if (!repeaters) return;
-  // Letter run for this text: continuous across every text under the
-  // container, or this text alone when the container scopes letters per
-  // text. Single texts resolve to their own local numbering exactly.
-  const run = letterRunFor(container, textObject, splitState.entries, frame);
   // The split root is a sibling of the native mesh. Its actual parent
   // already applies every Group transform, so copy only the native local pose.
   try {
@@ -779,43 +824,19 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
       root.scale.copy(sourceMesh.scale);
     }
   } catch (_rootTransform) {}
-  const entries = splitState.entries;
-  const globalList = { order: run.order, total: run.total };
-  // One shared pivot per frame: when any stacked effector asks for the
-  // Text pivot the whole stack rotates/scales about the string center,
-  // otherwise each letter turns about its own center.
-  let textPivot = false;
-  for (const layer of stack) {
-    const pivotKey = EFFECTOR_PIVOT_KEYS[layer.kind];
-    if (
-      pivotKey &&
-      Math.round(numberValue(readProp(layer.props, pivotKey, frame, 0), 0)) === 1
-    ) {
-      textPivot = true;
-      break;
-    }
-  }
-  const sharedPivot = textPivot ? splitState.textCenter || [0, 0, 0] : null;
-  let sequence;
-  try { sequence = textObject.getParentOfType?.(state.PZ?.sequence); } catch (_detached) {}
-  sequence ||= textObject.parentProject?.sequence;
-  const aux = {
-    rate: propertyValue(sequence?.properties?.rate, frame, 30),
-    extent: run.extent,
-    bases: run.bases,
-    selfWorld: run.selfWorld,
-  };
-  for (const entry of entries) {
+  const { globalList, sharedPivot, evaluate } = createLetterEvaluator(
+    textObject, stack, container, run, splitState.textCenter, frame);
+  for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
     const globalIndex = run.selfStart + entry.index;
-    const controls = evaluateStack(stack, containerProps, frame, globalIndex, globalList, entry.base, aux);
+    const controls = evaluate(entry);
     const order = controls.eulerOrder || "XYZ";
     applyLetterTransform(THREE, entry.anchor, entry.base, controls, sharedPivot || entry.base, order);
     const plainLists = plainListsAt(stack, frame);
     // Echo ghosts trail the letter's motion: sample the previous frame.
     let velocity = null;
     if (entry.copies && entry.copies.length && repeaters.some((r) => r.mode === 2 && r.copies > 0)) {
-      const prev = evaluateStack(stack, containerProps, frame - 1, globalIndex, globalList, entry.base, aux);
+      const prev = evaluate(entry, frame - 1);
       velocity = [
         controls.position[0] - prev.position[0],
         controls.position[1] - prev.position[1],
@@ -909,8 +930,41 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
   }
 }
 
+function prepareSharedExpressTransform(textObject, frame, splitState, textPlusLayers) {
+  if (state.liveExpressCount === 0) return null;
+  const layers = collectExpressObjects(textObject);
+  const container = expressContainerOf(layers);
+  if (!container) return null;
+  const stack = stackLayersFor(container, layers);
+  if (!stack.length) return null;
+  const { run } = prepareExpressRun(container, textObject, stack, frame,
+    splitState.entries.filter(entry => entry.mesh));
+  const { sharedPivot, evaluate } = createLetterEvaluator(
+    textObject, stack, container, run, splitState.textCenter, frame);
+  let index = textPlusLayers.length;
+  for (let parent = getAncestorObject(textObject); parent && parent !== container; parent = getAncestorObject(parent)) {
+    if (textPlusLayers.includes(parent)) index -= 1;
+  }
+  return {
+    index,
+    apply(node, entry, scale) {
+      const { base } = entry;
+      const controls = evaluate(entry);
+      applyLetterTransform(state.THREE, node, base, controls, sharedPivot, controls.eulerOrder);
+      // Text+ already positions the anchor and bakes the native text scale
+      // into the glyph's layout. Apply ExpressText+'s displacement once.
+      node.position.set(
+        (node.position.x - base[0]) * scale[0],
+        (node.position.y - base[1]) * scale[1],
+        (node.position.z - base[2]) * scale[2]
+      );
+    },
+  };
+}
+
 function syncExpressRendering(textObject, frame) {
   try {
+    if (state.PZ?.object3d?.text?.zoidiumTextPlusRendering?.owns(textObject)) return;
     const layers = collectExpressObjects(textObject);
     if (!layers.length) {
       if (state.splitStates.get(textObject)) restoreExpressRendering(textObject);
@@ -925,4 +979,4 @@ function syncExpressRendering(textObject, frame) {
   }
 }
 
-module.exports = { retainNativeGeometry, EXTRUDE_OPTION_KEYS, applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, expressSignature, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, restoreExpressRendering, setChunkAttribute, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering };
+module.exports = { retainNativeGeometry, EXTRUDE_OPTION_KEYS, applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, expressSignature, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, setChunkAttribute, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering };

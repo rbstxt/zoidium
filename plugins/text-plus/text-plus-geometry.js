@@ -478,15 +478,13 @@ function buildCharacterRendering(textObject, splitState, layers) {
     const characterIdentity = {
       index: item.unit.index, sourceIndex: item.unit.sourceIndex, count: layout.count,
     };
+    const base = [
+      item.unit.x + center[0] + centerOffset[0],
+      item.unit.y + center[1] + centerOffset[1],
+      center[2] + centerOffset[2],
+    ];
     anchor.userData.zoidiumTextPlusCharacter = { ...characterIdentity };
-    anchor.position.set(
-      ...scaledLayoutPosition(
-        textScale,
-        item.unit.x + center[0] + centerOffset[0],
-        item.unit.y + center[1] + centerOffset[1],
-        center[2] + centerOffset[2]
-      )
-    );
+    anchor.position.set(...scaledLayoutPosition(textScale, ...base));
     renderRoot.add(anchor);
 
     const nodes = [];
@@ -517,6 +515,7 @@ function buildCharacterRendering(textObject, splitState, layers) {
       index: item.unit.index,
       count: layout.count,
       character: item.unit.character,
+      base,
       geometry: item.geometry,
       anchor,
       textPivot,
@@ -736,12 +735,15 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
     buildCharacterRendering(textObject, splitState, layers);
   }
   syncScaledLayout(splitState);
+  const express = state.PZ?.object3d?.text?.zoidiumExpressTextRendering
+    ?.prepare(textObject, frame, splitState, layers);
 
   for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
     const range = getEffectiveCharacterRange(textObject, frame, entry.index, entry.count);
     characterMaterials.apply(entry, sourceMesh.material,
       characterMaterials.resolve(layers, frame, range.index, range.count));
+    const expressNode = syncExpressNode(entry, express?.index);
     for (let index = 0; index < layers.length; index += 1) {
       const controls = getTextPlusControls(
         layers[index],
@@ -762,7 +764,33 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
         textScale
       );
     }
+    if (expressNode) express.apply(expressNode, entry, splitTextScaleOf(splitState));
   }
+}
+
+function syncExpressNode(entry, index) {
+  const previous = entry.expressNode;
+  if (previous && previous.index !== index) {
+    const { node, child } = previous;
+    if (child) node.parent.add(child);
+    node.parent.remove(node);
+    entry.expressNode = null;
+  }
+  if (index === undefined || !entry.mesh) return null;
+  if (!entry.expressNode) {
+    const node = new state.THREE.Object3D();
+    node.name = "ExpressText+ transform";
+    const child = entry.nodes[index] || entry.mesh;
+    child.parent.add(node);
+    node.add(child);
+    entry.expressNode = { index, node, child };
+  }
+  const { node } = entry.expressNode;
+  // Text+ reference-space controls measure the Text+ chain before ExpressText+.
+  node.position.set(0, 0, 0);
+  node.rotation.set(0, 0, 0);
+  node.scale.set(1, 1, 1);
+  return node;
 }
 
 // Reads the Text's own "Index offset" / "Total characters" properties at the
@@ -830,7 +858,7 @@ function restoreTextRendering(textObject) {
   splitTextCleanup.unregister(splitState.textReference);
 }
 
-function syncTextRendering(textObject, frame, ancestorLayers) {
+function prepareTextRendering(textObject, frame, ancestorLayers) {
   const layers =
     ancestorLayers === undefined
       ? collectTextPlusObjects(textObject)
@@ -861,7 +889,12 @@ function syncTextRendering(textObject, frame, ancestorLayers) {
   ) {
     buildCharacterRendering(textObject, splitState, layers);
   }
-  updateCharacterRendering(textObject, splitState, layers, frame);
+  return splitState;
+}
+
+function syncTextRendering(textObject, frame, layers = collectTextPlusObjects(textObject)) {
+  const splitState = prepareTextRendering(textObject, frame, layers);
+  if (splitState) updateCharacterRendering(textObject, splitState, layers, frame);
 }
 
 module.exports = {
@@ -894,5 +927,6 @@ module.exports = {
   reportCharacterBuildResult,
   getSplitState,
   restoreTextRendering,
+  prepareTextRendering,
   syncTextRendering,
 };

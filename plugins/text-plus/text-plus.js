@@ -590,14 +590,21 @@ function installTextPatches(PZ) {
     // Split state or a pending split request falls through to the full
     // path, which restores stale splits exactly once.
     if (
-      state.liveTextPlusCount === 0 &&
-      !state.splitStates.has(this) &&
-      !hasCharacterSplitRequest(this)
+      !state.PZ ||
+      (state.liveTextPlusCount === 0 &&
+        !state.splitStates.has(this) &&
+        !hasCharacterSplitRequest(this))
     ) {
       originalUpdate.call(this, frame);
       return;
     }
     const layers = collectTextPlusObjects(this);
+    const express = textClass.zoidiumExpressTextRendering;
+    if (layers.length || hasCharacterSplitRequest(this)) {
+      express?.restore(this);
+    } else if (state.splitStates.has(this) && express?.tracks(this)) {
+      restoreTextRendering(this);
+    }
     if (layers.length > 0) observeFontRevision(this);
     // The geometry rebuild inside the native update reuses this frame's
     // layers instead of walking again; always cleared right after.
@@ -728,6 +735,28 @@ function isInUse() {
   return used;
 }
 
+const textPlusRendering = {
+  owns(text) {
+    return hasCharacterSplitRequest(text) || (state.liveTextPlusCount > 0 &&
+      (text.__zoidiumTextPlusAncestorLayers || collectTextPlusObjects(text)).length > 0);
+  },
+  prepare(text, frame) {
+    state.PZ.object3d.text.zoidiumExpressTextRendering?.restore(text);
+    if (text.fontNeedsUpdate && typeof text.updateFont === "function") {
+      text.updateFont();
+      text.fontNeedsUpdate = false;
+    }
+    if (text.geometryNeedsUpdate && typeof text.updateGeometry === "function") {
+      text.updateGeometry();
+      text.geometryNeedsUpdate = false;
+    }
+    return parts.geometry.prepareTextRendering(text, frame);
+  },
+  restore(text) {
+    restoreTextRendering(text);
+  },
+};
+
 function activate(context) {
   ensureTextPlusParts(context);
   if (state.PZ) return;
@@ -751,6 +780,7 @@ function activate(context) {
     deactivate();
     throw new Error("Text+ could not install its 3D Text bindings.");
   }
+  PZ.object3d.text.zoidiumTextPlusRendering = textPlusRendering;
 
   try {
     parts.materials.configure(context);
@@ -781,6 +811,8 @@ function activate(context) {
 
 function deactivate() {
   if (!parts) return;
+  const text = state.PZ?.object3d?.text;
+  if (text?.zoidiumTextPlusRendering === textPlusRendering) delete text.zoidiumTextPlusRendering;
   state.restoreText2D?.();
   state.restoreText2D = null;
   state.restoreCharacterRequest?.();
