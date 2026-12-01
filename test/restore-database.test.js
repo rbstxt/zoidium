@@ -493,6 +493,7 @@ function loadRestore(options = {}) {
     project: { id: "project-1" },
     confirmIfDirty: () => true,
     loadProject: async () => ({ ui: {} }),
+    ...(options.editor || {}),
   };
 
   const projectFiles = {

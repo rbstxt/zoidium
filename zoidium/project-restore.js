@@ -22,6 +22,7 @@
   var openDatabase = store.openDatabase;
   var loadAssets = store.loadAssets;
   var listSnapshots = store.listSnapshots;
+  var getSnapshot = store.getSnapshot;
   var saveSnapshot = store.saveSnapshot;
   var deleteSnapshot = store.deleteSnapshot;
   var deleteAllSnapshots = store.deleteAllSnapshots;
@@ -310,16 +311,79 @@
     };
   }
 
+  // The in-memory key alone is not proof that a point covers the project:
+  // deleting or replacing the newest point must invalidate it, or Open would
+  // replace a dirty project without building a new one. The key therefore
+  // names the record that covered it and keeps the identity of the bytes that
+  // saveSnapshot verified before it committed the record. A record is only
+  // trusted while the stored entry still exists with that identity.
+  function backupSignature(record) {
+    var integrity = (record && record.integrity) || {};
+    return [
+      Number(integrity.size) || 0,
+      String(integrity.sha256 || ""),
+      String((record && record.fingerprint) || ""),
+    ].join("|");
+  }
+
+  function knownBackupRecord(recordId) {
+    var records = state.snapshots || [];
+    for (var index = 0; index < records.length; index += 1) {
+      if (records[index] && String(records[index].id) === String(recordId)) return records[index];
+    }
+    return null;
+  }
+
+  // The record the newest point is stored under, as a string, or null.
+  function newestBackupRecordId() {
+    var newest = state.snapshots && state.snapshots[0];
+    return newest && newest.id ? String(newest.id) : null;
+  }
+
+  function forgetBackupRecord(recordId) {
+    if (!recordId) return;
+    if (state.lastBackup && state.lastBackup.recordId === String(recordId)) state.lastBackup = null;
+  }
+
+  // Cheap, synchronous version: the key and the newest known record must still
+  // describe the same content. Callers that can await use the stored-record
+  // check below instead.
   function unchangedSinceLastBackup() {
     var last = state.lastBackup;
+    if (!last || !last.recordId) return false;
     var current = currentBackupKey();
-    return Boolean(
-      last &&
-        last.project === current.project &&
-        last.revision === current.revision &&
-        last.name === current.name &&
-        last.assetCount === current.assetCount,
-    );
+    if (
+      last.project !== current.project ||
+      last.revision !== current.revision ||
+      last.name !== current.name ||
+      last.assetCount !== current.assetCount
+    ) {
+      return false;
+    }
+    var record = knownBackupRecord(last.recordId);
+    if (!record || backupSignature(record) !== last.signature) {
+      state.lastBackup = null;
+      return false;
+    }
+    return true;
+  }
+
+  // Authoritative version: reads the record back from storage, so a point that
+  // another delete or another tab removed can never suppress a needed backup.
+  async function backedUpRecordVerified() {
+    if (!unchangedSinceLastBackup()) return false;
+    var last = state.lastBackup;
+    var stored = null;
+    try {
+      stored = await getSnapshot(last.recordId);
+    } catch (_error) {
+      return false;
+    }
+    if (!stored || backupSignature(stored) !== last.signature) {
+      state.lastBackup = null;
+      return false;
+    }
+    return true;
   }
 
   function automaticBackupMemoryAvailable() {
@@ -378,6 +442,13 @@
   function createSnapshot(showResult, automatic, options) {
     var reuse = Boolean(options && options.reuse);
     var isAutomatic = automatic !== false;
+    // A pre-replace point may be requested for a project that is replaced
+    // while the point is still pending. Pending work stays pinned to the
+    // project it started for and is dropped once that project is gone.
+    var pinned = options && options.project ? options.project : null;
+    function projectGone() {
+      return Boolean(pinned) && editor.project !== pinned;
+    }
     if (state.snapshotPromise) {
       // A pre-replace request joins the build that is already running instead
       // of queueing a second one behind it. It reports "nothing new" only when
@@ -385,6 +456,7 @@
       // point started still gets its own point.
       if (!isAutomatic && reuse) {
         var joinRunning = function () {
+          if (projectGone()) return null;
           if (unchangedSinceLastBackup()) return null;
           return createSnapshot(showResult, false, options);
         };
@@ -426,12 +498,10 @@
       // refreshSnapshots normally completes before this runs, but loading here
       // also covers a very fast startup timer or a delayed IndexedDB response.
       if (reuse || !state.snapshots.length) state.snapshots = await listSnapshots();
-      if (isAutomatic && unchangedSinceLastBackup()) {
-        try {
-          await store.verifySnapshot(state.snapshots[0]);
-          return null;
-        } catch (_error) { state.lastBackup = null; }
-      }
+      // The project this build started for was replaced while it waited for
+      // storage. Stop: the replacement must not get an archive of its own.
+      if (projectGone()) return null;
+      if (isAutomatic && await backedUpRecordVerified()) return null;
       // A backup that cannot improve the last point only adds serialization
       // and GC pressure. Defer automatic work while the heap is already under
       // pressure; a manual "Backup now" remains available.
@@ -447,7 +517,15 @@
         },
       });
       if (archiveResult.skipped) {
-        state.lastBackup = startKey;
+        // The skip check compared the content with the newest stored point, so
+        // that record is the one covering this content now. Its signature is
+        // read from the stored entry, which the comparison already verified.
+        var skippedRecord = knownBackupRecord(newestBackupRecordId());
+        state.lastBackup = {
+          ...startKey,
+          recordId: newestBackupRecordId(),
+          signature: skippedRecord ? backupSignature(skippedRecord) : null,
+        };
         if (showResult) {
           showToast({ title: "No changes.", message: "Restore point not created." });
         }
@@ -467,7 +545,11 @@
         owner: store.sessionId,
       };
       await saveSnapshot(record, undefined, { independent: reuse });
-      state.lastBackup = startKey;
+      state.lastBackup = {
+        ...startKey,
+        recordId: String(record.id),
+        signature: backupSignature(record),
+      };
       // Manual points are not counted toward the automatic retention limits,
       // but creating one still triggers cleanup of old automatic points.
       state.snapshots = await pruneAutomaticSnapshots({ ifAvailable: reuse });
@@ -486,9 +568,14 @@
         // Archive validation deliberately rejects an obsolete project image.
         // Background work can be superseded by an edit/load; retain the last
         // verified point and retry later. Manual saves and real failures report.
-        if (isAutomatic && changed && error && /^The project changed while the archive was built\./.test(error.message || "")) {
-          supersededAutomatic = true;
-          return null;
+        if (changed && error && /^The project changed while the archive was built\./.test(error.message || "")) {
+          if (isAutomatic) {
+            supersededAutomatic = true;
+            return null;
+          }
+          // A pinned pre-replace point whose project was replaced has nothing
+          // left to protect; the replacement reports the change itself.
+          if (pinned) return null;
         }
         var download = null;
         if (archiveResult && archiveResult.blob) {
@@ -625,16 +712,18 @@
       if (restoredProject.ui) restoredProject.ui.dirty = true;
       showToast({ title: "Restored.", message: snapshotDisplayName(record) });
     } catch (error) {
-      showProjectError({
-        message: error && error.message ? error.message : "Could not restore the project.",
-        retry: function () {
-          return restoreSnapshot(snapshot);
-        },
-        download: function () {
-          return downloadSnapshot(snapshot);
-        },
-        recoverable: projectFiles.isProjectDataError(error),
-      });
+      if (!(error && error.zoidiumCancelled)) {
+        showProjectError({
+          message: error && error.message ? error.message : "Could not restore the project.",
+          retry: function () {
+            return restoreSnapshot(snapshot);
+          },
+          download: function () {
+            return downloadSnapshot(snapshot);
+          },
+          recoverable: projectFiles.isProjectDataError(error),
+        });
+      }
     } finally {
       state.restoring = false;
       editor._zoidiumTransitionLabel = null;
@@ -655,6 +744,7 @@
     if (!approved) return;
     try {
       await deleteSnapshot(snapshot.id);
+      forgetBackupRecord(snapshot.id);
       state.snapshots = state.snapshots.filter(function (item) {
         return item.id !== snapshot.id;
       });
@@ -692,6 +782,7 @@
     if (!confirmed) return;
     try {
       await deleteAllSnapshots();
+      state.lastBackup = null;
       state.snapshots = [];
       renderSnapshots();
       showToast({ title: "Deleted.", message: "All restore points deleted." });
@@ -844,8 +935,10 @@
   parts.panel = {
     recoverFromLatestBackup: recoverFromLatestBackup,
     createSnapshot: createSnapshot,
-    // True when the newest restore point already covers the current project.
+    // True when the newest known restore point still covers the current
+    // project. This one does not read storage; isBackupVerified does.
     isCurrentProjectBackedUp: unchangedSinceLastBackup,
+    isBackupVerified: backedUpRecordVerified,
   };
   global.addEventListener("zoidium:ready", function () {
     var manager = global.ZoidiumPluginManagerInternals;
@@ -868,6 +961,7 @@
         approved.add(toggle);
         toggle.dispatchEvent(new global.Event("change", { bubbles: true }));
       })().catch(function (error) {
+        if (error && error.zoidiumCancelled) return;
         showProjectError({ message: error.message, retry: null, download: null });
       }).finally(function () { toggle._zoidiumBackupPending = false; });
     }, true);

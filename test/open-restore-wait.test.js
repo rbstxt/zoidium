@@ -104,7 +104,7 @@ test("opening another project creates no restore point for a project unchanged s
   assert.equal(snapshots.calls.count, 0, "a saved project needs no second copy");
 });
 
-test("a restore point that never finishes asks after 8 seconds and can be skipped", async () => {
+test("a restore point that never finishes asks after 8 seconds and offers three choices", async () => {
   const clock = fakeClock();
   const h = createHarness({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
   const editor = h.makeEditor();
@@ -112,7 +112,9 @@ test("a restore point that never finishes asks after 8 seconds and can be skippe
   editor.loadedProject = loadedProject();
   h.windowObject.Blob = Blob;
   const prompts = [];
-  h.windowObject.ZoidiumUI = { async confirm(options) { prompts.push(options); return true; } };
+  h.windowObject.ZoidiumUI = {
+    async choose(options) { prompts.push(options); return "cancel"; },
+  };
   h.windowObject.__zoidiumRestoreParts = {
     panel: { createSnapshot() { return new Promise(() => {}); } },
   };
@@ -123,10 +125,62 @@ test("a restore point that never finishes asks after 8 seconds and can be skippe
   await clock.advance(8000);
   assert.equal(prompts.length, 1);
   assert.equal(prompts[0].title, "Saving a restore point is taking longer than usual.");
-  assert.equal(prompts[0].confirmLabel, "Continue without backup");
-  assert.equal(prompts[0].cancelLabel, "Keep waiting");
+  assert.equal(
+    Array.from(prompts[0].choices, (choice) => choice.label).join(", "),
+    "Cancel, Continue without backup, Keep waiting",
+  );
+  await opening;
+  assert.notEqual(editor.project, editor.loadedProject, "Cancel keeps the current project");
+  assert.equal(h.events.some((event) => event.type === "zoidium:project-error"), false);
+});
+
+test("Continue without backup opens the new project", async () => {
+  const clock = fakeClock();
+  const h = createHarness({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  const editor = h.makeEditor();
+  const source = await h.projectFiles.createArchive(editor);
+  editor.loadedProject = loadedProject();
+  h.windowObject.Blob = Blob;
+  const prompts = [];
+  h.windowObject.ZoidiumUI = {
+    async choose(options) { prompts.push(options); return "skip"; },
+  };
+  h.windowObject.__zoidiumRestoreParts = {
+    panel: { createSnapshot() { return new Promise(() => {}); } },
+  };
+
+  const opening = editor.open(source.blob);
+  await flush();
+  await clock.advance(8000);
+  assert.equal(prompts.length, 1);
   await opening;
   assert.equal(editor.project, editor.loadedProject, "the open continues without a backup");
+});
+
+test("Continue without backup leaves the running write alone", async () => {
+  const clock = fakeClock();
+  const h = createHarness({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  const editor = h.makeEditor();
+  const source = await h.projectFiles.createArchive(editor);
+  editor.loadedProject = loadedProject();
+  h.windowObject.Blob = Blob;
+  let cancelled = 0;
+  h.windowObject.ZoidiumUI = { async choose() { return "skip"; } };
+  h.windowObject.__zoidiumRestoreParts = {
+    panel: {
+      createSnapshot() {
+        const write = new Promise(() => {});
+        write.cancel = () => { cancelled += 1; };
+        return write;
+      },
+    },
+  };
+
+  const opening = editor.open(source.blob);
+  await flush();
+  await clock.advance(8000);
+  await opening;
+  assert.equal(cancelled, 0, "the backup promise is never aborted");
 });
 
 test("Keep waiting asks again after another 20 seconds", async () => {
@@ -136,9 +190,11 @@ test("Keep waiting asks again after another 20 seconds", async () => {
   const source = await h.projectFiles.createArchive(editor);
   editor.loadedProject = loadedProject();
   h.windowObject.Blob = Blob;
-  const answers = [false, true];
+  const answers = ["keep-waiting", "skip"];
   const prompts = [];
-  h.windowObject.ZoidiumUI = { async confirm(options) { prompts.push(options); return answers.shift(); } };
+  h.windowObject.ZoidiumUI = {
+    async choose(options) { prompts.push(options); return answers.shift(); },
+  };
   h.windowObject.__zoidiumRestoreParts = {
     panel: { createSnapshot() { return new Promise(() => {}); } },
   };
@@ -201,8 +257,129 @@ test("an edit made while the automatic point runs still gets its own pre-replace
   assert.equal(archiveCalls, 2);
 });
 
-test("a Restore click ignored while a restore runs reports what is running", async () => {
-  const h = await ignoredClickHarness();
+test("a deleted restore point never suppresses the backup before a replace", async () => {
+  // The backed-up flag must be tied to the stored point, not only to an
+  // in-memory key: deleting the point that covered a dirty project has to make
+  // the next replace build a new one.
+  let archiveCalls = 0;
+  const h = loadRestore({ projectFiles: { createArchive: async () => {
+    archiveCalls += 1;
+    return { blob: new Blob(["archive-" + archiveCalls]), projectName: "project",
+      assetCount: 0, fingerprint: "fp-" + archiveCalls };
+  } } });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+  const store = h.sandbox.__zoidiumRestoreParts.store;
+
+  const point = await panel.createSnapshot(false, false, { reuse: true });
+  assert.equal(archiveCalls, 1);
+  assert.equal(await panel.isCurrentProjectBackedUp(), true, "the new point covers the project");
+  assert.equal(await panel.isBackupVerified(), true);
+
+  await store.deleteSnapshot(point.id);
+  store.state.snapshots = [];
+  assert.equal(await panel.isCurrentProjectBackedUp(), false, "a deleted point no longer counts");
+  assert.equal(await panel.isBackupVerified(), false);
+
+  await panel.createSnapshot(false, false, { reuse: true });
+  assert.equal(archiveCalls, 2, "the replace still builds a point");
+});
+
+test("a restore point removed behind the panel no longer suppresses a backup", async () => {
+  // Another tab or a failed write can remove the record while this session
+  // still remembers it. The stored-record check must notice.
+  let archiveCalls = 0;
+  const h = loadRestore({ projectFiles: { createArchive: async () => {
+    archiveCalls += 1;
+    return { blob: new Blob(["archive-" + archiveCalls]), projectName: "project",
+      assetCount: 0, fingerprint: "fp-" + archiveCalls };
+  } } });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+  const store = h.sandbox.__zoidiumRestoreParts.store;
+  const point = await panel.createSnapshot(false, false, { reuse: true });
+  assert.equal(await panel.isBackupVerified(), true);
+
+  // Remove the stored record but leave this session's known list untouched.
+  await store.deleteSnapshot(point.id);
+  assert.equal(await panel.isCurrentProjectBackedUp(), true, "the stale list still names it");
+  assert.equal(await panel.isBackupVerified(), false, "storage no longer has the record");
+  await panel.createSnapshot(false, false, { reuse: true });
+  assert.equal(archiveCalls, 2, "a new point is built");
+});
+
+test("deleting all restore points forgets the covered project", async () => {
+  let archiveCalls = 0;
+  const h = loadRestore({ projectFiles: { createArchive: async () => {
+    archiveCalls += 1;
+    return { blob: new Blob(["archive-" + archiveCalls]), projectName: "project",
+      assetCount: 0, fingerprint: "fp-" + archiveCalls };
+  } }, confirm: async () => true });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+  await panel.createSnapshot(false, false, { reuse: true });
+  assert.equal(await panel.isBackupVerified(), true);
+
+  const footer = h.panel.querySelector(".zoidium-restore-delete-footer").children[0];
+  footer.click();
+  await flush();
+
+  assert.equal(await panel.isCurrentProjectBackedUp(), false);
+  assert.equal(await panel.isBackupVerified(), false);
+});
+
+test("a write already in progress finishes, but nothing is built for the replacement", async () => {
+  // Continue without backup starts the open while the point is still pending.
+  // The archive that already started may finish, but the queued retry must not
+  // build a second archive for the replacement project.
+  let archiveCalls = 0, release;
+  const h = loadRestore({ projectFiles: { createArchive: async () => {
+    archiveCalls += 1;
+    if (archiveCalls === 1) await new Promise((resolve) => { release = resolve; });
+    return { blob: new Blob(["archive-" + archiveCalls]), projectName: "project",
+      assetCount: 0, fingerprint: "fp-" + archiveCalls };
+  } } });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+  const first = h.editor.project;
+
+  const pinned = panel.createSnapshot(false, false, { reuse: true, project: first });
+  await flush();
+  assert.equal(archiveCalls, 1, "the write started for the original project");
+  h.editor.project = { id: "replacement" };
+  release();
+
+  assert.ok(await pinned, "the running write is allowed to finish");
+  assert.equal(archiveCalls, 1, "no archive is built for the replacement");
+});
+
+test("a joined retry after that project is replaced builds nothing", async () => {
+  // Continue without backup can start the open while a point is still running.
+  // The join must not retry for the replacement project after the switch.
+  let archiveCalls = 0, release;
+  const h = loadRestore({ projectFiles: { createArchive: async () => {
+    archiveCalls += 1;
+    if (archiveCalls === 1) await new Promise((resolve) => { release = resolve; });
+    return { blob: new Blob(["archive-" + archiveCalls]), projectName: "project",
+      assetCount: 0, fingerprint: "fp-" + archiveCalls };
+  } } });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+  const first = h.editor.project;
+
+  const automatic = panel.createSnapshot(false, true);
+  await flush();
+  const pinned = panel.createSnapshot(false, false, { reuse: true, project: first });
+  await flush();
+  h.editor.project = { id: "replacement" };
+  release();
+  await automatic;
+
+  assert.equal(await pinned, null, "no point is created for the replacement");
+  assert.equal(archiveCalls, 1, "the replacement is never serialized");
+});
+
+test("a Restore click ignored while a restore runs reports what is running", async () => {  const h = await ignoredClickHarness();
   let release;
   h.editor.loadProject = () => new Promise((resolve) => { release = resolve; });
   const button = restoreButton(h);

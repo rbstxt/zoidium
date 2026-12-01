@@ -805,7 +805,9 @@
       })();
       editor._zoidiumTransitionPromise = operation;
       try { await operation; }
-      catch (error) { emitError(editor, error, null, function () { return editor.new(); }); }
+      catch (error) {
+        if (!shared.replacementCancelled(error)) emitError(editor, error, null, function () { return editor.new(); });
+      }
       finally { editor._zoidiumTransitionPromise = null; progress.finish(); }
     }
   }
@@ -887,15 +889,17 @@
           ...fileDiagnostics(file),
         });
       } catch (error) {
-        dispatch("zoidium:project-error", {
-          editor: editor,
-          error: error,
-          message: errorMessage(error, "Could not open the project."),
-          ...fileDiagnostics(file),
-          retry: function () { return editor.open(selectedFile); },
-          recoverable: isProjectDataError(error),
-          download: null,
-        });
+        if (!shared.replacementCancelled(error)) {
+          dispatch("zoidium:project-error", {
+            editor: editor,
+            error: error,
+            message: errorMessage(error, "Could not open the project."),
+            ...fileDiagnostics(file),
+            retry: function () { return editor.open(selectedFile); },
+            recoverable: isProjectDataError(error),
+            download: null,
+          });
+        }
       } finally {
         releaseTransition();
         editor._zoidiumTransitionPromise = null;

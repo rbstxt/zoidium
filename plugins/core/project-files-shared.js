@@ -318,8 +318,13 @@
     }
   }
 
-  function transitionBusy(editor, action) {
-    if (!editor._zoidiumTransitionPromise) return false;
+  // A cancelled replacement is an answer, not a failure: the current project
+  // was kept on purpose, so the paths do not report an error.
+  function replacementCancelled(error) {
+    return Boolean(error && error.zoidiumCancelled);
+  }
+
+  function transitionBusy(editor, action) {    if (!editor._zoidiumTransitionPromise) return false;
     // The running operation already shows its progress toast, which names
     // what it is doing; repeat it instead of stacking a second notice.
     if (editor._zoidiumTransitionProgress) editor._zoidiumTransitionProgress.show(true);
@@ -395,6 +400,7 @@
     EXPORT_BUSY_MESSAGE, isExportBusy, refuseDuringExport,
     captureDiskState, recordDiskSave, projectEdited, updateProjectDirty, diskUnsaved,
     prepareProject, slowStepQuestion, saveReadinessWait, transitionBusy, transitionProgress,
+    replacementCancelled,
     DEFAULT_PROJECT_NAME: DEFAULT_PROJECT_NAME,
     normalizeProjectName: normalizeProjectName,
     fileNameForProject: fileNameForProject,
