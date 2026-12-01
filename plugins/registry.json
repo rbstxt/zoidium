@@ -245,7 +245,7 @@
       "category": "scene",
       "name": "Text+",
       "author": "Zoidium",
-      "version": "35",
+      "version": "36",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "2D and 3D text",
@@ -256,14 +256,14 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/text-plus/manifest.json?v=35",
       "bundle": "./plugins/text-plus/bundle.json?v=35",
-      "integrity": "sha256-+HrqOSEjnLmHbXTUxxhFck17VNxfvC2zNMSQ8NSVgXk="
+      "integrity": "sha256-ge1RJJzZJbX5i2KjLxplpRXHTydxrpQ35wllpw5H+YU="
     },
     {
       "id": "expresstext-plus",
       "category": "scene",
       "name": "ExpressText+",
       "author": "DaviFX",
-      "version": "9",
+      "version": "10",
       "defaultEnabled": true,
       "itemCount": 11,
       "format": "3D text containers",
@@ -273,7 +273,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/expresstext-plus/manifest.json?v=9",
       "bundle": "./plugins/expresstext-plus/bundle.json?v=9",
-      "integrity": "sha256-N3UI641AkNeNt9gswzBuiRGQ9CijN7IrkrBPoGCk2mo="
+      "integrity": "sha256-qmc/Ixa2VZYtWiwLz3kuRIspHoE+5R2Q7Ggar44EsLg="
     },
     {
       "id": "particles-plus",
