@@ -93,6 +93,7 @@
       "./plugins/core/export-audio-trace.js",
       "./zoidium/direct-download.js",
       "./plugins/core/project-files-shared.js",
+      "./plugins/core/project-replace-backup.js",
       "./plugins/core/project-files.js",
       "./plugins/core/panel-fullscreen-shortcut.js",
       "./plugins/core/output-frame-approvals.js",

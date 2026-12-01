@@ -312,3 +312,50 @@ test("Enter on the focused cancel button leaves the choice to the button", async
   cancel.click();
   assert.equal(await promise, false);
 });
+
+test("choose offers one button per choice and resolves the chosen id", async () => {
+  const { api, document } = loadKit();
+  const promise = api.choose({
+    title: "Saving a restore point is taking longer than usual.",
+    message: "Pick one.",
+    choices: [
+      { id: "cancel", label: "Cancel" },
+      { id: "skip", label: "Continue without backup" },
+      { id: "keep-waiting", label: "Keep waiting", primary: true },
+    ],
+  });
+  const win = confirmWindow(document);
+  const buttons = footerButtons(win);
+  assert.deepEqual(buttons.map((button) => button.textContent), [
+    "Cancel",
+    "Continue without backup",
+    "Keep waiting",
+  ]);
+  assert.ok(buttons[2].classList.contains("primary"), "the primary choice is styled");
+  buttons[1].click();
+  assert.equal(await promise, "skip");
+  assert.equal(win.removed, true);
+});
+
+test("closing a choice dialog resolves null", async () => {
+  const { api, document } = loadKit();
+  const promise = api.choose({
+    message: "Pick one.",
+    choices: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+  });
+  const win = confirmWindow(document);
+  api.getWindow(win.dataset.windowId).close();
+  assert.equal(await promise, null);
+});
+
+test("an aborted choice signal resolves null", async () => {
+  const { api } = loadKit();
+  const controller = new AbortController();
+  const promise = api.choose({
+    message: "Pick one.",
+    choices: [{ id: "a", label: "A" }],
+    signal: controller.signal,
+  });
+  controller.abort();
+  assert.equal(await promise, null);
+});

@@ -34,6 +34,7 @@ test("the assembled surface keeps every public member", () => {
   assert.deepEqual(Object.keys(api).sort(), [
     "acquirePreview",
     "attachSearchFilter",
+    "choose",
     "closeWindows",
     "confirm",
     "controls",

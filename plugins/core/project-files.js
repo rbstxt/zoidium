@@ -751,28 +751,19 @@
     };
   }
 
+  // The restore-point rules live in project-replace-backup.js: skip a point
+  // when nothing would be lost, join a running one, and bound the wait.
+  var replaceBackup = PZ.zoidium.projectReplaceBackup && PZ.zoidium.projectReplaceBackup.create({
+    getProjectRevision: getProjectRevision,
+    getProjectName: getProjectName,
+    diskUnsaved: shared.diskUnsaved,
+    errorMessage: errorMessage,
+    assertProjectUnchanged: assertProjectUnchanged,
+  });
+
   async function backupBeforeReplace(editor, reason) {
-    var expected = { project: editor.project, revision: getProjectRevision(editor), name: getProjectName(editor) };
-    var panel = global.__zoidiumRestoreParts && global.__zoidiumRestoreParts.panel;
-    try {
-      if (!panel || typeof panel.createSnapshot !== "function") throw new Error("restore-point storage is not ready");
-      await panel.createSnapshot(false, false, { reuse: true });
-    } catch (error) {
-      // A full storage quota, a project too large for restore points or a
-      // Restore panel that failed to load must not lock the user into the
-      // current project. Ask instead.
-      if (!global.ZoidiumUI || typeof global.ZoidiumUI.confirm !== "function") throw error;
-      var proceed = await global.ZoidiumUI.confirm({
-        title: "Backup failed",
-        message: "The current project could not be backed up before " + reason + " (" +
-          errorMessage(error, "unknown error") + ").\nContinue without a backup?",
-        confirmLabel: "Continue without backup",
-        cancelLabel: "Keep current project",
-      });
-      if (!proceed) throw error;
-    }
-    assertProjectUnchanged(editor, expected);
-    return expected;
+    if (!replaceBackup) throw new Error("Restore-point backup support is unavailable.");
+    return replaceBackup.backupBeforeReplace(editor, reason);
   }
 
   function assertProjectUnchanged(editor, expected) {
@@ -791,7 +782,7 @@
       return newProjectWithBackup.call(this, arguments);
     };
     async function newProjectWithBackup(args) {
-      if (shared.transitionBusy(this)) return this._zoidiumTransitionPromise;
+      if (shared.transitionBusy(this, "create a new project")) return this._zoidiumTransitionPromise;
       if (!this.confirmIfDirty()) return;
       var editor = this;
       var previousProject = editor.project;
@@ -814,7 +805,9 @@
       })();
       editor._zoidiumTransitionPromise = operation;
       try { await operation; }
-      catch (error) { emitError(editor, error, null, function () { return editor.new(); }); }
+      catch (error) {
+        if (!shared.replacementCancelled(error)) emitError(editor, error, null, function () { return editor.new(); });
+      }
       finally { editor._zoidiumTransitionPromise = null; progress.finish(); }
     }
   }
@@ -839,12 +832,12 @@
   editorPrototype.open = function (selectedFile) {
     var editor = this;
     if (shared.refuseDuringExport(editor)) return;
-    if (shared.transitionBusy(editor)) return editor._zoidiumTransitionPromise;
+    if (shared.transitionBusy(editor, "open another project")) return editor._zoidiumTransitionPromise;
     if (!editor.confirmIfDirty()) return;
 
     async function loadFile(file) {
       if (!file) return;
-      if (shared.transitionBusy(editor)) return editor._zoidiumTransitionPromise;
+      if (shared.transitionBusy(editor, "open another project")) return editor._zoidiumTransitionPromise;
       var releaseTransition;
       editor._zoidiumTransitionPromise = new Promise(function (resolve) { releaseTransition = resolve; });
       var progress = shared.transitionProgress(editor, "Opening project");
@@ -896,15 +889,17 @@
           ...fileDiagnostics(file),
         });
       } catch (error) {
-        dispatch("zoidium:project-error", {
-          editor: editor,
-          error: error,
-          message: errorMessage(error, "Could not open the project."),
-          ...fileDiagnostics(file),
-          retry: function () { return editor.open(selectedFile); },
-          recoverable: isProjectDataError(error),
-          download: null,
-        });
+        if (!shared.replacementCancelled(error)) {
+          dispatch("zoidium:project-error", {
+            editor: editor,
+            error: error,
+            message: errorMessage(error, "Could not open the project."),
+            ...fileDiagnostics(file),
+            retry: function () { return editor.open(selectedFile); },
+            recoverable: isProjectDataError(error),
+            download: null,
+          });
+        }
       } finally {
         releaseTransition();
         editor._zoidiumTransitionPromise = null;

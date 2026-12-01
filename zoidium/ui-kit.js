@@ -162,6 +162,72 @@
     return promise;
   }
 
+  // Question dialog with one button per choice, for answers that do not fit
+  // two buttons. options: { title, message, choices: [{ id, label, variant,
+  // danger }], signal }. Resolves the chosen id, or null when the dialog is
+  // dismissed (Escape, the close button, or the aborted signal). The last
+  // choice is the primary action; a choice marked `danger` carries the danger
+  // style, and the first choice is focused.
+  function choose(options) {
+    var config = options || {};
+    var choices = (config.choices || []).filter(function (item) {
+      return item && item.id != null && item.label;
+    });
+    var settled = false;
+    var win = null;
+    var resolvePromise = function () {};
+    var promise = new Promise(function (resolve) { resolvePromise = resolve; });
+    function done(value) {
+      if (settled) return;
+      settled = true;
+      resolvePromise(value);
+      if (win) win.close();
+    }
+    confirmCounter += 1;
+    var signal = config.signal;
+    if (signal && signal.aborted) {
+      done(null);
+      return promise;
+    }
+    if (signal && typeof signal.addEventListener === "function") {
+      signal.addEventListener("abort", function () { done(null); }, { once: true });
+    }
+    win = openWindow({
+      id: "choose-" + confirmCounter + "-" + Date.now().toString(36),
+      title: config.title || "Choose an action",
+      placement: "center",
+      width: 400,
+      height: 200,
+      minWidth: 320,
+      minHeight: 110,
+      resizable: false,
+      maximizable: false,
+      collapsible: false,
+      popout: false,
+      className: "zoidium-confirm zoidium-choose",
+      mount: function (body, mounted) {
+        var text = note(config.message || "").element;
+        text.classList.add("zoidium-confirm-message");
+        body.appendChild(text);
+        mounted.setFooter(choices.map(function (item) {
+          return {
+            title: item.label,
+            variant: item.danger ? "danger" : (item.primary ? "primary" : undefined),
+            onClick: function () { done(item.id); },
+          };
+        }));
+      },
+      onClose: function () { done(null); },
+    });
+    if (!win) {
+      done(null);
+      return promise;
+    }
+    var baseClamp = win._clamp.bind(win);
+    win._clamp = function () { baseClamp(); };
+    return promise;
+  }
+
   // Every part is required: a missing part is a fatal startup error, just
   // like a missing UI kit was before the split.
   var builder = global.ZoidiumUIBuilder || {};
@@ -188,6 +254,7 @@
     attachSearchFilter: builder.panels.attachSearchFilter,
     createButton: builder.panels.createButton,
     confirm: confirm,
+    choose: choose,
     openWindow: builder.windows.openWindow,
     openMenu: builder.menus.openMenu,
     registerMenuExtension: builder.menus.registerExtension,

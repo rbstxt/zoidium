@@ -321,6 +321,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "project-replace-backup",
+      "source": "./plugins/core/project-replace-backup.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "project-files",
       "source": "./plugins/core/project-files.js",
       "phase": "pre-init"

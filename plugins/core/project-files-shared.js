@@ -295,9 +295,40 @@
     };
   }
 
-  function transitionBusy(editor) {
-    if (!editor._zoidiumTransitionPromise) return false;
+  // The project operation a click would have to wait for. Restore sets only a
+  // label; Open and New also show a progress toast.
+  function transitionDescription(editor) {
+    var progress = editor && editor._zoidiumTransitionProgress;
+    return (progress && progress.title) ||
+      (editor && editor._zoidiumTransitionLabel) ||
+      "A project operation";
+  }
+
+  function notifyBusy(editor, action) {
+    try {
+      global.dispatchEvent(new CustomEvent("zoidium:notification", {
+        detail: {
+          title: "Already working",
+          message: transitionDescription(editor) + " is still running. Wait for it to finish, then " +
+            (action || "try again") + ".",
+        },
+      }));
+    } catch (_error) {
+      // A failed notification must not change what the operation does.
+    }
+  }
+
+  // A cancelled replacement is an answer, not a failure: the current project
+  // was kept on purpose, so the paths do not report an error.
+  function replacementCancelled(error) {
+    return Boolean(error && error.zoidiumCancelled);
+  }
+
+  function transitionBusy(editor, action) {    if (!editor._zoidiumTransitionPromise) return false;
+    // The running operation already shows its progress toast, which names
+    // what it is doing; repeat it instead of stacking a second notice.
     if (editor._zoidiumTransitionProgress) editor._zoidiumTransitionProgress.show(true);
+    else notifyBusy(editor, action);
     return true;
   }
 
@@ -308,6 +339,7 @@
     var begin = Date.now();
     var timer = global.setTimeout(function () { progress.show(false); }, 300);
     var progress = {
+      title: title,
       show: function (repeated) {
         visible = true;
         global.__zoidiumRestoreParts?.toasts?.showToast({
@@ -368,6 +400,7 @@
     EXPORT_BUSY_MESSAGE, isExportBusy, refuseDuringExport,
     captureDiskState, recordDiskSave, projectEdited, updateProjectDirty, diskUnsaved,
     prepareProject, slowStepQuestion, saveReadinessWait, transitionBusy, transitionProgress,
+    replacementCancelled,
     DEFAULT_PROJECT_NAME: DEFAULT_PROJECT_NAME,
     normalizeProjectName: normalizeProjectName,
     fileNameForProject: fileNameForProject,
