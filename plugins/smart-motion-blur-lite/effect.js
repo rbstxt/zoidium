@@ -52,9 +52,9 @@ function removeLegacyResolutionPatch(){
 function createRuntime(){
   const material=new THREE.ShaderMaterial({vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:effect._zoidiumGetAsset("text",root+"shaders/reconstruct.glsl"),uniforms:{tCurrent:uniform(null),tFlow:uniform(null),uvScale:v2(),resolution:v2(),levelSize:v2(),strength:uniform(.5)},blending:THREE.NoBlending,premultipliedAlpha:true,depthTest:false,depthWrite:false});
   const analysisCopy=ZoidiumPluginApis.gl.createCopyPass(THREE);analysisCopy.material.blending=THREE.NoBlending;
-  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlas:null,pairedStorage:null,retryStorage:null,texture:null,current:null,previous:null,cache:null};
+  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlases:null,pairedStorage:null,texture:null,current:null,previous:null,cache:null};
 }
-function clearTargets(runtime){runtime.analysisAtlas?.dispose();runtime.analysisAtlas=null;runtime.pairedStorage=null;runtime.retryStorage=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
+function clearTargets(runtime){for(const atlas of runtime.analysisAtlases?.values()||[])atlas.dispose();runtime.analysisAtlases=null;runtime.pairedStorage=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
 function equal(a,b){if(!a||!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
 function readImage(renderer,target,storage,width,height){
   if(target.texture.type!==THREE.UnsignedByteType)throw new Error("Motion reference input must be an RGBA8 compositor target");
@@ -99,33 +99,48 @@ function draw(renderer,write,read){
     runtime.inputToken=null;
   }else if(!reusable){
   if(!plan.exact&&effect._smbAsync)effect._smbAsync.stats.fallbacks=(effect._smbAsync.stats.fallbacks||0)+1;
-  // The atlas holds whichever analysis size this frame uses, so a retried pair
-  // never reallocates between the coarse and the finer sample.
-  const atlasW=retry?retry.width:iw,atlasH=retry?retry.height:ih;
-  if(iw!==w||ih!==h){
-    if(!runtime.analysisAtlas||runtime.analysisAtlas.width!==atlasW||runtime.analysisAtlas.height!==atlasH*2){
-      runtime.analysisAtlas?.dispose();
-      runtime.analysisAtlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,atlasW,atlasH*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+  // One atlas per analysis size, keyed by size, and only for the sizes the
+  // current plan can use. A still pair must read the finer inputs to prove it
+  // is still, so that comparison is the only finer work it pays for; a frame
+  // whose coarse field is nonzero never allocates the finer size at all.
+  const atlases=runtime.analysisAtlases||(runtime.analysisAtlases=new Map());
+  const allowed=new Set([iw+"x"+ih,retry?retry.width+"x"+retry.height:""]);
+  for(const [size,atlas] of atlases)if(!allowed.has(size)){atlas.dispose();atlases.delete(size);}
+  function ensureAtlas(aw,ah){
+    const key=aw+"x"+ah;
+    let atlas=atlases.get(key);
+    if(!atlas){
+      atlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,aw,ah*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+      atlases.set(key,atlas);
     }
+    return atlas;
   }
   // Two identically sized viewports preserve the original copy shader's UV
-  // interpolation. Scissored clears protect the other image in the atlas.
+  // interpolation. A size is sampled at most once per draw, so a cache check
+  // and the retry that follows share one fresh readback instead of reading it
+  // twice.
+  const sampled=new Map();
   function pairFor(size){
+    const memo=sampled.get(size.width+"x"+size.height);
+    if(memo)return memo;
     const aw=size.width,ah=size.height;
+    let pair;
     if(aw===w&&ah===h){
       runtime.current=readImage(renderer,read,runtime.current);runtime.previous=readImage(renderer,previous,runtime.previous);
-      return {current:crop(runtime.current,read.width,aw,ah),previous:crop(runtime.previous,previous.width,aw,ah)};
+      pair={current:crop(runtime.current,read.width,aw,ah),previous:crop(runtime.previous,previous.width,aw,ah)};
+    }else{
+      const atlas=ensureAtlas(aw,ah);atlas.scissorTest=true;
+      const pass=runtime.analysisCopy;pass.renderToScreen=false;pass.uniforms.uvOffset.value.set(0,0);pass.uniforms.opacity.value=1;
+      atlas.viewport.set(0,0,aw,ah);atlas.scissor.set(0,0,aw,ah);
+      pass.uniforms.uvScale.value.copy(uv);pass.render(renderer,atlas,read,true);
+      atlas.viewport.set(0,ah,aw,ah);atlas.scissor.set(0,ah,aw,ah);
+      pass.uniforms.uvScale.value.set(w/previous.width,h/previous.height);pass.render(renderer,atlas,previous,true);
+      runtime.pairedStorage=readImage(renderer,atlas,runtime.pairedStorage,aw,ah*2);
+      const bytes=aw*ah*4;
+      pair={current:runtime.pairedStorage.subarray(0,bytes),previous:runtime.pairedStorage.subarray(bytes,bytes*2)};
     }
-    const atlas=runtime.analysisAtlas;atlas.scissorTest=true;
-    const pass=runtime.analysisCopy;pass.renderToScreen=false;pass.uniforms.uvOffset.value.set(0,0);pass.uniforms.opacity.value=1;
-    atlas.viewport.set(0,0,aw,ah);atlas.scissor.set(0,0,aw,ah);
-    pass.uniforms.uvScale.value.copy(uv);pass.render(renderer,atlas,read,true);
-    atlas.viewport.set(0,ah,aw,ah);atlas.scissor.set(0,ah,aw,ah);
-    pass.uniforms.uvScale.value.set(w/previous.width,h/previous.height);pass.render(renderer,atlas,previous,true);
-    const key=aw===iw&&ah===ih?"pairedStorage":"retryStorage";
-    runtime[key]=readImage(renderer,atlas,runtime[key],aw,ah*2);
-    const bytes=aw*ah*4;
-    return {current:runtime[key].subarray(0,bytes),previous:runtime[key].subarray(bytes,bytes*2)};
+    sampled.set(size.width+"x"+size.height,pair);
+    return pair;
   }
   const cache=runtime.cache,coarse=pairFor(plan);
   let field=null,finer=null,used=plan;
@@ -133,8 +148,10 @@ function draw(renderer,write,read){
     cache.sensitivity===c.sensitivity&&equal(cache.current,coarse.current)&&equal(cache.previous,coarse.previous)){
     field=cache.field;finer=cache.finer;
     // A retried field also depends on the finer inputs, which the coarse bytes
-    // cannot identify. Key it to that exact frame pair as well.
-    if(field&&finer&&retry&&!effect._smbAnalysisRetry.identicalPair(finer,pairFor(retry))){field=null;finer=null;}
+    // cannot identify: a still pair and a pair that only moves at 1/4 have the
+    // same coarse bytes. Compare each stored image with its own fresh
+    // counterpart before reusing the entry.
+    if(field&&finer&&retry&&!effect._smbAnalysisRetry.samePair(finer,pairFor(retry))){field=null;finer=null;}
   }
   if(!field){
     const choice=effect._smbAnalysisRetry.choose(plan,retry,coarse,size=>pairFor(size),

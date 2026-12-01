@@ -29,6 +29,14 @@ function identicalPair(pair) {
   return Boolean(pair) && sameBytes(pair.current, pair.previous);
 }
 
+// Two reads of two frame pairs are the same pair only when each image matches
+// its own counterpart. Comparing a pair with itself would accept any fresh
+// frame whose images differ from each other, which is exactly the moving pair
+// the coarse level cannot tell apart.
+function samePair(a, b) {
+  return Boolean(a) && Boolean(b) && sameBytes(a.current, b.current) && sameBytes(a.previous, b.previous);
+}
+
 // `coarse` is the already sampled pair at `plan`. `sample(plan)` returns
 // {current, previous} and `estimate(pair, plan)` returns a motion field.
 function choose(plan, retry, coarse, sample, estimate) {
@@ -48,4 +56,4 @@ async function chooseAsync(plan, retry, sample, estimate) {
   return { field: await estimate(finer, retry), plan: retry, finer };
 }
 
-module.exports = { choose, chooseAsync, identicalPair, isZeroField, sameBytes };
+module.exports = { choose, chooseAsync, identicalPair, isZeroField, sameBytes, samePair };

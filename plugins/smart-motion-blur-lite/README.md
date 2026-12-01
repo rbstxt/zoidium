@@ -37,7 +37,19 @@ At 1/8, the analysis input can be small enough to sample a moving shape at the
 same centres in both frames. The inputs then look identical and the motion
 field is zero. When that happens, the analysis repeats once at the 1/4 size.
 The two finer inputs are compared first, so a still frame keeps the zero field
-and runs no second estimate.
+and runs no second estimate. A still pair and a pair that only moves at 1/4
+share the same coarse bytes, so a cached field is reused only when both of its
+images match the fresh pair; the finer pair is part of that check.
+
+The retry also costs nothing when it cannot help. The coarse pair is read once
+per draw and reused by the cache check and by the retry. The analysis buffer is
+allocated at the coarse size and the 1/4 buffer is created only when a retry
+actually samples it, so a frame with a nonzero coarse field never pays for the
+larger allocation.
+
+The worker preview keeps the requested Quality level in its cache entry as well
+as the level it analysed at. A 1/4 request and a 1/8 request therefore cannot
+answer each other, even for the same frame pair.
 
 Projects store the Quality value with the effect. `qualityPresetVersion` is 2
 for projects saved by this build. Projects saved before it store 0 (Full) or 1
