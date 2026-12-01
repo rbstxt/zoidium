@@ -245,7 +245,7 @@
       "category": "scene",
       "name": "Text+",
       "author": "Zoidium",
-      "version": "35",
+      "version": "37",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "2D and 3D text",
@@ -254,16 +254,16 @@
       "description": "Adds per-character animation and 3D face materials to Text, plus advanced 3D bevel controls.",
       "credits": "Credits: DaviFX",
       "zoidiumOnly": true,
-      "manifest": "./plugins/text-plus/manifest.json?v=35",
-      "bundle": "./plugins/text-plus/bundle.json?v=35",
-      "integrity": "sha256-+HrqOSEjnLmHbXTUxxhFck17VNxfvC2zNMSQ8NSVgXk="
+      "manifest": "./plugins/text-plus/manifest.json?v=37",
+      "bundle": "./plugins/text-plus/bundle.json?v=37",
+      "integrity": "sha256-ms++mQx+l9zJlQVC4U14GjZdTLpA/MBrmAtow7P5e3M="
     },
     {
       "id": "expresstext-plus",
       "category": "scene",
       "name": "ExpressText+",
       "author": "DaviFX",
-      "version": "9",
+      "version": "12",
       "defaultEnabled": true,
       "itemCount": 11,
       "format": "3D text containers",
@@ -271,9 +271,9 @@
       "color": "#b2704f",
       "description": "Tracks separate 3D text letters and drives them with Shake, Plain, Random, Formula, Delay, Spline, Orbit, Repeater, Twist, Wrap and Voronoi effectors.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/expresstext-plus/manifest.json?v=9",
-      "bundle": "./plugins/expresstext-plus/bundle.json?v=9",
-      "integrity": "sha256-N3UI641AkNeNt9gswzBuiRGQ9CijN7IrkrBPoGCk2mo="
+      "manifest": "./plugins/expresstext-plus/manifest.json?v=12",
+      "bundle": "./plugins/expresstext-plus/bundle.json?v=12",
+      "integrity": "sha256-3Q8HnevCcFtoAkJ+3J5+ONXcX/6H93rJRAWrw/mJHok="
     },
     {
       "id": "particles-plus",

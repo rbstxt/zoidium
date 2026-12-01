@@ -2,7 +2,7 @@
 
 // Plain-text ancestor walks stay free: with no live Text+ or ExpressText+
 // object, a 3D Text update must not read parentObject at all; with ancestors
-// present the collectors must return exactly today's layers.
+// present the collectors must return the layers in scene order.
 
 require("./migrate-test-apis.js").ensureMainRealmApis();
 const assert = require("node:assert/strict");
@@ -217,7 +217,7 @@ test("nested Text+ ancestors collect outermost first and stop at the scene", () 
   assert.equal(textPlusCount(), 0);
 });
 
-test("ExpressText+ inside Text+ still yields no express layers", () => {
+test("ExpressText+ and Text+ collect their own ancestors in either order", () => {
   const plus = textPlusFactory("zoidium:text-plus/text-plus")();
   const box = T.createExpressObjectClass(PZ, T.getExpressDefinitions()[0]);
   const boxInstance = new box();
@@ -230,7 +230,13 @@ test("ExpressText+ inside Text+ still yields no express layers", () => {
     boxInstance.parentObject = plus;
     plus.parentObject = null;
     link(text, group, counter());
-    assert.deepEqual(T.collectExpressObjects(text), [], "defers to Text+");
+    assert.deepEqual(T.collectExpressObjects(text), [boxInstance]);
+    assert.deepEqual(textPlusUtils.collectTextPlusObjects(text), [plus]);
+
+    link(group, plus, counter());
+    plus.parentObject = boxInstance;
+    boxInstance.parentObject = null;
+    assert.deepEqual(T.collectExpressObjects(text), [boxInstance]);
     assert.deepEqual(textPlusUtils.collectTextPlusObjects(text), [plus]);
   } finally {
     boxInstance.unload();

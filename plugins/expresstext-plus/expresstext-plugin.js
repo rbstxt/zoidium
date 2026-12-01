@@ -15,7 +15,8 @@ const { EFFECTOR_KINDS, EFFECTOR_NAMES, EFFECTOR_ORDER, EFFECTOR_TYPES, createCo
 const { installSectionRow, markSections, recoverSectionValues, uninstallSectionRow, watchSections } = require("./expresstext-section-values.js");
 const { collectExpressObjects, expressContainerOf, expressStackOf, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressTextCenter, lettersScopeOf, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
 const { installSplitCommand, runSplitTextIntoLetters, shouldOfferSplit, splitLetterPlacements, splitLetterUnits } = require("./expresstext-split.js");
-const { applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, restoreExpressRendering, retainNativeGeometry, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering } = require("./expresstext-render.js");
+const { applyLetterTransform, buildExpressRendering, containerLetterRun, containerTexts, disposeExpressRendering, eulerParts, geometryTriangleArrays, getSplitState, layoutLetterCount, letterRunFor, ownTransformOf, prepareSharedExpressTransform, restoreExpressRendering, retainNativeGeometry, sourceExtrudeOptions, syncExpressRendering, textWorldOf, throughParent, updateExpressRendering, usesExpressGeometry } = require("./expresstext-render.js");
+const { withExpressUpdate } = require("./expresstext-run.js");
 
 /* ------------------------------------------------- container + patching */
 
@@ -368,6 +369,13 @@ function createExpressObjectClass(PZ, definition) {
       } catch (_hook) {}
     }
 
+    update(frame) {
+      // The container scopes one frame's plans and prepared layouts so the
+      // connected run prepares each text once per update, not once per pair.
+      if (!this.zoidiumExpressTextObject) return super.update(frame);
+      return withExpressUpdate(this, frame, () => super.update(frame));
+    }
+
     toJSON() {
       const data = super.toJSON();
       data.type = definition.type;
@@ -404,7 +412,7 @@ function installTextPatches(PZ) {
     const patchedUpdate = function (frame) {
       const out = originalUpdate.call(this, frame);
       try {
-        if (!patchedUpdate.__expressTextPlusAlive) return out;
+        if (!state.PZ || !patchedUpdate.__expressTextPlusAlive) return out;
         // Fast path: with no live ExpressText+ object or effector the
         // walk below would find nothing, so keep only the native update.
         // Stale split state still falls through to restore exactly once.
@@ -481,6 +489,15 @@ function restoreTextPatches() {
 
 /* ------------------------------------------------------------- activation */
 
+const expressTextRendering = {
+  tracks(text) {
+    return state.liveExpressCount > 0 && !!expressContainerOf(collectExpressObjects(text));
+  },
+  prepare: prepareSharedExpressTransform,
+  restore: restoreExpressRendering,
+  usesGeometry: usesExpressGeometry,
+};
+
 function activate(context) {
   if (state.PZ) return;
   const { PZ, window, object3d } = context || {};
@@ -502,6 +519,7 @@ function activate(context) {
     deactivate();
     throw new Error("ExpressText+ could not install its 3D Text bindings.");
   }
+  PZ.object3d.text.zoidiumExpressTextRendering = expressTextRendering;
   try {
     for (const definition of getExpressDefinitions()) {
       const ObjectClass = createExpressObjectClass(PZ, definition);
@@ -551,6 +569,8 @@ function activate(context) {
 }
 
 function deactivate() {
+  const text = state.PZ?.object3d?.text;
+  if (text?.zoidiumExpressTextRendering === expressTextRendering) delete text.zoidiumExpressTextRendering;
   try {
     if (typeof disposeSplitCommand === "function") disposeSplitCommand();
   } catch (_split) {}

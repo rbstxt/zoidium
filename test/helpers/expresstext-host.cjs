@@ -4,7 +4,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const {host} = require(path.join(ROOT, 'test/helpers/editor-identity-host.cjs'));
 const plugin = require(path.join(ROOT, 'plugins/expresstext-plus/expresstext.js'));
 const T = plugin._test;
-function fixture() {
+function fixture(beforeActivate) {
   const {PZ, THREE} = host();
   PZ.material.fnList.singlecolor = Promise.resolve(function () {
     this.load = function () { this.threeObj = new THREE.MeshBasicMaterial(); };
@@ -16,6 +16,7 @@ function fixture() {
   project.threeObj = new THREE.Object3D();
   project.objects = new PZ.objectList(project, PZ.object3d);
   project.children.push(project.objects);
+  beforeActivate?.(PZ, THREE);
   plugin.activate({PZ, window: {THREE}, object3d: {registerClass: () => () => {}}});
   const Container = T.createExpressObjectClass(PZ, T.getExpressDefinitions()[0]);
   const container = new Container();

@@ -1,0 +1,232 @@
+"use strict";
+
+// ExpressText+ connected letter run: the ordered Texts under one container,
+// their undeformed layouts, and the world placement each Text's render root
+// needs.
+
+const { LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, state } = require("./expresstext-constants.js");
+const { rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
+const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
+const { rawArray } = require("./expresstext-sections.js");
+const { numberValue, vector3 } = require("./expresstext-select.js");
+
+const activeUpdates = new WeakMap();
+
+// One container update is synchronous. Keep the per-frame plans and prepared
+// layouts only until its children finish, so same-frame edits and outliner
+// moves are visible on the next draw.
+function withExpressUpdate(container, frame, update) {
+  const previous = activeUpdates.get(container);
+  const current = { frame, plans: new Map(), prepared: new Map() };
+  activeUpdates.set(container, current);
+  try {
+    return update();
+  } finally {
+    if (previous) activeUpdates.set(container, previous);
+    else activeUpdates.delete(container);
+  }
+}
+
+function expressUpdateOf(container, frame) {
+  const update = activeUpdates.get(container);
+  return update && Object.is(update.frame, frame) ? update : undefined;
+}
+
+// Ordered Text objects under a container (outliner order, descending
+// through plain Group wrappers): the connected letter run. Texts count
+// wherever they sit — directly under the container or nested in groups.
+// Nested ExpressText+ containers and effector instances have their own scope.
+// Saved/array-like lists normalize via rawArray.
+function containerTexts(container) {
+  const out = [];
+  const visited = new Set();
+  const walk = (node, depth) => {
+    if (!node || depth > MAX_ANCESTOR_DEPTH || visited.has(node)) return;
+    visited.add(node);
+    let kids = [];
+    try {
+      kids = rawArray(node.objects);
+    } catch (_kids) {
+      return;
+    }
+    for (const child of kids) {
+      if (!child || visited.has(child)) continue;
+      if (child.zoidiumExpressTextObject || child.zoidiumExpressEffector) continue;
+      if (child.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) continue;
+      if (child.font && child.font.font3d && child.properties && "text" in Object(child.properties)) {
+        out.push(child);
+        continue;
+      }
+      walk(child, depth + 1);
+    }
+  };
+  try {
+    walk(container, 0);
+  } catch (_texts) {}
+  return out;
+}
+
+// A Text object's own placement for its render root (and for measuring
+// its letters in world space). Reads at the given frame so keyframed
+// text motion carries.
+function ownTransformOf(object, frame) {
+  const props = (object && object.properties) || {};
+  const order = propertyValue(props.rotationOrder, frame, "XYZ");
+  return {
+    position: vector3(propertyValue(props.position, frame, [0, 0, 0]), [0, 0, 0]),
+    rotation: vector3(propertyValue(props.rotation, frame, [0, 0, 0]), [0, 0, 0]),
+    eulerOrder: PZ_EULER_ORDERS.has(order) ? order : "XYZ",
+    scale: vector3(propertyValue(props.scale, frame, [1, 1, 1]), [1, 1, 1]),
+  };
+}
+
+// Compose a child transform through its parent wrapper (XYZ convention,
+// like the rest): scale the offset, spin it, then translate.
+function throughParent(parent, child) {
+  const scaled = [
+    child.position[0] * parent.scale[0],
+    child.position[1] * parent.scale[1],
+    child.position[2] * parent.scale[2],
+  ];
+  const spun = rotateEulerXYZ(scaled, parent.rotation);
+  return {
+    position: [
+      parent.position[0] + spun[0],
+      parent.position[1] + spun[1],
+      parent.position[2] + spun[2],
+    ],
+    rotation: [
+      parent.rotation[0] + child.rotation[0],
+      parent.rotation[1] + child.rotation[1],
+      parent.rotation[2] + child.rotation[2],
+    ],
+    eulerOrder: child.eulerOrder,
+    scale: [
+      parent.scale[0] * child.scale[0],
+      parent.scale[1] * child.scale[1],
+      parent.scale[2] * child.scale[2],
+    ],
+  };
+}
+
+// A text's world placement for its render root: its own transform
+// composed through any Group wrappers up to (excluding) the ExpressText
+// container. Reads at the given frame so keyframed motion carries.
+function textWorldOf(textObject, frame) {
+  let world = ownTransformOf(textObject, frame);
+  try {
+    let current = getAncestorObject(textObject);
+    for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
+      if (current.zoidiumExpressTextObject === true) break;
+      if (current.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) break;
+      world = throughParent(ownTransformOf(current, frame), world);
+      current = getAncestorObject(current);
+    }
+  } catch (_ancestors) {}
+  return world;
+}
+
+// Letter count from the live layout, so a Text whose glyphs are not built yet
+// still consumes its indices (missing glyphs keep their slot downstream).
+function layoutLetterCount(textObject, frame) {
+  try {
+    const font = textObject && textObject.font && textObject.font.font3d;
+    const data = font && font.data;
+    if (!data) return 0;
+    const props = (textObject && textObject.properties) || {};
+    const rawText = propertyValue(props.text, frame, "");
+    const rawSize = propertyValue(props.size, frame, [20, 3]);
+    const size = Array.isArray(rawSize) ? numberValue(rawSize[0], 20) : 20;
+    const spacing = propertyValue(props.spacing, frame, 0);
+    const layout = getExpressLayout(String(rawText == null ? "" : rawText), data, size, spacing);
+    const units = layout && layout.units;
+    return Array.isArray(units) ? units.length : 0;
+  } catch (_layout) {
+    return 0;
+  }
+}
+
+function extentOf(bases) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const base of bases) {
+    if (!Array.isArray(base) || !Number.isFinite(base[0])) continue;
+    if (base[0] < lo) lo = base[0];
+    if (base[0] > hi) hi = base[0];
+  }
+  return hi > lo ? { lo, hi } : null;
+}
+
+function letterOrder(total) {
+  return Array.from({ length: total }, (_, index) => index);
+}
+
+// Build the undeformed layout in outliner order. Missing glyphs still
+// occupy a position in the connected run.
+function collectLetterRun(texts, frame, entriesOf) {
+  const bases = [];
+  const starts = [];
+  const counts = [];
+  const byText = new Map();
+  for (const text of texts) {
+    const entries = entriesOf(text);
+    const selfStart = bases.length;
+    const selfCount = layoutLetterCount(text, frame) || state.splitStates.get(text)?.entries?.length || 0;
+    const selfWorld = textWorldOf(text, frame);
+    byText.set(text, { selfStart, selfCount, selfWorld });
+    starts.push(selfStart);
+    counts.push(selfCount);
+    for (let index = 0; index < selfCount; index += 1) bases.push(null);
+    for (const entry of entries || []) {
+      if (entry?.base && entry.index >= 0 && entry.index < selfCount) {
+        bases[selfStart + entry.index] = worldBaseOf(entry.base, selfWorld);
+      }
+    }
+  }
+  const total = bases.length;
+  return { byText, connected: { total, order: letterOrder(total), starts, counts, bases, extent: extentOf(bases) } };
+}
+
+function runForText(layout, text, perText, frame) {
+  const self = layout.byText.get(text);
+  if (!self) {
+    return { ...layout.connected, selfStart: 0, selfCount: 0, selfWorld: textWorldOf(text, frame) };
+  }
+  if (!perText) return { ...layout.connected, ...self };
+  const { selfStart, selfCount, selfWorld } = self;
+  const bases = layout.connected.bases.slice(selfStart, selfStart + selfCount);
+  return {
+    total: selfCount,
+    order: letterOrder(selfCount),
+    starts: [0],
+    counts: [selfCount],
+    bases,
+    extent: extentOf(bases),
+    selfStart: 0,
+    selfCount,
+    selfWorld,
+  };
+}
+
+function readLetterRun(container, text, entries, frame, sharedEntries, perText) {
+  const texts = text ? containerTexts(container) : [];
+  if (text && !texts.includes(text)) texts.push(text);
+  const layout = collectLetterRun(texts, frame, current => current === text
+    ? entries
+    : sharedEntries?.get(current) || state.splitStates.get(current)?.entries);
+  return runForText(layout, text, perText, frame);
+}
+
+function containerLetterRun(container, text, entries, frame, sharedEntries) {
+  return readLetterRun(container, text, entries, frame, sharedEntries, false);
+}
+
+function letterRunFor(container, text, entries, frame, sharedEntries) {
+  return readLetterRun(container, text, entries, frame, sharedEntries,
+    lettersScopeOf(container, frame) === LETTERS_SCOPE_PER_TEXT);
+}
+
+module.exports = {
+  collectLetterRun, containerLetterRun, containerTexts, expressUpdateOf, layoutLetterCount,
+  letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent, withExpressUpdate,
+};
