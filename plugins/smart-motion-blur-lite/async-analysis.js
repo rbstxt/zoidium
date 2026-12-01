@@ -1,5 +1,7 @@
 "use strict";
 
+const selection=require("./analysis-retry.js");
+
 // Execute the existing estimator unchanged in a dedicated worker. The result
 // belongs to two exact captured inputs; it is never a previous-frame shortcut.
 function createWorker(getAsset, root) {
@@ -70,40 +72,56 @@ function create(effect,THREE,PZ,root) {
     return {previous:previous.stamp,current:current.stamp,renderer,w,h,sensitivity};
   }
   async function run(frame,context,settings){
-    const plan=settings.plan;
+    const plan=settings.plan,retry=settings.retry;
     if(disposed||!plan||plan.exact||!settings.enabled||!settings.sensitivity||!settings.strength||(frame<0&&settings.trackFrame!==1))return;
     const compositor=context?.frameSamplerRoot||context?.compositor;
     const host=PZ.zoidium?.temporal?.frameSamplerRuntimes?.get(compositor);
     const prepared=host?.prepared?.get(effect),renderer=compositor?.renderer;
     const key=token(renderer,prepared?.samples,settings.sensitivity);
     if(!key||key.w<6||key.h<6||plan.width>key.w||plan.height>key.h)return;
-    if(same(key,result?.token)&&result.level===plan.level&&result.width===plan.width&&result.height===plan.height){stats.reused++;return;}
+    // The retry only helps when the finer inputs fit in the rendered frame.
+    const finer=retry&&retry.width<=key.w&&retry.height<=key.h?retry:null;
+    const spread=size=>Boolean(size)&&Boolean(result)&&result.level===size.level&&result.width===size.width&&result.height===size.height;
+    if(same(key,result?.token)&&(spread(plan)||spread(finer))){stats.reused++;return;}
     analyzingFrame=frame;
     const epoch=generation,samples=prepared.samples.slice(),aw=plan.width,ah=plan.height;
     check(context,epoch);
     worker ||= createWorker(effect._zoidiumGetAsset.bind(effect),root);
-    if(!atlas||atlas.width!==aw||atlas.height!==ah*2){atlas?.dispose();atlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,aw,ah*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});}
+    // One atlas at the largest size this frame can analyse, so a retried pair
+    // never reallocates between the coarse and the finer sample.
+    const atlasW=finer?finer.width:aw,atlasH=finer?finer.height:ah;
+    if(!atlas||atlas.width!==atlasW||atlas.height!==atlasH*2){atlas?.dispose();atlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,atlasW,atlasH*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});}
     atlas.scissorTest=true;pass.renderToScreen=false;pass.uniforms.opacity.value=1;pass.uniforms.uvOffset.value.set(0,0);
-    // Current comes first, exactly as in the established synchronous atlas.
-    for(const [index,sample]of [[0,samples[1]],[1,samples[0]]]){
-      atlas.viewport.set(0,index*ah,aw,ah);atlas.scissor.set(0,index*ah,aw,ah);
-      pass.uniforms.uvScale.value.set(key.w/sample.target.width,key.h/sample.target.height);
-      pass.render(renderer,atlas,sample.target,true);
+    async function sample(size){
+      const width=size.width,height=size.height;
+      // Current comes first, exactly as in the established synchronous atlas.
+      for(const [index,sample]of [[0,samples[1]],[1,samples[0]]]){
+        atlas.viewport.set(0,index*height,width,height);atlas.scissor.set(0,index*height,width,height);
+        pass.uniforms.uvScale.value.set(key.w/sample.target.width,key.h/sample.target.height);
+        pass.render(renderer,atlas,sample.target,true);
+      }
+      await waitForGPU(renderer.context,()=>check(context,epoch));check(context,epoch);
+      const pixels=new Uint8Array(width*height*8),bytes=width*height*4,start=performance.now();
+      renderer.readRenderTargetPixels(atlas,0,0,width,height*2,pixels);stats.readbackMs=performance.now()-start;
+      // Current first, then previous, exactly as the worker reads them.
+      return {current:pixels.subarray(0,bytes),previous:pixels.subarray(bytes),pixels};
     }
-    await waitForGPU(renderer.context,()=>check(context,epoch));check(context,epoch);
-    const pixels=new Uint8Array(aw*ah*8),start=performance.now();renderer.readRenderTargetPixels(atlas,0,0,aw,ah*2,pixels);stats.readbackMs=performance.now()-start;
-    const field=await worker.estimate(pixels,aw,ah,settings.sensitivity,key.w,key.h);check(context,epoch);
+    const analysed=await selection.chooseAsync(plan,finer,size=>sample(size),
+      (pair,size)=>worker.estimate(pair.pixels,size.width,size.height,settings.sensitivity,key.w,key.h));
+    check(context,epoch);
+    if(analysed.plan!==plan)stats.retries=(stats.retries||0)+1;
     // The same scalar scaling and Float32 stores as the draw-time path.
-    const sx=(key.w-1)/(aw-1),sy=(key.h-1)/(ah-1);
+    const field=analysed.field,sx=(key.w-1)/(analysed.plan.width-1),sy=(key.h-1)/(analysed.plan.height-1);
     for(let i=0;i<field.data.length;i+=4){field.data[i]*=sx;field.data[i+1]*=sy;}
-    if(same(key,token(renderer,samples,settings.sensitivity))){result={token:key,level:plan.level,width:plan.width,height:plan.height,field};stats.jobs++;stats.workerMs=field.workerMs;}
+    if(same(key,token(renderer,samples,settings.sensitivity))){result={token:key,level:analysed.plan.level,width:analysed.plan.width,height:analysed.plan.height,field};stats.jobs++;stats.workerMs=field.workerMs;}
   }
   return {
     stats,
     prepare(frame,context,settings){const task=()=>run(frame,context,settings);const pending=queue.then(task);queue=pending.catch(()=>{});return pending;},
-    field(renderer,samples,sensitivity,w,h,plan){const key=token(renderer,samples,sensitivity);
-      return plan&&!plan.exact&&same(key,result?.token)&&key.w===w&&key.h===h&&
-        result.level===plan.level&&result.width===plan.width&&result.height===plan.height?result.field:null;},
+    field(renderer,samples,sensitivity,w,h,plan,retry){const key=token(renderer,samples,sensitivity);
+      if(!key||!result||!same(key,result.token)||key.w!==w||key.h!==h)return null;
+      const spread=size=>Boolean(size)&&!size.exact&&result.level===size.level&&result.width===size.width&&result.height===size.height;
+      return spread(plan)||spread(retry)?result.field:null;},
     invalidate(){generation++;result=null;},
     dispose(){disposed=true;generation++;result=null;worker?.dispose();atlas?.dispose();ZoidiumPluginApis.gl.disposePass(pass);},
   };

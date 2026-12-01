@@ -16,6 +16,12 @@ function analysisPlan(quality,width,height,exporting){
   const project=projectResolution();
   return effect._smbAnalysisPlan?effect._smbAnalysisPlan({quality,width,height,projectWidth:project?.[0],projectHeight:project?.[1],exporting}):null;
 }
+// 1/8 can sample a small moving shape identically in both frames. Its retry
+// analyses one level finer, once, and only when the coarsest field is zero.
+function retryPlan(quality,width,height,exporting){
+  const project=projectResolution();
+  return effect._smbRetryAnalysisPlan?effect._smbRetryAnalysisPlan({quality,width,height,projectWidth:project?.[0],projectHeight:project?.[1],exporting}):null;
+}
 function renderContext(){
   try{const contexts=PZ.zoidium?.temporal?.contexts,context=contexts?.[contexts.length-1];if(context?.compositor)return context;}catch(_error){}
   return null;
@@ -46,14 +52,15 @@ function removeLegacyResolutionPatch(){
 function createRuntime(){
   const material=new THREE.ShaderMaterial({vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:effect._zoidiumGetAsset("text",root+"shaders/reconstruct.glsl"),uniforms:{tCurrent:uniform(null),tFlow:uniform(null),uvScale:v2(),resolution:v2(),levelSize:v2(),strength:uniform(.5)},blending:THREE.NoBlending,premultipliedAlpha:true,depthTest:false,depthWrite:false});
   const analysisCopy=ZoidiumPluginApis.gl.createCopyPass(THREE);analysisCopy.material.blending=THREE.NoBlending;
-  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlas:null,pairedStorage:null,texture:null,current:null,previous:null,cache:null};
+  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlas:null,pairedStorage:null,retryStorage:null,texture:null,current:null,previous:null,cache:null};
 }
-function clearTargets(runtime){runtime.analysisAtlas?.dispose();runtime.analysisAtlas=null;runtime.pairedStorage=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
-function equal(a,b){if(!a||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
-function readImage(renderer,target,storage){
+function clearTargets(runtime){runtime.analysisAtlas?.dispose();runtime.analysisAtlas=null;runtime.pairedStorage=null;runtime.retryStorage=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
+function equal(a,b){if(!a||!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}
+function readImage(renderer,target,storage,width,height){
   if(target.texture.type!==THREE.UnsignedByteType)throw new Error("Motion reference input must be an RGBA8 compositor target");
-  if(!storage||storage.length!==target.width*target.height*4)storage=new Uint8Array(target.width*target.height*4);
-  renderer.readRenderTargetPixels(target,0,0,target.width,target.height,storage);return storage;
+  width=width||target.width;height=height||target.height;
+  if(!storage||storage.length!==width*height*4)storage=new Uint8Array(width*height*4);
+  renderer.readRenderTargetPixels(target,0,0,width,height,storage);return storage;
 }
 function crop(bytes,sourceW,w,h){if(sourceW===w&&bytes.length===w*h*4)return bytes;const result=new Uint8Array(w*h*4);for(let y=0;y<h;y++)result.set(bytes.subarray(y*sourceW*4,(y*sourceW+w)*4),y*w*4);return result;}
 function uploadField(runtime,field){
@@ -72,9 +79,11 @@ function draw(renderer,write,read){
   if(!previous)return copy();
   const w=Math.max(1,Math.round(read.width*uv.x)),h=Math.max(1,Math.round(read.height*uv.y));
   if(w<6||h<6||previous.width<w||previous.height<h)return copy();
-  const plan=analysisPlan(c.quality,w,h,drawingForExport(renderContext()));
+  const exporting=drawingForExport(renderContext());
+  const plan=analysisPlan(c.quality,w,h,exporting);
   if(!plan)return copy();
-  const iw=plan.width,ih=plan.height,atFrame=iw===w&&ih===h;
+  const retry=retryPlan(c.quality,w,h,exporting);
+  const iw=plan.width,ih=plan.height;
   // resolveFrameSamples validates the host's complete input revision before
   // returning a stamped sample. Within that revision the same exact current
   // frame has the same input. Reuse only its field, never an old color frame.
@@ -84,44 +93,66 @@ function draw(renderer,write,read){
     token&&token.stamp===sample.stamp&&token.target===previous&&token.frame===frame&&
     token.w===w&&token.h===h&&token.level===plan.level&&token.iw===iw&&token.ih===ih&&
     token.sensitivity===c.sensitivity&&token.uvX===uv.x&&token.uvY===uv.y&&token.renderer===renderer;
-  const asyncField=effect._smbAsync?.field(renderer,samples,c.sensitivity,w,h,plan);
+  const asyncField=effect._smbAsync?.field(renderer,samples,c.sensitivity,w,h,plan,retry);
   if(asyncField){
-    if(runtime.cache?.field!==asyncField){uploadField(runtime,asyncField);runtime.cache={w,h,level:plan.level,iw,ih,sensitivity:c.sensitivity,field:asyncField};}
+    if(runtime.cache?.field!==asyncField){uploadField(runtime,asyncField);runtime.cache={w,h,level:plan.level,iw,ih,sensitivity:c.sensitivity,current:null,previous:null,field:asyncField,finer:null};}
     runtime.inputToken=null;
   }else if(!reusable){
   if(!plan.exact&&effect._smbAsync)effect._smbAsync.stats.fallbacks=(effect._smbAsync.stats.fallbacks||0)+1;
-  if(!atFrame){
-    if(!runtime.analysisAtlas||runtime.analysisAtlas.width!==iw||runtime.analysisAtlas.height!==ih*2){
+  // The atlas holds whichever analysis size this frame uses, so a retried pair
+  // never reallocates between the coarse and the finer sample.
+  const atlasW=retry?retry.width:iw,atlasH=retry?retry.height:ih;
+  if(iw!==w||ih!==h){
+    if(!runtime.analysisAtlas||runtime.analysisAtlas.width!==atlasW||runtime.analysisAtlas.height!==atlasH*2){
       runtime.analysisAtlas?.dispose();
-      runtime.analysisAtlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,iw,ih*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+      runtime.analysisAtlas=ZoidiumPluginApis.gl.createRenderTarget(THREE,atlasW,atlasH*2,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
     }
-    // Two identically sized viewports preserve the original copy shader's UV
-    // interpolation. Scissored clears protect the other image in the atlas.
+  }
+  // Two identically sized viewports preserve the original copy shader's UV
+  // interpolation. Scissored clears protect the other image in the atlas.
+  function pairFor(size){
+    const aw=size.width,ah=size.height;
+    if(aw===w&&ah===h){
+      runtime.current=readImage(renderer,read,runtime.current);runtime.previous=readImage(renderer,previous,runtime.previous);
+      return {current:crop(runtime.current,read.width,aw,ah),previous:crop(runtime.previous,previous.width,aw,ah)};
+    }
     const atlas=runtime.analysisAtlas;atlas.scissorTest=true;
     const pass=runtime.analysisCopy;pass.renderToScreen=false;pass.uniforms.uvOffset.value.set(0,0);pass.uniforms.opacity.value=1;
-    atlas.viewport.set(0,0,iw,ih);atlas.scissor.set(0,0,iw,ih);
+    atlas.viewport.set(0,0,aw,ah);atlas.scissor.set(0,0,aw,ah);
     pass.uniforms.uvScale.value.copy(uv);pass.render(renderer,atlas,read,true);
-    atlas.viewport.set(0,ih,iw,ih);atlas.scissor.set(0,ih,iw,ih);
+    atlas.viewport.set(0,ah,aw,ah);atlas.scissor.set(0,ah,aw,ah);
     pass.uniforms.uvScale.value.set(w/previous.width,h/previous.height);pass.render(renderer,atlas,previous,true);
-    runtime.pairedStorage=readImage(renderer,atlas,runtime.pairedStorage);
-    const bytes=iw*ih*4;runtime.current=runtime.pairedStorage.subarray(0,bytes);runtime.previous=runtime.pairedStorage.subarray(bytes);
-  }else{
-    runtime.current=readImage(renderer,read,runtime.current);runtime.previous=readImage(renderer,previous,runtime.previous);
+    const key=aw===iw&&ah===ih?"pairedStorage":"retryStorage";
+    runtime[key]=readImage(renderer,atlas,runtime[key],aw,ah*2);
+    const bytes=aw*ah*4;
+    return {current:runtime[key].subarray(0,bytes),previous:runtime[key].subarray(bytes,bytes*2)};
   }
-  const current=crop(runtime.current,atFrame?read.width:iw,iw,ih),prior=crop(runtime.previous,atFrame?previous.width:iw,iw,ih),cache=runtime.cache;
-  if(!cache||cache.w!==w||cache.h!==h||cache.level!==plan.level||cache.iw!==iw||cache.ih!==ih||cache.sensitivity!==c.sensitivity||!equal(cache.current,current)||!equal(cache.previous,prior)){
-    const field=(plan.exact?effect._smbEstimator:effect._smbHalfEstimator).estimate(current,prior,iw,ih,c.sensitivity,w,h);
-    if(iw!==w||ih!==h){const sx=(w-1)/(iw-1),sy=(h-1)/(ih-1);for(let i=0;i<field.data.length;i+=4){field.data[i]*=sx;field.data[i+1]*=sy;}}
+  const cache=runtime.cache,coarse=pairFor(plan);
+  let field=null,finer=null,used=plan;
+  if(cache&&cache.w===w&&cache.h===h&&cache.level===plan.level&&cache.iw===iw&&cache.ih===ih&&
+    cache.sensitivity===c.sensitivity&&equal(cache.current,coarse.current)&&equal(cache.previous,coarse.previous)){
+    field=cache.field;finer=cache.finer;
+    // A retried field also depends on the finer inputs, which the coarse bytes
+    // cannot identify. Key it to that exact frame pair as well.
+    if(field&&finer&&retry&&!effect._smbAnalysisRetry.identicalPair(finer,pairFor(retry))){field=null;finer=null;}
+  }
+  if(!field){
+    const choice=effect._smbAnalysisRetry.choose(plan,retry,coarse,size=>pairFor(size),
+      (pair,size)=>(plan.exact?effect._smbEstimator:effect._smbHalfEstimator).estimate(pair.current,pair.previous,size.width,size.height,c.sensitivity,w,h));
+    field=choice.field;used=choice.plan;finer=choice.finer;
+    if(used.width!==w||used.height!==h){const sx=(w-1)/(used.width-1),sy=(h-1)/(used.height-1);for(let i=0;i<field.data.length;i+=4){field.data[i]*=sx;field.data[i+1]*=sy;}}
     uploadField(runtime,field);
-    const savedCurrent=cache?.current?.length===current.length?cache.current:new Uint8Array(current.length);
-    const savedPrevious=cache?.previous?.length===prior.length?cache.previous:new Uint8Array(prior.length);
-    savedCurrent.set(current);savedPrevious.set(prior);
-    runtime.cache={w,h,level:plan.level,iw,ih,sensitivity:c.sensitivity,current:savedCurrent,previous:savedPrevious,field};
+    const savedCurrent=cache?.current?.length===coarse.current.length?cache.current:new Uint8Array(coarse.current.length);
+    const savedPrevious=cache?.previous?.length===coarse.previous.length?cache.previous:new Uint8Array(coarse.previous.length);
+    savedCurrent.set(coarse.current);savedPrevious.set(coarse.previous);
+    runtime.cache={w,h,level:plan.level,iw,ih,sensitivity:c.sensitivity,current:savedCurrent,previous:savedPrevious,field,
+      finer:finer?{current:new Uint8Array(finer.current),previous:new Uint8Array(finer.previous)}:null};
   }
   runtime.inputToken={stamp:sample?.stamp,target:previous,frame,w,h,level:plan.level,iw,ih,sensitivity:c.sensitivity,uvX:uv.x,uvY:uv.y,renderer};
   }
-  // Every level reconstructs the full image from its motion field. A reduced
-  // field is scaled to the frame, so blur length stays proportional.
+  // Every level reconstructs the full image from its motion field. The field
+  // texture keeps the estimator's own dimensions, and a reduced field is scaled
+  // to the frame, so blur length stays proportional.
   const p=runtime.reconstruct,u=p.uniforms;u.tCurrent.value=read.texture;u.tFlow.value=runtime.texture;u.uvScale.value.copy(uv);u.resolution.value.set(w,h);u.levelSize.value.set(runtime.cache.field.width,runtime.cache.field.height);u.strength.value=c.strength;
   p.renderToScreen=effect.pass.renderToScreen;p.render(renderer,write,null,true);
 }
@@ -148,7 +179,10 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
       effect._smbCopy = ZoidiumPluginApis.gl.createCopyPass(THREE);
       effect._smbCopy.material.blending = THREE.NoBlending;
       const requireEstimator=ZoidiumPluginApis.modules.createRequire(effect._zoidiumGetAsset.bind(effect),{root});
-      effect._smbAnalysisPlan=requireEstimator("./analysis-mode.js").analysisPlan;
+      const analysisMode=requireEstimator("./analysis-mode.js");
+      effect._smbAnalysisPlan=analysisMode.analysisPlan;
+      effect._smbRetryAnalysisPlan=analysisMode.retryAnalysisPlan;
+      effect._smbAnalysisRetry=requireEstimator("./analysis-retry.js");
       effect._smbEstimator=requireEstimator("./estimator.js").createEstimator();
       effect._smbTooltips=requireEstimator("./tooltips.js").install(PZ,effect);
       effect._smbHalfEstimator=requireEstimator("./estimator.js").createSmoothEstimator();
@@ -183,7 +217,8 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
       const c=settings(frame),compositor=context?.frameSamplerRoot||context?.compositor,exporting=Boolean(context?.exportPolicy);
       effect._smbExporting=exporting;
       const plan=analysisPlan(c.quality,compositor?.readBuffer?.width,compositor?.readBuffer?.height,exporting);
-      try{ if(!exporting) await effect._smbAsync?.prepare(frame,context,Object.assign({},c,{plan})); }
+      const retry=retryPlan(c.quality,compositor?.readBuffer?.width,compositor?.readBuffer?.height,exporting);
+      try{ if(!exporting) await effect._smbAsync?.prepare(frame,context,Object.assign({},c,{plan,retry})); }
       catch(error){context?.exportPolicy?.check?.();if(error?.name==="AbortError")return;if(!effect._smbAsyncWarned){effect._smbAsyncWarned=true;console.warn("ZSMB asynchronous analysis unavailable; using the exact synchronous path.",error);}}
     },
     resize() { effect._smbAsync?.invalidate();if (effect._smbLite) clearTargets(effect._smbLite); },
@@ -198,7 +233,7 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
         ZoidiumPluginApis.gl.disposePass(runtime.analysisCopy);
       }
       ZoidiumPluginApis.gl.disposePass(effect._smbCopy);
-      effect._smbEstimator = effect._smbHalfEstimator = effect._smbAnalysisPlan = null;
+      effect._smbEstimator = effect._smbHalfEstimator = effect._smbAnalysisPlan = effect._smbRetryAnalysisPlan = effect._smbAnalysisRetry = null;
       effect._smbLite = effect._smbCopy = effect.pass = null;
     },
   },

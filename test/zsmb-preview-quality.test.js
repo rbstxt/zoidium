@@ -64,6 +64,7 @@ function propertyCollection(initial = {}) {
 function makeRequire() {
   return (name) => {
     if (name === "./analysis-mode.js") return require("../plugins/smart-motion-blur-lite/analysis-mode.js");
+    if (name === "./analysis-retry.js") return require("../plugins/smart-motion-blur-lite/analysis-retry.js");
     if (name === "./estimator.js") {
       return { createEstimator: () => ({ estimate() {} }), createSmoothEstimator: () => ({ estimate() {} }) };
     }

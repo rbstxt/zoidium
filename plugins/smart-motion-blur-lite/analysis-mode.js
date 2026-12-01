@@ -43,4 +43,17 @@ function analysisPlan({ quality, width, height, projectWidth, projectHeight, exp
   };
 }
 
-module.exports = { analysisPlan, qualityLevel, QUALITY_DIVISORS };
+// 1/8 analyses so few pixels that a small moving shape can land on the same
+// sample centres in both frames. The two analysis inputs are then identical,
+// every motion vector is zero, and the frame is reconstructed without blur.
+// Offer one retry at the next finer level for that level only.
+function retryAnalysisPlan(args) {
+  const plan = analysisPlan(args);
+  if (!plan || plan.exact || plan.level !== QUALITY_DIVISORS.length - 1) return null;
+  const retry = analysisPlan(Object.assign({}, args, { quality: plan.level - 1 }));
+  if (!retry || retry.exact) return null;
+  if (retry.width === plan.width && retry.height === plan.height) return null;
+  return retry;
+}
+
+module.exports = { analysisPlan, retryAnalysisPlan, qualityLevel, QUALITY_DIVISORS };

@@ -3,7 +3,7 @@
   "id": "smart-motion-blur-lite",
   "name": "ZSMB (beta 1.1)",
   "author": "Zoidium contributors",
-  "version": "52",
+  "version": "53",
   "kind": "native-fx",
   "description": "High-quality, lightweight optical flow & vector-based motion blur",
   "resources": [
@@ -16,6 +16,11 @@
       "id": "analysis-mode",
       "type": "text",
       "source": "/plugins/smart-motion-blur-lite/analysis-mode.js?v=52"
+    },
+    {
+      "id": "analysis-retry",
+      "type": "text",
+      "source": "/plugins/smart-motion-blur-lite/analysis-retry.js?v=52"
     },
     {
       "id": "estimator",
