@@ -381,12 +381,14 @@
     if (state.snapshotPromise) {
       // A pre-replace request joins the build that is already running instead
       // of queueing a second one behind it. It reports "nothing new" only when
-      // the running point covers the current content.
+      // the running point covers the current content; an edit made after that
+      // point started still gets its own point.
       if (!isAutomatic && reuse) {
-        return state.snapshotPromise.then(function (record) {
-          if (record || unchangedSinceLastBackup()) return null;
+        var joinRunning = function () {
+          if (unchangedSinceLastBackup()) return null;
           return createSnapshot(showResult, false, options);
-        });
+        };
+        return state.snapshotPromise.then(joinRunning, joinRunning);
       }
       // A manual request must not inherit the metadata and result UI of an
       // automatic snapshot already in flight. Queue one manual point behind

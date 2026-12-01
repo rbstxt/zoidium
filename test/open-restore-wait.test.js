@@ -176,6 +176,31 @@ test("a pre-replace backup joins a running automatic point instead of building a
   assert.equal(archiveCalls, 1, "no second archive build");
 });
 
+test("an edit made while the automatic point runs still gets its own pre-replace point", async () => {
+  let archiveCalls = 0, release, revision = 0;
+  const h = loadRestore({ projectFiles: {
+    getProjectRevision: () => revision,
+    createArchive: async () => {
+      archiveCalls += 1;
+      if (archiveCalls === 1) await new Promise((resolve) => { release = resolve; });
+      return { blob: new Blob(["archive"]), projectName: "project", assetCount: 0, fingerprint: "fp-" + archiveCalls };
+    },
+  } });
+  await flush();
+  const panel = h.sandbox.__zoidiumRestoreParts.panel;
+
+  const automatic = panel.createSnapshot(false, true);
+  await flush();
+  revision = 1;
+  const replacing = panel.createSnapshot(false, false, { reuse: true });
+  await flush();
+  release();
+  await automatic;
+
+  assert.ok(await replacing, "the edit after the automatic point started is kept");
+  assert.equal(archiveCalls, 2);
+});
+
 test("a Restore click ignored while a restore runs reports what is running", async () => {
   const h = await ignoredClickHarness();
   let release;
