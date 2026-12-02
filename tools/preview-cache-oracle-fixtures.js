@@ -417,8 +417,21 @@ async function compareFixture(fixture) {
     editor.playback.currentFrame = frame;
     viewport.__zoidiumPlayerPlusRenderOnce = true;
     viewport.lastFrame = NaN;
-    viewport._render();
+    try { viewport._render(); }
+    finally { viewport.__zoidiumPlayerPlusRenderOnce = false; }
     return viewport.lastFrame === frame ? pixels(pendingImage) : null;
+  }
+  function allowIdlePrefetch() {
+    const viewport = editor.mainViewport;
+    const paused = viewport.__zoidiumPlayerPlusPaused;
+    const disabled = cache.debug.prefetchDisabled;
+    // Allow the idle worker without restarting Player+'s animation loop.
+    viewport.__zoidiumPlayerPlusPaused = false;
+    cache.debug.prefetchDisabled = false;
+    return () => {
+      cache.debug.prefetchDisabled = disabled;
+      viewport.__zoidiumPlayerPlusPaused = paused;
+    };
   }
   async function draw(frame, capture, prepare = true) {
     const viewport = editor.mainViewport;
@@ -503,6 +516,7 @@ async function compareFixture(fixture) {
     const originalFetch = globalThis.fetch;
     let release, requested = 0;
     const pending = new Promise(resolve => { release = resolve; });
+    let restorePrefetch;
     globalThis.fetch = async function (input, ...args) {
       if (input !== url) return originalFetch.call(this, input, ...args);
       requested++;
@@ -514,7 +528,7 @@ async function compareFixture(fixture) {
       const asset = editor.project.assets.list[id];
       const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
       cache.debug.disabled = false;
-      cache.debug.prefetchDisabled = false;
+      restorePrefetch = allowIdlePrefetch();
       let incomplete, image;
       for (let attempt = 0; attempt < 50; attempt++) {
         incomplete = viewportDraw(0, true) || incomplete;
@@ -535,14 +549,14 @@ async function compareFixture(fixture) {
       release();
       await image.loading;
       if (!image.image.naturalWidth || image.zoidiumDecodeError) throw new Error("Deferred image failed to load");
-      cache.debug.prefetchDisabled = true;
+      restorePrefetch();
       const complete = await draw(0, false);
       if (complete.every((byte, i) => byte === incomplete[i])) throw new Error("Completing the deferred image did not change pixels");
       return complete;
     } finally {
       release();
       globalThis.fetch = originalFetch;
-      cache.debug.prefetchDisabled = true;
+      restorePrefetch?.();
     }
   }
   async function checkOpenComposition(main) {
@@ -561,21 +575,22 @@ async function compareFixture(fixture) {
     await load();
     equal(main.get(0), await draw(0, true), "retained Main before opening composition");
     const viewport = editor.mainViewport;
-    cache.debug.prefetchDisabled = false;
-    // The retained Main draw schedules the idle worker before the switch.
-    viewportDraw(0);
-    const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
-    switchTo(choice);
-    if (!PZ.precomp.isEditing(editor.project)) throw new Error("The composition did not stay open");
-    equal(open.get(0), await draw(0, false), "cold open composition");
-    if (open.get(0).every((byte, i) => byte === main.get(0)[i])) throw new Error("Main and the open composition draw the same pixels");
-    await assertRejected("A Precomp+ composition is open, so this timeline is not cached", open);
-    equal(open.get(0), viewportDraw(0), "open composition prefetch seed");
-    await pause(1650);
-    equal(open.get(1), viewportDraw(1), "open composition after idle prefetch");
-    if (cache.debug.stores !== stores || cache.debug.prefetched !== prefetched || cache.debug.hits !== hits ||
-        cache.debug.entries || viewport.__zoidiumOutputFrames.snapshot) throw new Error("Open composition produced cached frames");
-    cache.debug.prefetchDisabled = true;
+    const restorePrefetch = allowIdlePrefetch();
+    try {
+      // The retained Main draw schedules the idle worker before the switch.
+      viewportDraw(0);
+      const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
+      switchTo(choice);
+      if (!PZ.precomp.isEditing(editor.project)) throw new Error("The composition did not stay open");
+      equal(open.get(0), await draw(0, false), "cold open composition");
+      if (open.get(0).every((byte, i) => byte === main.get(0)[i])) throw new Error("Main and the open composition draw the same pixels");
+      await assertRejected("A Precomp+ composition is open, so this timeline is not cached", open);
+      equal(open.get(0), viewportDraw(0), "open composition prefetch seed");
+      await pause(1650);
+      equal(open.get(1), viewportDraw(1), "open composition after idle prefetch");
+      if (cache.debug.stores !== stores || cache.debug.prefetched !== prefetched || cache.debug.hits !== hits ||
+          cache.debug.entries || viewport.__zoidiumOutputFrames.snapshot) throw new Error("Open composition produced cached frames");
+    } finally { restorePrefetch(); }
     switchTo("main");
     if (PZ.precomp.isEditing(editor.project)) throw new Error("Main did not reopen");
     equal(main.get(0), await draw(0, true), "retained Main after closing composition");
@@ -624,7 +639,7 @@ async function compareFixture(fixture) {
       return post.call(this, job, ...args);
     };
     cache.debug.disabled = false;
-    cache.debug.prefetchDisabled = false;
+    const restorePrefetch = allowIdlePrefetch();
     const { hits, stores, prefetched } = cache.debug;
     try {
       let incomplete;
@@ -658,7 +673,7 @@ async function compareFixture(fixture) {
     } finally {
       heldResponse?.();
       Worker.prototype.postMessage = post;
-      cache.debug.prefetchDisabled = true;
+      restorePrefetch();
     }
   }
   if (fixture.environment) {
@@ -908,14 +923,15 @@ async function compareFixture(fixture) {
     cache.clear();
     await draw(0, true, !deferred);
     const before = cache.debug.prefetched;
-    cache.debug.prefetchDisabled = false;
     const viewport = editor.mainViewport;
-    viewport.__zoidiumPlayerPlusRenderOnce = true; viewport._render();
-    for (let attempt = 0; attempt < 400 && cache.debug.prefetched === before; attempt++) {
-      if (viewport.__zoidiumOutputFrames.unsupported) break;
-      await pause(8);
-    }
-    cache.debug.prefetchDisabled = true;
+    const restorePrefetch = allowIdlePrefetch();
+    try {
+      viewport._render();
+      for (let attempt = 0; attempt < 400 && cache.debug.prefetched === before; attempt++) {
+        if (viewport.__zoidiumOutputFrames.unsupported) break;
+        await pause(8);
+      }
+    } finally { restorePrefetch(); }
     // Let any in-flight capture finish before a seek invalidates its graph.
     while (viewport.__zoidiumOutputFrames.prefetching) await pause(8);
     if (cache.debug.prefetched > before) {
