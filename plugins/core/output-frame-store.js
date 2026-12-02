@@ -319,12 +319,27 @@
     if (kind === "layer" && type === 7 && PZ?.layer?.shape?.text?.propertyDefinitions) {
       return { childProperties: PZ.layer.shape.text.propertyDefinitions };
     }
+    const object3d = PZ?.object3d;
     if (kind === "object3d") {
-      if (type === 0) return { geometryProperties: {
-        customGeometry: PZ?.object3d?.shape?.propertyDefinitions?.customGeometry || assetField,
-      } };
-      if (type === 1) return PZ?.object3d?.text?.propertyDefinitions;
-      if (type === 4) return PZ?.object3d?.particles?.propertyDefinitions || { texture: assetField };
+      if (type === 0) {
+        return { geometryProperties: { customGeometry: object3d?.shape?.propertyDefinitions?.customGeometry || assetField } };
+      }
+      if (type === 1) return object3d?.text?.propertyDefinitions;
+      if (type === 4) return object3d?.particles?.propertyDefinitions || { texture: assetField };
+      if (type === 13) return { positioning: { customLayers: { layer1: assetField, layer2: assetField, layer3: assetField } } };
+    }
+    if (kind === "form") {
+      const form = object3d?.form?.instance;
+      if (form) return { base: form.baseDefinitions, particle: form.particleDefinitions,
+        layerMaps: form.layerMapDefinitions, audio: form.audioDefinitions };
+    }
+    if (kind === "particular") {
+      const system = object3d?.particular?.system;
+      if (system) return { particle: system.particleDefinitions, layerMaps: system.layerMapDefinitions, audio: system.audioDefinitions };
+    }
+    if (kind === "plexus") {
+      const object = object3d?.plexus?.object;
+      if (object) return { geometry: object.geometryDefinitions, effector: object.effectorDefinitions };
     }
     return storedFields[kind]?.get(type);
   }
@@ -435,11 +450,15 @@
       const definitions = savedPropertyDefinitions(kind, node.type, PZ);
       if (propertiesUseGif(node.properties, instance?.properties, definitions) ||
           node.customProperties?.some((property, index) =>
-            propertyUsesGif(property, instance?.customProperties?.[index]?.definition || property.type))) return true;
+            propertyUsesGif(property, instance?.customProperties?.[index]?.definition || property?.type))) return true;
 
-      const objectKind = kind === "layer" && node.type === 4 ? "object3d" : kind;
+      let objectKind = kind;
+      if (kind === "layer" && node.type === 4) objectKind = "object3d";
+      if (kind === "object3d" && (node.type === 12 || node.type === "zoidium:trapcode-suite/plexus")) objectKind = "plexus";
       return node.effects?.some((effect, index) => visit(effect, instance?.effects?.[index], "effect")) ||
         node.objects?.some((object, index) => visit(object, instance?.objects?.[index], objectKind)) ||
+        node.forms?.some((form, index) => visit(form, instance?.forms?.[index], "form")) ||
+        node.systems?.some((system, index) => visit(system, instance?.systems?.[index], "particular")) ||
         visit(node.material, instance?.material, "material") ||
         visit(node.frontMaterial, instance?.frontMaterials?.[0], "material") ||
         visit(node.sideMaterial, instance?.sideMaterials?.[0], "material");

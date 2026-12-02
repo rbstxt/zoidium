@@ -279,10 +279,15 @@ test("Layer Input can bring a disabled GIF track into the render graph", t => {
   assert.equal(s.key(), null, "a pinned shader input can still sample the GIF after a reorder");
 });
 
-test("stored compositions inspect wrapped and keyframed asset and Layer Input fields", () => {
+test("stored compositions inspect wrapped and keyframed asset and Layer Input fields", t => {
   const s = scene();
   s.plugins.push({ id: "gif-support", enabled: true });
   s.asset.filename = "moving.gif";
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = { property: { type: { ASSET: 8 } }, object3d: { form: { instance: {
+    particleDefinitions: { texture: { type: 8 }, label: { type: 7 } },
+  } } } };
   const gif = { enabled: false, _zoidiumLayerInputId: "gif", clips: [
     { object: { type: 3, properties: { childProperties: { image: "one" } } } },
   ] };
@@ -290,9 +295,11 @@ test("stored compositions inspect wrapped and keyframed asset and Layer Input fi
   const image = { type: 3, properties: { childProperties: { image: null } } };
   const input = { type: { type: 9, _zoidiumLayerSource: true }, properties: { name: "track:id:gif" }, value: "" };
   const shader = { type: 1, customProperties: [input] };
+  const particle = { label: "one" };
   const comp = { comp: { id: "nested" }, data: [{ clips: [
     { properties: { name: { keyframes: [{ value: "one" }] } }, object: image },
     { object: { type: 2, objects: [], effects: [{ type: 0, objects: [shader] }] } },
+    { object: { type: 4, objects: [{ type: "zoidium:trapcode-suite/form", forms: [{ properties: { particle } }] }] } },
   ] }] };
   s.project.media.push(comp);
   Object.assign(s.sequence.videoTracks[0].clips[0].object, { type: 2, compId: "nested" });
@@ -305,6 +312,9 @@ test("stored compositions inspect wrapped and keyframed asset and Layer Input fi
   image.properties.childProperties.image = null;
   input.keyframes = [{ frame: 11, value: { value: "track:id:gif" } }];
   assert.equal(s.key(), null, "Layer Input keyframes contribute dependencies");
+  delete input.keyframes;
+  particle.texture = { value: "one" };
+  assert.equal(s.key(), null, "registered asset metadata identifies the Form texture");
 });
 
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
