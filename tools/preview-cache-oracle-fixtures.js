@@ -473,7 +473,11 @@ async function compareFixture(fixture) {
     for (const frame of [11, 37, 11]) {
       editor.playback.currentFrame = frame;
       await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
-      const bytes = viewportDraw(frame);
+      let bytes = viewportDraw(frame);
+      if (cache.usage().reason?.includes("validation is deferred")) {
+        await pause(1550);
+        bytes = viewportDraw(frame);
+      }
       if (!bytes) throw new Error("Rejected frame did not draw live");
       if (references) equal(references.get(frame), bytes, "live rejection at " + frame);
       if (!cache.usage().reason?.split("; ").includes(reason)) throw new Error("Unexpected rejection: " + cache.usage().reason);
