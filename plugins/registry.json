@@ -26,14 +26,14 @@
       "id": "core",
       "name": "Zoidium Core",
       "author": "Zoidium",
-      "version": "185",
+      "version": "186",
       "visibility": "hidden",
       "alwaysEnabled": true,
       "tagline": "Built-in core extensions",
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
-      "manifest": "./plugins/core/manifest.json?v=185",
-      "bundle": "./plugins/core/bundle.json?v=185",
-      "integrity": "sha256-fSlucNMZ6yCOi/Bl+Gnl7MxRQyV0xh2zN0pgNDdVmdc="
+      "manifest": "./plugins/core/manifest.json?v=186",
+      "bundle": "./plugins/core/bundle.json?v=186",
+      "integrity": "sha256-GF5vS3enRSFrtbI0Qcx3lIlj5qgL6qGNVIkQS3hHR9I="
     },
     {
       "id": "easing-plus",
@@ -87,16 +87,16 @@
       "category": "utilities",
       "name": "Player+",
       "author": "Zoidium",
-      "version": "25",
+      "version": "26",
       "defaultEnabled": true,
       "itemCount": 1,
       "format": "playback controls",
       "tagline": "Playback Quality Controls",
       "color": "#4f7dbf",
       "description": "Adds drawing pause, single-render, and preview quality controls to the playback bar.",
-      "manifest": "./plugins/player-plus/manifest.json?v=25",
-      "bundle": "./plugins/player-plus/bundle.json?v=25",
-      "integrity": "sha256-DH8pHN2Ul6S+LlCOltBneKVsBbLD7uFifYOdu4cgino="
+      "manifest": "./plugins/player-plus/manifest.json?v=26",
+      "bundle": "./plugins/player-plus/bundle.json?v=26",
+      "integrity": "sha256-qYvkERblq5bvQJifRumwmNPE3PozFHDfolbIrgdGX4o="
     },
     {
       "id": "asset-manager",
