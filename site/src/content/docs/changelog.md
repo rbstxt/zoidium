@@ -429,6 +429,25 @@ each line describes one visible change.
 
 ### Fixed
 
+- **Letters** set to **Across texts** now applies a finite ExpressText+ field
+  (Linear, Box, Sphere and the others) as one ramp across all the texts, in
+  the container's space, so the effect follows the field guide drawn in the
+  viewport. Before, each text measured the field from its own origin. Delay,
+  nested Groups and older effector objects follow the same rule. **Per text**
+  and an ExpressText+ with one text render as before.
+- Projects that use Material+, Shape+, Geometry+, Easing+, Particles+ or
+  Precomp+ now use the preview cache. Material+ node graphs, PBR+ environment
+  images and scene reflections, Shape+ vector text, an open Precomp+
+  composition and render-used animated GIFs keep drawing live, and the status
+  says why.
+- Pressing Space, clicking Play or scrubbing no longer makes playback skip the
+  frames already in the preview cache. The cache also starts filling by itself
+  after a project opens and after Undo or Redo, and idle caching continues
+  after a slow frame instead of stopping.
+- Playback no longer stores a frame past the end of the sequence, and the FPS
+  label no longer reports more cached frames than the sequence has. The
+  preview cache status no longer keeps saying that validation is deferred after
+  validation has run.
 - Opening, creating or restoring a project no longer waits on a restore point
   when nothing would be lost: a new untouched project, a project unchanged since
   it was saved or opened, or one the newest restore point already covers opens
