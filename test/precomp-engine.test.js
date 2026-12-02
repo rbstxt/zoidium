@@ -80,27 +80,30 @@ test("a pending composition prepare leaves another composition its full draw dep
 });
 
 for (const mode of ["direct", "with a native Composite"]) {
-  test(`the composition depth limit applies ${mode}`, async t => {
+  test(`the composition depth limit applies ${mode}`, async () => {
     const env = createEnvironment();
-    t.after(env.uninstall);
-    let compId;
-    for (let depth = 0; depth < 17; depth++) {
-      const id = "deep-" + depth;
-      const clip = clipJSON(0, 30, "Child", { compId });
-      if (mode !== "direct" && depth === 8) {
-        clip.object = { type: 2, properties: {}, effects: [], objects: [clip.object] };
+    try {
+      let compId;
+      for (let depth = 0; depth < 17; depth++) {
+        const id = "deep-" + depth;
+        const clip = clipJSON(0, 30, "Child", { compId });
+        if (mode !== "direct" && depth === 8) {
+          clip.object = { type: 2, properties: {}, effects: [], objects: [clip.object] };
+        }
+        addCompMedia(env, id, id, [{ type: 0, clips: [clip] }]);
+        compId = id;
       }
-      addCompMedia(env, id, id, [{ type: 0, clips: [clip] }]);
-      compId = id;
+      const root = addClip(env, 0, { start: 0, length: 30, compId }).object;
+      let leaf = root;
+      while (leaf.compId || leaf.objects?.length) {
+        leaf = leaf.compId ? leaf.nestedTracks()[0].clips[0].object : leaf.objects[0];
+      }
+      root.update(11);
+      await root.prepare(11, {});
+      assert.deepEqual({ draws: leaf.updates, prepares: leaf.prepares }, { draws: [], prepares: [] });
+    } finally {
+      env.uninstall();
     }
-    const root = addClip(env, 0, { start: 0, length: 30, compId }).object;
-    let leaf = root;
-    while (leaf.compId || leaf.objects?.length) {
-      leaf = leaf.compId ? leaf.nestedTracks()[0].clips[0].object : leaf.objects[0];
-    }
-    root.update(11);
-    await root.prepare(11, {});
-    assert.deepEqual({ draws: leaf.updates, prepares: leaf.prepares }, { draws: [], prepares: [] });
   });
 }
 
