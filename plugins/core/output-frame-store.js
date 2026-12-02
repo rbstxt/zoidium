@@ -258,6 +258,7 @@
       .map(media => [media.comp.id, media.data]));
     const trackIds = new Map(main.filter(track => track._zoidiumLayerInputId)
       .map(track => [track._zoidiumLayerInputId, track]));
+    const liveByTrack = new Map(main.map((track, index) => [track, live[index]]));
     const pending = new Set();
     const excludedBySolo = (track, tracks) => global.ZoidiumTrackSwitches?.excludedBySolo(track, tracks);
     main.forEach((track, index) => {
@@ -277,6 +278,29 @@
         } catch (_error) { /* A stale address cannot supply an image. */ }
       }
     }
+    const layerInput = global.PZ?.layerInput;
+    function includeLiveShaderSources(layer) {
+      if (!layer) return;
+      for (const effect of layer.effects || []) {
+        for (const property of effect.customProperties || []) {
+          if (!property.definition?._zoidiumLayerSource) continue;
+          const value = property.get();
+          if (typeof value !== "string" || !value.startsWith("track:") || value.startsWith("track:id:")) continue;
+          // A live legacy shader input can stay pinned after a reorder. Its
+          // serialized address can resolve differently in the private copy.
+          includeLayerInputTrack(layerInput.getSourceToken(effect, property));
+        }
+      }
+      if (layer.compId) {
+        const tracks = layer.nested || [];
+        for (const track of tracks) {
+          if (track.enabled === false || excludedBySolo(track, tracks)) continue;
+          for (const clip of track.clips) includeLiveShaderSources(clip.object);
+        }
+      } else {
+        for (const child of layer.objects || []) includeLiveShaderSources(child);
+      }
+    }
     function visit(node) {
       if (typeof node === "string") {
         if (keys.has(node)) return true;
@@ -294,7 +318,12 @@
     }
     // Scan authored clips rather than native reference counts. A disabled
     // track can still be sampled, and an unopened composition may own no wrappers.
-    for (const track of pending) if ((track.clips || []).some(visit)) return true;
+    for (const track of pending) {
+      if ((track.clips || []).some(visit)) return true;
+      if (layerInput?.getSourceToken) {
+        for (const clip of liveByTrack.get(track)?.clips || []) includeLiveShaderSources(clip.object);
+      }
+    }
     return false;
   }
 

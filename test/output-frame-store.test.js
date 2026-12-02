@@ -211,7 +211,7 @@ test("active Animated GIF keeps a referenced image live-only before and after de
   assert.equal(revision(), null, "the decoder record outlives the active plugin");
 });
 
-test("Layer Input can bring a disabled GIF track into the render graph", () => {
+test("Layer Input can bring a disabled GIF track into the render graph", t => {
   const s = scene();
   s.plugins.push({ id: "gif-support", enabled: true });
   s.asset.filename = "moving.gif";
@@ -231,6 +231,17 @@ test("Layer Input can bring a disabled GIF track into the render graph", () => {
   assert.equal(s.key(), null, "legacy addresses can also sample a disabled track");
   effect.properties.source = "";
   assert.ok(s.key());
+
+  // Custom shader properties can retain their positional token after the
+  // live Layer Input binding was pinned and the tracks were reordered.
+  const shaderInput = { definition: { _zoidiumLayerSource: true }, value: "track:[0,1,1]",
+    get() { return this.value; } };
+  active.clips[0].object.effects = [{ type: 1, customProperties: [shaderInput] }];
+  s.project.addressLookup = () => unrelated;
+  const saved = global.PZ;
+  t.after(() => { global.PZ = saved; });
+  global.PZ = { layerInput: { getSourceToken: (_consumer, property) => property === shaderInput ? "track:id:source" : "" } };
+  assert.equal(s.key(), null, "a pinned shader input can still sample the GIF after a reorder");
 });
 
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
