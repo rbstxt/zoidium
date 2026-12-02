@@ -56,8 +56,11 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     pushCommand() {}
     finishOperation() { this.operation = null; }
     discardOperation() { this.operation = null; }
-    undo() {}
-    redo() {}
+    undo() { this.applyUndo?.(); }
+    redo() { this.applyRedo?.(); }
+  }
+  class StaticProperty {
+    set(value) { this.parent.sequence.value = value; }
   }
   class Viewport {
     _render() {
@@ -68,7 +71,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
   }
   const temporalRuntimes = new Map();
   const PZ = { compositor: Compositor, ui: { viewport: Viewport, history: History },
-    project: Project, asset: class {},
+    project: Project, asset: class {}, property: { static: StaticProperty },
     zoidium: { getDebugPlugins: () => [], temporal: { frameSamplerRuntimes: temporalRuntimes,
       usesSingleEvaluation: () => false, registerExportCompositor() {} } } };
   const context = { drawingBufferWidth: 4, drawingBufferHeight: 4, getContextAttributes: () => ({ alpha: false }),
@@ -113,16 +116,18 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     window, PZ, THREE, performance: window.performance, console,
     setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id),
   };
-  for (const file of ["edit-signals", "output-frame-capture", "output-frame-cache"]) {
+  for (const file of ["edit-signals", "output-frame-capture", "output-frame-validation", "output-frame-cache"]) {
     vm.runInNewContext(fs.readFileSync(require.resolve("../../plugins/core/" + file + ".js"), "utf8"), sandbox);
   }
   function check() { for (const [id, fn] of Array.from(checks)) { checks.delete(id); fn(); } }
   async function idle() {
-    for (let i = 0; i < 8 && timers.size; i++) {
-      const [id, fn] = timers.entries().next().value;
-      timers.delete(id);
-      clock.now += 1600;
-      fn();
+    for (let i = 0; i < 12; i++) {
+      if (timers.size) {
+        const [id, fn] = timers.entries().next().value;
+        timers.delete(id);
+        clock.now += 1600;
+        fn();
+      }
       await flush();
     }
   }

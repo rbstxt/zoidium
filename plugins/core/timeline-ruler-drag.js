@@ -22,6 +22,7 @@
     var drag = timeline.timerule_drag;
     var ruler = timeline.timerule;
     if (!drag || !ruler || states.has(timeline)) return;
+    global.ZoidiumEditSignals?.markPlaybackControl(ruler);
 
     // Replace the native mouse and touch entry points with pointer events.
     // Clearing the flags also stops addElts() from restoring them.

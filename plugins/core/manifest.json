@@ -3,7 +3,7 @@
   "id": "core",
   "name": "Zoidium Core",
   "author": "Zoidium",
-  "version": "185",
+  "version": "186",
   "kind": "core",
   "visibility": "hidden",
   "alwaysEnabled": true,
@@ -353,6 +353,11 @@
     {
       "id": "output-frame-capture",
       "source": "./plugins/core/output-frame-capture.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "output-frame-validation",
+      "source": "./plugins/core/output-frame-validation.js",
       "phase": "pre-init"
     },
     {

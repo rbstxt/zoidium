@@ -156,6 +156,23 @@ test("a touch() without a project change keeps retained frames", async () => {
   assert.equal(h.api.debug.entries, 1);
   h.api.dispose();
 });
+test("a live property setter invalidates without an input event or history", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  await h.warm(); h.cool();
+  const property = new h.PZ.property.static();
+  property.parent = new h.PZ.project();
+  const epoch = h.editSignals.mutationEpoch;
+  property.set(4);
+  assert.equal(h.editSignals.mutationEpoch, epoch, "private project writes do not invalidate the editor");
+  property.parent = h.project;
+  property.set(4);
+  const hits = h.api.debug.hits;
+  h.viewport._render();
+  assert.equal(h.api.debug.hits, hits);
+  assert.equal(h.api.debug.entries, 0);
+});
+
 test("an open native operation keeps revalidating on every draw", async () => {
   const h = harness();
   await h.warm(); h.cool(); h.viewport._render();
@@ -446,6 +463,7 @@ test("a slow-to-serialize project draws live after input and during playback", a
   h.project.sequence.toJSON = function () { h.clock.now += 20; return toJSON.call(this); };
   await h.warm(); h.cool(); h.viewport._render();
   h.events.get("pointerdown")({ type: "pointerdown" });
+  h.events.get("pointerup")({ type: "pointerup" });
   h.cool(); h.viewport._render(); // Quiet and paused: validates once and measures the cost.
   assert.equal(h.api.debug.entries, 1);
   const serialized = h.counts.serialized;
@@ -460,6 +478,7 @@ test("a slow-to-serialize project draws live after input and during playback", a
   assert.match(h.api.usage().reason, /validation is deferred/);
 
   h.project.sequence.value = 2; // An edit only the serialization sees.
+  h.events.get("pointerup")({ type: "pointerup" });
   h.viewport.editor.playback.speed = 0;
   h.cool(); h.viewport._render();
   assert.equal(h.counts.serialized, serialized + 1, "validated once when paused and quiet");
@@ -495,6 +514,7 @@ for (const cost of [0, 170]) {
 test("one paused draw stores the current frame once preparation completes", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
   h.project.sequence.object.objects.push({ async prepare() { h.counts.prepared += 1; } });
   h.viewport._render();
   await flush();
@@ -507,18 +527,34 @@ test("one paused draw stores the current frame once preparation completes", asyn
 test("slow history edits rebuild the paused preview without another editor draw", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
   const toJSON = h.project.sequence.toJSON;
   h.project.sequence.toJSON = function () { h.clock.now += 170; return toJSON.call(this); };
   h.project.sequence.value = "edited";
   await h.warm(); h.cool();
-  for (const [operation, value] of [["undo", "original"], ["redo", "edited"]]) {
+  h.history.applyUndo = () => { h.project.sequence.value = "original"; };
+  h.history.applyRedo = () => { h.project.sequence.value = "edited"; };
+  for (const operation of ["undo", "redo"]) {
     const stores = h.api.debug.stores, validations = h.api.debug.validations;
     h.history[operation]();
-    h.project.sequence.value = value;
     await h.idle();
     assert.equal(h.api.debug.stores - stores, 1, operation);
     assert.equal(h.api.debug.validations - validations, 1, operation);
   }
+});
+
+test("Pause drawing prevents an automatic capture draw after resources settle", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  let finish;
+  h.project.sequence.loading = new Promise(resolve => { finish = resolve; });
+  h.viewport._render();
+  h.viewport.__zoidiumPlayerPlusPaused = true;
+  finish();
+  await flush(); await h.idle();
+  assert.equal(h.counts.live, 1);
+  assert.equal(h.api.debug.entries, 0);
+  assert.equal(h.timers.size, 0);
 });
 
 test("a slow first private render yields and prefetches the next frame", async t => {
