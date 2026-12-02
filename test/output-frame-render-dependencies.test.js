@@ -24,11 +24,11 @@ function host() {
   return context;
 }
 
-function installPrecomp(context) {
+function pluginLoader(context, directory) {
   const modules = new Map();
   function load(specifier) {
     if (!modules.has(specifier)) {
-      const file = "plugins/precomp-plus/" + specifier.slice(2);
+      const file = "plugins/" + directory + "/" + specifier.slice(2);
       const module = { exports: {} };
       modules.set(specifier, module);
       vm.runInContext("(function (module, exports, require, PZ) {\n" + read(file) + "\n})",
@@ -36,7 +36,11 @@ function installPrecomp(context) {
     }
     return modules.get(specifier).exports;
   }
-  load("./comps.js");
+  return load;
+}
+
+function installPrecomp(context) {
+  pluginLoader(context, "precomp-plus")("./comps.js");
   return context.PZ.precomp.install(null);
 }
 
@@ -52,7 +56,7 @@ async function loadProject(project, tracks, assets = {}, media = []) {
   await Promise.all(project.media.map(item => item.loading));
 }
 
-function installViewport(t, PZ, project, plugins, sample) {
+function installViewport(t, PZ, project, plugins, sample, renderSequence = PZ.compositor.prototype.renderSequence) {
   const h = harness({ prefetch: true });
   const previous = global.PZ;
   global.PZ = PZ;
@@ -67,7 +71,7 @@ function installViewport(t, PZ, project, plugins, sample) {
   function render(sequence, frame) {
     current = null;
     sequence.update(frame);
-    PZ.compositor.prototype.renderSequence.call({
+    renderSequence.call({
       _sequence: sequence, readBuffer: { width: 4 }, accumBuffers: [target, target], screenBuffers: [target, target],
       renderer: { clearTarget() {}, setClearColor() {} }, clear() {}, swapAccumBuffers() {},
       mixPass: { render() {} }, copyPass: { uniforms: { tDiffuse: {}, opacity: {} }, render() {} },
@@ -79,7 +83,10 @@ function installViewport(t, PZ, project, plugins, sample) {
     function sampleLayer(layer) { current = sample(layer) ?? current; }
     return current;
   }
-  h.Compositor.prototype.renderSequence = function (frame) { render(this.sequence, frame); };
+  h.Compositor.prototype.renderSequence = function (frame) {
+    (h.counts.privateFrames ||= []).push(frame);
+    render(this.sequence, frame);
+  };
   h.viewport.renderer.setTexture2D = texture => { destination = texture; };
   h.viewport.renderer.context.copyTexSubImage2D = () => { destination.sample = current; };
   h.viewport.editor.playback.currentFrame = 11;
@@ -160,7 +167,7 @@ test("a closed Precomp with a wrapped PBR+ graph stays live while a worker respo
   assert.equal(h.api.debug.stores, 0);
 });
 
-async function gifProject(t, { closed = false, withBox = false } = {}) {
+async function gifProject(t, { closed = false, withBox = false, unused = false } = {}) {
   const context = host(), { PZ } = context;
   if (closed) t.after(installPrecomp(context));
   const project = new PZ.project();
@@ -179,17 +186,17 @@ async function gifProject(t, { closed = false, withBox = false } = {}) {
   const image = clip({ type: 3, properties: { childProperties: { image: key } } }, 7);
   const assets = { [key]: { source: PZ.asset.source.FILE, sha256: key, filename: "animation.gif",
     file: new Blob([gifArrayBuffer()], { type: "image/gif" }) } };
-  const tracks = [track(closed ? precomp("gif") : image)];
+  const tracks = unused ? [] : [track(closed ? precomp("gif") : image)];
   if (withBox) {
     const material = fs.readFileSync(path.join(resources, "material/singlecolor.js"), "utf8");
     PZ.material.fnList.singlecolor = Promise.resolve(vm.runInContext("(function () {\n" + material + "\n})", context));
     tracks.unshift(track(clip({ type: 4, objects: [{ type: 6, objectType: 1 }, { type: 0, objectType: 1 }] })));
   }
   await loadProject(project, tracks, assets, closed ? [composition("gif", [track(image)], [key])] : []);
-  const imageTrack = project.sequence.videoTracks.at(-1);
-  const outer = imageTrack.clips[0].object;
+  const imageTrack = unused ? null : project.sequence.videoTracks.at(-1);
+  const outer = imageTrack?.clips[0].object;
   const live = closed ? outer.nestedTracks()[0].clips[0].object : outer;
-  return { PZ, project, imageTrack, live, release, disable };
+  return { context, PZ, project, imageTrack, live, release, disable, key, image };
 }
 
 for (const mode of ["during decode in Main", "during decode in a closed composition", "after a clip-local seek"]) {
@@ -246,5 +253,75 @@ test("a disabled GIF track permits a cache hit until it is enabled", native, asy
   assert.equal(imageTrack.layer, live);
   assert.match(h.api.usage().reason, /Animated GIF/);
   assert.equal(h.api.debug.stores, stores);
+  assert.equal(h.api.debug.hits, 1);
+});
+
+test("a grouped shader stays live-only when its pinned GIF track is muted and reordered", native, async t => {
+  const { context, PZ, project, imageTrack, live, release } = await gifProject(t, { withBox: true });
+  const nativeRender = PZ.compositor.prototype.renderSequence;
+  const layerInput = pluginLoader(context, "layer-input")("./layer-input.js");
+  const document = { createElement: () => ({ remove() {} }), getElementById: () => null, head: { appendChild() {} } };
+  layerInput.activate({ PZ, window: context, document, editor: { project } });
+  t.after(layerInput.deactivate);
+  const consumer = project.sequence.videoTracks[0];
+  imageTrack._zoidiumLayerInputId = "gif";
+  const other = new PZ.track.video();
+  other._zoidiumLayerInputId = "other";
+  project.sequence.videoTracks.push(other);
+  const box = consumer.clips[0].object;
+  const group = PZ.effect.create(0);
+  box.effects.push(group);
+  const token = "track:[0,1,1]";
+  group.load({ properties: {}, objects: [{ type: 1, properties: {
+    fragShader: "precision highp float; uniform sampler2D Input; varying vec2 vUvScaled; void main(){gl_FragColor=texture2D(Input,vUvScaled);}",
+  }, customProperties: [{ type: { custom: true, type: PZ.property.type.LIST, value: "", items: [],
+    _zoidiumLayerSource: true, _zoidiumShaderLayerSource: true, _zoidiumLayerInputMode: "source" },
+  properties: { name: "Input" }, value: token }] }] });
+  const shader = group.objects[0], input = shader.customProperties[0];
+  await shader.loading;
+  await box.objects[1].material.loading;
+  release();
+  await live.image.data.loading;
+  assert.equal(PZ.layerInput.getSourceToken(shader, input), "track:id:gif");
+  imageTrack.enabled = false;
+  other.enabled = false;
+  project.sequence.videoTracks.splice(1, 2, other, imageTrack);
+  project.sequence.ui.onTrackMoved.update();
+  PZ.layerInput.validateProject(project);
+  assert.equal(project.addressLookup([0, 1, 1]), other);
+  assert.equal(input.get(), token);
+  assert.equal(PZ.layerInput.getSourceToken(shader, input), "track:id:gif");
+  const { h } = installViewport(t, PZ, project, [{ id: "gif-support", enabled: true, version: "8" }], () => null, nativeRender);
+  await assertLiveOnly(h, /Animated GIF/);
+  assert.equal(h.counts.copies ?? 0, 0);
+  assert.equal(h.counts.privateFrames?.length ?? 0, 0);
+});
+
+test("a GIF asset key in a clip name permits a cache hit, but an Image property blocks caching", native, async t => {
+  const { PZ, project, key, image, release } = await gifProject(t, { withBox: true, unused: true });
+  t.after(release);
+  const boxClip = project.sequence.videoTracks[0].clips[0];
+  boxClip.properties.name.set(key);
+  const box = boxClip.object;
+  await box.objects[1].material.loading;
+  const plugins = [{ id: "gif-support", enabled: true, version: "8" }];
+  const sample = layer => layer === box ? layer.objects[1].threeObj.geometry.vertices.length : null;
+  const { h } = installViewport(t, PZ, project, plugins, sample);
+  await h.warm();
+  assert.equal(h.api.debug.stores, 1, h.api.usage().reason);
+  h.viewport._render();
+  assert.equal(h.api.debug.hits, 1);
+  assert.equal(h.counts.displayTextures.at(-1).sample, 8);
+
+  const imageTrack = new PZ.track.video();
+  project.sequence.videoTracks.push(imageTrack);
+  const imageClip = new PZ.clip.video(3);
+  imageTrack.clips.push(imageClip);
+  imageClip.load(image);
+  assert.equal(imageClip.object.imageProperties.image.get(), key);
+  h.api.touch();
+  h.viewport._render();
+  assert.match(h.api.usage().reason, /Animated GIF/);
+  assert.equal(h.api.debug.stores, 1);
   assert.equal(h.api.debug.hits, 1);
 });

@@ -240,6 +240,51 @@
     return null;
   }
 
+  // Stored compositions can contain effects and materials whose factories
+  // have yet to run. These fields are part of their serialized formats.
+  const assetPropertyType = 8;
+  const assetField = { type: assetPropertyType };
+  const layerInputFields = { source: { _zoidiumLayerSource: true }, sourceImage: assetField };
+  const storedFields = {
+    effect: new Map([
+      ["overlay", { texture: assetField }], ["displacementmap", { texture: assetField }], ["cubelut", { lut: assetField }],
+      ["layerinput", layerInputFields], ["layerinputdisplacement", layerInputFields], ["timedisplacement", layerInputFields],
+    ]),
+    material: new Map([
+      ["texture", { texture: assetField }], ["custom", { texture: assetField, normalMap: assetField }],
+      ["video", { video: assetField }], ["imageplus", { texture: assetField }],
+      ["matcap", { matcap: assetField }], ["uvcustom", { texture: assetField, normalMap: assetField }],
+      ["layersource", layerInputFields], ["pbrplus", {
+        texture: assetField, emissiveMap: assetField, roughnessMap: assetField, metalnessMap: assetField,
+        normalMap: assetField, alphaMap: assetField, environment: assetField,
+      }],
+    ]),
+  };
+
+  function savedPropertyDefinitions(kind, type, PZ) {
+    if (kind === "layer" && type === 3) {
+      return { childProperties: PZ?.layer?.image?.propertyDefinitions || { image: assetField } };
+    }
+    if (kind === "layer" && type === 7 && PZ?.layer?.shape?.text?.propertyDefinitions) {
+      return { childProperties: PZ.layer.shape.text.propertyDefinitions };
+    }
+    if (kind === "object3d") {
+      if (type === 0) return { geometryProperties: {
+        customGeometry: PZ?.object3d?.shape?.propertyDefinitions?.customGeometry || assetField,
+      } };
+      if (type === 1) return PZ?.object3d?.text?.propertyDefinitions;
+      if (type === 4) return PZ?.object3d?.particles?.propertyDefinitions || { texture: assetField };
+    }
+    return storedFields[kind]?.get(type);
+  }
+
+  function somePropertyValue(value, matches) {
+    if (typeof value === "string") return matches(value);
+    return !!value && typeof value === "object" &&
+      (somePropertyValue(value.value, matches) ||
+        (Array.isArray(value.keyframes) && value.keyframes.some(key => somePropertyValue(key?.value, matches))));
+  }
+
   function renderUsesGif(project, content, plugins) {
     const active = plugins.some(plugin => plugin.id === "gif-support" && plugin.enabled);
     const isGif = /\.gif([?#].*)?$/i;
@@ -260,6 +305,8 @@
       .map(track => [track._zoidiumLayerInputId, track]));
     const liveByTrack = new Map(main.map((track, index) => [track, live[index]]));
     const pending = new Set();
+    const PZ = global.PZ;
+    const assetType = PZ?.property?.type?.ASSET ?? assetPropertyType;
     const excludedBySolo = (track, tracks) => global.ZoidiumTrackSwitches?.excludedBySolo(track, tracks);
     main.forEach((track, index) => {
       if (live[index]?.enabled !== false && !excludedBySolo(live[index], live)) pending.add(track);
@@ -278,19 +325,22 @@
         } catch (_error) { /* A stale address cannot supply an image. */ }
       }
     }
-    const layerInput = global.PZ?.layerInput;
+    const layerInput = PZ?.layerInput;
+    function includeLiveEffectSources(effect) {
+      for (const property of effect.customProperties || []) {
+        if (!property.definition?._zoidiumLayerSource) continue;
+        const value = property.get();
+        if (typeof value !== "string" || !value.startsWith("track:") || value.startsWith("track:id:")) continue;
+        // A live legacy shader input can stay pinned after a reorder. Its
+        // serialized address can resolve differently in the private copy.
+        includeLayerInputTrack(layerInput.getSourceToken(effect, property));
+      }
+      for (const child of effect.objects || []) includeLiveEffectSources(child);
+    }
+
     function includeLiveShaderSources(layer) {
       if (!layer) return;
-      for (const effect of layer.effects || []) {
-        for (const property of effect.customProperties || []) {
-          if (!property.definition?._zoidiumLayerSource) continue;
-          const value = property.get();
-          if (typeof value !== "string" || !value.startsWith("track:") || value.startsWith("track:id:")) continue;
-          // A live legacy shader input can stay pinned after a reorder. Its
-          // serialized address can resolve differently in the private copy.
-          includeLayerInputTrack(layerInput.getSourceToken(effect, property));
-        }
-      }
+      for (const effect of layer.effects || []) includeLiveEffectSources(effect);
       if (layer.compId) {
         const tracks = layer.nested || [];
         for (const track of tracks) {
@@ -301,27 +351,55 @@
         for (const child of layer.objects || []) includeLiveShaderSources(child);
       }
     }
-    function visit(node) {
-      if (typeof node === "string") {
-        if (keys.has(node)) return true;
-        includeLayerInputTrack(node);
-        return false;
+    function propertyUsesGif(value, definition) {
+      if (definition?._zoidiumLayerSource) {
+        somePropertyValue(value, token => {
+          includeLayerInputTrack(token);
+          return false;
+        });
       }
-      if (!node || typeof node !== "object") return false;
-      if (node.type === 2 && node.compId) {
-        const tracks = (compositions.get(node.compId) || []).filter(track => track.type !== 1);
-        for (const track of tracks) {
-          if ((track.enabled === undefined || track.enabled) && !excludedBySolo(track, tracks)) pending.add(track);
+      return definition?.type === assetType && somePropertyValue(value, key => keys.has(key));
+    }
+    function propertiesUseGif(saved, properties, definitions) {
+      return Object.entries(saved || {}).some(([key, value]) => {
+        const property = properties?.[key], fallback = definitions?.[key];
+        const definition = property?.definition || fallback;
+        if (definition && ("type" in definition || definition._zoidiumLayerSource)) {
+          return propertyUsesGif(value, definition);
         }
+        return (fallback || (PZ?.propertyList && property instanceof PZ.propertyList)) &&
+          propertiesUseGif(value, property, fallback);
+      });
+    }
+    function visit(node, instance, kind) {
+      if (!node) return false;
+      if (kind === "layer" && node.type === 2 && node.compId) {
+        const tracks = (compositions.get(node.compId) || []).filter(track => track.type !== 1);
+        tracks.forEach((track, index) => {
+          const nested = instance?.nested?.[index];
+          if (nested && !liveByTrack.has(track)) liveByTrack.set(track, nested);
+          if ((track.enabled === undefined || track.enabled) && !excludedBySolo(track, tracks)) pending.add(track);
+        });
       }
-      return Object.values(node).some(visit);
+      const definitions = savedPropertyDefinitions(kind, node.type, PZ);
+      if (propertiesUseGif(node.properties, instance?.properties, definitions) ||
+          node.customProperties?.some((property, index) =>
+            propertyUsesGif(property, instance?.customProperties?.[index]?.definition || property.type))) return true;
+
+      const objectKind = kind === "layer" && node.type === 4 ? "object3d" : kind;
+      return node.effects?.some((effect, index) => visit(effect, instance?.effects?.[index], "effect")) ||
+        node.objects?.some((object, index) => visit(object, instance?.objects?.[index], objectKind)) ||
+        visit(node.material, instance?.material, "material") ||
+        visit(node.frontMaterial, instance?.frontMaterials?.[0], "material") ||
+        visit(node.sideMaterial, instance?.sideMaterials?.[0], "material");
     }
     // Scan authored clips rather than native reference counts. A disabled
     // track can still be sampled, and an unopened composition may own no wrappers.
     for (const track of pending) {
-      if ((track.clips || []).some(visit)) return true;
+      const instance = liveByTrack.get(track);
+      if (track.clips?.some((clip, index) => visit(clip.object, instance?.clips?.[index]?.object, "layer"))) return true;
       if (layerInput?.getSourceToken) {
-        for (const clip of liveByTrack.get(track)?.clips || []) includeLiveShaderSources(clip.object);
+        for (const clip of instance?.clips || []) includeLiveShaderSources(clip.object);
       }
     }
     return false;

@@ -244,6 +244,34 @@ test("Layer Input can bring a disabled GIF track into the render graph", t => {
   assert.equal(s.key(), null, "a pinned shader input can still sample the GIF after a reorder");
 });
 
+test("stored compositions inspect wrapped and keyframed asset and Layer Input fields", () => {
+  const s = scene();
+  s.plugins.push({ id: "gif-support", enabled: true });
+  s.asset.filename = "moving.gif";
+  const gif = { enabled: false, _zoidiumLayerInputId: "gif", clips: [
+    { object: { type: 3, properties: { childProperties: { image: "one" } } } },
+  ] };
+  s.sequence.videoTracks.push(gif);
+  const image = { type: 3, properties: { childProperties: { image: null } } };
+  const input = { type: { type: 9, _zoidiumLayerSource: true }, properties: { name: "track:id:gif" }, value: "" };
+  const shader = { type: 1, customProperties: [input] };
+  const comp = { comp: { id: "nested" }, data: [{ clips: [
+    { properties: { name: { keyframes: [{ value: "one" }] } }, object: image },
+    { object: { type: 2, objects: [], effects: [{ type: 0, objects: [shader] }] } },
+  ] }] };
+  s.project.media.push(comp);
+  Object.assign(s.sequence.videoTracks[0].clips[0].object, { type: 2, compId: "nested" });
+  assert.ok(s.key(), "clip and custom property names do not contribute dependencies");
+
+  image.properties.childProperties.image = { value: "one" };
+  assert.equal(s.key(), null, "wrapped Image references contribute dependencies");
+  image.properties.childProperties.image = { keyframes: [{ frame: 11, value: { value: "one" } }] };
+  assert.equal(s.key(), null, "Image keyframes contribute dependencies");
+  image.properties.childProperties.image = null;
+  input.keyframes = [{ frame: 11, value: { value: "track:id:gif" } }];
+  assert.equal(s.key(), null, "Layer Input keyframes contribute dependencies");
+});
+
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
   const s = scene();
   const object = s.sequence.videoTracks[0].clips[0].object;
