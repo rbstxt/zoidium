@@ -1,13 +1,14 @@
 "use strict";
 
 // ExpressText+ connected letter run: the ordered Texts under one container,
-// their undeformed layouts, and the world placement each Text's render root
-// needs.
+// their undeformed layouts, and the placement each Text's render root needs.
 
 const { LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, state } = require("./expresstext-constants.js");
+const { placementTrackKey } = require("./expresstext-delay-cache.js");
+const { mayUseSharedField } = require("./expresstext-eval.js");
 const { rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
 const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
-const { rawArray } = require("./expresstext-sections.js");
+const { customSections, rawArray } = require("./expresstext-sections.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
 
 const activeUpdates = new WeakMap();
@@ -33,11 +34,9 @@ function expressUpdateOf(container, frame) {
 }
 
 // Ordered Text objects under a container (outliner order, descending
-// through plain Group wrappers): the connected letter run. Texts count
-// wherever they sit — directly under the container or nested in groups.
-// Nested ExpressText+ containers and effector instances have their own scope.
-// Saved/array-like lists normalize via rawArray.
-function containerTexts(container) {
+// through Group wrappers). Nested ExpressText+ containers have their own
+// scope. An inline field can also include texts under legacy effectors.
+function containerTexts(container, includeEffectorTexts = false) {
   const out = [];
   const visited = new Set();
   const walk = (node, depth) => {
@@ -51,7 +50,7 @@ function containerTexts(container) {
     }
     for (const child of kids) {
       if (!child || visited.has(child)) continue;
-      if (child.zoidiumExpressTextObject || child.zoidiumExpressEffector) continue;
+      if (child.zoidiumExpressTextObject || (!includeEffectorTexts && child.zoidiumExpressEffector)) continue;
       if (child.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) continue;
       if (child.font && child.font.font3d && child.properties && "text" in Object(child.properties)) {
         out.push(child);
@@ -66,12 +65,13 @@ function containerTexts(container) {
   return out;
 }
 
-// A Text object's own placement for its render root (and for measuring
-// its letters in world space). Reads at the given frame so keyframed
-// text motion carries.
+// A 3D object's own placement at the given frame, including its native
+// rotation order. Groups carry the row as well, so a wrapper turns its
+// children exactly like the rendered hierarchy.
 function ownTransformOf(object, frame) {
   const props = (object && object.properties) || {};
-  const order = propertyValue(props.rotationOrder, frame, "XYZ");
+  const order = propertyValue(props.rotationOrder, frame, null) ??
+    propertyValue(props.eulerOrder, frame, "XYZ");
   return {
     position: vector3(propertyValue(props.position, frame, [0, 0, 0]), [0, 0, 0]),
     rotation: vector3(propertyValue(props.rotation, frame, [0, 0, 0]), [0, 0, 0]),
@@ -80,8 +80,10 @@ function ownTransformOf(object, frame) {
   };
 }
 
-// Compose a child transform through its parent wrapper (XYZ convention,
-// like the rest): scale the offset, spin it, then translate.
+// Compose a child transform through its parent wrapper. Angles add in
+// degrees (the C4D display convention used by the spline/orbit helpers) and
+// the child keeps its own native order; field coordinates use the exact
+// matrix walk below instead, so this stays for compatibility only.
 function throughParent(parent, child) {
   const scaled = [
     child.position[0] * parent.scale[0],
@@ -109,9 +111,56 @@ function throughParent(parent, child) {
   };
 }
 
-// A text's world placement for its render root: its own transform
-// composed through any Group wrappers up to (excluding) the ExpressText
-// container. Reads at the given frame so keyframed motion carries.
+// Walk from the text out to the owning container. The container's own matrix
+// is common to every text and belongs to the guide, outside the sample space.
+function placementChainOf(text) {
+  const chain = [text];
+  let current = getAncestorObject(text);
+  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
+    if (current.zoidiumExpressTextObject === true) break;
+    chain.push(current);
+    current = getAncestorObject(current);
+  }
+  return chain;
+}
+
+// Use Three's local matrix composition for both current and historical
+// placement. Premultiplication follows the hierarchy from the text outward.
+function createFieldSampler(text, frame) {
+  const THREE = state.THREE;
+  const chain = placementChainOf(text);
+  const trackKey = placementTrackKey(chain);
+  const scratch = new THREE.Object3D();
+  const point = new THREE.Vector3();
+  const matrices = new Map();
+  function matrixAt(when) {
+    const previous = matrices.get(when);
+    if (previous) return previous;
+    const matrix = new THREE.Matrix4();
+    for (const object of chain) {
+      const { position, rotation, eulerOrder, scale } = ownTransformOf(object, when);
+      scratch.position.set(...position);
+      scratch.rotation.set(...rotation, eulerOrder);
+      scratch.scale.set(...scale);
+      scratch.updateMatrix();
+      matrix.premultiply(scratch.matrix);
+    }
+    if (trackKey !== null && matrices.size < 256) matrices.set(when, matrix);
+    return matrix;
+  }
+  return {
+    trackKey,
+    pointAt(base, at = frame) {
+      const when = trackKey === undefined ? frame : at;
+      point.set(...base).applyMatrix4(matrixAt(when));
+      return [point.x, point.y, point.z];
+    },
+  };
+}
+
+// A text's world placement for the render root: its own transform composed
+// through any Group wrappers up to (excluding) the ExpressText container.
+// Reads at the given frame so keyframed motion carries.
 function textWorldOf(textObject, frame) {
   let world = ownTransformOf(textObject, frame);
   try {
@@ -161,30 +210,71 @@ function letterOrder(total) {
   return Array.from({ length: total }, (_, index) => index);
 }
 
+function hasMultipleContributingTexts(texts, frame) {
+  let count = 0;
+  for (const text of texts) {
+    if (layoutLetterCount(text, frame) > 0) count += 1;
+    if (count > 1) return true;
+  }
+  return false;
+}
+
+// An inline finite field can reach texts inside legacy effector wrappers.
+// Resolve their membership before any child updates. Keep the existing run
+// rules when the container has no field shared by contributing texts.
+function textsForRun(container, frame, sections = customSections(container)) {
+  if (lettersScopeOf(container, frame) !== LETTERS_SCOPE_PER_TEXT && sections.some(mayUseSharedField)) {
+    const texts = containerTexts(container, true);
+    if (hasMultipleContributingTexts(texts, frame)) return texts;
+  }
+  return containerTexts(container);
+}
+
 // Build the undeformed layout in outliner order. Missing glyphs still
-// occupy a position in the connected run.
+// occupy a position in the connected run. Orbit and Spline read these world
+// bases. The field sampler uses the local pose directly.
 function collectLetterRun(texts, frame, entriesOf) {
   const bases = [];
   const starts = [];
   const counts = [];
   const byText = new Map();
+  let contributing = 0;
   for (const text of texts) {
     const entries = entriesOf(text);
     const selfStart = bases.length;
     const selfCount = layoutLetterCount(text, frame) || state.splitStates.get(text)?.entries?.length || 0;
     const selfWorld = textWorldOf(text, frame);
+    if (selfCount > 0) contributing += 1;
     byText.set(text, { selfStart, selfCount, selfWorld });
     starts.push(selfStart);
     counts.push(selfCount);
-    for (let index = 0; index < selfCount; index += 1) bases.push(null);
+    for (let index = 0; index < selfCount; index += 1) {
+      bases.push(null);
+    }
     for (const entry of entries || []) {
       if (entry?.base && entry.index >= 0 && entry.index < selfCount) {
-        bases[selfStart + entry.index] = worldBaseOf(entry.base, selfWorld);
+        const at = selfStart + entry.index;
+        bases[at] = worldBaseOf(entry.base, selfWorld);
       }
     }
   }
   const total = bases.length;
-  return { byText, connected: { total, order: letterOrder(total), starts, counts, bases, extent: extentOf(bases) } };
+  // A run of several contributing texts measures fields in one shared space:
+  // its bases are the container's undeformed coordinates (each text's exact
+  // child-to-parent chain above the texts), so one Linear/Box/Sphere volume
+  // ramps over every letter of every text. A run with a single contributing
+  // text keeps each letter's own local base, so empty siblings never change
+  // a visible text's falloff.
+  const connected = {
+    total,
+    order: letterOrder(total),
+    starts,
+    counts,
+    bases,
+    fieldAcrossTexts: contributing > 1,
+    extent: extentOf(bases),
+  };
+  return { byText, connected };
 }
 
 function runForText(layout, text, perText, frame) {
@@ -201,6 +291,8 @@ function runForText(layout, text, perText, frame) {
     starts: [0],
     counts: [selfCount],
     bases,
+    // Per text measures its own local space, never the connected run's.
+    fieldAcrossTexts: false,
     extent: extentOf(bases),
     selfStart: 0,
     selfCount,
@@ -209,7 +301,7 @@ function runForText(layout, text, perText, frame) {
 }
 
 function readLetterRun(container, text, entries, frame, sharedEntries, perText) {
-  const texts = text ? containerTexts(container) : [];
+  const texts = text ? textsForRun(container, frame) : [];
   if (text && !texts.includes(text)) texts.push(text);
   const layout = collectLetterRun(texts, frame, current => current === text
     ? entries
@@ -227,6 +319,7 @@ function letterRunFor(container, text, entries, frame, sharedEntries) {
 }
 
 module.exports = {
-  collectLetterRun, containerLetterRun, containerTexts, expressUpdateOf, layoutLetterCount,
-  letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent, withExpressUpdate,
+  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf,
+  hasMultipleContributingTexts, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf,
+  throughParent, withExpressUpdate,
 };

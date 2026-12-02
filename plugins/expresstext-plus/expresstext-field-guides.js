@@ -1,10 +1,14 @@
 "use strict";
 
 const { customSections } = require("./expresstext-sections.js");
-const { containerTexts } = require("./expresstext-render.js");
+const { containerTexts, hasMultipleContributingTexts, textsForRun } = require("./expresstext-run.js");
+const { lettersScopeOf } = require("./expresstext-layout.js");
+const { LETTERS_SCOPE_PER_TEXT } = require("./expresstext-constants.js");
 const { readProp, readVector } = require("./expresstext-eval.js");
 
-// Unit-box edges. Field evaluation uses each text's undeformed local space.
+// Unit-box edges. Field evaluation uses the container's undeformed space for
+// a run of contributing texts (one volume across the run) and each text's
+// local space otherwise, so the guide is drawn in that same space.
 function boxEdges() {
   const points = [];
   for (let axis = 0; axis < 3; axis++) {
@@ -17,6 +21,16 @@ function boxEdges() {
     }
   }
   return points;
+}
+
+// Anchors for the guides of one owner, matching the evaluation rule exactly:
+// a legacy effector object keeps one guide per text in that text's local
+// space; an inline section draws one box for a run of contributing texts,
+// anchored on the container, and one box per text otherwise.
+function guideAnchors(owner, texts, frame) {
+  if (owner.zoidiumExpressEffector) return texts;
+  if (lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT) return texts;
+  return hasMultipleContributingTexts(texts, frame) ? [owner] : texts;
 }
 
 function installFieldGuides(PZ, THREE, editor) {
@@ -46,14 +60,17 @@ function installFieldGuides(PZ, THREE, editor) {
         ? [{ kind: owner.zoidiumExpressEffector, props: owner.expressProperties }]
         : customSections(owner);
       const active = sections.filter(section => Number(readProp(section.props, `${section.kind}Field`, frame, 0)) > 0);
-      const texts = containerTexts(owner);
+      const texts = owner.zoidiumExpressEffector ? containerTexts(owner) : textsForRun(owner, frame, sections);
+      // Same rule as the renderer: a legacy effector object keeps per-text
+      // local guides; an inline section shares one guide with the run.
+      const anchors = guideAnchors(owner, texts, frame);
       const guides = helper.__expressFieldGuides;
-      const count = active.length * texts.length;
+      const count = active.length * anchors.length;
       while (guides.length > count) {
         const guide = guides.pop(); helper.remove(guide); guide.geometry.dispose(); guide.material.dispose();
       }
       let at = 0;
-      for (const text of texts) for (let index = 0; index < active.length; index++) {
+      for (const anchor of anchors) for (let index = 0; index < active.length; index++) {
         let guide = guides[at++];
         if (!guide) {
           const geometry = new THREE.BufferGeometry();
@@ -68,10 +85,10 @@ function installFieldGuides(PZ, THREE, editor) {
         const { kind, props } = active[index];
         const position = readVector(props, `${kind}FieldPosition`, frame, [0, 0, 0]);
         const scale = readVector(props, `${kind}FieldScale`, frame, [100, 100, 100]).map(v => Math.max(0.01, Math.abs(v)));
-        text.threeObj.updateMatrixWorld(true);
+        anchor.threeObj.updateMatrixWorld(true);
         guide.matrix.makeScale(...scale);
         guide.matrix.setPosition(new THREE.Vector3(...position));
-        guide.matrix.premultiply(text.threeObj.matrixWorld);
+        guide.matrix.premultiply(anchor.threeObj.matrixWorld);
         guide.matrixWorld.copy(guide.matrix);
       }
     }
@@ -90,4 +107,4 @@ function installFieldGuides(PZ, THREE, editor) {
   };
 }
 
-module.exports = { boxEdges, installFieldGuides };
+module.exports = { boxEdges, guideAnchors, installFieldGuides };

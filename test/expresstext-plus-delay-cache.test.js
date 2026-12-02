@@ -169,6 +169,39 @@ test("owned static rows invalidate value edits and reject replaced getters", () 
   equalNumbers(evaluate(f, 7301.5), evaluate(f, 7301.5, referenceStack));
 });
 
+test("shared-field generations partition letters per text beyond one letter cache", () => {
+  C.clearDelayCache();
+  const layers = [{ kind: "plain", props: staticProps({ plainPosition: [7, 2, 1] }) },
+    { kind: "delay", props: staticProps({ delayMode: 1 }) }];
+  const list = { order: [0], total: 1 }, base = [0, 0, 0];
+  // Four texts own 13 letters each in one generation: 52 keys, more than
+  // MAX_LETTERS. Every key must still be live when it comes round again, so
+  // capacity has to scale with the number of texts, as it does on dev.
+  const owners = Array.from({ length: 4 }, () => ({}));
+  const at = (owner, index) => C.delayCacheFor(layers, index, list, base, { text: owner });
+  const entries = [];
+  for (const owner of owners) {
+    for (let index = 0; index < 13; index += 1) entries.push(at(owner, index));
+  }
+  assert.equal(new Set(entries).size, entries.length, "every letter keeps its own entry");
+  for (const owner of owners) {
+    for (let index = 0; index < 13; index += 1) {
+      assert.equal(at(owner, index), entries[owners.indexOf(owner) * 13 + index],
+        "a letter survives a full pass over all 52 letters");
+    }
+  }
+  // Further owners push the oldest text out of the generation, so one run
+  // cannot grow the cache without bound.
+  const oldest = {};
+  const first = C.delayCacheFor(layers, 0, list, base, { text: oldest });
+  for (let owner = 0; owner < C.MAX_PARTITIONS; owner += 1) {
+    C.delayCacheFor(layers, 0, list, base, { text: {} });
+  }
+  assert.notEqual(C.delayCacheFor(layers, 0, list, base, { text: oldest }), first);
+  assert.ok(C.MAX_CACHED_LETTERS <= C.MAX_GENERATIONS * C.MAX_LETTERS,
+    "the module-wide letter ceiling stays at the previous bound");
+});
+
 test("Delay sample buffers bound memory, evict safely, isolate outputs, and clear on unload", () => {
   C.clearDelayCache();
   const layers = [{ kind: "plain", props: staticProps({ plainPosition: [7, 2, 1] }) },

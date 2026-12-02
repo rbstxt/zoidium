@@ -3,7 +3,9 @@
 // Cache only stock, expression-free tracks and the staticProps readers we
 // own. Arbitrary getters can close over any project state: never memoize them.
 const { state } = require("./expresstext-constants.js");
+const { isLocalField } = require("./expresstext-field-space.js");
 const { EFFECTOR_BUILDERS } = require("./expresstext-properties.js");
+const placementRows = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
 const staticReaders = new WeakMap();
 const sectionReaders = new WeakMap();
 const WINDOW_SAMPLES = 7202;
@@ -15,13 +17,37 @@ const keysByKind = new Map();
 // evict each other. Bounded (LRU): scenes with more distinct stacks than
 // this keep the most recently evaluated ones.
 const MAX_GENERATIONS = 16;
+// A generation partitions its letters by the Text that owns them. A finite
+// field shared by several texts keys one generation for the whole run, so
+// without the partition a long scene would cycle through one 48-letter LRU
+// and evict every glyph before reuse. The partition keeps dev's per-text
+// capacity, and the module-wide letter ceiling below stays at the previous
+// MAX_GENERATIONS * MAX_LETTERS bound.
+const MAX_PARTITIONS = MAX_GENERATIONS;
+const MAX_CACHED_LETTERS = MAX_GENERATIONS * MAX_LETTERS;
+// Letters whose evaluator carries no owning Text share this partition.
+const SHARED_PARTITION = 0;
 const generations = new Map();
+let cachedLetters = 0;
 let identities = new WeakMap();
 let nextIdentity = 1;
+// Partition ids for Text objects, kept apart from `identities` so the
+// fingerprint token numbering stays exactly as before.
+let partitionIds = new WeakMap();
+let nextPartitionId = 1;
 const stats = { targetHits: 0, targetMisses: 0, paramHits: 0, paramMisses: 0 };
 
 function cacheStats() {
   return { ...stats };
+}
+
+function partitionOf(value) {
+  let id = partitionIds.get(value);
+  if (id === undefined) {
+    id = nextPartitionId++;
+    partitionIds.set(value, id);
+  }
+  return id;
 }
 
 function identity(value) {
@@ -73,7 +99,7 @@ function pushTrackInput(parts, property, depth) {
     parts.push('["value",');
     pushValue(parts, property, depth + 1);
     parts.push("]");
-    return;
+    return false;
   }
   const P = state.PZ && state.PZ.property;
   if (!P) throw new Error("Unknown Delay property reader");
@@ -90,7 +116,7 @@ function pushTrackInput(parts, property, depth) {
     parts.push(",");
     pushValue(parts, fallback, depth + 1);
     parts.push("]");
-    return;
+    return false;
   }
   if (property.expression !== null) throw new Error("Expression Delay property reader");
   if (P.dynamic && P.dynamic.group && proto === P.dynamic.group.prototype) {
@@ -100,12 +126,13 @@ function pushTrackInput(parts, property, depth) {
     pushValue(parts, fallback, depth + 1);
     parts.push(",[");
     const objects = property.objects;
+    let animated = false;
     for (let i = 0; i < objects.length; i += 1) {
       if (i) parts.push(",");
-      pushTrackInput(parts, objects[i], depth + 2);
+      if (pushTrackInput(parts, objects[i], depth + 2)) animated = true;
     }
     parts.push("]]");
-    return;
+    return animated;
   }
   if (!P.dynamic || !P.dynamic.keyframes || proto !== P.dynamic.keyframes.prototype || !property.keyframes.length) {
     throw new Error("Unknown or empty Delay track");
@@ -146,6 +173,27 @@ function pushTrackInput(parts, property, depth) {
     parts.push("]");
   }
   parts.push("]]");
+  return tracks.length > 1;
+}
+
+// A string keys the placement for every historical frame. Undefined marks
+// a static chain, keyed by each glyph's exact point instead. Null marks an
+// unknown reader, so neither samples nor checkpoints can be reused.
+function placementTrackKey(chain) {
+  try {
+    const parts = [];
+    let animated = false;
+    for (const object of chain) {
+      for (const key of placementRows) {
+        if (pushTrackInput(parts, object.properties?.[key], 0)) animated = true;
+      }
+    }
+    if (!animated) return undefined;
+    const key = parts.join("");
+    return key.length <= MAX_FINGERPRINT ? key : null;
+  } catch (_unsupported) {
+    return null;
+  }
 }
 
 function pushStackInput(parts, layers, depth) {
@@ -171,6 +219,8 @@ function pushStackInput(parts, layers, depth) {
     if (own && props.get !== own.readerGet) throw new Error("Changed Delay reader");
     parts.push("[");
     pushValue(parts, kind, depth + 2);
+    parts.push(",");
+    pushValue(parts, isLocalField(props), depth + 2);
     parts.push(",[");
     for (let k = 0; k < keys.length; k += 1) {
       const key = keys[k];
@@ -209,6 +259,9 @@ function pushStackInput(parts, layers, depth) {
 // object identity, so only a full re-read detects them.
 function fingerprintFor(layers, list, aux, selectionLayers) {
   const world = aux && aux.selfWorld;
+  // A finite shared field keys its own placement below. Without Orbit or
+  // Spline the historical targets do not read the output frame's world bases.
+  const usesWorld = !aux?.delayFieldPlacement || layers.some(layer => layer?.kind === "orbit" || layer?.kind === "spline");
   const tween = state.PZ && state.PZ.tween;
   const parts = ["["];
   pushStackInput(parts, layers, 1);
@@ -221,8 +274,10 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
   parts.push(",");
   pushValue(parts, list.order, 1);
   parts.push(",");
-  pushValue(parts, aux && [aux.rate, aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
-    world && [world.position, world.rotation, world.scale, world.eulerOrder]], 1);
+  pushValue(parts, aux && [aux.rate, usesWorld && [
+    aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
+    world && [world.position, world.rotation, world.scale, world.eulerOrder],
+  ]], 1);
   parts.push(",");
   pushValue(parts, tween && [tween.easingList.map(e => e.fn && identity(e.fn)),
     ...["linear", "correctCurve", "findZero", "bezier"].map(k => identity(tween[k]))], 1);
@@ -232,36 +287,100 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
 
 function clearDelayCache() {
   generations.clear();
+  cachedLetters = 0;
   stats.targetHits = 0;
   stats.targetMisses = 0;
   stats.paramHits = 0;
   stats.paramMisses = 0;
   identities = new WeakMap();
   nextIdentity = 1;
+  partitionIds = new WeakMap();
+  nextPartitionId = 1;
+}
+
+// Evict one letter from a partition, keeping its LRU order and the
+// module-wide letter ceiling in step.
+function evictLetter(partition) {
+  const oldest = partition.letters.keys().next();
+  if (oldest.done) return;
+  partition.letters.delete(oldest.value);
+  cachedLetters -= 1;
+}
+
+// Drop a whole generation and every letter it still owns.
+function dropGeneration(fingerprint) {
+  const gen = generations.get(fingerprint);
+  if (!gen) return;
+  generations.delete(fingerprint);
+  for (const partition of gen.partitions.values()) cachedLetters -= partition.letters.size;
+}
+
+// A partition holds one Text's letters inside one generation. The owner map
+// is small (one entry per Text in the run), so a new owner past the cap
+// drops the least recently used text, which ages out its letters with it.
+function partitionFor(gen, owner) {
+  let partition = gen.partitions.get(owner);
+  if (partition) {
+    gen.partitions.delete(owner);
+  } else {
+    if (gen.partitions.size >= MAX_PARTITIONS) {
+      const oldest = gen.partitions.keys().next().value;
+      const stale = gen.partitions.get(oldest);
+      cachedLetters -= stale.letters.size;
+      gen.partitions.delete(oldest);
+    }
+    partition = { letters: new Map() };
+  }
+  gen.partitions.set(owner, partition);
+  return partition;
+}
+
+// Evict the least recently used letter across all generations. Partitions
+// keep their own LRU order, so the oldest generation's oldest partition
+// loses a letter first.
+function evictOldestLetter() {
+  for (const gen of generations.values()) {
+    for (const partition of gen.partitions.values()) {
+      if (partition.letters.size) { evictLetter(partition); return true; }
+    }
+  }
+  return false;
 }
 
 function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
+  const placement = aux?.delayFieldPlacement;
+  if (placement?.trackKey === null) return null;
   try {
     const fingerprint = fingerprintFor(layers, list, aux, selectionLayers);
     if (fingerprint.length > MAX_FINGERPRINT) return null;
+    const key = encode([index, base, placement && (placement.trackKey ?? placement.pointAt(base))]);
+    if (key.length > MAX_FINGERPRINT) return null;
     let gen = generations.get(fingerprint);
     if (gen) {
       // LRU: a hit keeps this stack's letters while idle stacks age out.
       generations.delete(fingerprint);
       generations.set(fingerprint, gen);
     } else {
-      if (generations.size >= MAX_GENERATIONS) generations.delete(generations.keys().next().value);
-      gen = { letters: new Map() };
+      if (generations.size >= MAX_GENERATIONS) dropGeneration(generations.keys().next().value);
+      gen = { partitions: new Map() };
       generations.set(fingerprint, gen);
     }
-    const letters = gen.letters;
-    const key = encode([index, base]);
-    if (key.length > MAX_FINGERPRINT) return null;
+    // A run of texts (Across texts with a shared finite field) keys one
+    // generation; partition its letters by the owning Text so each keeps its
+    // own capacity instead of cycling through a single 48-entry LRU.
+    const owner = aux?.text ? partitionOf(aux.text) : SHARED_PARTITION;
+    const partition = partitionFor(gen, owner);
+    const letters = partition.letters;
     let entry = letters.get(key);
     if (!entry) {
-      if (letters.size >= MAX_LETTERS) letters.delete(letters.keys().next().value);
+      while (cachedLetters >= MAX_CACHED_LETTERS && evictOldestLetter()) {
+        // Bounded per partition; this loop only honours the module-wide
+        // ceiling when many stacks are live at once.
+      }
+      if (letters.size >= MAX_LETTERS) evictLetter(partition);
       entry = { frames: new Float64Array(WINDOW_SAMPLES).fill(-1),
         values: new Float64Array(WINDOW_SAMPLES * 9), params: [] };
+      cachedLetters += 1;
     }
     // LRU bounds even scenes with changing bases and many letters.
     letters.delete(key);
@@ -318,4 +437,4 @@ function cachedDelayParams(entry, stage, frame, sample) {
     position: !!values[offset + 3], scale: !!values[offset + 4], rotation: !!values[offset + 5] } : null;
 }
 
-module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, staticReaders, sectionReaders, MAX_GENERATIONS, MAX_LETTERS, WINDOW_SAMPLES };
+module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, placementTrackKey, staticReaders, sectionReaders, MAX_CACHED_LETTERS, MAX_GENERATIONS, MAX_LETTERS, MAX_PARTITIONS, WINDOW_SAMPLES };
