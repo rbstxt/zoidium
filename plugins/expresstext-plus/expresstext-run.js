@@ -121,16 +121,15 @@ function localMatrixOf(object, frame) {
 }
 
 // Ancestors that turn a Text's rendered root: every 3D object up to (and
-// excluding) the ExpressText+ container. The container's own transform is
-// shared by all its texts, so it cancels out of relative addressing and is
-// left for the guide to apply once.
+// excluding) the ExpressText+ container, matching the walk textWorldOf uses.
+// The container's own transform is shared by all its texts, so it cancels out
+// of relative addressing and is left for the guide to apply once.
 function ancestorChainOf(textObject, frame) {
   const chain = [];
   try {
     let current = getAncestorObject(textObject);
     for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
       if (current.zoidiumExpressTextObject === true) break;
-      if (current.zoidiumExpressEffector) break;
       if (current.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) break;
       chain.unshift(current);
       current = getAncestorObject(current);
@@ -268,14 +267,14 @@ function slotLocalBases(entries, count) {
 // Field sampler for one run. A run whose text and wrapper transforms never
 // move reuses the captured bases. A run with moving placement reads the exact
 // chain at the requested frame, so a Delay step sees the letter where it
-// actually sat at that step (capped memo per text and frame).
+// actually sat at that step. A bounded per-text memo keeps repeated requests
+// (stage targets, params, the fractional tail) from recomposing the chain.
 function createFieldSampler(connected, frame) {
   const placement = connected.placement || [];
   const statics = connected.fieldBases || [];
   const moving = placement.some((slot) => slot.moves);
-  const framesBySlot = new Map();
+  const memo = new Map();
   return {
-    placement,
     moving,
     at(index, at) {
       const when = Number.isFinite(at) ? at : frame;
@@ -284,16 +283,12 @@ function createFieldSampler(connected, frame) {
       if (!slot) return statics[index];
       const local = slot.localBases[index - slot.start];
       if (!Array.isArray(local)) return null;
-      let byFrame = framesBySlot.get(slot);
-      if (!byFrame) {
-        byFrame = new Map();
-        framesBySlot.set(slot, byFrame);
-      }
-      let matrix = byFrame.get(when);
+      const key = `${slot.start}:${when}`;
+      let matrix = memo.get(key);
       if (!matrix) {
         matrix = textMatrixOf(slot.text, when, slot.chain);
-        if (byFrame.size >= 4096) byFrame.clear();
-        byFrame.set(when, matrix);
+        if (memo.size >= 256) memo.clear();
+        memo.set(key, matrix);
       }
       return transformPoint(matrix, local);
     },
