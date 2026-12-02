@@ -8,12 +8,21 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   const sceneOf = data => data.sequence.videoTracks[0].clips[0].object;
   const prefetch = { prefetch: true, requirePrefetch: true, animatedOutput: true };
   const image = "oracle-image-a";
+  const alternate = "oracle-image-b";
   const addImage = data => { data.assets[image] = { sha256: image, source: 1, filename: image + ".png" }; };
+  const addAlternate = data => { data.assets[alternate] = { sha256: alternate, source: 1, filename: alternate + ".png" }; };
+  const atFrame = (first, next, last) => ({ animated: true, keyframes: [
+    { frame: 0, value: first, tween: 1 }, { frame: 1, value: next, tween: 1 }, { frame: 48, value: last, tween: 1 },
+  ] });
+  const layerPath = ["sequence", "videoTracks", 0, "clips", 0, "object"];
+  const control = (label, path, value, frame = 1) => ({ label, path: [...layerPath, ...path], value, frame });
+  const imageControl = (index, property, value = alternate) =>
+    control(property, ["objects", index, "material", "properties", property], value);
   const keyLight = { type: 3, objectType: 3, properties: { position: vector([20, 40, 60]), intensity: scalar(1.5) } };
   function materialProject(type, properties, subject = box(), objects = [], options = {}) {
     subject.material = { type, properties };
     const data = project([...objects, copy(keyLight), subject]);
-    if (options.syntheticImage) addImage(data);
+    if (options.syntheticImage) { addImage(data); addAlternate(data); }
     return data;
   }
   const maps = { texture: image, repeat: vector([1, 1], [3, 2]) };
@@ -26,7 +35,19 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
       ramp: [{ position: 0, color: "rgba(32,60,220,1)" }, { position: 1, color: "rgba(255,20,150,1)" }] }],
   ]) {
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage: true }),
-      { ...prefetch, syntheticImage: true, materialType: type });
+      { ...prefetch, syntheticImage: true, materialType: type,
+        pixelControls: [imageControl(2, type === "matcap" ? "matcap" : "texture")] });
+  }
+  for (const [property, settings] of [
+    ["emissiveMap", { emissive: vector([1, 0.6, 0.3]), emissiveIntensity: scalar(1) }],
+    ["roughnessMap", { roughness: scalar(0.9) }],
+    ["metalnessMap", { metalness: scalar(0.9) }],
+    ["normalMap", {}],
+    ["alphaMap", { transparent: 1 }],
+  ]) {
+    add("material-plus", "render-pbr-" + property, materialProject("pbrplus", { ...settings, [property]: image },
+      undefined, [], { syntheticImage: true }), { ...prefetch, syntheticImage: true, materialType: "pbrplus",
+      pixelControls: [imageControl(2, property)] });
   }
   const text = { type: 1, properties: { text: "AV", font: "oracle-font", detail: 2,
     position: vector([-16, -5, 0]), rotation: vector([0, 0, 0], [0, 35, 0]) } };
@@ -36,8 +57,16 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   for (const type of ["pbrplus", "uvcustom"]) {
     const data = materialProject(type, maps, copy(text), [copy(camera)], { syntheticImage: true });
     addFont(data);
-    add("material-plus", "render-extruded-text-camera-" + type, data, { ...prefetch, syntheticImage: true, fontBytes,
-      materialType: type, cameraCheck: "scene", textMaterial: true });
+    const options = { ...prefetch, syntheticImage: true, fontBytes, materialType: type, cameraCheck: "scene",
+      textMaterial: true, pixelControls: [imageControl(3, "texture")] };
+    add("material-plus", "render-extruded-text-camera-" + type, data, options);
+    if (type === "pbrplus") {
+      const legacy = copy(data);
+      sceneOf(legacy).objects[3].material.zoidiumUvMode = "legacy";
+      add("material-plus", "render-extruded-text-legacy-uv", legacy, { ...options, pixelControls: [
+        ...options.pixelControls, control("legacy UV layout", ["objects", 3, "material", "zoidiumUvMode"], "current"),
+      ] });
+    }
   }
 
   const colorGraph = (type, params) => ({
@@ -55,29 +84,45 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage }), {
       liveOnly: true, rejectReason: "Material+ node graphs bake asynchronously, so this project is not cached",
       syntheticImage, animatedOutput: true, materialType: type, nodeGraph: true,
+      pixelControls: syntheticImage ? [control("graph image", ["objects", 2, "material", "properties", "graph"],
+        JSON.stringify(colorGraph("texture", { asset: alternate })), 11)] : [],
     });
   }
-  add("material-plus", "render-pbr-environment", materialProject("pbrplus", { environment: image }, undefined, [],
-    { syntheticImage: true }), { liveOnly: true, syntheticImage: true, materialType: "pbrplus", environment: true,
-    rejectReason: "Material+ environment images can render differently across seeks, so this project is not cached" });
+  add("material-plus", "render-pbr-environment", materialProject("pbrplus",
+    { environment: image, metalness: scalar(1), roughness: scalar(0.3) }, undefined, [], { syntheticImage: true }),
+    { liveOnly: true, syntheticImage: true, materialType: "pbrplus", environment: true,
+      pixelControls: [control("environment image", ["objects", 2, "material", "properties", "environment"], "", 11)],
+      rejectReason: "Material+ environment images can render differently across seeks, so this project is not cached" });
+  add("material-plus", "render-pbr-scene-reflection", materialProject("pbrplus", { reflection: 1 }),
+    { liveOnly: true, materialType: "pbrplus", rejectReason: "Material+ scene reflections are not verified for preview caching" });
 
   const shape = project();
   shape.sequence.videoTracks[0].clips[0].object = {
     type: "zoidium:shape-plus/shape-layer", schemaVersion: 1, renderVersion: 1, effects: [],
-    properties: { position: vector([-40, 0, 0], [40, 0, 0]) },
+    properties: {},
     contents: require("../plugins/shape-plus/model.js").defaults(),
   };
-  add("shape-plus", "render-vector-shape", shape, prefetch);
-  const masked = project();
+  const [rectangle, fill] = sceneOf(shape).contents[0].contents;
+  rectangle.properties.size = { objects: [atFrame(300, 580, 420), scalar(220)] };
+  fill.properties.color = { objects: [atFrame(1, 0.1, 0.25), atFrame(0.1, 0.8, 0.4), scalar(0.15)] };
+  add("shape-plus", "render-vector-shape", shape, { ...prefetch, pixelControls: [
+    control("keyframed path size", ["contents", 0, "contents", 0, "properties", "size"], vector([300, 220])),
+    control("keyframed fill color", ["contents", 0, "contents", 1, "properties", "color"], vector([1, 0.1, 0.15])),
+  ] });
+  const maskSubject = box();
+  maskSubject.properties.position = vector([0, 0, 0]);
+  const masked = project([maskSubject]);
   const mask = require("../plugins/shape-plus/mask-model.js").createMask("oracle-mask", "Oracle mask", [0, 0]);
   mask.vertexIds = ["v1", "v2", "v3", "v4"];
   mask.properties.closed = 1;
-  mask.properties.path = scalar([60, 65, 0, 0, 0, 0, 665, 65, 0, 0, 0, 0,
-    665, 655, 0, 0, 0, 0, 60, 655, 0, 0, 0, 0]);
+  const maskPath = right => [0, 0, 0, 0, 0, 0, right, 0, 0, 0, 0, 0,
+    right, 720, 0, 0, 0, 0, 0, 720, 0, 0, 0, 0];
+  mask.properties.path = atFrame(maskPath(1280), maskPath(640), maskPath(725));
   sceneOf(masked).zoidiumMasks = [mask];
   add("shape-plus", "render-scene-mask", masked, { ...prefetch, requiredPlugin: null, maskCheck: true });
   const shapeText = copy(shape);
   addFont(shapeText);
+  sceneOf(shapeText).properties.position = vector([-40, 0, 0], [40, 0, 0]);
   sceneOf(shapeText).contents[0].contents[0] = { id: "text", kind: "text", properties: { sourceText: "AV", font: "oracle-font" } };
   add("shape-plus", "render-vector-text", shapeText, { liveOnly: true, fontBytes, animatedOutput: true,
     rejectReason: "Shape+ text fonts load asynchronously, so this project is not cached" });
@@ -86,7 +131,19 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     const subject = box();
     subject.type = "zoidium:geometry-plus/" + kind;
     subject.schemaVersion = 1;
-    add("geometry-plus", "render-" + kind, project([subject]), prefetch);
+    const options = { ...prefetch };
+    if (kind === "spline") {
+      subject.properties.position = vector([0, 0, 0]);
+      subject.properties.rotation = vector([0, 0, 0]);
+      Object.assign(subject.properties, { points: 2, interpolation: "Linear", thickness: scalar(5),
+        point1: vector([-30, -8, 0]), point2: { objects: [scalar(35), atFrame(-8, 35, 15), scalar(0)] },
+        end: atFrame(1, 0.65, 0.82) });
+      options.pixelControls = [
+        control("keyframed spline point", ["objects", 1, "properties", "point2"], vector([35, -8, 0])),
+        control("keyframed spline trim", ["objects", 1, "properties", "end"], scalar(1)),
+      ];
+    }
+    add("geometry-plus", "render-" + kind, project([subject]), options);
   }
 
   for (const [index, light] of manifest("light-plus").objectTypes[0].list.entries()) {
@@ -110,10 +167,16 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
 
   const sprite = "data:image/png;base64," + fs.readFileSync(path.join(root, "plugins/particles-plus/sprites/diamond.png")).toString("base64");
   const particles = project([{ type: 4, _zoidiumParticlesPlusSprite: "diamond", properties: {
-    texture: sprite, number: 32, rate: 24, lifetime: 1.8, pspread: [30, 20, 8], ivel: [10, 5, 0], time: scalar(0.1, 1.6),
+    texture: sprite, number: 32, rate: 24, lifetime: 1.8, pspread: [30, 20, 8], ivel: [10, 5, 0],
+    time: atFrame(0.4, 0.65, 4.8),
   } }]);
   particles.assets[sprite] = { source: 3, url: sprite, filename: "diamond.png" };
-  add("particles-plus", "render-seeded-sprite", particles, prefetch);
+  addAlternate(particles);
+  add("particles-plus", "render-seeded-sprite", particles, { ...prefetch, syntheticImage: true, opaqueImage: true,
+    reseedCheck: true, pixelControls: [
+      { ...control("diamond sprite", ["objects", 1, "properties", "texture"], alternate), requiredPlugin: null },
+    ] });
+  add("particles-plus", "render-deferred-sprite", particles, { ...prefetch, deferredImage: { id: sprite, url: sprite } });
 
   const precomp = project();
   precomp.media.push({ properties: { name: "Oracle nested" }, assets: [], data: [copy(precomp.sequence.videoTracks[0])],
@@ -122,5 +185,20 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     type: 2, compId: "oracle-render-precomp", offset: 2, properties: {}, effects: [], objects: [],
   };
   add("precomp-plus", "render-nested-clip-offset", precomp, prefetch);
+  const deferred = copy(precomp);
+  const deferredId = sprite;
+  const nested = deferred.media[0].data[0].clips[0].object;
+  nested.objects[1].material = { type: "texture", properties: { texture: deferredId } };
+  deferred.assets[deferredId] = { source: 3, url: deferredId, filename: "oracle-deferred.png" };
+  deferred.media[0].assets.push(deferredId);
+  add("precomp-plus", "render-deferred-composition-image", deferred, { ...prefetch,
+    deferredImage: { id: deferredId, url: deferredId } });
+
+  const open = project();
+  const blue = copy(open.sequence.videoTracks[0]);
+  blue.clips[0].object.objects[1].material.properties.color = vector([0.12, 0.35, 0.95]);
+  open.media.push({ properties: { name: "Oracle open composition" }, assets: [], data: [blue],
+    comp: { id: "oracle-open-precomp", clipLinks: null } });
+  add("precomp-plus", "render-open-composition", open, { ...prefetch, openComposition: "oracle-open-precomp" });
 
 };
