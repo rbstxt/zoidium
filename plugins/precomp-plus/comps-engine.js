@@ -46,7 +46,6 @@ const listeners = new Set();
 const mediaWaits = new WeakMap();
 let activeEditor = null;
 
-let renderDepth = 0;
 
 function notifyListeners() {
   listeners.forEach(function (fn) {
@@ -593,34 +592,25 @@ Object.assign(CompLayer, {
     this.compTime = ct;
   },
 
-  update(e) {
+  update(e, depth = 0) {
     PZ.layer.prototype.update.call(this, e);
-    if (renderDepth >= MAX_DEPTH) return;
-    renderDepth += 1;
-    try {
-      const ct = e + this.offset;
-      this.setCompTime(ct);
-      this.activeClips.slice().forEach(function (clip) {
-        clip.object.update(ct - clip.start);
-      });
-    } finally {
-      renderDepth -= 1;
+    if (depth >= MAX_DEPTH) return;
+    const ct = e + this.offset;
+    this.setCompTime(ct);
+    for (const clip of this.activeClips.slice()) {
+      clip.object.update(ct - clip.start, depth + 1);
     }
   },
 
-  async prepare(e, t) {
+  async prepare(e, t, depth = 0) {
     const project = projectOf(this);
     const media = project ? findComp(project, this.compId) : null;
     if (media && media.loading) await media.loading;
-    if (renderDepth < MAX_DEPTH) {
-      renderDepth += 1;
-      try {
-        const ct = e + this.offset;
-        this.setCompTime(ct);
-        const clips = this.activeClips.slice();
-        for (const clip of clips) await clip.object.prepare(ct - clip.start, t);
-      } finally {
-        renderDepth -= 1;
+    if (depth < MAX_DEPTH) {
+      const ct = e + this.offset;
+      this.setCompTime(ct);
+      for (const clip of this.activeClips.slice()) {
+        await clip.object.prepare(ct - clip.start, t, depth + 1);
       }
     }
     await PZ.layer.prototype.prepare.call(this, e, t);
@@ -842,10 +832,6 @@ function restoreTimingState(project, roots) {
   notifyListeners();
 }
 
-function resetRenderDepth() {
-  renderDepth = 0;
-}
-
 function subscribe(fn) {
   listeners.add(fn);
   return function () { listeners.delete(fn); };
@@ -889,6 +875,5 @@ module.exports = {
   adoptCompLayer: adoptCompLayer,
   analyzeVideo: analyzeVideo,
   activeProjectJSON: activeProjectJSON,
-  resetRenderDepth: resetRenderDepth,
 };
 

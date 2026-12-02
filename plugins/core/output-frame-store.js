@@ -183,7 +183,7 @@
       const image = data.image || data.el;
       const img = image?.tagName === "IMG" ? image : null;
       return [data.zoidiumAssetRevision || 0, data.zoidiumDecodeError, data.zoidiumFont3dState, data.zoidiumFont3dError?.message,
-        identity(data.font3d), identity(data.font2d),
+        identity(data.font3d), identity(data.font2d), !!data.gif,
         img ? [identity(img), img.complete, img.naturalWidth, img.naturalHeight] : null];
     });
   }
@@ -237,9 +237,269 @@
     return Object.values(value).some(child => containsCommunity(child, seen));
   }
 
+  function hasShapeText(contents) {
+    return Array.isArray(contents) && contents.some(item => item?.kind === "text" || hasShapeText(item?.contents));
+  }
+
+  function optionEnabled(value) {
+    // CM3's static property load unwraps a truthy value, then the material
+    // coerces the result to a number. Stored compositions keep the input form.
+    return Number(value?.value || value) === 1;
+  }
+
+  function materialBlocker(material) {
+    const type = material?.type, properties = material?.properties;
+    if (type === "nodes" || (type === "pbrplus" && optionEnabled(properties?.useNodeGraph))) {
+      // A live draw can use a worker result from another frame while the next
+      // bake is pending. Paused prepare() alone cannot protect playback.
+      return "Material+ node graphs bake asynchronously, so this project is not cached";
+    }
+    if (type === "pbrplus" && properties?.environment) {
+      return "Material+ environment images can render differently across seeks, so this project is not cached";
+    }
+    if (type === "pbrplus" && (optionEnabled(properties?.reflection) || optionEnabled(properties?.reflReflection))) {
+      return "Material+ scene reflections are not verified for preview caching";
+    }
+    return null;
+  }
+
+  function pluginContentBlocker(content, required) {
+    function visit(object) {
+      if (!object) return null;
+      if (required.has("material-plus")) {
+        const reason = materialBlocker(object.material) || (object.type === "zoidium:text-plus/character-material" &&
+          (materialBlocker(object.frontMaterial) || materialBlocker(object.sideMaterial)));
+        if (reason) return reason;
+      }
+      if (required.has("shape-plus") && object.type === "zoidium:shape-plus/shape-layer" && hasShapeText(object.contents)) {
+        return "Shape+ text fonts load asynchronously, so this project is not cached";
+      }
+      for (const child of object.objects || []) {
+        const blocked = visit(child);
+        if (blocked) return blocked;
+      }
+      return null;
+    }
+    const tracks = (content.sequence?.videoTracks || []).concat((content.media || [])
+      .filter(media => media?.comp?.id).flatMap(media => media.data || []));
+    for (const track of tracks) {
+      for (const clip of track.clips || []) {
+        const reason = visit(clip.object);
+        if (reason) return reason;
+      }
+    }
+    return null;
+  }
+
+  // Stored compositions can contain effects and materials whose factories
+  // have yet to run. These fields are part of their serialized formats.
+  const assetPropertyType = 8;
+  const assetField = { type: assetPropertyType };
+  const layerInputFields = { source: { _zoidiumLayerSource: true }, sourceImage: assetField };
+  const storedFields = {
+    effect: new Map([
+      ["overlay", { texture: assetField }], ["displacementmap", { texture: assetField }], ["cubelut", { lut: assetField }],
+      ["layerinput", layerInputFields], ["layerinputdisplacement", layerInputFields], ["timedisplacement", layerInputFields],
+    ]),
+    material: new Map([
+      ["texture", { texture: assetField }], ["custom", { texture: assetField, normalMap: assetField }],
+      ["video", { video: assetField }], ["imageplus", { texture: assetField }],
+      ["matcap", { matcap: assetField }], ["uvcustom", { texture: assetField, normalMap: assetField }],
+      ["layersource", layerInputFields], ["pbrplus", {
+        texture: assetField, emissiveMap: assetField, roughnessMap: assetField, metalnessMap: assetField,
+        normalMap: assetField, alphaMap: assetField, environment: assetField,
+      }],
+    ]),
+  };
+
+  function savedPropertyDefinitions(kind, type, PZ) {
+    if (kind === "layer" && type === 3) {
+      return { childProperties: PZ?.layer?.image?.propertyDefinitions || { image: assetField } };
+    }
+    if (kind === "layer" && type === 7 && PZ?.layer?.shape?.text?.propertyDefinitions) {
+      return { childProperties: PZ.layer.shape.text.propertyDefinitions };
+    }
+    const object3d = PZ?.object3d;
+    if (kind === "object3d") {
+      if (type === 0) {
+        return { geometryProperties: { customGeometry: object3d?.shape?.propertyDefinitions?.customGeometry || assetField } };
+      }
+      if (type === 1) return object3d?.text?.propertyDefinitions;
+      if (type === 4) return object3d?.particles?.propertyDefinitions || { texture: assetField };
+      if (type === 13) return { positioning: { customLayers: { layer1: assetField, layer2: assetField, layer3: assetField } } };
+    }
+    if (kind === "form") {
+      const form = object3d?.form?.instance;
+      if (form) return { base: form.baseDefinitions, particle: form.particleDefinitions,
+        layerMaps: form.layerMapDefinitions, audio: form.audioDefinitions };
+    }
+    if (kind === "particular") {
+      const system = object3d?.particular?.system;
+      if (system) return { particle: system.particleDefinitions, layerMaps: system.layerMapDefinitions, audio: system.audioDefinitions };
+    }
+    if (kind === "plexus") {
+      const object = object3d?.plexus?.object;
+      if (object) return { geometry: object.geometryDefinitions, effector: object.effectorDefinitions };
+    }
+    return storedFields[kind]?.get(type);
+  }
+
+  function somePropertyValue(value, matches) {
+    if (typeof value === "string") return matches(value);
+    return !!value && typeof value === "object" &&
+      (somePropertyValue(value.value, matches) ||
+        (Array.isArray(value.keyframes) && value.keyframes.some(key => somePropertyValue(key?.value, matches))));
+  }
+
+  function renderUsesGif(project, content, plugins) {
+    const active = plugins.some(plugin => plugin.id === "gif-support" && plugin.enabled);
+    const isGif = /\.gif([?#].*)?$/i;
+    const keys = new Set();
+    for (const [key, asset] of Object.entries(project.assets?.list || {})) {
+      // Native wrappers can keep their placeholder or last clip-local canvas
+      // after disable. New wrappers still read the shared GIF decoder record.
+      if ((active && (isGif.test(asset.filename || "") || isGif.test(asset.url || ""))) ||
+          Array.from(asset.data?.values?.() || []).some(data => data?.gif)) keys.add(key);
+    }
+    if (!keys.size) return false;
+
+    const main = content.sequence?.videoTracks || [];
+    const live = project.sequence.videoTracks;
+    const compositions = new Map((content.media || []).filter(media => media?.comp?.id)
+      .map(media => [media.comp.id, media.data]));
+    const trackIds = new Map(main.filter(track => track._zoidiumLayerInputId)
+      .map(track => [track._zoidiumLayerInputId, track]));
+    const liveByTrack = new Map(main.map((track, index) => [track, live[index]]));
+    const pending = new Set();
+    const PZ = global.PZ;
+    const assetType = PZ?.property?.type?.ASSET ?? assetPropertyType;
+    const excludedBySolo = (track, tracks) => global.ZoidiumTrackSwitches?.excludedBySolo(track, tracks);
+    main.forEach((track, index) => {
+      if (live[index]?.enabled !== false && !excludedBySolo(live[index], live)) pending.add(track);
+    });
+    function includeLayerInputTrack(token) {
+      if (token.startsWith("track:id:")) {
+        const track = trackIds.get(token.slice("track:id:".length).trim());
+        if (track) pending.add(track);
+      } else if (token.startsWith("track:")) {
+        // Old Layer Input saves use an object address. New saves serialize
+        // the resolved track ID, including for pinned positional sources.
+        try {
+          const address = JSON.parse(token.slice("track:".length));
+          const index = Array.isArray(address) ? live.indexOf(project.addressLookup?.(address)) : -1;
+          if (main[index]) pending.add(main[index]);
+        } catch (_error) { /* A stale address cannot supply an image. */ }
+      }
+    }
+    const layerInput = PZ?.layerInput;
+    // CM3 skips an effect, and a native group's children, while Enabled is
+    // off. Only a plain keyframe list that is off at every key proves that for
+    // the whole clip; any other saved form (expressions, wrappers) is scanned.
+    function staysDisabled(enabled) {
+      if (!enabled || typeof enabled !== "object") return false;
+      if (Object.keys(enabled).some(key => key !== "keyframes" && key !== "animated") ||
+        !Array.isArray(enabled.keyframes)) return false;
+      return enabled.keyframes.length > 0 && enabled.keyframes.every(key => Number(key?.value) !== 1);
+    }
+    function liveStaysDisabled(effect) {
+      try {
+        return staysDisabled(JSON.parse(JSON.stringify(effect?.properties?.enabled ?? null)));
+      } catch (_error) {
+        return false;
+      }
+    }
+    function includeLiveEffectSources(effect) {
+      if (liveStaysDisabled(effect)) return;
+      for (const property of effect.customProperties || []) {
+        if (!property.definition?._zoidiumLayerSource) continue;
+        const value = property.get();
+        if (typeof value !== "string" || !value.startsWith("track:") || value.startsWith("track:id:")) continue;
+        // A live legacy shader input can stay pinned after a reorder. Its
+        // serialized address can resolve differently in the private copy.
+        includeLayerInputTrack(layerInput.getSourceToken(effect, property));
+      }
+      for (const child of effect.objects || []) includeLiveEffectSources(child);
+    }
+
+    function includeLiveShaderSources(layer) {
+      if (!layer) return;
+      for (const effect of layer.effects || []) includeLiveEffectSources(effect);
+      if (layer.compId) {
+        const tracks = layer.nested || [];
+        for (const track of tracks) {
+          if (track.enabled === false || excludedBySolo(track, tracks)) continue;
+          for (const clip of track.clips) includeLiveShaderSources(clip.object);
+        }
+      } else {
+        for (const child of layer.objects || []) includeLiveShaderSources(child);
+      }
+    }
+    function propertyUsesGif(value, definition) {
+      if (definition?._zoidiumLayerSource) {
+        somePropertyValue(value, token => {
+          includeLayerInputTrack(token);
+          return false;
+        });
+      }
+      return definition?.type === assetType && somePropertyValue(value, key => keys.has(key));
+    }
+    function propertiesUseGif(saved, properties, definitions) {
+      return Object.entries(saved || {}).some(([key, value]) => {
+        const property = properties?.[key], fallback = definitions?.[key];
+        const definition = property?.definition || fallback;
+        if (definition && ("type" in definition || definition._zoidiumLayerSource)) {
+          return propertyUsesGif(value, definition);
+        }
+        return (fallback || (PZ?.propertyList && property instanceof PZ.propertyList)) &&
+          propertiesUseGif(value, property, fallback);
+      });
+    }
+    function visit(node, instance, kind) {
+      if (!node) return false;
+      if (kind === "effect" && staysDisabled(node.properties?.enabled)) return false;
+      if (kind === "layer" && node.type === 2 && node.compId) {
+        const tracks = (compositions.get(node.compId) || []).filter(track => track.type !== 1);
+        tracks.forEach((track, index) => {
+          const nested = instance?.nested?.[index];
+          if (nested && !liveByTrack.has(track)) liveByTrack.set(track, nested);
+          if ((track.enabled === undefined || track.enabled) && !excludedBySolo(track, tracks)) pending.add(track);
+        });
+      }
+      const definitions = savedPropertyDefinitions(kind, node.type, PZ);
+      if (propertiesUseGif(node.properties, instance?.properties, definitions) ||
+          node.customProperties?.some((property, index) =>
+            propertyUsesGif(property, instance?.customProperties?.[index]?.definition || property?.type))) return true;
+
+      let objectKind = kind;
+      if (kind === "layer" && node.type === 4) objectKind = "object3d";
+      if (kind === "object3d" && (node.type === 12 || node.type === "zoidium:trapcode-suite/plexus")) objectKind = "plexus";
+      return node.effects?.some((effect, index) => visit(effect, instance?.effects?.[index], "effect")) ||
+        node.objects?.some((object, index) => visit(object, instance?.objects?.[index], objectKind)) ||
+        node.forms?.some((form, index) => visit(form, instance?.forms?.[index], "form")) ||
+        node.systems?.some((system, index) => visit(system, instance?.systems?.[index], "particular")) ||
+        visit(node.material, instance?.material, "material") ||
+        visit(node.frontMaterial, instance?.frontMaterials?.[0], "material") ||
+        visit(node.sideMaterial, instance?.sideMaterials?.[0], "material");
+    }
+    // Scan authored clips rather than native reference counts. A disabled
+    // track can still be sampled, and an unopened composition may own no wrappers.
+    for (const track of pending) {
+      const instance = liveByTrack.get(track);
+      if (track.clips?.some((clip, index) => visit(clip.object, instance?.clips?.[index]?.object, "layer"))) return true;
+      if (layerInput?.getSourceToken) {
+        for (const clip of instance?.clips || []) includeLiveShaderSources(clip.object);
+      }
+    }
+    return false;
+  }
+
   function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {},
       observe = null) {
     const project = viewport.editor.project;
+    if (global.PZ?.precomp?.isEditing?.(project)) {
+      onReject("A Precomp+ composition is open, so this timeline is not cached");
+      return null;
+    }
     const sequence = project.sequence;
     // Native toJSON() methods return nested live objects. Finish the JSON
     // conversion before scanning, so geometry, parent links and renderer
@@ -260,7 +520,18 @@
       onReject("Community content is not verified for preview caching");
       return null;
     }
-    // Plugin-owned eligibility checks beyond the version allowlist above. An
+    if (required.has("material-plus") || required.has("shape-plus")) {
+      const reason = pluginContentBlocker(content, required);
+      if (reason) {
+        onReject(reason);
+        return null;
+      }
+    }
+    if (renderUsesGif(project, content, plugins)) {
+      onReject("Animated GIF image assets are not verified for preview caching");
+      return null;
+    }
+    // Plugin-owned eligibility checks beyond the version allowlist. An
     // expression that may keep values between frames is one: live rendering
     // and export stay exactly as usual, only the preview cache stays off.
     for (const blocker of global.PZ?.zoidium?.previewCacheBlockers || []) {

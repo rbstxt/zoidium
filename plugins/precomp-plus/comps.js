@@ -73,6 +73,25 @@ function install(editor) {
         return out;
       };
     }));
+    // A native Composite does not consume composition depth. Forward the
+    // caller's depth through its children when it sits inside a Precomp.
+    // Keep it on the call so an awaiting prepare cannot affect another draw.
+    restores.push(patch(PZ.layer.composite.prototype, "update", function (original) {
+      return function (frame, depth) {
+        if (depth === undefined) return original.apply(this, arguments);
+        PZ.layer.prototype.update.call(this, frame);
+        for (const child of this.objects) child.update(frame, depth);
+      };
+    }));
+    restores.push(patch(PZ.layer.composite.prototype, "prepare", function (original) {
+      return function (frame, context, depth) {
+        if (depth === undefined) return original.apply(this, arguments);
+        return (async () => {
+          for (const child of this.objects) await child.prepare(frame, context, depth);
+          await PZ.layer.prototype.prepare.call(this, frame, context);
+        })();
+      };
+    }));
     restores.push(patch(PZ.track.prototype, "update", function (original) {
       return function (e) {
         const out = original.apply(this, arguments);
@@ -246,7 +265,6 @@ function install(editor) {
     releaseEditor();
     restores.reverse().forEach(function (restore) { restore(); });
     timeline.clearTimelineCache();
-    engine.resetRenderDepth();
   };
 }
 

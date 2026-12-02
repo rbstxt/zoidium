@@ -98,6 +98,225 @@ function scene() {
   return { sequence, viewport, project, plugins, asset, key };
 }
 
+test("approved Material+ keeps asynchronous graphs and environments live-only", () => {
+  const s = scene();
+  s.project.plugins = [{ id: "material-plus" }];
+  const material = { type: "pbrplus", properties: { useNodeGraph: 0 } };
+  // Saved compositions store materials in media rather than the main sequence.
+  s.project.media = [{ comp: { id: "nested" }, data: [{ clips: [{ object: { objects: [{ material }] } }] }] }];
+  const plugins = [{ id: "material-plus", enabled: true, version: "43" }];
+  const approved = new Map([["material-plus", "43"]]);
+  let reason;
+  const revision = () => revisionOf(s.viewport, plugins, value => value, 0, approved, message => { reason = message; });
+  assert.ok(revision());
+  material.properties.useNodeGraph = "1";
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ node graphs/);
+  material.type = "nodes";
+  material.properties = {};
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ node graphs/);
+  material.type = "pbrplus";
+  material.properties.environment = "environment-image";
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ environment images/);
+  delete material.properties.environment;
+  material.properties.reflReflection = 1;
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ scene reflections/);
+});
+
+for (const [name, message] of [["reflection", /scene reflections/], ["reflReflection", /scene reflections/],
+  ["useNodeGraph", /node graphs/]]) {
+  test(`serialized ${name} follows CM3 static option values`, () => {
+    const s = scene();
+    s.project.plugins = [{ id: "material-plus" }];
+    const properties = {};
+    s.sequence.videoTracks[0].clips[0].object.objects = [{ material: { type: "pbrplus", properties } }];
+    let reason;
+    const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, value => { reason = value; });
+    for (const value of [undefined, 0, "0", { value: 0 }, { value: "0" }, { keyframes: [{ frame: 0, value: 1 }] }]) {
+      properties[name] = value;
+      assert.ok(revision(), JSON.stringify(value));
+    }
+    for (const value of [1, "1", true, [1], { value: 1 }, { value: "1" }, { value: true }, { value: [1] }]) {
+      properties[name] = value;
+      assert.equal(revision(), null, JSON.stringify(value));
+      assert.match(reason, message);
+    }
+  });
+}
+
+test("approved Shape+ keeps vector text with asynchronous fonts live-only", () => {
+  const s = scene();
+  s.project.plugins = [{ id: "shape-plus" }];
+  const layer = s.sequence.videoTracks[0].clips[0].object;
+  layer.type = "zoidium:shape-plus/shape-layer";
+  layer.contents = [{ kind: "group", contents: [{ kind: "rectangle" }] }];
+  const plugins = [{ id: "shape-plus", enabled: true, version: "50" }];
+  let reason;
+  const revision = () => revisionOf(s.viewport, plugins, value => value, 0,
+    new Map([["shape-plus", "50"]]), message => { reason = message; });
+  assert.ok(revision());
+  layer.contents[0].contents[0] = { kind: "text", properties: { font: "my-font" } };
+  assert.equal(revision(), null);
+  assert.match(reason, /Shape\+ text fonts/);
+});
+
+test("serialized blockers only inspect the corresponding plugin render records", () => {
+  const s = scene();
+  const layer = s.sequence.videoTracks[0].clips[0].object;
+  s.project.plugins = [{ id: "shape-plus" }];
+  layer.effects = [{ type: "nodes" }, { type: "zoidium:shape-plus/shape-layer", contents: [{ kind: "text" }] }];
+  layer.objects = [{ material: { type: "nodes" } }];
+  assert.ok(s.key(), "Shape+ alone does not reject a Material+ type");
+  s.project.plugins.push({ id: "material-plus" });
+  delete layer.objects;
+  s.project.media = [{ data: [{ clips: [{ object: { objects: [{ material: { type: "nodes" } }] } }] }] }];
+  assert.ok(s.key(), "effects and ordinary media data are outside the render records");
+  layer.objects = [{ type: 0, frontMaterial: { type: "nodes" } }];
+  assert.ok(s.key(), "an unrelated object does not serialize a front material");
+  layer.objects[0].type = "zoidium:text-plus/character-material";
+  assert.equal(s.key(), null, "Text+ character material slots are render records");
+});
+
+test("an open composition rejects the same serialized Main project until the editor returns to Main", t => {
+  const s = scene();
+  let editing = false, reason;
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = { precomp: { isEditing: project => project === s.project && editing } };
+  const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
+  const main = revision();
+  editing = true;
+  assert.equal(revision(), null);
+  assert.match(reason, /Precomp\+ composition is open/);
+  editing = false;
+  assert.equal(revision(), main);
+});
+
+test("active Animated GIF keeps a referenced image live-only before and after decoding", async t => {
+  const { loadGifSupport, makeFakeHost, makeFakeCanvas, gifArrayBuffer } = require("./gif-support-fixture");
+  const s = scene(), { PZ } = makeFakeHost();
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = PZ;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { GifSupport } = loadGifSupport({ fetch: async () => {
+    await pending;
+    return { ok: true, arrayBuffer: async () => gifArrayBuffer() };
+  } });
+  const disposers = [];
+  await GifSupport.activate({ PZ, document: { createElement: () => makeFakeCanvas() },
+    editor: { project: s.project }, lifecycle: { onDispose: fn => disposers.push(fn) } });
+  t.after(() => disposers.reverse().forEach(fn => fn()));
+  s.plugins.push({ id: "gif-support", enabled: true });
+  Object.assign(s.asset, { filename: "upload", url: "https://example.invalid/a.GiF?image=1", references: 0, data: new Map() });
+  assert.ok(s.key(), "an imported GIF without a render reference is eligible");
+  const data = {};
+  const image = new PZ.asset.image({ ...s.asset, data });
+  s.asset.data.set(PZ.asset.image, data);
+  let reason;
+  const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
+  const root = s.sequence.videoTracks[0].clips[0].object;
+  const nested = { material: { type: "custom", properties: { normalMap: "one" } } };
+  s.project.media.push({ comp: { id: "nested" }, data: [{ clips: [{ object: nested }] }] });
+  assert.ok(revision(), "a composition outside the render graph is eligible");
+  root.type = 2;
+  root.compId = "nested";
+  assert.equal(revision(), null, "a stored composition can use the asset before a native wrapper takes a reference");
+  delete root.compId;
+  root.objects = [nested];
+  s.asset.references = 1;
+  assert.equal(revision(), null, "filename or URL detection works before decode starts");
+  assert.match(reason, /Animated GIF/);
+  image.getTexture();
+  assert.equal(data.image.width, 1);
+  assert.equal(revision(), null, "the 1x1 placeholder is live-only");
+  release();
+  await data.loading;
+  assert.equal(data.gif.frames.length, 2);
+  assert.equal(revision(), null, "decoded GIFs are also live-only");
+  s.asset.url = "blob:renamed";
+  assert.equal(revision(), null, "an already decoded GIF still serves its frames after a rename");
+  disposers.reverse().forEach(fn => fn());
+  disposers.length = 0;
+  s.plugins.pop();
+  assert.equal(revision(), null, "the decoder record outlives the active plugin");
+});
+
+test("Layer Input can bring a disabled GIF track into the render graph", t => {
+  const s = scene();
+  s.plugins.push({ id: "gif-support", enabled: true });
+  s.asset.filename = "moving.gif";
+  const active = s.sequence.videoTracks[0];
+  const source = { enabled: false, _zoidiumLayerInputId: "source", clips: [
+    { object: { type: 3, properties: { childProperties: { image: "one" } } } },
+  ] };
+  const unrelated = { enabled: false, _zoidiumLayerInputId: "other", clips: [] };
+  s.sequence.videoTracks.push(unrelated, source);
+  const effect = { type: "layerinput", properties: { source: "track:id:other" } };
+  active.clips[0].object.effects = [effect];
+  assert.ok(s.key());
+  effect.properties.source = "track:id:source";
+  assert.equal(s.key(), null);
+  effect.properties.source = { value: "track:[0,1,2]" };
+  s.project.addressLookup = address => address.join(",") === "0,1,2" ? source : null;
+  assert.equal(s.key(), null, "legacy addresses can also sample a disabled track");
+  effect.properties.source = "";
+  assert.ok(s.key());
+
+  // Custom shader properties can retain their positional token after the
+  // live Layer Input binding was pinned and the tracks were reordered.
+  const shaderInput = { definition: { _zoidiumLayerSource: true }, value: "track:[0,1,1]",
+    get() { return this.value; } };
+  active.clips[0].object.effects = [{ type: 1, customProperties: [shaderInput] }];
+  s.project.addressLookup = () => unrelated;
+  const saved = global.PZ;
+  t.after(() => { global.PZ = saved; });
+  global.PZ = { layerInput: { getSourceToken: (_consumer, property) => property === shaderInput ? "track:id:source" : "" } };
+  assert.equal(s.key(), null, "a pinned shader input can still sample the GIF after a reorder");
+});
+
+test("stored compositions inspect wrapped and keyframed asset and Layer Input fields", t => {
+  const s = scene();
+  s.plugins.push({ id: "gif-support", enabled: true });
+  s.asset.filename = "moving.gif";
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = { property: { type: { ASSET: 8 } }, object3d: { form: { instance: {
+    particleDefinitions: { texture: { type: 8 }, label: { type: 7 } },
+  } } } };
+  const gif = { enabled: false, _zoidiumLayerInputId: "gif", clips: [
+    { object: { type: 3, properties: { childProperties: { image: "one" } } } },
+  ] };
+  s.sequence.videoTracks.push(gif);
+  const image = { type: 3, properties: { childProperties: { image: null } } };
+  const input = { type: { type: 9, _zoidiumLayerSource: true }, properties: { name: "track:id:gif" }, value: "" };
+  const shader = { type: 1, customProperties: [input] };
+  const particle = { label: "one" };
+  const comp = { comp: { id: "nested" }, data: [{ clips: [
+    { properties: { name: { keyframes: [{ value: "one" }] } }, object: image },
+    { object: { type: 2, objects: [], effects: [{ type: 0, objects: [shader] }] } },
+    { object: { type: 4, objects: [{ type: "zoidium:trapcode-suite/form", forms: [{ properties: { particle } }] }] } },
+  ] }] };
+  s.project.media.push(comp);
+  Object.assign(s.sequence.videoTracks[0].clips[0].object, { type: 2, compId: "nested" });
+  assert.ok(s.key(), "clip and custom property names do not contribute dependencies");
+
+  image.properties.childProperties.image = { value: "one" };
+  assert.equal(s.key(), null, "wrapped Image references contribute dependencies");
+  image.properties.childProperties.image = { keyframes: [{ frame: 11, value: { value: "one" } }] };
+  assert.equal(s.key(), null, "Image keyframes contribute dependencies");
+  image.properties.childProperties.image = null;
+  input.keyframes = [{ frame: 11, value: { value: "track:id:gif" } }];
+  assert.equal(s.key(), null, "Layer Input keyframes contribute dependencies");
+  delete input.keyframes;
+  particle.texture = { value: "one" };
+  assert.equal(s.key(), null, "registered asset metadata identifies the Form texture");
+});
+
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
   const s = scene();
   const object = s.sequence.videoTracks[0].clips[0].object;

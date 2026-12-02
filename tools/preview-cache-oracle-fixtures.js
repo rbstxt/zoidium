@@ -268,7 +268,7 @@ function fixtures() {
       /echo|smartmotionblur|timedisplacement|ccwidetime|timedifference|Shake|Delay|Particular|Form|Plexus/.test(fixture.name));
   }
   add(native.id, "unrelated-bundle-error", project(), {
-    bundleFailure: "easing-plus", prefetch: true, requirePrefetch: true,
+    bundleFailure: "gif-support", prefetch: true, requirePrefetch: true,
   });
   const video = project();
   video.assets["oracle-video"] = { sha256: "oracle-video", source: 1, filename: "oracle-video.webm" };
@@ -278,6 +278,8 @@ function fixtures() {
   add(native.id, "video-outside-prefetch-window", video, {
     syntheticVideo: true, prefetch: true, requirePrefetch: true,
   });
+  const addRenderFixture = (plugin, name, data, extra) => add(plugin, name, data, { requiredPlugin: plugin, ...extra });
+  require("./preview-cache-render-fixtures")({ add: addRenderFixture, box, camera, copy, manifest, project, scalar, vector });
   return result;
 }
 
@@ -290,7 +292,7 @@ async function compareFixture(fixture) {
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   let videoBlob = null, pluginError = null;
   const imageBlobs = {};
-  if (fixture.imageEdit) {
+  if (fixture.imageEdit || fixture.syntheticImage) {
     const canvas = document.createElement("canvas");
     canvas.width = 64; canvas.height = 64;
     const context = canvas.getContext("2d");
@@ -299,7 +301,10 @@ async function compareFixture(fixture) {
         context.fillStyle = ((x + y) / 8 % 2 === 0) !== inverse ? "#ffffff" : "#101020";
         context.fillRect(x, y, 8, 8);
       }
-      imageBlobs[id] = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      if (fixture.opaqueImage && inverse) {
+        context.fillStyle = "#ffffff"; context.fillRect(0, 0, 64, 64);
+      }
+      if (fixture.data.assets[id]) imageBlobs[id] = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     }
   }
   if (fixture.bundleFailure) {
@@ -327,6 +332,7 @@ async function compareFixture(fixture) {
     videoBlob = new Blob(chunks, { type: "video/webm" });
     if (!videoBlob.size) throw new Error("Synthetic video recording is empty");
   }
+  let materialSubject;
   async function resources(object, seen = new Set()) {
     if (!object || typeof object !== "object" || seen.has(object)) return;
     seen.add(object);
@@ -338,15 +344,25 @@ async function compareFixture(fixture) {
       for (const item of Array.isArray(child) ? child : [child]) await resources(item, seen);
     }
   }
-  async function load() {
+  async function load({ data: source = fixture.data, waitForResources = true, requiredPlugin = fixture.requiredPlugin } = {}) {
     const project = new globalThis.PZ.project();
-    const data = JSON.parse(JSON.stringify(fixture.data));
+    const data = JSON.parse(JSON.stringify(source));
     if (videoBlob) for (const id of ["oracle-video", "oracle-video-2"]) if (data.assets[id]) data.assets[id].file = videoBlob;
-    for (const [id, blob] of Object.entries(imageBlobs)) data.assets[id].file = blob;
+    for (const [id, blob] of Object.entries(imageBlobs)) if (data.assets[id]) data.assets[id].file = blob;
+    if (fixture.fontBytes) data.assets["oracle-font"].file = new Blob([
+      Uint8Array.from(atob(fixture.fontBytes), character => character.charCodeAt(0)),
+    ], { type: "font/ttf" });
     project.load(data);
     editor.project = project;
     await project._zoidiumPluginActivationPending;
-    await resources(editor.project.sequence);
+    if (waitForResources) await resources(editor.project.sequence);
+    if (fixture.materialType) {
+      materialSubject = project.sequence.videoTracks[0].clips[0].object.objects.find(object =>
+        object.material?.type === fixture.materialType);
+      if (!materialSubject?.material?.threeObj) throw new Error("Material fixture did not load its material");
+      if (fixture.textMaterial && !materialSubject.font) throw new Error("Text fixture did not load its font");
+      if (fixture.environment) await materialSubject.material.pzEnvironment?.loading;
+    }
     if (fixture.imageEdit) {
       const scene = project.sequence.videoTracks[1].clips[0].object;
       const consumer = fixture.imageEdit === "material" ? scene.objects[1].material : scene.effects[0];
@@ -358,19 +374,34 @@ async function compareFixture(fixture) {
     const viewport = editor.mainViewport;
     if (!viewport.__zoidiumPlayerPlusPaused) throw new Error("Pause drawing must stay enabled");
     const requirements = JSON.parse(JSON.stringify(editor.project)).plugins || [];
-    if (fixture.requiredPlugin && !requirements.some(item => item.id === fixture.requiredPlugin)) {
+    if (requiredPlugin && !requirements.some(item => item.id === requiredPlugin)) {
       throw new Error("Fixture does not require its plugin: " + JSON.stringify(requirements));
+    }
+    if (fixture.crossingBezier) {
+      const property = project.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects[0];
+      if (PZ.tween.correctCurve(...property.keyframes) !== 1) throw new Error("Easing+ crossing handles were not preserved");
+    }
+    if (fixture.reseedCheck) {
+      const { time, lifetime } = project.sequence.videoTracks[0].clips[0].object.objects[1].properties;
+      if (time.get(11) >= lifetime.get() || time.get(37) <= lifetime.get() * 2 || time.get(48) <= time.get(37)) {
+        throw new Error("The particle sample frames do not cross two lifetimes");
+      }
     }
     if (pluginError && requirements.some(item => item.id === pluginError.id)) throw new Error("Failed plugin is required");
     if (fixture.syntheticVideo && !fixture.combined && !project.sequence.videoSchedules.some(schedule =>
       schedule.items.some(item => item.media && item.start === 300))) throw new Error("Video schedule is missing");
   }
-  function pixels() {
+  function pixels(pendingImage = false) {
     const renderer = editor.mainViewport.renderer, gl = renderer.context;
+    if (pendingImage) {
+      const error = gl.getError();
+      if (error !== gl.NO_ERROR && error !== gl.INVALID_VALUE) throw new Error("Incomplete image draw failed: " + error);
+    }
     renderer.setRenderTarget(null);
     const bytes = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
     gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-    if (gl.getError() !== gl.NO_ERROR) throw new Error("WebGL readback failed");
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error("WebGL readback failed: " + error);
     return bytes;
   }
   function equal(a, b, label) {
@@ -381,24 +412,48 @@ async function compareFixture(fixture) {
     }
     if (count) throw new Error(label + ": " + count + " unequal bytes, first " + first + ", max " + max);
   }
-  async function draw(frame, capture) {
+  function viewportDraw(frame, pendingImage = false) {
+    const viewport = editor.mainViewport;
+    editor.playback.currentFrame = frame;
+    viewport.__zoidiumPlayerPlusRenderOnce = true;
+    viewport.lastFrame = NaN;
+    try { viewport._render(); }
+    finally { viewport.__zoidiumPlayerPlusRenderOnce = false; }
+    return viewport.lastFrame === frame ? pixels(pendingImage) : null;
+  }
+  function allowIdlePrefetch() {
+    const viewport = editor.mainViewport;
+    const paused = viewport.__zoidiumPlayerPlusPaused;
+    const disabled = cache.debug.prefetchDisabled;
+    // Allow the idle worker without restarting Player+'s animation loop.
+    viewport.__zoidiumPlayerPlusPaused = false;
+    cache.debug.prefetchDisabled = false;
+    return () => {
+      cache.debug.prefetchDisabled = disabled;
+      viewport.__zoidiumPlayerPlusPaused = paused;
+    };
+  }
+  function validationDeferred(viewport) {
+    // Player+'s paused status takes precedence in the public usage message.
+    return viewport.__zoidiumOutputFrames?.reason === globalThis.ZoidiumOutputFrameValidation.DEFERRED_REASON;
+  }
+  async function draw(frame, capture, prepare = true) {
     const viewport = editor.mainViewport;
     editor.playback.currentFrame = frame;
     cache.debug.disabled = !capture;
-    await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
+    if (prepare) await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
+    if (fixture.nodeGraph && !materialSubject.material.pzGraphTextures?.color) throw new Error("Node graph did not bake its color map");
+    if (fixture.environment && !materialSubject.material.pzEnvironment?.texture) throw new Error("Environment image did not load");
 
     for (let attempt = 0; attempt < 250; attempt++) {
       const hits = cache.debug.hits;
-      viewport.__zoidiumPlayerPlusRenderOnce = true;
-      viewport.lastFrame = NaN;
-      viewport._render();
       // Read synchronously while the default framebuffer is still preserved.
-      let bytes = viewport.lastFrame === frame ? pixels() : null;
+      const bytes = viewportDraw(frame);
       if (capture && cache.debug.hits > hits) return bytes || pixels();
       const runtime = temporal.frameSamplerRuntimes?.get(viewport.compositor);
       if (!capture && bytes && !runtime?.previewPending) return bytes;
       const controller = viewport.__zoidiumOutputFrames;
-      if (capture && controller?.reason?.includes("validation is deferred")) await pause(1550);
+      if (capture && validationDeferred(viewport)) await pause(1550);
       else {
         // Wait for preparation without driving another viewport draw each tick.
         for (let wait = 0; wait < 1000; wait++) {
@@ -423,27 +478,129 @@ async function compareFixture(fixture) {
       // A live recapture would no longer test the original retained pixels.
       if (cache.debug.stores !== stores) throw new Error("Replay unexpectedly recaptured frame " + frame);
       if (cache.debug.hits === hits + 1) return pixels();
-      if (!cache.usage().reason?.includes("validation is deferred")) break;
+      if (!validationDeferred(viewport)) break;
       await pause(1550);
     }
-    throw new Error("Expected cache hit at " + frame + ": " + cache.usage().reason + " " + JSON.stringify({ entries: cache.usage().entries, skipped: cache.debug.videoSkipped, error: cache.debug.videoError, resets: cache.debug.resets }));
+    throw new Error("Expected cache hit at " + frame + ": " + cache.usage().reason + " " + JSON.stringify({
+      entries: cache.usage().entries, validation: viewport.__zoidiumOutputFrames?.reason,
+      skipped: cache.debug.videoSkipped, error: cache.debug.videoError, resets: cache.debug.resets,
+    }));
   }
   const blockReason = "An expression may keep values between frames, so this project is not cached";
-  async function assertRejected() {
+  async function assertRejected(reason = blockReason, references = null) {
     cache.debug.disabled = false;
     const hits = cache.debug.hits, stores = cache.debug.stores;
     for (const frame of [11, 37, 11]) {
       editor.playback.currentFrame = frame;
       await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
-      editor.mainViewport.__zoidiumPlayerPlusRenderOnce = true;
-      editor.mainViewport.lastFrame = NaN;
-      editor.mainViewport._render();
-      if (editor.mainViewport.lastFrame !== frame) throw new Error("Rejected frame did not draw live");
-      if (!cache.usage().reason?.split("; ").includes(blockReason)) throw new Error("Unexpected rejection: " + cache.usage().reason);
+      let bytes = viewportDraw(frame);
+      if (validationDeferred(editor.mainViewport)) {
+        await pause(1550);
+        bytes = viewportDraw(frame);
+      }
+      if (!bytes) throw new Error("Rejected frame did not draw live");
+      if (references) equal(references.get(frame), bytes, "live rejection at " + frame);
+      if (!cache.usage().reason?.split("; ").includes(reason)) throw new Error("Unexpected rejection: " + cache.usage().reason);
     }
     if (cache.debug.hits !== hits || cache.debug.stores !== stores) {
       throw new Error("Rejected frames did not remain live");
     }
+  }
+  async function checkPixelControls(references) {
+    const controls = fixture.pixelControls || [];
+    for (const { label, path, value, frame, requiredPlugin } of controls) {
+      const data = JSON.parse(JSON.stringify(fixture.data));
+      const parent = path.slice(0, -1).reduce((item, key) => item[key], data);
+      parent[path.at(-1)] = value;
+      await load({ data, requiredPlugin });
+      const sample = await draw(frame, false);
+      if (sample.every((byte, i) => byte === references.get(frame)[i])) throw new Error(label + " did not change pixels at " + frame);
+    }
+    return controls.length;
+  }
+  async function checkDeferredImage() {
+    const { id, url } = fixture.deferredImage;
+    const originalFetch = globalThis.fetch;
+    let release, requested = 0;
+    const pending = new Promise(resolve => { release = resolve; });
+    let restorePrefetch;
+    globalThis.fetch = async function (input, ...args) {
+      if (input !== url) return originalFetch.call(this, input, ...args);
+      requested++;
+      await pending;
+      return originalFetch.call(this, input, ...args);
+    };
+    try {
+      await load({ waitForResources: false });
+      const asset = editor.project.assets.list[id];
+      const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
+      cache.debug.disabled = false;
+      restorePrefetch = allowIdlePrefetch();
+      let incomplete, image;
+      for (let attempt = 0; attempt < 50; attempt++) {
+        incomplete = viewportDraw(0, true) || incomplete;
+        image = asset?.data.get(PZ.asset.image);
+        if (requested && incomplete && image?.image?.tagName === "IMG" && !image.image.naturalWidth) break;
+        await pause(8);
+      }
+      if (!requested || !incomplete || !image?.loading || image.image.naturalWidth) {
+        throw new Error("The normal viewport draw did not exercise a pending image");
+      }
+      // Give an incorrect capture and its idle prefetch time to complete.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await pause(380);
+        viewportDraw(0, true);
+      }
+      if (cache.debug.stores !== stores || cache.debug.hits !== hits || cache.debug.prefetched !== prefetched ||
+          cache.debug.entries || cache.debug.pendingFrames) throw new Error("Incomplete image was cached");
+      release();
+      await image.loading;
+      if (!image.image.naturalWidth || image.zoidiumDecodeError) throw new Error("Deferred image failed to load");
+      restorePrefetch();
+      const complete = await draw(0, false);
+      if (complete.every((byte, i) => byte === incomplete[i])) throw new Error("Completing the deferred image did not change pixels");
+      return complete;
+    } finally {
+      release();
+      globalThis.fetch = originalFetch;
+      restorePrefetch?.();
+    }
+  }
+  async function checkOpenComposition(main) {
+    const choice = fixture.openComposition;
+    const switchTo = id => {
+      const result = PZ.precomp.openComp(editor, id);
+      if (!result.ok) throw new Error("Could not switch timeline: " + result.message);
+    };
+    const data = JSON.parse(JSON.stringify(fixture.data));
+    const comp = data.media.find(media => media.comp.id === choice);
+    data.sequence.videoTracks = comp.data;
+    await load({ data });
+    const open = new Map();
+    for (const frame of [0, 1, 11, 37]) open.set(frame, await draw(frame, false));
+
+    await load();
+    equal(main.get(0), await draw(0, true), "retained Main before opening composition");
+    const viewport = editor.mainViewport;
+    const restorePrefetch = allowIdlePrefetch();
+    try {
+      // The retained Main draw schedules the idle worker before the switch.
+      viewportDraw(0);
+      const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
+      switchTo(choice);
+      if (!PZ.precomp.isEditing(editor.project)) throw new Error("The composition did not stay open");
+      equal(open.get(0), await draw(0, false), "cold open composition");
+      if (open.get(0).every((byte, i) => byte === main.get(0)[i])) throw new Error("Main and the open composition draw the same pixels");
+      await assertRejected("A Precomp+ composition is open, so this timeline is not cached", open);
+      equal(open.get(0), viewportDraw(0), "open composition prefetch seed");
+      await pause(1650);
+      equal(open.get(1), viewportDraw(1), "open composition after idle prefetch");
+      if (cache.debug.stores !== stores || cache.debug.prefetched !== prefetched || cache.debug.hits !== hits ||
+          cache.debug.entries || viewport.__zoidiumOutputFrames.snapshot) throw new Error("Open composition produced cached frames");
+    } finally { restorePrefetch(); }
+    switchTo("main");
+    if (PZ.precomp.isEditing(editor.project)) throw new Error("Main did not reopen");
+    equal(main.get(0), await draw(0, true), "retained Main after closing composition");
   }
   function assertExpressions() {
     let count = 0;
@@ -464,19 +621,101 @@ async function compareFixture(fixture) {
     if (cache.usage().entries !== 0) throw new Error("Rejected project retained frames");
     return { rejected: true, reason: blockReason, liveDraws: 3 };
   }
-  const frames = fixture.full ? [11] : fixture.combined ? [11, 12] : fixture.plugin === "expresstext-plus" ? [0, 1, 8, 11, 37] :
+  if (fixture.deferredGraph) {
+    await load();
+    const project = editor.project, frame = 11;
+    const layer = project.sequence.videoTracks[0].clips[0].object;
+    await project.media[0].loading;
+    const scene = layer.nestedTracks()[0].clips[0].object;
+    await resources(scene);
+    const material = scene.objects.find(object => object.material?.type === "pbrplus")?.material;
+    const saved = JSON.parse(JSON.stringify(project)).media[0].data[0].clips[0].object;
+    if (saved.objects.find(object => object.material?.type === "pbrplus")?.material.properties.useNodeGraph?.value !== 1 ||
+        material?.properties.useNodeGraph.get() !== 1 || PZ.precomp.isEditing(project)) {
+      throw new Error("The closed composition must preserve and load the wrapped option");
+    }
+    await material.prepare(0);
+    const previousBake = material.pzBakeKey;
+    const post = Worker.prototype.postMessage;
+    let heldResponse;
+    Worker.prototype.postMessage = function (job, ...args) {
+      if (job.graph && job.time === frame / 30) {
+        const receive = this.onmessage;
+        this.onmessage = event => { heldResponse = () => receive.call(this, event); };
+      }
+      return post.call(this, job, ...args);
+    };
+    cache.debug.disabled = false;
+    const restorePrefetch = allowIdlePrefetch();
+    const { hits, stores, prefetched } = cache.debug;
+    try {
+      let incomplete;
+      for (let attempt = 0; attempt < 100 && (!heldResponse || !incomplete); attempt++) {
+        incomplete = viewportDraw(frame) || incomplete;
+        if (!heldResponse || !incomplete) await pause(16);
+      }
+      if (!heldResponse || !incomplete || material.pzBakeKey !== previousBake) {
+        throw new Error("The viewport did not draw with the preceding graph bake");
+      }
+      // Keep the response pending across full revision validation and idle prefetch.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await pause(400);
+        incomplete = viewportDraw(frame) || incomplete;
+      }
+      if (!cache.usage().reason?.split("; ").includes(fixture.rejectReason)) {
+        throw new Error("Unexpected graph rejection: " + cache.usage().reason);
+      }
+      Worker.prototype.postMessage = post;
+      heldResponse();
+      heldResponse = null;
+      await material.prepare(frame);
+      const complete = await draw(frame, false, false);
+      if (material.pzBakeKey === previousBake || complete.every((byte, i) => byte === incomplete[i])) {
+        throw new Error("The released graph bake did not change the live frame");
+      }
+      await assertRejected(fixture.rejectReason);
+      if (cache.debug.stores !== stores || cache.debug.hits !== hits || cache.debug.prefetched !== prefetched ||
+          cache.debug.entries || cache.debug.pendingFrames) throw new Error("A delayed graph frame was cached");
+      return { rejected: true, reason: fixture.rejectReason, delayedWorker: true };
+    } finally {
+      heldResponse?.();
+      Worker.prototype.postMessage = post;
+      restorePrefetch();
+    }
+  }
+  if (fixture.environment) {
+    await load();
+    // The loaded map can still produce different pixels across seeks. The
+    // contract here is a visible live draw and a rejection on every attempt.
+    const sample = await draw(11, false);
+    if (!sample.some((byte, i) => byte !== sample[i % 4])) throw new Error("Environment fixture has no visible content");
+    await assertRejected(fixture.rejectReason);
+    if (cache.usage().entries !== 0) throw new Error("Rejected project retained frames");
+    fixture.environment = false; // The control removes the environment image.
+    const pixelControls = await checkPixelControls(new Map([[11, sample]]));
+    return { rejected: true, reason: fixture.rejectReason, liveDraws: 3, pixelControls };
+  }
+  const frames = fixture.full ? [11] : fixture.combined ? [11, 12] : fixture.reseedCheck ? [0, 1, 11, 37, 48] :
+    fixture.plugin === "expresstext-plus" ? [0, 1, 8, 11, 37] :
     fixture.prefetch ? [0, 1, 11, 37] : [0, 11, 37];
   const references = new Map();
   for (const frame of frames) { await load(); references.set(frame, await draw(frame, false)); }
-  await load();
-  const checks = [];
+  const checks = [], deferred = fixture.deferredImage && !fixture.full;
+  if (deferred) {
+    equal(references.get(0), await checkDeferredImage(), "loaded deferred image vs cold draw");
+    checks.push("incomplete-image-rejected");
+  } else await load();
+  if (fixture.openComposition) {
+    await checkOpenComposition(references);
+    checks.push("open-composition-stays-live", "main-retention-restored");
+  }
   let warmPasses = 0;
   do {
     // Resource completion can invalidate entries captured earlier in this pass.
     // Retain the whole window before asserting replay hits. Every capture is
     // read back only after the actual cache display path reports a hit.
     for (const frame of [...frames].reverse()) {
-      const live = await draw(frame, !fixture.liveOnly);
+      const live = await draw(frame, !fixture.liveOnly, !deferred);
       equal(references.get(frame), live, "fresh vs seek " + frame);
       checks.push("fresh-seek-" + frame);
     }
@@ -484,7 +723,8 @@ async function compareFixture(fixture) {
   } while (!fixture.liveOnly && cache.debug.entries < frames.length && warmPasses < 4);
   if (!fixture.liveOnly && cache.debug.entries < frames.length) throw new Error("Cache window did not settle");
   if (fixture.combined) cache.debug.prefetchDisabled = true;
-  const order = fixture.full ? [11] : fixture.combined ? [11, 12, 11] : [11, 37, 0, 37, 11, 0];
+  const order = fixture.full ? [11] : fixture.combined ? [11, 12, 11] :
+    fixture.reseedCheck ? [48, 11, 37, 1, 48, 0] : [11, 37, 0, 37, 11, 0];
   for (const frame of order) {
     let bytes;
     if (fixture.liveOnly) bytes = await draw(frame, false);
@@ -496,6 +736,25 @@ async function compareFixture(fixture) {
   for (const frame of frames) {
     equal(references.get(frame), await draw(frame, false), "history vs fresh " + frame);
     checks.push("history-" + frame);
+  }
+  if (fixture.maskCheck && !fixture.full) {
+    const scene = editor.project.sequence.videoTracks[0].clips[0].object;
+    scene.zoidiumMasks = [];
+    cache.touch("oracle-mask-control");
+    const unmasked = await draw(1, false);
+    const subjectPixels = bytes => {
+      let count = 0;
+      for (let i = 0; i < bytes.length; i += 4) if (bytes[i] > bytes[i + 1] * 2 && bytes[i] > 90) count++;
+      return count;
+    };
+    const masked = subjectPixels(references.get(1));
+    if (!masked || masked >= subjectPixels(unmasked)) throw new Error("Shape+ mask did not cut the subject at the prefetch frame");
+    checks.push("mask-cuts-subject-at-prefetch-frame");
+    await load();
+  }
+  if (fixture.rejectReason) {
+    await assertRejected(fixture.rejectReason);
+    checks.push("live-only-rejection");
   }
   if (fixture.expressionEdit) {
     const property = editor.project.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects[0];
@@ -670,28 +929,32 @@ async function compareFixture(fixture) {
   let prefetch = "not selected", prefetchFrame = null, privateVideos = 0;
   if (fixture.prefetch && !fixture.full) {
     cache.clear();
-    await draw(0, true);
+    await draw(0, true, !deferred);
     const before = cache.debug.prefetched;
-    cache.debug.prefetchDisabled = false;
     const viewport = editor.mainViewport;
-    viewport.__zoidiumPlayerPlusRenderOnce = true; viewport._render();
-    for (let attempt = 0; attempt < 400 && cache.debug.prefetched === before; attempt++) {
-      if (viewport.__zoidiumOutputFrames.unsupported) break;
-      await pause(8);
-    }
-    cache.debug.prefetchDisabled = true;
-    // Let any in-flight capture finish before a seek invalidates its graph.
-    while (viewport.__zoidiumOutputFrames.prefetching) await pause(8);
-    if (cache.debug.prefetched > before) {
-      if (fixture.syntheticVideo) {
+    const restorePrefetch = allowIdlePrefetch();
+    try {
+      viewport._render();
+      for (let attempt = 0; attempt < 400 && cache.debug.prefetched === before; attempt++) {
+        if (viewport.__zoidiumOutputFrames.unsupported) break;
+        await pause(8);
+      }
+      if (fixture.syntheticVideo && cache.debug.prefetched > before) {
+        // Pausing the viewport again can release the idle worker's snapshot.
         const schedules = viewport.__zoidiumOutputFrames.snapshot?.project.sequence.videoSchedules || [];
         const videos = schedules.filter(schedule => schedule.items.some(item => item.media));
         privateVideos = videos.length;
-        if (!privateVideos || videos.some(schedule => schedule.currentItem || schedule.el?.getAttribute("src") ||
+        if (!privateVideos) throw new Error("Private snapshot did not include the video schedule");
+        if (videos.some(schedule => schedule.currentItem || schedule.el?.getAttribute("src") ||
             schedule.__zoidiumVideoExportState)) throw new Error("Private video decoder started outside its window");
       }
-      let frame = 1;
-      while (viewport.__zoidiumOutputFrames.prefetchSkipped.has(frame)) frame++;
+    } finally { restorePrefetch(); }
+    // Let any in-flight capture finish before a seek invalidates its graph.
+    while (viewport.__zoidiumOutputFrames.prefetching) await pause(8);
+    if (cache.debug.prefetched > before) {
+      const range = cache.ranges(viewport).find(([, end]) => end > 1);
+      if (!range) throw new Error("Idle prefetch retained no frame beyond its seed");
+      const frame = Math.max(range[0], 1);
       const cached = await replay(frame);
       if (!references.has(frame)) { await load(); references.set(frame, await draw(frame, false)); }
       equal(references.get(frame), cached, "private prefetch vs fresh " + frame);
@@ -699,11 +962,18 @@ async function compareFixture(fixture) {
     } else prefetch = viewport.__zoidiumOutputFrames.unsupported ? "serialization gate" : "not produced";
     if (fixture.requirePrefetch && prefetch !== "matched") throw new Error("Required prefetch comparison: " + prefetch);
   }
+  const entries = cache.debug.entries;
+  const pixelControls = fixture.full ? 0 : await checkPixelControls(references);
   const referenceDigests = [];
   for (const [frame, bytes] of references) referenceDigests.push([frame,
     Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("")]);
-  if (cache.debug.keyMismatches !== mismatches) throw new Error("Project key changed without invalidation");
-  if (fixture.liveOnly && cache.debug.entries !== 0) throw new Error("Plain time operator unexpectedly retained frames");
+  if (fixture.animatedOutput && !fixture.full && new Set(referenceDigests.map(([, digest]) => digest)).size < 2) {
+    throw new Error("Fixture output does not change across frames");
+  }
+  if (cache.debug.keyMismatches !== mismatches) {
+    throw new Error("Project key changed without invalidation: " + JSON.stringify(cache.debug.lastMismatch));
+  }
+  if (fixture.liveOnly && cache.debug.entries !== 0) throw new Error("Live-only fixture unexpectedly retained frames");
   const colorsOf = bytes => {
     const values = new Set();
     for (let i = 0; i < bytes.length; i += 4) values.add(bytes.slice(i, i + 4).join(","));
@@ -719,9 +989,9 @@ async function compareFixture(fixture) {
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", sample)), b => b.toString(16).padStart(2, "0")).join("");
   const colors = colorsOf(sample);
   if (colors < 2) throw new Error("Fixture has no visible content");
-  return { checks: checks.length, warmPasses, prefetch, prefetchFrame, privateVideos,
+  return { checks: checks.length, warmPasses, prefetch, prefetchFrame, privateVideos, pixelControls, rejection: fixture.rejectReason,
     pluginError: pluginError && { id: pluginError.id, phase: pluginError.phase, activationStarted: pluginError.activationStarted },
     referenceDigests, bytes: sample.length, colors, digest,
-    entries: cache.debug.entries, liveOnly: !!fixture.liveOnly };
+    entries, liveOnly: !!fixture.liveOnly };
 }
 module.exports = { fixtures, compareFixture };

@@ -15,14 +15,16 @@ function sourceTree(t) {
     fs.writeFileSync(target, text);
   };
   for (const file of ["plugins/example/render.js", "plugins/core/output-frame-cache.js", "fonts/ui.woff2",
-    "zoidium/render.js", "tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-approvals.js"]) write(file, "original");
+    "zoidium/render.js", "tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-render-fixtures.js",
+    "tools/preview-cache-approvals.js", "test/fixtures/shape-text/RobotoFlex-subset.ttf"]) write(file, "original");
   write("plugins/registry.json", '{"plugins": [{"id":"example", "integrity":"old"}]}');
   write("plugins/example/manifest.json", '{"version":"1"}');
   write("zoidium/runtime-config.js", 'assetVersion: 1, registryUrl: "./plugins/registry.json?v=1", preInitScripts: ["a", "b"]');
   return { directory, write, digest: () => approvals.fingerprint(directory) };
 }
 for (const file of ["plugins/example/render.js", "plugins/core/output-frame-cache.js", "plugins/example/manifest.json",
-  "zoidium/render.js", "fonts/ui.woff2", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-oracle.js", "tools/preview-cache-approvals.js"]) {
+  "zoidium/render.js", "fonts/ui.woff2", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-oracle.js", "tools/preview-cache-approvals.js",
+  "tools/preview-cache-render-fixtures.js", "test/fixtures/shape-text/RobotoFlex-subset.ttf"]) {
   test("approval fingerprint changes after editing " + file, t => {
     const tree = sourceTree(t), before = tree.digest();
     tree.write(file, "modified");

@@ -143,6 +143,10 @@
   }
 
   function createValidation({ model, editSignals, identity, approvedPlugins, debug, observe }) {
+    function editingComposition(project) {
+      return global.PZ?.precomp?.isEditing?.(project) === true;
+    }
+
     function drawsProjectSequence(viewport) {
       const { project, sequence } = viewport.editor;
       const composited = viewport.compositor._sequence;
@@ -157,7 +161,7 @@
       const gl = viewport.renderer.context;
       const renderer = viewport.renderer;
       return JSON.stringify([
-        identity(project), identity(project.sequence), drawsProjectSequence(viewport),
+        identity(project), identity(project.sequence), drawsProjectSequence(viewport), editingComposition(project),
         // Font and image loading finishes without an edit signal.
         Object.entries(project.assets?.list || {}).map(([id, asset]) =>
           [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size, asset.filename,
@@ -178,6 +182,10 @@
     function fullKey(controller) {
       const viewport = controller.viewport;
       controller.keyReason = null;
+      if (editingComposition(viewport.editor.project)) {
+        controller.keyReason = "A Precomp+ composition is open, so this timeline is not cached";
+        return null;
+      }
       if (!drawsProjectSequence(viewport)) {
         controller.keyReason = "The viewport is drawing a different sequence";
         return null;

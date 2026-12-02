@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "8dbf19ae0eb1fca5085711a3bda5e4b1b931b68e83b35c31bdf2bae6ceda1aaa",
+  "fingerprint": "35785d34f51054fb050ea9b56cc506053f500ddc07de2cc0f6b32f5f6ab45631",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -130,7 +130,7 @@
       ]
     },
     "expresstext-plus": {
-      "version": "12",
+      "version": "13",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
@@ -193,6 +193,79 @@
         "cross-layer",
         "combined-two-keyed-videos",
         "seeded-time-fps-full"
+      ]
+    },
+    "material-plus": {
+      "version": "44",
+      "cases": [
+        "render-pbr-image",
+        "render-uv-custom",
+        "render-image-plus",
+        "render-matcap",
+        "render-color-ramp",
+        "render-pbr-emissive-map",
+        "render-pbr-roughness-map",
+        "render-pbr-metalness-map",
+        "render-pbr-normal-map",
+        "render-pbr-alpha-map",
+        "render-uv-normal-map",
+        "render-extruded-text-camera-pbrplus",
+        "render-extruded-text-legacy-uv",
+        "render-extruded-text-camera-uvcustom",
+        "render-node-procedural",
+        "render-node-image",
+        "render-pbr-node",
+        "render-wrapped-graph-in-closed-composition",
+        "render-pbr-environment",
+        "render-pbr-scene-reflection",
+        "render-pbr-image-full"
+      ]
+    },
+    "shape-plus": {
+      "version": "51",
+      "cases": [
+        "render-vector-shape",
+        "render-scene-mask",
+        "render-vector-text",
+        "render-vector-shape-full"
+      ]
+    },
+    "geometry-plus": {
+      "version": "11",
+      "cases": [
+        "render-rounded-box",
+        "render-polyhedron",
+        "render-cone",
+        "render-capsule",
+        "render-tube",
+        "render-gear",
+        "render-helix",
+        "render-spline",
+        "render-rounded-box-full"
+      ]
+    },
+    "easing-plus": {
+      "version": "32",
+      "cases": [
+        "render-crossing-bezier",
+        "render-crossing-bezier-full"
+      ]
+    },
+    "particles-plus": {
+      "version": "10",
+      "cases": [
+        "render-seeded-sprite",
+        "render-deferred-sprite",
+        "render-seeded-sprite-full"
+      ]
+    },
+    "precomp-plus": {
+      "version": "26",
+      "cases": [
+        "render-nested-clip-offset",
+        "render-deferred-composition-image",
+        "render-open-composition",
+        "render-nested-clip-offset-full"
       ]
     }
   },

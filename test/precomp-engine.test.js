@@ -49,6 +49,64 @@ function renderAt(env, t) {
   return layer;
 }
 
+test("a pending composition prepare leaves another composition its full draw depth", async () => {
+  const env = createEnvironment();
+  addCompMedia(env, "pending", "Pending", [{ type: 0, clips: [clipJSON(0, 30, "Delayed")] }]);
+  const preparing = addClip(env, 0, { start: 0, length: 30, compId: "pending" }).object;
+  let release, entered;
+  const pending = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { entered = resolve; });
+  preparing.nestedTracks()[0].clips[0].object.prepare = () => { entered(); return pending; };
+
+  let compId;
+  for (let depth = 0; depth < 16; depth++) {
+    const id = "chain-" + depth;
+    addCompMedia(env, id, id, [{ type: 0, clips: [clipJSON(0, 30, "Child", { compId })] }]);
+    compId = id;
+  }
+  const drawing = addClip(env, 0, { start: 30, length: 30, compId }).object;
+  let leaf = drawing;
+  while (leaf.compId) leaf = leaf.nestedTracks()[0].clips[0].object;
+
+  const prepare = preparing.prepare(0, {});
+  await started;
+  try {
+    drawing.update(11);
+    assert.deepEqual(leaf.updates, [11]);
+  } finally {
+    release();
+    await prepare;
+  }
+});
+
+for (const mode of ["direct", "with a native Composite"]) {
+  test(`the composition depth limit applies ${mode}`, async () => {
+    const env = createEnvironment();
+    try {
+      let compId;
+      for (let depth = 0; depth < 17; depth++) {
+        const id = "deep-" + depth;
+        const clip = clipJSON(0, 30, "Child", { compId });
+        if (mode !== "direct" && depth === 8) {
+          clip.object = { type: 2, properties: {}, effects: [], objects: [clip.object] };
+        }
+        addCompMedia(env, id, id, [{ type: 0, clips: [clip] }]);
+        compId = id;
+      }
+      const root = addClip(env, 0, { start: 0, length: 30, compId }).object;
+      let leaf = root;
+      while (leaf.compId || leaf.objects?.length) {
+        leaf = leaf.compId ? leaf.nestedTracks()[0].clips[0].object : leaf.objects[0];
+      }
+      root.update(11);
+      await root.prepare(11, {});
+      assert.deepEqual({ draws: leaf.updates, prepares: leaf.prepares }, { draws: [], prepares: [] });
+    } finally {
+      env.uninstall();
+    }
+  });
+}
+
 test("pre-compose moves selected video and audio clips into one composition clip", () => {
   const env = createEnvironment();
   const { A, B } = makeABSelection(env);
