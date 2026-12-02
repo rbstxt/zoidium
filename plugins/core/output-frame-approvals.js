@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "212efb8bdce0ca34f05463c817b84a05a6029bf02703c5470ba48c4cd3ec645e",
+  "fingerprint": "f1f6b57f3f84ce399f312d9219b95dc8bb3f57783463ec7d0daf7546d551de57",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -215,6 +215,7 @@
         "render-node-procedural",
         "render-node-image",
         "render-pbr-node",
+        "render-wrapped-graph-in-closed-composition",
         "render-pbr-environment",
         "render-pbr-scene-reflection",
         "render-pbr-image-full"

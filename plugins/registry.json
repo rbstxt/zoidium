@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=186",
       "bundle": "./plugins/core/bundle.json?v=186",
-      "integrity": "sha256-M9lk56n2Ovut3B2BpBdhKvCtofXm35Lfk4ZL9Ird+fc="
+      "integrity": "sha256-uMBe1r8dWXXLwoGHexhfT0E/1FkQzTuswn+53t0CQ0g="
     },
     {
       "id": "easing-plus",
@@ -128,7 +128,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/precomp-plus/manifest.json?v=26",
       "bundle": "./plugins/precomp-plus/bundle.json?v=26",
-      "integrity": "sha256-GfbO3HyjsGrnMTRlDz+pWc9m9TgXvaDW8492GT/7NJo="
+      "integrity": "sha256-YSln6f8HqDuXbiLBYd4VDnJBQb3U9GA+GoPEFTpUMOY="
     },
     {
       "id": "gif-support",
@@ -144,7 +144,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/gif-support/manifest.json?v=8",
       "bundle": "./plugins/gif-support/bundle.json?v=8",
-      "integrity": "sha256-Hu7sW28XLmrfYDD4kYUMq2wcVPJgEESmRYyi3g6JCi4="
+      "integrity": "sha256-itz6jROMpAeCkUrbqxOV/ZxO3ULyDFrRTkGry+dIFTs="
     },
     {
       "id": "graph-plus",
