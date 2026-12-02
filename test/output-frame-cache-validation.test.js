@@ -29,6 +29,11 @@ for (const [field, change, notify = (_first, second, channel) => channel.onKeyfr
     (_first, second, channel) => channel.onKeyframeDeleted.update(second)],
   ["list changes", (_first, second) => { second.value = 200; },
     (_first, _second, channel) => channel.keyframes.onListChanged.update()],
+  ["list insertion", (_first, _second, channel) => { Array.prototype.splice.call(channel.keyframes, 1, 0,
+    new channel.keyframes.type(90, 5)); },
+    (_first, _second, channel) => channel.keyframes.onObjectAdded.update(channel.keyframes[1], 1)],
+  ["list removal", (_first, _second, channel) => { Array.prototype.pop.call(channel.keyframes); },
+    (_first, second, channel) => channel.keyframes.onObjectRemoved.update(second, 1)],
 ]) {
   test("a native notification about keyframe " + field + " invalidates the pixels before Space", {
     skip: !hasNative && "the CM3 resource cache is not staged",
@@ -67,6 +72,45 @@ for (const [field, change, notify = (_first, second, channel) => channel.onKeyfr
       { pixel: h.viewport.renderer.pixel, wasCached: false, revalidated: 1 });
   });
 }
+
+test("a native move can identify its channel from the second argument before serialization", {
+  skip: !hasNative && "the CM3 resource cache is not staged",
+}, async t => {
+  const { PZ: { property, keyframe, objectList, observable } } = host();
+  const h = harness({ native: { property, keyframe, objectList, observable } });
+  t.after(() => h.api.dispose());
+  await h.warm();
+  const channel = new property.dynamic.keyframes({ type: property.type.NUMBER, animated: true });
+  const key = new keyframe(90, 5);
+  channel.keyframes.push(key);
+  channel.parent = h.project;
+
+  const epoch = h.editSignals.mutationEpoch;
+  key.frame = 7;
+  channel.onKeyframeMoved.update({ oldFrame: 5, newFrame: 7 }, key);
+  assert.ok(h.editSignals.mutationEpoch > epoch);
+});
+
+test("a native static property notification invalidates the cached pixel", {
+  skip: !hasNative && "the CM3 resource cache is not staged",
+}, async t => {
+  const { PZ: { property, observable } } = host();
+  const value = new property.static({ name: "Value", type: property.type.NUMBER });
+  value.set(50);
+  const h = harness({ native: { property, observable } });
+  t.after(() => h.api.dispose());
+  value.parent = h.project;
+  h.project.sequence.value = value;
+  h.viewport.renderPixel = () => value.get();
+  await h.warm(); h.cool();
+
+  value.value = 75;
+  value.onChanged.update(50);
+  h.viewport.editor.playback.speed = 1;
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, false);
+  assert.equal(h.viewport.renderer.pixel, 75);
+});
 
 test("obsolete asynchronous preparation cannot be stored under the new frame", async t => {
   const h = harness();
@@ -256,12 +300,16 @@ for (const outcome of ["resolve", "reject", "abort"]) {
     t.after(() => h.api.dispose());
     h.api.debug.prefetchDisabled = true;
     const gate = deferred(), started = [];
+    let aborted = false;
     let preparedFrame;
     h.project.sequence.object.objects.push({ prepare(frame, { signal }) {
       started.push(frame);
       if (frame !== 0) { preparedFrame = frame; return; }
       if (outcome === "abort") {
-        signal?.addEventListener("abort", () => gate.reject(signal.reason), { once: true });
+        signal?.addEventListener("abort", () => {
+          aborted = true;
+          gate.reject(signal.reason);
+        }, { once: true });
       }
       return gate.promise.then(() => { preparedFrame = frame; });
     } });
@@ -277,6 +325,7 @@ for (const outcome of ["resolve", "reject", "abort"]) {
     if (outcome === "resolve") gate.resolve();
     if (outcome === "reject") gate.reject(new Error("preparation failed"));
     await flush();
+    if (outcome === "abort") assert.equal(aborted, true);
     assert.equal(h.api.debug.entries, 0, "a draw made before readiness must not be stored");
 
     for (let frame = 2; frame < 5; frame++) {
@@ -308,6 +357,26 @@ test("Pause drawing prevents the remaining objects from preparing", async t => {
   gate.resolve(); await flush(); await h.idle();
   assert.deepEqual(started, ["first"]);
   assert.equal(h.api.debug.stores, 0);
+});
+
+test("a seek cancels a preparation still waiting for clip resources", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  const gate = deferred();
+  const started = [];
+  h.project.sequence.object.loadShaders = gate.promise;
+  h.project.sequence.object.objects.push({ prepare(frame) { started.push(frame); } });
+  h.viewport._render(); await flush(); await h.idle();
+
+  const playback = h.viewport.editor.playback;
+  playback.currentFrame = 1;
+  playback.speed = 1;
+  playback.onSpeedChanged.update();
+  h.viewport._render(); await flush();
+  assert.deepEqual(h.api.ranges(h.viewport).map(([start]) => start), [1]);
+  gate.resolve(); await flush();
+  assert.deepEqual(started, []);
 });
 
 test("a failed automatic copy from a queued temporal draw retries", async t => {
@@ -343,6 +412,7 @@ test("a queued temporal draw from a cleared generation cannot complete the new r
   h.viewport._render(); await flush(); await h.idle();
   const old = h.api.previewCaptureRequest?.(h.viewport, 0);
   h.api.clear();
+  h.viewport._render(); await flush();
   await h.idle();
   const current = h.api.previewCaptureRequest?.(h.viewport, 0);
 

@@ -74,6 +74,35 @@ test("ticks while a preparation runs queue the newest request", async () => {
   assert.equal(h.root.frames.includes(31), false, "a superseded queued frame never draws");
 });
 
+test("the queued preview passes its own cache request and prepared objects to capture", async () => {
+  const h = host(false);
+  const object = { prepare(frame) { this.frame = frame; } };
+  h.owner.objects = [object];
+  const requests = [], captures = [];
+  let generation = 1;
+  h.sandbox.ZoidiumFrameCache = {
+    previewCaptureRequest(viewport, frame) {
+      assert.equal(viewport, h.viewport);
+      const request = { generation, frame };
+      requests.push(request);
+      return request;
+    },
+    capturePreview(viewport, frame, request, prepared) {
+      captures.push({ viewport, frame, request, prepared });
+    },
+  };
+  h.viewport._render();
+  generation += 1;
+  h.viewport.editor.playback.currentFrame = 32;
+  h.viewport._render();
+  await drainFrames(h, 32);
+
+  assert.deepEqual(captures.map(({ frame }) => frame), [32]);
+  assert.equal(captures[0].viewport, h.viewport);
+  assert.equal(captures[0].request, requests.find(request => request.frame === 32));
+  assert.equal(captures[0].prepared.get(object), 22);
+});
+
 test("the worker stops once the preview catches the playhead", async () => {
   const h = host(false);
   h.viewport._render();

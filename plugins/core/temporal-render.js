@@ -496,7 +496,8 @@
     // clip timing, effect order, expressions, keys and sequence settings.
     const key = JSON.stringify([frame, frameSamplerInputKey(sequence, viewport.compositor),
       effects.map(({ effect }) => frameSamplerIdentity(effect))]);
-    return { frame, key, effects, temporalVideo, mediaDecoders, currentFramePreview };
+    const capture = host?.ZoidiumFrameCache?.previewCaptureRequest?.(viewport, frame) ?? null;
+    return { frame, key, effects, temporalVideo, mediaDecoders, currentFramePreview, capture };
   }
 
   function preparePreviewRequest(state, viewport, sequence, runtime, generation, request) {
@@ -508,6 +509,7 @@
   async function preparePreviewFrame(state, viewport, sequence, runtime, generation, request, timing) {
     const { frame, key, effects } = request;
     const preparedContent = new Set();
+    const preparedObjects = new Map();
     async function prepareContent(layer, inputFrame) {
       if (preparedContent.has(layer)) return;
       preparedContent.add(layer);
@@ -531,7 +533,10 @@
       } else {
         for (const object of layer.objects || []) {
           await object.loading;
-          await object.prepare?.(inputFrame, { sequence });
+          if (object.prepare) {
+            await object.prepare(inputFrame, { sequence });
+            preparedObjects.set(object, inputFrame);
+          }
         }
       }
     }
@@ -582,7 +587,7 @@
     if (decision.draw) {
       renderPreparedPreview(viewport, runtime, frame, timing);
       runtime.previewDrawnFrame = frame;
-      host?.ZoidiumFrameCache?.capturePreview?.(viewport, frame);
+      host?.ZoidiumFrameCache?.capturePreview?.(viewport, frame, request.capture, preparedObjects);
     }
     return true;
   }
@@ -618,6 +623,7 @@
     }).finally(() => {
       runtime.previewPending = false;
       viewport.lastFrame = -1;
+      host?.ZoidiumFrameCache?.previewPreparationFinished?.(viewport);
     });
   }
 
@@ -701,6 +707,7 @@
         const frame = finiteNumber(this.editor?.playback?.currentFrame, 0);
         const request = collectPreviewRequest(state, this, sequence, frame);
         if (request) {
+          if (host?.ZoidiumFrameCache?.previewPreparationPending?.(this)) return;
           const runtime = getFrameSamplerRuntime(state, this.compositor);
           runtime.previewNeutral = false;
           // Preparation temporarily updates effect uniforms and decoder

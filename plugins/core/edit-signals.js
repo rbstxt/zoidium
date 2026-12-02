@@ -23,7 +23,7 @@
   let lastUncertainInputAt = -Infinity;
   let pluginEpoch = 0;
   let fontEpoch = 0;
-  let gesture = false;
+  let gesture = null;
   let uncertainGesture = false;
   let disposed = false;
   const listeners = new Set();
@@ -70,7 +70,7 @@
 
   const inputEvents = ["pointerdown", "pointermove", "pointerup", "keydown", "keyup", "click",
     "dblclick", "contextmenu", "wheel", "input", "change", "drop", "paste", "touchstart", "touchmove", "touchend",
-    "pointercancel", "touchcancel", "blur"];
+    "pointercancel", "lostpointercapture", "touchcancel", "blur"];
   const playbackPointerEvents = new Set(["pointerdown", "pointermove", "pointerup", "pointercancel",
     "touchstart", "touchmove", "touchend", "touchcancel", "click", "dblclick"]);
 
@@ -95,8 +95,9 @@
     const target = event.target;
     if (!target || target.isContentEditable || target.matches?.("input, textarea, select")) return false;
     if (event.type === "keydown" || event.type === "keyup") {
-      return event.key === " " && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
-        (target === document?.body || isPlaybackPanel(target) || isPlayButton(target));
+      if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+      if (event.key === "Enter") return target.tagName === "BUTTON" && isPlayButton(target);
+      return event.key === " " && (target === document?.body || isPlaybackPanel(target) || isPlayButton(target));
     }
     if (event.type === "blur") {
       if (target === document?.body) return true;
@@ -107,18 +108,28 @@
   }
 
   function input(event) {
-    // Hovering cannot edit; dragging moves with a pressed button.
-    if (event.type === "pointermove" && !event.buttons) return;
+    const samePointer = gesture?.type === "pointerdown" && gesture.pointerId === event.pointerId;
+    const interrupted = event.type === "lostpointercapture" || (event.type === "pointermove" && !event.buttons);
+    if (interrupted) {
+      if (!samePointer) return;
+      gesture = null;
+      if (uncertainGesture) lastUncertainInputAt = clock();
+      uncertainGesture = false;
+      // Wake work that yielded to the gesture, without treating hover as an edit.
+      signal(event, true);
+      return;
+    }
     // Keep unknown controls conservative. Their handlers can assign fields
     // directly or finish an edit later, without a native history operation.
     const activityOnly = !uncertainGesture && playbackInput(event);
-    if (event.type === "pointerdown" || event.type === "touchstart") {
-      gesture = true;
+    if (event.type === "pointerdown" || (event.type === "touchstart" && gesture?.type !== "pointerdown")) {
+      gesture = { type: event.type, pointerId: event.pointerId };
       uncertainGesture = !activityOnly;
     }
-    if (event.type === "pointerup" || event.type === "pointercancel" || event.type === "touchend" ||
-        event.type === "touchcancel" || (event.type === "blur" && event.target === global)) {
-      gesture = false;
+    if ((samePointer && (event.type === "pointerup" || event.type === "pointercancel")) ||
+        (gesture?.type === "touchstart" && (event.type === "touchend" || event.type === "touchcancel")) ||
+        (event.type === "blur" && event.target === global)) {
+      gesture = null;
       uncertainGesture = false;
     }
     if (!activityOnly) lastUncertainInputAt = clock();
@@ -203,7 +214,7 @@
     markPlaybackControl(element) { playbackControls.add(element); },
     uncertainInputHot() { return uncertainGesture || clock() - lastUncertainInputAt < HOT_MS; },
     isHot, touch, signal, subscribe, dispose,
-    gestureActive() { return gesture; },
+    gestureActive() { return gesture !== null; },
     quietMs() { return clock() - lastSignalAt; },
   };
   global.ZoidiumEditSignals = api;

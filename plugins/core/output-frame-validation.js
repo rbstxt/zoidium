@@ -10,10 +10,47 @@
   // Code that assigns raw fields outside these APIs must still call touch().
   function observeProjectMutations(editSignals) {
     const projects = new WeakMap();
-    const keyframeNotifications = new WeakMap();
+    const notifications = new WeakMap();
     const restore = [];
     const PZ = global.PZ;
     const property = PZ?.property;
+    const keyframeEvents = ["onKeyframeChanged", "onKeyframeMoved", "onKeyframeCreated", "onKeyframeDeleted"];
+    const listEvents = ["onListChanged", "onObjectAdded", "onObjectRemoved"];
+    const objectEvents = ["onParentChanged", "onLengthChanged", "onLoaded", "onShaderError"];
+    const dynamicEvents = ["onExpressionChanged", "onAnimatedChanged"];
+    const sequenceEvents = ["onClipCreated", "onClipDeleted", "onClipMoved", "onTrackCreated", "onTrackDeleted",
+      "onTrackMoved", "onScheduleCreated", "onScheduleUnloaded"];
+    function remember(owner, source, names) {
+      for (const name of names) {
+        const notification = source?.[name];
+        if (notification && !notifications.has(notification)) notifications.set(notification, { owner, name });
+      }
+    }
+
+    // JSON.stringify calls the replacer with the original object in its
+    // holder, even when toJSON() returned a different value. This covers
+    // objects already constructed before the observer was installed.
+    function observe(key, value) {
+      const owner = this[key];
+      if (!owner || typeof owner !== "object") return value;
+      if ((PZ?.objectList && owner instanceof PZ.objectList) ||
+          (PZ?.propertyList && owner instanceof PZ.propertyList)) {
+        remember(owner, owner, listEvents);
+      }
+      if (property?.static && owner instanceof property.static) remember(owner, owner, ["onChanged"]);
+      if (property?.dynamic && owner instanceof property.dynamic) {
+        remember(owner, owner, dynamicEvents);
+        remember(owner, owner, keyframeEvents);
+        remember(owner.keyframes, owner.keyframes, listEvents);
+      }
+      if (PZ?.object && owner instanceof PZ.object) {
+        remember(owner, owner, objectEvents);
+        for (const child of owner.children || []) remember(child, child, listEvents);
+      }
+      if (PZ?.sequence && owner instanceof PZ.sequence) remember(owner, owner.ui, sequenceEvents);
+      if (projects.has(owner)) remember(owner, owner.assets, ["onAssetCreated", "onAssetRemoved"]);
+      return value;
+    }
     function watched(object) {
       for (let node = object; node; node = node.parent) {
         if (projects.has(node)) return true;
@@ -54,29 +91,28 @@
     for (const method of ["add", "addAll", "remove", "removeAll"]) wrap(PZ?.propertyList?.prototype, method);
 
     const observable = PZ?.observable;
-    // Native channels allocate their own notification. Record its owner as
-    // the key serializes the channel, including channels already loaded.
-    patch(keyframes, "toJSON", "value", serialize => function () {
-      const notification = this.onKeyframeChanged;
-      if (notification && watched(this)) keyframeNotifications.set(notification, this);
-      return serialize.apply(this, arguments);
-    });
-    patch(observable?.prototype, "update", "value", update => function (key) {
-      let owner = keyframeNotifications.get(this);
-      if (!owner && PZ?.keyframe && key instanceof PZ.keyframe) {
-        const channel = key.parent?.parent;
-        if (channel?.onKeyframeChanged === this) owner = channel;
+    patch(observable?.prototype, "update", "value", update => function (first, second) {
+      let event = notifications.get(this);
+      if (!event && PZ?.keyframe) {
+        // Move notifications pass the operation first and the keyframe second.
+        const key = second instanceof PZ.keyframe ? second : first;
+        if (key instanceof PZ.keyframe) {
+          const channel = key.parent?.parent;
+          const name = keyframeEvents.find(name => channel?.[name] === this);
+          if (name) event = { owner: channel, name };
+        }
       }
-      return notice("project.onKeyframeChanged", update, owner, this, arguments);
+      if (!event) return update.apply(this, arguments);
+      const { owner, name } = event;
+      const source = name === "onParentChanged" && !watched(owner) ? first : owner;
+      return notice("project." + name, update, source, this, arguments);
     });
     const define = observable?.defineObservableProp;
-    if (property?.dynamic && typeof define === "function") {
+    if (typeof define === "function") {
       const defineAndWatch = function (object, name, event) {
         const result = define.apply(this, arguments);
-        if (name === "expression" && object instanceof property.dynamic) {
-          const notification = object[event];
-          const update = notification.update;
-          notification.update = function () { return notice("project.expression", update, object, this, arguments); };
+        if (PZ.object && object instanceof PZ.object && ["parent", "length", "expression", "loaded"].includes(name)) {
+          remember(object, object, [event]);
         }
         return result;
       };
@@ -87,6 +123,7 @@
     }
 
     return {
+      observe,
       watch(project) {
         if (!project) return null;
         projects.set(project, (projects.get(project) || 0) + 1);
@@ -100,7 +137,7 @@
     };
   }
 
-  function createValidation({ model, editSignals, identity, approvedPlugins, debug }) {
+  function createValidation({ model, editSignals, identity, approvedPlugins, debug, observe }) {
     // Cheap state that can change without an edit: asset replacement and
     // loading, fonts, plugin activation, drawing-buffer size and render settings.
     function cheapKey(viewport) {
@@ -142,7 +179,7 @@
       }
       try {
         return model.revisionOf(viewport, plugins, identity, editSignals.fontEpoch, approvedPlugins,
-          reason => { controller.keyReason = reason; });
+          reason => { controller.keyReason = reason; }, observe);
       } catch (_error) {
         controller.keyReason = "Project state could not be validated";
         return null;

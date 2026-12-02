@@ -37,12 +37,14 @@
       return !controller.disposed && controller.key === key && controller.generation === generation &&
         this.store.generation === revision && controller.viewport.editor.project === project && signal() === epoch;
     }
-    finish(item, clean) {
+    finish(item, clean, checked = false) {
       if (!this.pending.delete(item)) return;
       this.bytes -= item.entry.bytes;
-      if (!clean || !this.valid(item) || !this.available(item.gl)) {
+      const current = this.valid(item) && this.available(item.gl);
+      if (!clean || !current) {
         this.discarded += 1;
         if (this.available(item.gl)) item.entry.dispose();
+        if (checked && current) item.outcome?.("failed");
         item.resolve(null);
       } else {
         item.entry.complete = true;
@@ -84,9 +86,9 @@
       }
       this.blocked.clear();
       this.contexts.clear();
-      for (const item of Array.from(this.pending)) this.finish(item, clean);
+      for (const item of Array.from(this.pending)) this.finish(item, clean, true);
     }
-    capture(controller, frame, signal) {
+    capture(controller, frame, signal, outcome) {
       const renderer = controller.viewport.renderer, gl = renderer.context;
       const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, bytes = width * height * 4;
       // A frame larger than the pending byte cap may occupy the queue alone.
@@ -98,6 +100,7 @@
       }
       if (this.blocked.has(gl) || this.pending.size >= MAX_PENDING || this.bytes + bytes > limit) {
         controller.reason = "Waiting for preview capture verification";
+        outcome?.("busy");
         return Promise.resolve(null);
       }
       const T = this.THREE, format = gl.getContextAttributes().alpha ? T.RGBAFormat : T.RGBFormat;
@@ -127,6 +130,7 @@
         this.invalidate();
         if (this.available(gl)) { renderer.setRenderTarget(null); target?.dispose(); }
         this.schedule();
+        outcome?.("failed");
         return Promise.resolve(null);
       }
       if (!this.available(gl) || revision !== this.store.generation) {
@@ -137,7 +141,7 @@
       const entry = { target, frame, bytes, renderer, width, height, format, type,
         owner: controller.id, complete: false, dispose: () => { if (!released) { released = true; target.dispose(); } } };
       const promise = new Promise(resolve => {
-        const item = { entry, resolve, gl, controller, key: controller.key, generation: controller.generation,
+        const item = { entry, resolve, gl, controller, outcome, key: controller.key, generation: controller.generation,
           revision, project: controller.viewport.editor.project, signal, epoch: signal() };
         entry.isCurrent = () => this.valid(item) && this.available(gl);
         this.pending.add(item);
