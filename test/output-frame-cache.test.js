@@ -467,6 +467,73 @@ test("a slow-to-serialize project draws live after input and during playback", a
   h.api.dispose();
 });
 
+for (const cost of [0, 170]) {
+  test("playback controls reuse an unchanged key at a validation cost of " + cost + " ms", async t => {
+    const h = harness();
+    t.after(() => h.api.dispose());
+    const playback = h.viewport.editor.playback;
+    const toJSON = h.project.sequence.toJSON;
+    h.project.sequence.toJSON = function () { h.clock.now += cost; return toJSON.call(this); };
+    await h.warm(); h.cool();
+    const button = { cmd: { observable: playback.onSpeedChanged, key: " " } };
+    const validations = h.api.debug.validations, hits = h.api.debug.hits, live = h.counts.live;
+    h.events.get("keydown")({ type: "keydown", key: " ", target: h.document.body });
+    h.events.get("keyup")({ type: "keyup", key: " ", target: h.document.body });
+    playback.speed = 1;
+    for (let i = 0; i < 4; i++) h.viewport._render();
+    h.events.get("pointerdown")({ type: "pointerdown", target: button });
+    h.events.get("pointermove")({ type: "pointermove", target: button, buttons: 1 });
+    h.events.get("pointerup")({ type: "pointerup", target: button });
+    h.events.get("click")({ type: "click", target: button });
+    playback.speed = 0;
+    h.viewport._render();
+    assert.deepEqual({ validations: h.api.debug.validations - validations,
+      hits: h.api.debug.hits - hits, live: h.counts.live - live }, { validations: 0, hits: 5, live: 0 });
+  });
+}
+
+test("one paused draw stores the current frame once preparation completes", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  h.project.sequence.object.objects.push({ async prepare() { h.counts.prepared += 1; } });
+  h.viewport._render();
+  await flush();
+  await h.idle();
+  assert.equal(h.counts.prepared, 1);
+  assert.equal(h.api.debug.stores, 1);
+  assert.equal(h.counts.live, 2);
+});
+
+test("slow history edits rebuild the paused preview without another editor draw", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  const toJSON = h.project.sequence.toJSON;
+  h.project.sequence.toJSON = function () { h.clock.now += 170; return toJSON.call(this); };
+  h.project.sequence.value = "edited";
+  await h.warm(); h.cool();
+  for (const [operation, value] of [["undo", "original"], ["redo", "edited"]]) {
+    const stores = h.api.debug.stores, validations = h.api.debug.validations;
+    h.history[operation]();
+    h.project.sequence.value = value;
+    await h.idle();
+    assert.equal(h.api.debug.stores - stores, 1, operation);
+    assert.equal(h.api.debug.validations - validations, 1, operation);
+  }
+});
+
+test("a slow first private render yields and prefetches the next frame", async t => {
+  const h = harness({ prefetch: true });
+  t.after(() => h.api.dispose());
+  const render = h.Compositor.prototype.renderSequence;
+  h.Compositor.prototype.renderSequence = function (frame) {
+    render.call(this, frame);
+    if (frame === 1) h.clock.now += 284;
+  };
+  await h.warm(); h.cool();
+  await h.idle();
+  assert.deepEqual(h.counts.privateFrames.slice(0, 2), [1, 2]);
+});
+
 test("plain time operators draw once without serializing or scheduling prefetch", () => {
   const h = harness();
   h.PZ.zoidium.temporal.usesSingleEvaluation = () => true;

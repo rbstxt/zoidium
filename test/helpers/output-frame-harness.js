@@ -86,7 +86,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
   history.operation = null;
   const viewport = new Viewport();
   Object.assign(viewport, { renderer, compositor: new Compositor(renderer), lastFrame: -1,
-    editor: { project, history, onProjectChanged: observable(), playback: { currentFrame: 0, speed: 0 } },
+    editor: { project, history, onProjectChanged: observable(), playback: { currentFrame: 0, speed: 0, onSpeedChanged: observable() } },
     options: { widget2dObjects: [] } });
   const THREE = {
     ShaderMaterial: class { constructor(o) { Object.assign(this, o); } dispose() {} },
@@ -95,9 +95,9 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     } },
     WebGLRenderTarget: class { constructor() { this.texture = {}; counts.allocated += 1; } dispose() { counts.disposed += 1; } },
   };
-  const document = { fonts: { status: "loaded", ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} },
+  const document = { body: {}, fonts: { status: "loaded", ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} },
     addEventListener: (n, f) => docEvents.set(n, f), removeEventListener: n => docEvents.delete(n) };
-  const window = { document, PZ, THREE, CM: { mainViewport: viewport }, ZoidiumOutputFrameStore: model,
+  const window = { document, PZ, THREE, CM: { mainViewport: viewport, playback: viewport.editor.playback }, ZoidiumOutputFrameStore: model,
     ZoidiumOutputFrameVideo: require("../../plugins/core/output-frame-video.js"),
     ZoidiumOutputFrameApprovals: { ...require("../../plugins/core/output-frame-approvals.js"), stale },
     ZoidiumUI: { notify(message) { notices.push(message); } },
@@ -117,6 +117,15 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     vm.runInNewContext(fs.readFileSync(require.resolve("../../plugins/core/" + file + ".js"), "utf8"), sandbox);
   }
   function check() { for (const [id, fn] of Array.from(checks)) { checks.delete(id); fn(); } }
+  async function idle() {
+    for (let i = 0; i < 8 && timers.size; i++) {
+      const [id, fn] = timers.entries().next().value;
+      timers.delete(id);
+      clock.now += 1600;
+      fn();
+      await flush();
+    }
+  }
   const api = window.ZoidiumFrameCache;
   // Draw until the frame is stored: resources and per-frame readiness settle
   // asynchronously, then the next complete live draw is captured.
@@ -126,7 +135,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
   // Leave the post-signal window in which every draw serializes the project.
   function cool() { clock.now += 5000; }
   return { api, viewport, project, history, counts, events, docEvents, clock, warm, cool, temporalRuntimes, timers,
-    check, checks, Viewport, Compositor, History, PZ, document, canvasEvents, notices, window,
+    check, checks, idle, Viewport, Compositor, History, PZ, document, canvasEvents, notices, window,
     editSignals: window.ZoidiumEditSignals, sampler: window.__zoidiumTemporalParts.sampler };
 }
 
