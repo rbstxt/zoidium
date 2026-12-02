@@ -740,6 +740,7 @@ async function compareFixture(fixture) {
   if (fixture.maskCheck && !fixture.full) {
     const scene = editor.project.sequence.videoTracks[0].clips[0].object;
     scene.zoidiumMasks = [];
+    cache.touch("oracle-mask-control");
     const unmasked = await draw(1, false);
     const subjectPixels = bytes => {
       let count = 0;
@@ -969,7 +970,9 @@ async function compareFixture(fixture) {
   if (fixture.animatedOutput && !fixture.full && new Set(referenceDigests.map(([, digest]) => digest)).size < 2) {
     throw new Error("Fixture output does not change across frames");
   }
-  if (cache.debug.keyMismatches !== mismatches) throw new Error("Project key changed without invalidation");
+  if (cache.debug.keyMismatches !== mismatches) {
+    throw new Error("Project key changed without invalidation: " + JSON.stringify(cache.debug.lastMismatch));
+  }
   if (fixture.liveOnly && cache.debug.entries !== 0) throw new Error("Live-only fixture unexpectedly retained frames");
   const colorsOf = bytes => {
     const values = new Set();
