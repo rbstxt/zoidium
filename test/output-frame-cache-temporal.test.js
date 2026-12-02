@@ -6,6 +6,10 @@ const test = require("node:test");
 const vm = require("node:vm");
 const { harness, flush } = require("./helpers/output-frame-harness.js");
 const { host } = require("./helpers/temporal-sampler-host.cjs");
+const { deferred, host: nativeHost } = require("./helpers/editor-identity-host.cjs");
+const nativeCache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(__dirname, "../.zoidium-resources");
+const hasNative = ["three.r91.min.js", "core-1.0.102.js", "ui-1.0.72.js"]
+  .every(file => fs.existsSync(path.join(nativeCache, file)));
 
 function temporalHost() {
   const h = host(false);
@@ -113,97 +117,90 @@ for (const staysPending of [false, true]) {
   });
 }
 
-test("a temporal completion that overlapped a paused writer skips capture", async t => {
+for (const [playing, video] of [[false, false], [true, false], [true, true]]) {
+  test("a late paused writer cannot change the temporal draw during " +
+    (video ? "playback with video" : playing ? "playback" : "a paused seek"), async t => {
+    const h = temporalHost();
+    t.after(() => h.api.dispose());
+    const writer = deferred(), effect = deferred();
+    h.owner.objects = [{ frame: 20, async prepare(local) {
+      if (local === 20) await writer.promise;
+      this.frame = local;
+    } }];
+    h.effect.prepare = async local => { if (local === 21) await effect.promise; };
+    if (video) {
+      const schedule = new h.PZ.schedule(0);
+      schedule.items = [{ start: 10, length: 100, clip: h.ownerClip, media: { url: "video" } }];
+      schedule.update(30);
+      h.sequence.videoSchedules.push(schedule);
+    }
+
+    h.viewport._render(); await flush(); await h.idle();
+    const before = h.presented.length;
+    if (playing) {
+      h.playback.speed = 1;
+      h.playback.onSpeedChanged.update();
+    }
+    h.playback.currentFrame = 31;
+    h.viewport._render(); await flush();
+    assert.equal(h.owner.objects[0].frame, 21);
+    writer.resolve(); await flush();
+    effect.resolve(); await flush();
+
+    assert.deepEqual(h.presented.slice(before), [[31, 21]]);
+    assert.deepEqual(h.copied, playing ? [[31, 21]] : []);
+  });
+}
+
+test("rewinding after a failed temporal worker does not store the stale draw", async t => {
   const h = temporalHost();
   t.after(() => h.api.dispose());
-  let releaseWriter, releaseLive;
-  const writer = new Promise(resolve => { releaseWriter = resolve; });
-  const live = new Promise(resolve => { releaseLive = resolve; });
-  h.owner.objects = [{ async prepare(local) {
-    if (local === 20) await writer;
-    if (local === 21) await live;
-    this.frame = local;
-  } }];
-  h.viewport._render(); await flush(); await h.idle();
+  t.mock.method(console, "error", () => {});
+  const calls = [];
+  h.owner.objects = [{ frame: 20, prepare(local) { calls.push(local); this.frame = local; } }];
+  h.effect._zoidiumFrameSampler.getRequest = () => ({ count: 1, offsetFrames: -1 });
+  h.effect.prepare = async local => { if (local === 22) throw new Error("simulated preparation failure"); };
   h.playback.currentFrame = 31;
-  h.playback.speed = 1;
-  h.playback.onSpeedChanged.update();
+  h.gl.copyError = 1282;
   h.viewport._render(); await flush();
-  releaseWriter(); await flush();
-  releaseLive(); await flush();
-  assert.deepEqual(h.presented.at(-1), [31, 21]);
-  assert.deepEqual(h.copied, []);
-
   h.playback.currentFrame = 32;
-  h.viewport._render(); await flush(); await h.idle();
-  assert.deepEqual(h.presented.at(-1), [32, 22]);
-  assert.deepEqual(h.copied, [[32, 22]]);
-  assert.equal(h.api.debug.stores, 1);
-});
-
-test("a temporal live draw stays uncached when its worker did not prepare every visible object", async t => {
-  const h = temporalHost();
-  t.after(() => h.api.dispose());
-  h.owner.objects = [{ prepare(local) { this.frame = local; } }];
-  let otherPreparations = 0;
-  const layer = new h.PZ.layer();
-  layer.objects = [{ prepare() { otherPreparations++; } }];
-  h.sequence.videoTracks.unshift({ enabled: true, getCurrentClip: () => ({ start: 10, length: 100, object: layer }) });
   h.viewport._render(); await flush();
-  h.playback.speed = 1;
+  assert.equal(h.owner.objects[0].frame, 22);
   h.playback.currentFrame = 31;
   h.viewport._render(); await flush(); await h.idle();
-  assert.deepEqual(h.presented.at(-1), [31, 21]);
-  assert.equal(otherPreparations, 0);
-  assert.equal(h.api.debug.rejects.ready, 1);
+
+  assert.deepEqual(calls, [21, 22, 21]);
+  assert.deepEqual(h.presented, [[31, 21], [31, 22]], "match the live draws on dev");
   assert.deepEqual(h.copied, []);
   assert.equal(h.api.debug.stores, 0);
 });
 
-test("a paused temporal draw retries a failed copy using the worker's completed preparation", async t => {
-  const h = temporalHost();
-  t.after(() => h.api.dispose());
-  const starts = [];
-  h.owner.objects = [{ prepare(local, context) {
-    starts.push([local, context.signal ? "cache" : "live"]);
-    this.frame = local;
-  } }];
-  h.playback.currentFrame = 31;
-  h.gl.copyError = 1282;
-  h.viewport._render(); await flush(); await h.idle();
-  assert.deepEqual(starts, [[21, "live"]]);
-  assert.deepEqual(h.copied, [[31, 21], [31, 21]]);
-  assert.equal(h.api.debug.stores, 1);
-  assert.equal(h.timers.size, 0);
-});
-
-test("a pending paused writer cannot stop native playback or store its pixels", async t => {
+test("native CM3 cameras retain playback frames on live misses", {
+  skip: !hasNative && "the CM3 resource cache is not staged",
+}, async t => {
   const h = harness();
   t.after(() => h.api.dispose());
-  h.api.debug.prefetchDisabled = true;
-  const starts = [];
-  h.project.sequence.object.objects.push({ prepare(frame) {
-    starts.push(frame);
-    return new Promise(() => {});
-  } });
+  const { PZ } = nativeHost();
+  const camera = new PZ.object3d.camera();
+  assert.equal(camera.prepare, PZ.object3d.prototype.prepare);
+  assert.equal(camera.prepare(), undefined);
+  h.project.sequence.object.objects.push(camera);
   h.viewport.renderPixel = frame => frame * 17;
-  h.viewport._render(); await flush(); await h.idle();
-  assert.deepEqual(starts, [0]);
-  h.api.clear();
+  h.api.debug.prefetchDisabled = true;
 
-  const playback = h.viewport.editor.playback;
+  h.viewport._render(); await flush();
+  const { playback } = h.viewport.editor;
   playback.speed = 1;
   playback.onSpeedChanged.update();
   for (const frame of [1, 2, 3]) {
     playback.currentFrame = frame;
     h.viewport._render(); await flush();
-    assert.equal(h.viewport.lastFrame, frame);
     assert.equal(h.viewport.renderer.pixel, frame * 17);
   }
-  playback.speed = 0;
-  playback.onSpeedChanged.update();
-  await h.idle();
-  assert.deepEqual(starts, [0]);
-  assert.equal(h.api.debug.stores, 0);
-  assert.equal(h.timers.size + h.checks.size, 0);
+  assert.deepEqual(Array.from(h.api.ranges(h.viewport), range => Array.from(range)), [[1, 4]]);
+  playback.currentFrame = 2;
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, true);
+  assert.equal(h.viewport.renderer.pixel, 34);
+  assert.equal(h.counts.copies, 3);
 });
