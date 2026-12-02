@@ -74,7 +74,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false, native
   }
   const temporalRuntimes = new Map();
   const PZ = { ...native, compositor: Compositor, ui: { viewport: Viewport, history: History, timeline: class {} },
-    project: Project, asset: class {}, property: { static: StaticProperty },
+    project: Project, asset: class {}, property: native.property || { static: StaticProperty },
     zoidium: { getDebugPlugins: () => [], temporal: { frameSamplerRuntimes: temporalRuntimes,
       usesSingleEvaluation: () => false, registerExportCompositor() {} } } };
   const context = { drawingBufferWidth: 4, drawingBufferHeight: 4, getContextAttributes: () => ({ alpha: false }),
@@ -87,7 +87,6 @@ function harness({ prefetch = false, stale = false, manualChecks = false, native
     },
     getError() { counts.checks = (counts.checks || 0) + 1; const error = this.error; this.error = 0; return error; },
     isContextLost() { return this.lost; }, NO_ERROR: 0, OUT_OF_MEMORY: 1285 };
-  if (native.property) PZ.property = native.property;
   const renderer = { context, shadowMap: {}, setRenderTarget() {}, setViewport() {},
     setTexture2D(texture) { this.boundTexture = texture; } };
   const project = new Project();

@@ -45,14 +45,16 @@ for (const [field, change, withKey = true] of [
     channel.onKeyframeChanged.update(...(withKey ? [second] : []));
     input(h, "keydown", { key: " ", target: h.document.body });
     playback.speed = 1;
+    const validations = h.api.debug.validations;
     h.viewport._render();
     const afterSpace = h.viewport.renderer.pixel;
     const wasCached = h.viewport.__zoidiumCachedFrame;
+    const revalidated = h.api.debug.validations - validations;
     h.api.debug.disabled = true;
     h.viewport._render();
     assert.notEqual(h.viewport.renderer.pixel, original, "the edit changes the rendered pixel");
-    assert.equal(afterSpace, h.viewport.renderer.pixel);
-    assert.equal(wasCached, false);
+    assert.deepEqual({ pixel: afterSpace, wasCached, revalidated },
+      { pixel: h.viewport.renderer.pixel, wasCached: false, revalidated: 1 });
   });
 }
 
@@ -153,7 +155,8 @@ test("input and visibility cancellations do not spend private copy retries", asy
     await h.idle();
     assert.equal(h.api.debug.pendingFrames, 1);
     cancel();
-    h.check(); await flush();
+    h.cool(); h.check(); await flush();
+    assert.equal(h.api.debug.pendingFrames, 0);
   }
   for (let i = 0; i < 2; i++) {
     h.viewport.renderer.context.copyError = 1282;
@@ -163,6 +166,33 @@ test("input and visibility cancellations do not spend private copy retries", asy
   await h.idle(); h.check(); await flush();
   assert.deepEqual(h.counts.privateFrames, [1, 1, 1, 1, 2]);
   assert.equal(h.api.debug.prefetched, 1);
+});
+
+test("a changed key cancels pending prefetch and gives the new key its own retries", async t => {
+  const h = harness({ prefetch: true, manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.project.sequence.length = 3;
+  await h.warm(); h.check(); await flush(); h.cool();
+  h.viewport.renderer.context.copyError = 1282;
+  await h.idle(); h.check(); await flush();
+  await h.idle();
+  assert.deepEqual(h.counts.privateFrames, [1, 1]);
+  assert.equal(h.api.debug.pendingFrames, 1);
+
+  h.project.sequence.value = "new key";
+  h.api.touch("property");
+  h.viewport._render();
+  assert.equal(h.api.debug.pendingFrames, 0);
+  h.cool(); h.check(); await flush();
+  await h.idle(); h.check(); await flush();
+  assert.equal(h.api.debug.entries, 1, "the new key retains only the current frame");
+
+  for (let i = 0; i < 2; i++) {
+    h.viewport.renderer.context.copyError = 1282;
+    await h.idle(); h.check(); await flush();
+  }
+  await h.idle(); h.check(); await flush();
+  assert.deepEqual(h.counts.privateFrames, [1, 1, 1, 1, 2]);
 });
 
 for (const action of ["viewport Space", "Play click", "ruler scrub", "Play click from an editable control"]) {

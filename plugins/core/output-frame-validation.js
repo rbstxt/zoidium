@@ -10,6 +10,7 @@
   // Code that assigns raw fields outside these APIs must still call touch().
   function observeProjectMutations(editSignals) {
     const projects = new WeakMap();
+    const keyframeNotifications = new WeakMap();
     const restore = [];
     const PZ = global.PZ;
     const property = PZ?.property;
@@ -25,16 +26,21 @@
       try { return write.apply(receiver, args); }
       finally { editSignals.signal(reason); }
     }
-    function wrap(target, name, member = "value") {
+    function patch(target, name, member, replacementFor) {
       const descriptor = target && Object.getOwnPropertyDescriptor(target, name);
       const write = descriptor?.[member];
       if (typeof write !== "function" || !descriptor.configurable) return;
-      const replacement = function () { return notice("project." + name, write, this, this, arguments); };
+      const replacement = replacementFor(write);
       Object.defineProperty(target, name, { ...descriptor, [member]: replacement });
       restore.push(() => {
         if (Object.getOwnPropertyDescriptor(target, name)?.[member] === replacement) {
           Object.defineProperty(target, name, descriptor);
         }
+      });
+    }
+    function wrap(target, name, member = "value") {
+      patch(target, name, member, write => function () {
+        return notice("project." + name, write, this, this, arguments);
       });
     }
     wrap(property?.static?.prototype, "set");
@@ -48,6 +54,21 @@
     for (const method of ["add", "addAll", "remove", "removeAll"]) wrap(PZ?.propertyList?.prototype, method);
 
     const observable = PZ?.observable;
+    // Native channels allocate their own notification. Record its owner as
+    // the key serializes the channel, including channels already loaded.
+    patch(keyframes, "toJSON", "value", serialize => function () {
+      const notification = this.onKeyframeChanged;
+      if (notification && watched(this)) keyframeNotifications.set(notification, this);
+      return serialize.apply(this, arguments);
+    });
+    patch(observable?.prototype, "update", "value", update => function (key) {
+      let owner = keyframeNotifications.get(this);
+      if (!owner && PZ?.keyframe && key instanceof PZ.keyframe) {
+        const channel = key.parent?.parent;
+        if (channel?.onKeyframeChanged === this) owner = channel;
+      }
+      return notice("project.onKeyframeChanged", update, owner, this, arguments);
+    });
     const define = observable?.defineObservableProp;
     if (property?.dynamic && typeof define === "function") {
       const defineAndWatch = function (object, name, event) {

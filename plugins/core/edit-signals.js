@@ -72,25 +72,38 @@
     "dblclick", "contextmenu", "wheel", "input", "change", "drop", "paste", "touchstart", "touchmove", "touchend",
     "pointercancel", "touchcancel", "blur"];
   const playbackPointerEvents = new Set(["pointerdown", "pointermove", "pointerup", "pointercancel",
-    "touchstart", "touchmove", "touchend", "touchcancel", "click", "dblclick", "blur"]);
-  function playbackInput(event) {
-    const target = event.target;
-    if (!target) return false;
+    "touchstart", "touchmove", "touchend", "touchcancel", "click", "dblclick"]);
+
+  function isPlayButton(target) {
     const playback = (global.CM || global.VE)?.playback;
     const button = target?.closest?.("button") || target;
-    const playButton = playback?.onSpeedChanged && button?.cmd?.observable === playback.onSpeedChanged &&
+    return playback?.onSpeedChanged && button?.cmd?.observable === playback.onSpeedChanged &&
       button.cmd.key === " ";
-    if (event.type === "keydown" || event.type === "keyup") {
-      const Timeline = global.PZ?.ui?.timeline;
-      const shortcutTarget = target === document?.body || (Timeline && target.pz_panel instanceof Timeline);
-      return event.key === " " && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
-        (playButton || shortcutTarget);
-    }
-    if (!playbackPointerEvents.has(event.type)) return false;
+  }
+  function isPlaybackPanel(target) {
+    const { timeline, viewport } = global.PZ?.ui || {};
+    const panel = target?.pz_panel;
+    return (timeline && panel instanceof timeline) || (viewport && panel instanceof viewport);
+  }
+  function isPlaybackControl(target) {
     for (let node = target; node; node = node.parentElement) {
       if (playbackControls.has(node)) return true;
     }
-    return playButton || target === document?.body;
+    return isPlayButton(target);
+  }
+  function playbackInput(event) {
+    const target = event.target;
+    if (!target || target.isContentEditable || target.matches?.("input, textarea, select")) return false;
+    if (event.type === "keydown" || event.type === "keyup") {
+      return event.key === " " && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
+        (target === document?.body || isPlaybackPanel(target) || isPlayButton(target));
+    }
+    if (event.type === "blur") {
+      if (target === document?.body) return true;
+      return (isPlaybackPanel(target) || isPlaybackControl(target)) &&
+        ((gesture && !uncertainGesture) || isPlaybackPanel(event.relatedTarget) || isPlaybackControl(event.relatedTarget));
+    }
+    return playbackPointerEvents.has(event.type) && (target === document?.body || isPlaybackControl(target));
   }
 
   function input(event) {
@@ -104,7 +117,7 @@
       uncertainGesture = !activityOnly;
     }
     if (event.type === "pointerup" || event.type === "pointercancel" || event.type === "touchend" ||
-      event.type === "touchcancel" || event.type === "blur") {
+        event.type === "touchcancel" || (event.type === "blur" && event.target === global)) {
       gesture = false;
       uncertainGesture = false;
     }

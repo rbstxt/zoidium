@@ -30,10 +30,12 @@
   const PREFETCH_SYNC_MS = 50;
   const PREFETCH_AHEAD = 150;
   const PREFETCH_BEHIND = 8;
+  const FRAME_CAPTURE_ATTEMPTS = 2;
   let idleTimer = null;
   let visibilityEpoch = 0;
   const controllers = new Set();
   const identities = new WeakMap();
+  const livePreparations = new WeakMap();
   let nextIdentity = 0;
   let controllerId = 0;
   let disposed = false;
@@ -154,13 +156,12 @@
     controller.key = null;
     controller.settled = null;
     controller.settling = null;
-    controller.ready = null;
-    controller.readying = null;
     controller.bootstrap = null;
     controller.reason = "Waiting for a complete preview frame";
     controller.prefetchCost = 0;
     controller.videoSlow = 0;
     controller.prefetchSkipped = new Set();
+    controller.prefetchFailures.clear();
     removeEntries(controller);
     // A running prefetch still owns its private graph; it disposes it after.
     if (!controller.prefetching) disposeSnapshot(controller);
@@ -181,7 +182,7 @@
     let controller = viewport.__zoidiumOutputFrames;
     if (controller) return controller;
     controller = { id: ++controllerId, viewport, generation: 0, key: null, full: null, cheap: null,
-      validated: -1, settled: null, settling: null, ready: null, readying: null, snapshot: null,
+      validated: -1, settled: null, settling: null, snapshot: null, prefetchFailures: new Map(),
       prefetching: false, prefetchCost: 0, prefetchSkipped: new Set(), unsupported: null,
       disposed: false, projectSignal: null, keyCost: 0, pendingFrames: new Map() };
     viewport.__zoidiumOutputFrames = controller;
@@ -288,29 +289,44 @@
   // While paused, await each visible object's own prepare() for this frame
   // before trusting the live image. The live editor never awaits them.
   function ready(controller, key, frame) {
-    const epoch = editSignals.mutationEpoch;
-    if (controller.ready?.frame === frame && controller.ready.epoch === epoch) return true;
-    if (controller.readying?.frame === frame) return false;
-    const task = controller.readying = { frame };
     const viewport = controller.viewport;
     const sequence = viewport.editor.project.sequence;
+    const previous = livePreparations.get(sequence);
+    const epoch = editSignals.mutationEpoch, generation = controller.generation;
+    if (previous?.pending || viewport.editor.playback.currentFrame !== frame) return false;
+    if (previous?.ready && previous.frame === frame && previous.epoch === epoch &&
+        previous.owner === controller.id && previous.generation === generation) return true;
+    // A prepare() call can write after an await inside the object. Keep
+    // ownership of the live graph until it settles, even across cache resets.
+    const task = { frame, epoch, generation, owner: controller.id, pending: true };
+    livePreparations.set(sequence, task);
     const temporal = global.PZ?.zoidium?.temporal;
+    const valid = () => !controller.disposed && controller.generation === generation && controller.key === key &&
+      editSignals.mutationEpoch === epoch && viewport.editor.project?.sequence === sequence &&
+      viewport.editor.playback.speed === 0 && viewport.editor.playback.currentFrame === frame &&
+      controller.cheap === cheapKey(viewport);
     (async () => {
       for (const clip of activeClips(sequence, frame)) {
+        await awaitResources(clip.object);
+        if (!valid()) return;
         const local = frame - clip.start;
         const mapped = temporal?.mapLayerFrame?.(clip.object, local);
         const contentFrame = mapped?.sourceFrame ?? local;
-        await awaitResources(clip.object);
-        for (const object of clip.object.objects || []) await object.prepare?.(contentFrame, { sequence });
+        for (const object of clip.object.objects || []) {
+          if (!object.prepare) continue;
+          if (!valid()) return;
+          task.started = true;
+          await object.prepare(contentFrame, { sequence });
+        }
       }
-    })().then(() => {
-      if (controller.readying !== task) return;
-      controller.readying = null;
-      if (controller.key === key && viewport.editor.playback.currentFrame === frame &&
-          editSignals.mutationEpoch === epoch) controller.ready = { frame, epoch };
+      return true;
+    })().then(prepared => {
+      task.ready = prepared && valid();
+      task.pending = false;
       scheduleIdle(0);
     }, () => {
-      if (controller.readying === task) controller.readying = null;
+      task.pending = false;
+      if (!valid()) scheduleIdle(0);
     });
     return false;
   }
@@ -341,7 +357,10 @@
       return reject(controller, "video", controller.videoJob ?
         "Preparing video frames for the preview cache." : "Video frames are not cached in this preview.");
     }
-    if (!playing && !ready(controller, key, frame)) return reject(controller, "ready", "Waiting for frame preparation");
+    const preparation = livePreparations.get(sequence);
+    if (playing ? preparation?.pending || (preparation?.started && !preparation.ready) : !ready(controller, key, frame)) {
+      return reject(controller, "ready", "Waiting for frame preparation");
+    }
     return true;
   }
 
@@ -471,6 +490,8 @@
 
   function storeFrame(controller, frame) {
     if (controller.pendingFrames.has(frame)) return;
+    const bootstrap = controller.bootstrap;
+    const automatic = bootstrap?.drawing && bootstrap.frame === frame;
     const pending = capture(controller, frame);
     controller.pendingFrames.set(frame, pending);
     pending.then(entry => {
@@ -478,6 +499,8 @@
       if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
         controller.reason = null;
         debug.stores += 1;
+      } else if (automatic && controller.bootstrap === bootstrap) {
+        bootstrap.retry = bootstrap.attempts < FRAME_CAPTURE_ATTEMPTS;
       }
       if (!controller.disposed) scheduleIdle(0);
     });
@@ -614,7 +637,8 @@
       if (!valid()) return false;
     }
     const runtime = global.__zoidiumTemporalParts.sampler.getFrameSamplerRuntime(PZ.zoidium.temporal, snapshot.compositor);
-    if (!valid() || global.document.fonts?.status === "loading" || !model.assetsComplete(snapshot.project) ||
+    if (!valid()) return false;
+    if (global.document.fonts?.status === "loading" || !model.assetsComplete(snapshot.project) ||
       ![...sequence.videoSchedules, ...runtime.schedules.values()].every(model.decoderComplete) ||
       !activeClips(sequence, frame).every(clip => objectsReady(clip.object.objects, frame - clip.start))) {
       skipPrefetch(controller, frame, "Frame dependencies are incomplete.");
@@ -632,11 +656,18 @@
     if (store.entries.get(entryKey(controller, current)) === live) display(controller, live);
     else if (contextAvailable(viewport.renderer.context)) viewport._render();
     const entry = await pending;
-    if (currentCapture(entry) && valid()) {
-      if (store.put(entryKey(controller, frame), entry)) debug.prefetched += 1;
+    if (!valid()) {
+      if (entry && contextAvailable(viewport.renderer.context)) entry.dispose();
+      return false;
+    }
+    if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
+      controller.prefetchFailures.delete(frame);
+      debug.prefetched += 1;
       return true;
     }
-    if (entry && contextAvailable(viewport.renderer.context)) entry.dispose();
+    const attempts = (controller.prefetchFailures.get(frame) || 0) + 1;
+    controller.prefetchFailures.set(frame, attempts);
+    if (attempts >= FRAME_CAPTURE_ATTEMPTS) skipPrefetch(controller, frame, "Frame capture or storage failed.");
     return false;
   }
 
@@ -749,10 +780,18 @@
     const viewport = controller.viewport;
     if (controller.pendingFrames.has(frame) || !model.assetsComplete(viewport.editor.project) ||
         !ready(controller, key, frame)) return;
-    if (controller.bootstrap?.frame === frame && controller.bootstrap.epoch === editSignals.mutationEpoch) return;
+    const epoch = editSignals.mutationEpoch;
+    let bootstrap = controller.bootstrap;
+    if (bootstrap?.frame !== frame || bootstrap.epoch !== epoch) {
+      bootstrap = controller.bootstrap = { frame, epoch, attempts: 0, retry: true };
+    }
+    if (!bootstrap.retry) return;
+    bootstrap.attempts += 1;
+    bootstrap.retry = false;
+    bootstrap.drawing = true;
     try { viewport._render(); }
     catch (error) { console.error("[Zoidium] preview capture draw failed:", error); }
-    controller.bootstrap = { frame, epoch: editSignals.mutationEpoch };
+    finally { bootstrap.drawing = false; }
   }
 
   async function prefetchStep() {
