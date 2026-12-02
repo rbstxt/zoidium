@@ -557,6 +557,24 @@ test("Pause drawing prevents an automatic capture draw after resources settle", 
   assert.equal(h.timers.size, 0);
 });
 
+test("idle capture gets one retry after a pending live copy fails", async t => {
+  const h = harness({ manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  h.viewport._render(); await flush();
+  h.viewport._render(); await flush();
+  h.viewport.renderer.context.copyError = 1282;
+  h.viewport._render();
+  assert.equal(h.api.debug.pendingFrames, 1);
+  await h.idle();
+  h.check(); await flush();
+  assert.equal(h.api.debug.entries, 0);
+  await h.idle();
+  assert.equal(h.api.debug.pendingFrames, 1);
+  h.check(); await flush();
+  assert.equal(h.api.debug.entries, 1);
+});
+
 test("a slow first private render yields and prefetches the next frame", async t => {
   const h = harness({ prefetch: true });
   t.after(() => h.api.dispose());

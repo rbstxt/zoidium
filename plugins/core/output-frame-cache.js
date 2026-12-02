@@ -478,8 +478,8 @@
       if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
         controller.reason = null;
         debug.stores += 1;
-        scheduleIdle(0);
       }
+      if (!controller.disposed) scheduleIdle(0);
     });
   }
 
@@ -750,9 +750,9 @@
     if (controller.pendingFrames.has(frame) || !model.assetsComplete(viewport.editor.project) ||
         !ready(controller, key, frame)) return;
     if (controller.bootstrap?.frame === frame && controller.bootstrap.epoch === editSignals.mutationEpoch) return;
-    controller.bootstrap = { frame, epoch: editSignals.mutationEpoch };
     try { viewport._render(); }
     catch (error) { console.error("[Zoidium] preview capture draw failed:", error); }
+    controller.bootstrap = { frame, epoch: editSignals.mutationEpoch };
   }
 
   async function prefetchStep() {

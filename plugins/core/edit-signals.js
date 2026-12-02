@@ -81,9 +81,10 @@
     const playButton = playback?.onSpeedChanged && button?.cmd?.observable === playback.onSpeedChanged &&
       button.cmd.key === " ";
     if (event.type === "keydown" || event.type === "keyup") {
+      const Timeline = global.PZ?.ui?.timeline;
+      const shortcutTarget = target === document?.body || (Timeline && target.pz_panel instanceof Timeline);
       return event.key === " " && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
-        (playButton || (!target.isContentEditable &&
-          !target.closest?.("input, select, textarea, button, [role=button]")));
+        (playButton || shortcutTarget);
     }
     if (!playbackPointerEvents.has(event.type)) return false;
     for (let node = target; node; node = node.parentElement) {
