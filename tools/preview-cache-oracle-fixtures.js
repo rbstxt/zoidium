@@ -944,8 +944,9 @@ async function compareFixture(fixture) {
     // Let any in-flight capture finish before a seek invalidates its graph.
     while (viewport.__zoidiumOutputFrames.prefetching) await pause(8);
     if (cache.debug.prefetched > before) {
-      let frame = 1;
-      while (viewport.__zoidiumOutputFrames.prefetchSkipped.has(frame)) frame++;
+      const range = cache.ranges(viewport).find(([, end]) => end > 1);
+      if (!range) throw new Error("Idle prefetch retained no frame beyond its seed");
+      const frame = Math.max(range[0], 1);
       const cached = await replay(frame);
       if (!references.has(frame)) { await load(); references.set(frame, await draw(frame, false)); }
       equal(references.get(frame), cached, "private prefetch vs fresh " + frame);
