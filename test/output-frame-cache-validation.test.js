@@ -14,6 +14,59 @@ function input(h, type, event) {
   h.events.get(type)({ type, ...event });
 }
 
+for (const replaceLoad of [false, true]) {
+  test("a cache size reset resumes paused video prefetch with " + (replaceLoad ? "a new load" : "the same load"), async t => {
+    const h = harness({ prefetch: true });
+    t.after(() => h.api.dispose());
+    h.cool();
+    const firstLoad = deferred();
+    const load = replaceLoad ? deferred() : firstLoad;
+    const sequence = h.project.sequence;
+    sequence.length = 1;
+    sequence.loading = firstLoad.promise;
+    const item = { start: 0, length: 1, media: { url: "blob:video" } };
+    const schedule = { padding: 0, items: [item], currentItem: item };
+    sequence.videoSchedules.push(schedule);
+    h.sampler.frameSamplerMediaInputs = (sequence, _stage, frame) => sequence.videoSchedules.flatMap(schedule =>
+      schedule.items.filter(item => frame === item.start).map(item => ({ schedule, item })));
+    const decoded = [];
+    h.sampler.prepareLowerSchedules = async (sequence, _stage, frame) => {
+      decoded.push(frame);
+      return [{ item: sequence.videoSchedules[0].items[0], texture: {} }];
+    };
+    h.sampler.bindSampleTextures = () => () => {};
+
+    h.viewport._render();
+    const controller = h.viewport.__zoidiumOutputFrames;
+    const { key, generation } = controller;
+    h.api.setSizeMiB(64);
+    sequence.loading = load.promise;
+    h.viewport._render();
+    assert.ok(key);
+    assert.equal(controller.key, key);
+    assert.ok(controller.generation > generation);
+    await h.idle();
+    assert.deepEqual(decoded, []);
+    assert.equal(h.timers.size, 0);
+
+    if (replaceLoad) {
+      firstLoad.resolve();
+      await h.idle();
+      assert.deepEqual(decoded, []);
+      assert.equal(h.timers.size, 0);
+      h.viewport._render();
+      await h.idle();
+      assert.deepEqual(decoded, []);
+    }
+    load.resolve();
+    await h.idle();
+    assert.deepEqual(decoded, [0]);
+    assert.deepEqual(h.counts.privateFrames, [0]);
+    assert.equal(h.counts.live, replaceLoad ? 3 : 2);
+    assert.equal(h.api.debug.entries, 1);
+  });
+}
+
 for (const [field, change, notify = (_first, second, channel) => channel.onKeyframeChanged.update(second)] of [
   ["value", (_first, second) => { second.value = 200; }],
   ["time", (_first, second) => { second.frame = 20; }],
@@ -72,6 +125,36 @@ for (const [field, change, notify = (_first, second, channel) => channel.onKeyfr
       { pixel: h.viewport.renderer.pixel, wasCached: false, revalidated: 1 });
   });
 }
+
+test("touch invalidates a raw keyframe value write before Space", {
+  skip: !hasNative && "the CM3 resource cache is not staged",
+}, async t => {
+  const { PZ: { property, keyframe, objectList, observable } } = host();
+  const h = harness({ native: { property, keyframe, objectList, observable } });
+  t.after(() => h.api.dispose());
+  const channel = new property.dynamic.keyframes({ type: property.type.NUMBER, animated: true });
+  channel.parent = h.project;
+  const second = new keyframe(100, 10);
+  channel.keyframes.push(new keyframe(0, 0), second);
+  h.project.sequence.value = channel;
+  const playback = h.viewport.editor.playback;
+  playback.currentFrame = 5;
+  h.viewport.renderPixel = frame => channel.get(frame);
+  await h.warm(); h.cool();
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, true);
+  assert.equal(h.viewport.renderer.pixel, 50);
+
+  const validations = h.api.debug.validations;
+  second.value = 50;
+  h.api.touch();
+  input(h, "keydown", { key: " ", target: h.document.body });
+  playback.speed = 1;
+  h.viewport._render();
+  assert.equal(h.api.debug.validations - validations, 1);
+  assert.equal(h.viewport.__zoidiumCachedFrame, false);
+  assert.equal(h.viewport.renderer.pixel, 25);
+});
 
 test("a native move can identify its channel from the second argument before serialization", {
   skip: !hasNative && "the CM3 resource cache is not staged",

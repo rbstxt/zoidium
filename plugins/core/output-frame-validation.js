@@ -1,4 +1,7 @@
 // Validate the render state independently of activity that only moves the playhead.
+// Use native methods or send native notifications for render-affecting writes.
+// After a raw write without a native notification, call ZoidiumFrameCache.touch()
+// before the next draw. This includes in-place edits to keyframe control points.
 (function outputFrameValidationModule(global) {
   "use strict";
 
@@ -7,7 +10,6 @@
 
   // Some designers call native setters before committing a history operation.
   // Track those writes on the live project, including writes from pop-outs.
-  // Code that assigns raw fields outside these APIs must still call touch().
   function observeProjectMutations(editSignals) {
     const projects = new WeakMap();
     const notifications = new WeakMap();

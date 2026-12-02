@@ -154,7 +154,7 @@
     controller.videoLive = null;
     controller.generation += 1;
     controller.key = null;
-    controller.settled = null;
+    controller.resourceWait = null;
     controller.ready = null;
     controller.redraw = null;
     controller.requestedFrames.clear();
@@ -183,7 +183,7 @@
     let controller = viewport.__zoidiumOutputFrames;
     if (controller) return controller;
     controller = { id: ++controllerId, viewport, generation: 0, key: null, full: null, cheap: null,
-      validated: -1, settled: null, settling: null, snapshot: null, prefetchFailures: new Map(),
+      validated: -1, resourceWait: null, snapshot: null, prefetchFailures: new Map(),
       prefetching: false, prefetchCost: 0, prefetchSkipped: new Set(), unsupported: null,
       disposed: false, projectSignal: null, keyCost: 0, pendingFrames: new Map(),
       livePreparations: 0, requestedFrames: new Set() };
@@ -274,21 +274,22 @@
   }
 
   function settle(controller, key) {
-    if (controller.settled === key) return true;
-    if (controller.settling === key) return false;
-    controller.settling = key;
-    const generation = controller.generation;
-    const sequence = controller.viewport.editor.project.sequence;
+    const { viewport, generation, resourceWait } = controller;
+    const { project } = viewport.editor;
+    const { sequence } = project;
+    if (resourceWait?.project === project && resourceWait.sequence === sequence &&
+        resourceWait.key === key && resourceWait.generation === generation) return resourceWait.ready;
+    const wait = { project, sequence, key, generation, ready: false };
+    controller.resourceWait = wait;
     (async () => {
       await awaitResources(sequence);
       await global.document.fonts?.ready;
     })().then(() => {
-      if (controller.key === key) controller.settled = key;
-    }, () => {}).finally(() => {
-      if (controller.settling === key) {
-        controller.settling = null;
-        if (controller.generation === generation && controller.settled === key) scheduleIdle();
-      }
+      if (controller.resourceWait !== wait || viewport.editor.project !== project || project.sequence !== sequence) return;
+      wait.ready = true;
+      scheduleIdle();
+    }, () => {
+      if (controller.resourceWait === wait) controller.resourceWait = null;
     });
     return false;
   }
