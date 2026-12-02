@@ -947,7 +947,7 @@ test("frame cache disposal releases its controller after the project becomes nul
   await h.warm();
   const resolution = h.project.sequence.properties.resolution.onChanged;
   h.viewport.editor.project = null;
-  h.viewport.editor.onProjectChanged.update();
+  h.viewport.editor.onProjectChanged.update(); await h.idle();
   assert.equal(resolution.watchers.size, 0);
   assert.equal(h.project.ui.onChanged.watchers.size, 0);
   assert.doesNotThrow(() => h.api.dispose());

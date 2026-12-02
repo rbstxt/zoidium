@@ -799,6 +799,7 @@
     for (const controller of controllers) {
       if (hidden()) return;
       const viewport = controller.viewport;
+      if (!viewport.editor.project) continue;
       if (plainTimeProject(viewport)) {
         if (!controller.prefetching) disposeSnapshot(controller);
         continue;
@@ -806,7 +807,7 @@
       if (controller.prefetching || controller.disposed || viewport.renderMode || viewport.__zoidiumImmediateOutput ||
           viewport.__zoidiumLivePreviewGrid ||
           viewport.__zoidiumPlayerPlusExactEffects === true || viewport.enabled === false ||
-          viewport.editor.history?.operation || viewport.editor.playback.speed !== 0 || !viewport.editor.project) continue;
+          viewport.editor.history?.operation || viewport.editor.playback.speed !== 0) continue;
       if (viewport.__zoidiumPlayerPlusPaused) { endVideoQueue(controller); continue; }
       // Draws that ran live left the key unvalidated; validate it now.
       if (currentKey(controller) === LIVE) {
