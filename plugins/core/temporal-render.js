@@ -506,10 +506,20 @@
     return timing ? prepared.finally(() => { if (!timing.serial) timing.discard(); }) : prepared;
   }
 
+  function capturePreparedPreview(viewport, request, completion) {
+    if (!completion) return;
+    try {
+      host?.ZoidiumFrameCache?.capturePreview?.(viewport, request.frame, request.capture,
+        completion.preparedObjects, completion.capture);
+    } catch (error) {
+      console.error("[Zoidium] temporal preview capture failed:", error);
+    }
+  }
+
   async function preparePreviewFrame(state, viewport, sequence, runtime, generation, request, timing) {
     const { frame, key, effects } = request;
     const preparedContent = new Set();
-    const preparedObjects = new Map();
+    const preparedObjects = new WeakMap();
     async function prepareContent(layer, inputFrame) {
       if (preparedContent.has(layer)) return;
       preparedContent.add(layer);
@@ -569,6 +579,7 @@
       frameSamplerInputKey(sequence, viewport.compositor),
       effects.map(({ effect }) => frameSamplerIdentity(effect))])) return false;
     runtime.previewKey = key;
+    runtime.previewCompletion = null;
     // Draw the completion only while it is still useful. Paused viewports
     // show the exact requested frame; during playback a preparation that
     // fell far behind (or crossed a loop wrap) is skipped so the display
@@ -587,7 +598,8 @@
     if (decision.draw) {
       renderPreparedPreview(viewport, runtime, frame, timing);
       runtime.previewDrawnFrame = frame;
-      host?.ZoidiumFrameCache?.capturePreview?.(viewport, frame, request.capture, preparedObjects);
+      runtime.previewCompletion = { preparedObjects, capture: request.capture };
+      capturePreparedPreview(viewport, request, runtime.previewCompletion);
     }
     return true;
   }
@@ -707,7 +719,6 @@
         const frame = finiteNumber(this.editor?.playback?.currentFrame, 0);
         const request = collectPreviewRequest(state, this, sequence, frame);
         if (request) {
-          if (host?.ZoidiumFrameCache?.previewPreparationPending?.(this)) return;
           const runtime = getFrameSamplerRuntime(state, this.compositor);
           runtime.previewNeutral = false;
           // Preparation temporarily updates effect uniforms and decoder
@@ -723,13 +734,16 @@
             runPreviewQueue(state, this, sequence, runtime, request);
             return;
           }
-          return renderPreparedPreview(this, runtime, frame);
+          const result = renderPreparedPreview(this, runtime, frame);
+          capturePreparedPreview(this, request, runtime.previewCompletion);
+          return result;
         }
         const runtime = state.frameSamplerRuntimes.get(this.compositor);
         if (runtime) {
           if (!runtime.previewNeutral) runtime.previewGeneration = (runtime.previewGeneration || 0) + 1;
           runtime.previewNeutral = true;
           runtime.previewKey = null;
+          runtime.previewCompletion = null;
           runtime.previewQueued = null;
           runtime.previewDrawnFrame = undefined;
           runtime.previewLiveFrame = undefined;

@@ -21,77 +21,78 @@
       .map(track => track.getCurrentClip?.(frame)).filter(clip => clip?.object);
   }
 
-  function createLivePreparation({ editSignals, cheapKey, scheduleIdle }) {
+  function* preparingObjects(objects, frame) {
+    for (const object of objects || []) {
+      if (!object || (typeof object.zoidiumSkipsWork === "function" && object.zoidiumSkipsWork(frame))) continue;
+      if (typeof object.prepare === "function") yield object;
+      else yield* preparingObjects(object.objects, frame);
+    }
+  }
+
+  function createLivePreparation({ editSignals, cheapKey, isIdle, scheduleIdle }) {
     const sequences = new WeakMap();
-    const temporal = () => global.PZ?.zoidium?.temporal;
-    const runtimeFor = viewport => temporal()?.frameSamplerRuntimes?.get(viewport.compositor);
     const stateFor = viewport => sequences.get(viewport.editor.project?.sequence);
+    const sourceFrame = (clip, frame) => {
+      const local = frame - clip.start;
+      return global.PZ?.zoidium?.temporal?.mapLayerFrame?.(clip.object, local)?.sourceFrame ?? local;
+    };
     const cancel = controller => controller.preparation?.cancel();
+
+    function resultFor(controller, frame) {
+      const result = stateFor(controller.viewport)?.result;
+      return result?.frame === frame && result.epoch === editSignals.mutationEpoch &&
+        result.generation === controller.generation && result.owner === controller.id &&
+        result.cheap === controller.cheap ? result : null;
+    }
+
     function refresh(controller) {
+      const { viewport } = controller;
+      const { playback } = viewport.editor;
+      const state = stateFor(viewport);
+      if (state?.result?.owner === controller.id &&
+          (playback.speed !== 0 || !resultFor(controller, playback.currentFrame))) state.result = null;
       const task = controller.preparation;
       if (task && !task.valid()) cancel(controller);
     }
 
-    function resultFor(controller, frame, playing) {
-      const result = stateFor(controller.viewport)?.result;
-      return result?.frame === frame && result.epoch === editSignals.mutationEpoch &&
-        result.generation === controller.generation && result.owner === controller.id && result.playing === playing ?
-        result : null;
-    }
-
-    function ready(controller, key, frame) {
+    function preparePaused(controller, key, frame) {
       const viewport = controller.viewport;
       const { playback, project: { sequence } } = viewport.editor;
-      const playing = playback.speed !== 0;
-      const epoch = editSignals.mutationEpoch, generation = controller.generation;
-      refresh(controller);
+      if (!isIdle(viewport) || playback.currentFrame !== frame) return;
       let state = sequences.get(sequence);
-      if (state?.pending) return false;
-      if (playing && !state?.dirty) return true;
-      if (playback.currentFrame !== frame || viewport.__zoidiumPlayerPlusPaused || runtimeFor(viewport)?.previewPending) {
-        return false;
-      }
-      state ||= {};
+      if (state?.pending || resultFor(controller, frame)) return;
+      state ||= { revision: 0 };
       sequences.set(sequence, state);
-      const previous = resultFor(controller, frame, playing);
-      if (previous) return previous.ready;
 
       const abort = new AbortController();
+      const activity = editSignals.epoch, epoch = editSignals.mutationEpoch;
+      const { generation, cheap } = controller;
       const valid = () => !abort.signal.aborted && !controller.disposed && controller.generation === generation &&
-        controller.key === key && editSignals.mutationEpoch === epoch && viewport.editor.project?.sequence === sequence &&
-        (playback.speed !== 0) === playing && playback.currentFrame === frame &&
-        !viewport.__zoidiumPlayerPlusPaused && controller.cheap === cheapKey(viewport);
+        controller.key === key && editSignals.epoch === activity && viewport.editor.project?.sequence === sequence &&
+        playback.currentFrame === frame && isIdle(viewport) && cheapKey(viewport) === cheap;
       const task = { valid, writing: false, cancel() {
         abort.abort();
         if (!task.writing) finish(false);
       } };
-      const started = new Set();
+      state.result = null;
       controller.preparation = state.pending = task;
       function finish(prepared) {
         if (state.pending !== task) return;
         const current = valid();
-        // A rejected or obsolete prepare() might already have changed its
-        // object. Playback must then prepare that object before copying it.
-        if ((!prepared || !current) && started.size) {
-          state.dirty ||= new WeakSet();
-          for (const object of started) state.dirty.add(object);
-        }
-        state.result = current ? { frame, epoch, generation, owner: controller.id, playing, ready: prepared } : null;
+        state.result = current ? { frame, epoch, generation, cheap, owner: controller.id, ready: prepared } : null;
         state.pending = controller.preparation = null;
-        if ((!playing && prepared) || !current) scheduleIdle(0);
+        if (prepared || !current) scheduleIdle(0);
       }
       async function prepare() {
         const context = { sequence, signal: abort.signal };
         try {
           for (const clip of activeClips(sequence, frame)) {
-            if (!playing) await awaitResources(clip.object);
+            await awaitResources(clip.object);
             if (!valid()) { finish(false); return; }
-            const local = frame - clip.start;
-            const contentFrame = temporal()?.mapLayerFrame?.(clip.object, local)?.sourceFrame ?? local;
-            for (const object of clip.object.objects || []) {
-              if (!object.prepare || (playing && !state.dirty.has(object))) continue;
+            const contentFrame = sourceFrame(clip, frame);
+            for (const object of preparingObjects(clip.object.objects, contentFrame)) {
               if (!valid()) { finish(false); return; }
-              started.add(object);
+              state.revision += 1;
               task.writing = true;
               const pending = object.prepare(contentFrame, context);
               if (typeof pending?.then === "function") await pending;
@@ -101,27 +102,32 @@
         } catch (_error) { finish(false); return; }
         finish(true);
       }
-      // Abort is cooperative. A task that ignores the signal retains graph
-      // ownership until its promise settles, since it could still write.
+      // A writer may ignore abort. Keep its revision and pending state until
+      // it settles so an overlapping draw cannot certify a capture.
       prepare();
-      return state.result?.ready === true && !state.pending;
+    }
+
+    function revision(viewport) {
+      const state = stateFor(viewport);
+      return state?.pending?.writing ? null : state?.revision ?? 0;
     }
 
     function canCapture(controller, frame, prepared) {
-      const viewport = controller.viewport;
-      const state = stateFor(viewport);
-      if (state?.pending) return false;
-      const playing = viewport.editor.playback.speed !== 0;
-      if ((playing && !state?.dirty) || resultFor(controller, frame, playing)?.ready) return true;
-      return activeClips(viewport.editor.project.sequence, frame).every(clip => {
-        const local = frame - clip.start;
-        const contentFrame = temporal()?.mapLayerFrame?.(clip.object, local)?.sourceFrame ?? local;
-        return (clip.object.objects || []).every(object => !object.prepare ||
-          (playing && !state?.dirty?.has(object)) || prepared.get(object) === contentFrame);
+      const { viewport } = controller;
+      if (revision(viewport) === null) return false;
+      // Native playback runs update() and draw without a prepare() record.
+      if (!prepared && viewport.editor.playback.speed === 0 && resultFor(controller, frame)?.ready) return true;
+      const sequence = viewport.editor.project.sequence;
+      return activeClips(sequence, frame).every(clip => {
+        const contentFrame = sourceFrame(clip, frame);
+        for (const object of preparingObjects(clip.object.objects, contentFrame)) {
+          if (prepared?.get(object) !== contentFrame) return false;
+        }
+        return true;
       });
     }
 
-    return { ready, refresh, cancel, canCapture, pending: viewport => !!stateFor(viewport)?.pending };
+    return { preparePaused, refresh, cancel, canCapture, revision };
   }
 
   global.ZoidiumOutputFramePreparation = { createLivePreparation, awaitResources, activeClips };

@@ -148,7 +148,10 @@ test("obsolete asynchronous preparation cannot be stored under the new frame", a
   h.viewport._render(); await flush();
   await h.idle();
   h.viewport.editor.playback.currentFrame = 1;
-  h.viewport._render(); await h.idle();
+  h.viewport._render();
+  assert.equal(h.viewport.lastFrame, 1, "a paused seek draws while the old writer is pending");
+  await h.idle();
+  assert.equal(h.api.debug.stores, 0);
 
   // Leave the idle draw queued until both promises have settled.
   gates[1].resolve(); await flush();
@@ -314,11 +317,12 @@ for (const action of ["viewport Space", "Play Enter", "Play click", "ruler scrub
 }
 
 for (const outcome of ["resolve", "reject", "abort"]) {
-  test("playback captures resume safely after obsolete preparation can " + outcome, async t => {
+  test("native playback draws live after obsolete preparation can " + outcome, async t => {
     const h = harness();
     t.after(() => h.api.dispose());
     h.api.debug.prefetchDisabled = true;
     const gate = deferred(), started = [];
+    const { playback } = h.viewport.editor;
     let aborted = false;
     let preparedFrame;
     h.project.sequence.object.objects.push({ prepare(frame, { signal }) {
@@ -332,15 +336,15 @@ for (const outcome of ["resolve", "reject", "abort"]) {
       }
       return gate.promise.then(() => { preparedFrame = frame; });
     } });
-    h.viewport.renderPixel = () => preparedFrame;
+    h.viewport.renderPixel = frame => playback.speed === 0 ? preparedFrame : frame;
     h.viewport._render(); await flush(); await h.idle();
     assert.deepEqual(started, [0]);
 
-    const playback = h.viewport.editor.playback;
     playback.currentFrame = 1;
     playback.speed = 1;
     playback.onSpeedChanged.update();
     h.viewport._render(); await flush();
+    assert.equal(h.viewport.renderer.pixel, 1);
     if (outcome === "resolve") gate.resolve();
     if (outcome === "reject") gate.reject(new Error("preparation failed"));
     await flush();
@@ -350,15 +354,19 @@ for (const outcome of ["resolve", "reject", "abort"]) {
     for (let frame = 2; frame < 5; frame++) {
       playback.currentFrame = frame;
       h.viewport._render(); await flush();
-    }
-    assert.deepEqual(started, [0, 2, 3, 4]);
-    assert.equal(h.api.debug.entries, 3);
-    for (let frame = 2; frame < 5; frame++) {
-      playback.currentFrame = frame;
-      h.viewport._render();
-      assert.equal(h.viewport.__zoidiumCachedFrame, true);
       assert.equal(h.viewport.renderer.pixel, frame);
     }
+    assert.deepEqual(started, [0]);
+    assert.equal(h.api.debug.stores, 0);
+
+    playback.speed = 0;
+    playback.onSpeedChanged.update();
+    await h.idle();
+    assert.deepEqual(started, [0, 4]);
+    assert.equal(h.api.debug.entries, 1);
+    h.viewport._render();
+    assert.equal(h.viewport.__zoidiumCachedFrame, true);
+    assert.equal(h.viewport.renderer.pixel, 4);
   });
 }
 
@@ -384,6 +392,8 @@ test("a seek cancels a preparation still waiting for clip resources", async t =>
   h.api.debug.prefetchDisabled = true;
   const gate = deferred();
   const started = [];
+  const { sequence } = h.project;
+  sequence.videoTracks[0].getCurrentClip = frame => frame === 0 ? sequence.clip : null;
   h.project.sequence.object.loadShaders = gate.promise;
   h.project.sequence.object.objects.push({ prepare(frame) { started.push(frame); } });
   h.viewport._render(); await flush(); await h.idle();

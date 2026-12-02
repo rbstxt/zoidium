@@ -235,7 +235,9 @@ test("a paused frame waits for its objects' own prepare() before it is stored", 
   h.project.sequence.object.objects.push({ async prepare(frame) { h.counts.prepared += 1; await gate; } });
   for (let i = 0; i < 6; i++) { h.viewport._render(); await flush(); }
   assert.equal(h.api.debug.entries, 0);
-  assert.equal(h.counts.prepared >= 1, true);
+  assert.equal(h.counts.prepared, 0);
+  await h.idle();
+  assert.equal(h.counts.prepared, 1);
   release(); await flush(); await flush();
   h.viewport._render(); await flush();
   assert.equal(h.api.debug.entries, 1);
@@ -562,7 +564,6 @@ test("idle capture gets one retry after a pending live copy fails", async t => {
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
   h.viewport._render(); await flush();
-  h.viewport._render(); await flush();
   h.viewport.renderer.context.copyError = 1282;
   h.viewport._render();
   assert.equal(h.api.debug.pendingFrames, 1);
@@ -717,7 +718,6 @@ test("a failed copy into a recycled target never publishes its old pixels", asyn
   await h.warm(); h.cool();
   const allocated = h.counts.allocated;
   h.viewport.editor.playback.currentFrame = 1;
-  h.viewport._render(); await flush();
   h.viewport.renderer.context.copyError = 1280;
   h.viewport._render(); await flush();
   assert.equal(h.counts.allocated, allocated);
