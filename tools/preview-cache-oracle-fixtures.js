@@ -506,6 +506,14 @@ async function compareFixture(fixture) {
     equal(references.get(frame), await draw(frame, false), "history vs fresh " + frame);
     checks.push("history-" + frame);
   }
+  if (fixture.maskCheck && !fixture.full) {
+    const scene = editor.project.sequence.videoTracks[0].clips[0].object;
+    scene.zoidiumMasks = [];
+    const unmasked = await draw(11, false);
+    if (unmasked.every((byte, i) => byte === references.get(11)[i])) throw new Error("Shape+ mask did not change pixels");
+    checks.push("mask-changes-output");
+    await load();
+  }
   if (fixture.rejectReason) {
     await assertRejected(fixture.rejectReason);
     checks.push("live-only-rejection");

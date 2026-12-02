@@ -61,7 +61,7 @@ async function run(options, test) {
       localStorage.setItem("zoidium.player-plus.quality", "0.125");
       if (oracle) localStorage.removeItem("zoidium.player-plus.transparency-grid");
       for (const id of ids) localStorage.setItem("zoidium.plugin.enabled." + id, "true");
-    }, { ids: Object.keys(options.candidates || {}), oracle: options.oracle === true });
+    }, { ids: [...Object.keys(options.candidates || {}), ...(options.enablePlugins || [])], oracle: options.oracle === true });
     await page.goto("http://127.0.0.1:" + server.address().port);
     await page.waitForFunction(() => globalThis.CM?.mainViewport && globalThis.ZoidiumFrameCache);
     if (assertTemporalKeyMemo) await page.evaluate(() => {
@@ -105,10 +105,11 @@ async function main() {
     matrix.push({ ...sample, name: sample.name + "-full", full: true });
   }
   try {
-    await run({ profile: path.resolve(profile), candidates, oracle: true,
+    const pickerPlugins = ["light-plus"];
+    await run({ profile: path.resolve(profile), candidates, enablePlugins: pickerPlugins, oracle: true,
       onStage: stage => { report.stage = stage; } }, async page => {
       await page.waitForFunction(ids => ids.every(id => globalThis.PZ.zoidium.getDebugPlugins()
-        .some(plugin => plugin.id === id && plugin.enabled && plugin.phase === "enabled")), approvals.candidates);
+        .some(plugin => plugin.id === id && plugin.enabled && plugin.phase === "enabled")), [...approvals.candidates, ...pickerPlugins]);
       report.environment = await page.evaluate(() => {
         globalThis.ZoidiumFrameCache.debug.prefetchDisabled = true;
         const gl = globalThis.CM.mainViewport.renderer.context;

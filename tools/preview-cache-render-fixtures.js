@@ -67,6 +67,14 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     contents: require("../plugins/shape-plus/model.js").defaults(),
   };
   add("shape-plus", "render-vector-shape", shape, prefetch);
+  const masked = project();
+  const mask = require("../plugins/shape-plus/mask-model.js").createMask("oracle-mask", "Oracle mask", [0, 0]);
+  mask.vertexIds = ["v1", "v2", "v3", "v4"];
+  mask.properties.closed = 1;
+  mask.properties.path = scalar([60, 65, 0, 0, 0, 0, 665, 65, 0, 0, 0, 0,
+    665, 655, 0, 0, 0, 0, 60, 655, 0, 0, 0, 0]);
+  sceneOf(masked).zoidiumMasks = [mask];
+  add("shape-plus", "render-scene-mask", masked, { ...prefetch, requiredPlugin: null, maskCheck: true });
   const shapeText = copy(shape);
   addFont(shapeText);
   sceneOf(shapeText).contents[0].contents[0] = { id: "text", kind: "text", properties: { sourceText: "AV", font: "oracle-font" } };
