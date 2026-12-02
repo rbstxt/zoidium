@@ -198,8 +198,7 @@
       return "Material+ node graphs bake asynchronously, so this project is not cached";
     }
     if (value.type === "pbrplus" && value.properties?.environment) {
-      // The source image can be complete before its converted envMap is set.
-      return "Material+ environment images load asynchronously, so this project is not cached";
+      return "Material+ environment images can render differently across seeks, so this project is not cached";
     }
     if (value.type === "zoidium:shape-plus/shape-layer" && hasShapeText(value.contents)) {
       return "Shape+ text fonts load asynchronously, so this project is not cached";

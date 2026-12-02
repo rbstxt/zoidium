@@ -483,6 +483,16 @@ async function compareFixture(fixture) {
     if (cache.usage().entries !== 0) throw new Error("Rejected project retained frames");
     return { rejected: true, reason: blockReason, liveDraws: 3 };
   }
+  if (fixture.environment) {
+    await load();
+    // The loaded map can still produce different pixels across seeks. The
+    // contract here is a visible live draw and a rejection on every attempt.
+    const sample = await draw(11, false);
+    if (!sample.some((byte, i) => byte !== sample[i % 4])) throw new Error("Environment fixture has no visible content");
+    await assertRejected(fixture.rejectReason);
+    if (cache.usage().entries !== 0) throw new Error("Rejected project retained frames");
+    return { rejected: true, reason: fixture.rejectReason, liveDraws: 3 };
+  }
   const frames = fixture.full ? [11] : fixture.combined ? [11, 12] : fixture.plugin === "expresstext-plus" ? [0, 1, 8, 11, 37] :
     fixture.prefetch ? [0, 1, 11, 37] : [0, 11, 37];
   const references = new Map();

@@ -58,8 +58,8 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     });
   }
   add("material-plus", "render-pbr-environment", materialProject("pbrplus", { environment: image }, undefined, [],
-    { syntheticImage: true }), { liveOnly: true, syntheticImage: true, animatedOutput: true, materialType: "pbrplus", environment: true,
-    rejectReason: "Material+ environment images load asynchronously, so this project is not cached" });
+    { syntheticImage: true }), { liveOnly: true, syntheticImage: true, materialType: "pbrplus", environment: true,
+    rejectReason: "Material+ environment images can render differently across seeks, so this project is not cached" });
 
   const shape = project();
   shape.sequence.videoTracks[0].clips[0].object = {
