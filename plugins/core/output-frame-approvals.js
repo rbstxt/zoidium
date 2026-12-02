@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "f1f6b57f3f84ce399f312d9219b95dc8bb3f57783463ec7d0daf7546d551de57",
+  "fingerprint": "35785d34f51054fb050ea9b56cc506053f500ddc07de2cc0f6b32f5f6ab45631",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -130,7 +130,7 @@
       ]
     },
     "expresstext-plus": {
-      "version": "12",
+      "version": "13",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
@@ -196,7 +196,7 @@
       ]
     },
     "material-plus": {
-      "version": "43",
+      "version": "44",
       "cases": [
         "render-pbr-image",
         "render-uv-custom",
@@ -222,7 +222,7 @@
       ]
     },
     "shape-plus": {
-      "version": "50",
+      "version": "51",
       "cases": [
         "render-vector-shape",
         "render-scene-mask",
