@@ -63,6 +63,30 @@ function scene() {
   return { sequence, viewport, project, plugins, asset, key };
 }
 
+test("approved Material+ keeps asynchronous graphs and environments live-only", () => {
+  const s = scene();
+  s.project.plugins = [{ id: "material-plus" }];
+  const material = { type: "pbrplus", properties: { useNodeGraph: 0 } };
+  // Saved compositions store materials in media rather than the main sequence.
+  s.project.media = [{ data: [{ clips: [{ object: { objects: [{ material }] } }] }] }];
+  const plugins = [{ id: "material-plus", enabled: true, version: "43" }];
+  const approved = new Map([["material-plus", "43"]]);
+  let reason;
+  const revision = () => revisionOf(s.viewport, plugins, value => value, 0, approved, message => { reason = message; });
+  assert.ok(revision());
+  material.properties.useNodeGraph = "1";
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ node graphs/);
+  material.type = "nodes";
+  material.properties = {};
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ node graphs/);
+  material.type = "pbrplus";
+  material.properties.environment = "environment-image";
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ environment images/);
+});
+
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
   const s = scene();
   const object = s.sequence.videoTracks[0].clips[0].object;

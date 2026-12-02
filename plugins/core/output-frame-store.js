@@ -186,6 +186,24 @@
     return Object.values(value).some(child => containsCommunity(child, seen));
   }
 
+  function materialBlocker(value) {
+    if (!value || typeof value !== "object") return null;
+    if (value.type === "nodes" || (value.type === "pbrplus" && Number(value.properties?.useNodeGraph) === 1)) {
+      // A live draw can use a worker result from another frame while the next
+      // bake is pending. Paused prepare() alone cannot protect playback.
+      return "Material+ node graphs bake asynchronously, so this project is not cached";
+    }
+    if (value.type === "pbrplus" && value.properties?.environment) {
+      // The source image can be complete before its converted envMap is set.
+      return "Material+ environment images load asynchronously, so this project is not cached";
+    }
+    for (const child of Object.values(value)) {
+      const reason = materialBlocker(child);
+      if (reason) return reason;
+    }
+    return null;
+  }
+
   function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {}) {
     const project = viewport.editor.project;
     const sequence = project.sequence;
@@ -207,6 +225,13 @@
     if (containsCommunity(content)) {
       onReject("Community content is not verified for preview caching");
       return null;
+    }
+    if (required.has("material-plus")) {
+      const reason = materialBlocker(content);
+      if (reason) {
+        onReject(reason);
+        return null;
+      }
     }
     // Plugin-owned eligibility checks beyond the version allowlist above. An
     // expression that may keep values between frames is one: live rendering
