@@ -217,3 +217,63 @@ test("a validated moving chain reuses historical Delay targets and gates during 
     h.close();
   }
 });
+
+// More glyphs than one generation's letter cache holds. A shared finite field
+// keys a single generation for the whole run, so the cache must partition its
+// letters per text: otherwise a hold evicts every glyph before reuse and the
+// whole Delay window replays on every frame.
+const MANY_VALUE = "ABABABABABABA"; // 13 glyphs per text
+
+function sweepKeys(h, row, frames, values) {
+  row.animated = true;
+  row.keyframes[0].frame = frames[0];
+  row.keyframes[0].value = values[0];
+  for (let index = 1; index < frames.length; index += 1) {
+    row.keyframes.push(new h.PZ.keyframe(values[index], frames[index], 1));
+  }
+}
+
+function manyGlyphScene(h) {
+  h.container.expressProperties.lettersMode.set(1, 0);
+  const group = h.group();
+  const text = h.text(group, MANY_VALUE);
+  const others = [-25, 25, 75].map((x) => {
+    const sibling = h.text(h.container, MANY_VALUE);
+    sibling.properties.position.set([x, 0, 0], 0);
+    return sibling;
+  });
+  const section = plain(h, { plainFieldScale: [350, 100, 100] });
+  sweepKeys(h, rowOf(section, "plainRotation"),
+    [0, 60, 120, 180, 210, 300], [-80, -110, -90, -150, -130, -160]);
+  delay(h, { delayField: 1, delayFieldScale: [500, 100, 100] });
+  // The wrapper parks at frame 210, so frames 221-232 are a pure hold.
+  sweepKeys(h, group.properties.position.objects[0],
+    [0, 30, 60, 90, 120, 150, 180, 210, 300], [0, -24, 12, -30, 18, -24, 5, 20, 20]);
+  return { text, others };
+}
+
+test("a hold with more glyphs than one generation reuses every text's Delay samples", () => {
+  const h = fixture();
+  try {
+    const { text, others } = manyGlyphScene(h);
+    clearDelayCache();
+    for (let frame = 216; frame <= 220; frame += 1) renderedWeights(h, text, frame);
+    const glyphsBuilt = [text, ...others].reduce(
+      (count, item) => count + h.T.getSplitState(item).entries.length, 0);
+    assert.ok(glyphsBuilt > 48,
+      `the scene builds ${glyphsBuilt} glyphs, more than one generation holds`);
+    const warm = cacheStats();
+    for (let frame = 221; frame <= 232; frame += 1) renderedWeights(h, text, frame);
+    const after = cacheStats();
+    const targets = after.targetMisses - warm.targetMisses;
+    const params = after.paramMisses - warm.paramMisses;
+    // One new sample per glyph per held frame, like dev. Replaying the window
+    // after an eviction costs one sample per glyph per simulated step.
+    assert.ok(targets <= glyphsBuilt * 12, `held targets stay bounded: ${targets} for ${glyphsBuilt} glyphs`);
+    assert.ok(params <= glyphsBuilt * 12, `held gates stay bounded: ${params} for ${glyphsBuilt} glyphs`);
+    assert.ok(after.targetHits > warm.targetHits, "held targets come from the cache");
+    assert.ok(after.paramHits > warm.paramHits, "held gates come from the cache");
+  } finally {
+    h.close();
+  }
+});

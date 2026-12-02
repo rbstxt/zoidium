@@ -623,6 +623,9 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     extent: run.extent,
     bases: run.bases,
     selfWorld: run.selfWorld,
+    // The Delay cache partitions a shared-field generation by this Text, so
+    // each text keeps its own letter capacity (dev's per-text behaviour).
+    text: textObject,
   };
   if (run.fieldAcrossTexts) {
     const fields = stack.filter(mayUseSharedField);
