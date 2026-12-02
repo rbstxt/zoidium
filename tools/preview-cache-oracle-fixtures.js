@@ -433,6 +433,10 @@ async function compareFixture(fixture) {
       viewport.__zoidiumPlayerPlusPaused = paused;
     };
   }
+  function validationDeferred(viewport) {
+    // Player+'s paused status takes precedence in the public usage message.
+    return viewport.__zoidiumOutputFrames?.reason === globalThis.ZoidiumOutputFrameValidation.DEFERRED_REASON;
+  }
   async function draw(frame, capture, prepare = true) {
     const viewport = editor.mainViewport;
     editor.playback.currentFrame = frame;
@@ -449,7 +453,7 @@ async function compareFixture(fixture) {
       const runtime = temporal.frameSamplerRuntimes?.get(viewport.compositor);
       if (!capture && bytes && !runtime?.previewPending) return bytes;
       const controller = viewport.__zoidiumOutputFrames;
-      if (capture && controller?.reason?.includes("validation is deferred")) await pause(1550);
+      if (capture && validationDeferred(viewport)) await pause(1550);
       else {
         // Wait for preparation without driving another viewport draw each tick.
         for (let wait = 0; wait < 1000; wait++) {
@@ -474,10 +478,13 @@ async function compareFixture(fixture) {
       // A live recapture would no longer test the original retained pixels.
       if (cache.debug.stores !== stores) throw new Error("Replay unexpectedly recaptured frame " + frame);
       if (cache.debug.hits === hits + 1) return pixels();
-      if (!cache.usage().reason?.includes("validation is deferred")) break;
+      if (!validationDeferred(viewport)) break;
       await pause(1550);
     }
-    throw new Error("Expected cache hit at " + frame + ": " + cache.usage().reason + " " + JSON.stringify({ entries: cache.usage().entries, skipped: cache.debug.videoSkipped, error: cache.debug.videoError, resets: cache.debug.resets }));
+    throw new Error("Expected cache hit at " + frame + ": " + cache.usage().reason + " " + JSON.stringify({
+      entries: cache.usage().entries, validation: viewport.__zoidiumOutputFrames?.reason,
+      skipped: cache.debug.videoSkipped, error: cache.debug.videoError, resets: cache.debug.resets,
+    }));
   }
   const blockReason = "An expression may keep values between frames, so this project is not cached";
   async function assertRejected(reason = blockReason, references = null) {
@@ -487,7 +494,7 @@ async function compareFixture(fixture) {
       editor.playback.currentFrame = frame;
       await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
       let bytes = viewportDraw(frame);
-      if (cache.usage().reason?.includes("validation is deferred")) {
+      if (validationDeferred(editor.mainViewport)) {
         await pause(1550);
         bytes = viewportDraw(frame);
       }
