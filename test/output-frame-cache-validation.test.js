@@ -131,61 +131,56 @@ test("the viewport draws live after the editor switches to a different sequence"
   assert.equal(h.api.debug.entries, 0);
 });
 
-test("obsolete asynchronous preparation cannot be stored under the new frame", async t => {
+test("overlapping native preparations do not request a redraw", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
-  const gates = [deferred(), deferred()];
-  const followUp = [];
-  let preparedFrame;
+  const gates = [deferred(), deferred()], calls = [];
+  let preparedFrame = 0;
   h.project.sequence.object.objects.push({
     async prepare(frame) {
+      calls.push(frame);
       await gates[frame].promise;
       preparedFrame = frame;
     },
-  }, { prepare(frame) { followUp.push(frame); } });
+  });
   h.viewport.renderPixel = () => preparedFrame;
   h.viewport._render(); await flush();
-  await h.idle();
+  h.viewport._render(); await flush();
   h.viewport.editor.playback.currentFrame = 1;
-  h.viewport._render();
-  assert.equal(h.viewport.lastFrame, 1, "a paused seek draws while the old writer is pending");
-  await h.idle();
-  assert.equal(h.api.debug.stores, 0);
+  h.viewport._render(); await flush();
+  assert.deepEqual(calls, [0, 1]);
 
-  // Leave the idle draw queued until both promises have settled.
   gates[1].resolve(); await flush();
   gates[0].resolve(); await flush();
   await h.idle();
-  assert.equal(h.api.debug.entries, 1);
-  h.viewport._render();
-  assert.equal(h.viewport.__zoidiumCachedFrame, true);
-  assert.equal(h.viewport.renderer.pixel, 1);
-  assert.deepEqual(followUp, [1]);
+  assert.equal(h.counts.live, 3);
+  assert.equal(h.api.debug.stores, 0);
+  assert.equal(h.timers.size, 0);
 });
 
-for (const failsAgain of [false, true]) {
-  test("a first automatic copy failure retries once" + (failsAgain ? " even if both copies fail" : ""), async t => {
-    const h = harness({ manualChecks: true });
-    t.after(() => h.api.dispose());
-    h.api.debug.prefetchDisabled = true;
-    h.viewport.renderer.context.copyError = 1282;
-    h.viewport._render(); await flush();
-    await h.idle();
-    assert.equal(h.counts.live, 2);
-    assert.equal(h.api.debug.pendingFrames, 1);
+test("a failed requested copy cannot request a second draw for the same frame", async t => {
+  const h = harness({ manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  h.viewport._render(); await flush();
+  h.viewport._render(); await flush();
+  h.viewport.renderer.context.copyError = 1282;
+  await h.idle();
+  h.check(); await flush(); await h.idle();
+  assert.equal(h.counts.copies, 1);
+  assert.equal(h.api.debug.stores, 0);
+  assert.equal(h.counts.live, 3);
+
+  for (const frame of [1, 0]) {
+    h.viewport.editor.playback.currentFrame = frame;
+    h.viewport._render(); await flush(); await h.idle();
     h.check(); await flush();
-    assert.equal(h.api.debug.entries, 0);
-    if (failsAgain) h.viewport.renderer.context.copyError = 1282;
-    await h.idle();
-    assert.equal(h.api.debug.pendingFrames, 1);
-    h.check(); await flush();
-    await h.idle();
-    assert.equal(h.counts.copies, 2);
-    assert.equal(h.api.debug.entries, failsAgain ? 0 : 1);
-    assert.equal(h.timers.size, 0);
-  });
-}
+  }
+  assert.equal(h.counts.live, 6, "only frame 1 gets another automatic draw");
+  assert.deepEqual(Array.from(h.api.ranges(h.viewport), range => Array.from(range)), [[1, 2]]);
+  assert.equal(h.timers.size, 0);
+});
 
 for (const failure of ["copy", "storage"]) {
   test("a slow private frame with a repeatable " + failure + " failure yields to later frames", async t => {
@@ -260,6 +255,7 @@ test("a changed key cancels pending prefetch and gives the new key its own retri
   h.viewport._render();
   assert.equal(h.api.debug.pendingFrames, 0);
   h.cool(); h.check(); await flush();
+  h.viewport._render(); await flush();
   await h.idle(); h.check(); await flush();
   assert.equal(h.api.debug.entries, 1, "the new key retains only the current frame");
 
@@ -316,169 +312,58 @@ for (const action of ["viewport Space", "Play Enter", "Play click", "ruler scrub
   });
 }
 
-for (const outcome of ["resolve", "reject", "abort"]) {
-  test("native playback draws live after obsolete preparation can " + outcome, async t => {
+for (const mode of ["Pause drawing", "playback", "clear", "Undo"]) {
+  test(mode + " blocks an automatic draw from an earlier preparation", async t => {
     const h = harness();
     t.after(() => h.api.dispose());
     h.api.debug.prefetchDisabled = true;
     const gate = deferred(), started = [];
-    const { playback } = h.viewport.editor;
-    let aborted = false;
-    let preparedFrame;
-    h.project.sequence.object.objects.push({ prepare(frame, { signal }) {
-      started.push(frame);
-      if (frame !== 0) { preparedFrame = frame; return; }
-      if (outcome === "abort") {
-        signal?.addEventListener("abort", () => {
-          aborted = true;
-          gate.reject(signal.reason);
-        }, { once: true });
-      }
-      return gate.promise.then(() => { preparedFrame = frame; });
-    } });
-    h.viewport.renderPixel = frame => playback.speed === 0 ? preparedFrame : frame;
-    h.viewport._render(); await flush(); await h.idle();
-    assert.deepEqual(started, [0]);
-
-    playback.currentFrame = 1;
-    playback.speed = 1;
-    playback.onSpeedChanged.update();
+    h.project.sequence.object.objects.push(
+      { prepare() { started.push("first"); return gate.promise; } },
+      { prepare() { started.push("second"); } },
+    );
     h.viewport._render(); await flush();
-    assert.equal(h.viewport.renderer.pixel, 1);
-    if (outcome === "resolve") gate.resolve();
-    if (outcome === "reject") gate.reject(new Error("preparation failed"));
-    await flush();
-    if (outcome === "abort") assert.equal(aborted, true);
-    assert.equal(h.api.debug.entries, 0, "a draw made before readiness must not be stored");
+    h.viewport._render(); await flush();
+    assert.deepEqual(started, ["first"]);
 
-    for (let frame = 2; frame < 5; frame++) {
-      playback.currentFrame = frame;
-      h.viewport._render(); await flush();
-      assert.equal(h.viewport.renderer.pixel, frame);
+    if (mode === "Pause drawing") h.viewport.__zoidiumPlayerPlusPaused = true;
+    if (mode === "playback") {
+      h.viewport.editor.playback.speed = 1;
+      h.viewport.editor.playback.onSpeedChanged.update();
     }
-    assert.deepEqual(started, [0]);
+    if (mode === "clear") h.api.clear();
+    if (mode === "Undo") {
+      h.history.applyUndo = () => { h.project.sequence.value = 2; };
+      h.history.undo();
+    }
+    gate.resolve(); await flush(); await h.idle();
+    assert.deepEqual(started, ["first", "second"], "dev's existing preparation runs to completion");
+    assert.equal(h.counts.live, 2);
     assert.equal(h.api.debug.stores, 0);
-
-    playback.speed = 0;
-    playback.onSpeedChanged.update();
-    await h.idle();
-    assert.deepEqual(started, [0, 4]);
-    assert.equal(h.api.debug.entries, 1);
-    h.viewport._render();
-    assert.equal(h.viewport.__zoidiumCachedFrame, true);
-    assert.equal(h.viewport.renderer.pixel, 4);
+    assert.equal(h.timers.size, 0);
   });
 }
 
-test("Pause drawing prevents the remaining objects from preparing", async t => {
-  const h = harness();
-  t.after(() => h.api.dispose());
-  h.api.debug.prefetchDisabled = true;
-  const gate = deferred(), started = [];
-  h.project.sequence.object.objects.push(
-    { prepare() { started.push("first"); return gate.promise; } },
-    { prepare() { started.push("second"); } },
-  );
-  h.viewport._render(); await flush(); await h.idle();
-  h.viewport.__zoidiumPlayerPlusPaused = true;
-  gate.resolve(); await flush(); await h.idle();
-  assert.deepEqual(started, ["first"]);
-  assert.equal(h.api.debug.stores, 0);
-});
-
-test("a seek cancels a preparation still waiting for clip resources", async t => {
-  const h = harness();
-  t.after(() => h.api.dispose());
-  h.api.debug.prefetchDisabled = true;
-  const gate = deferred();
-  const started = [];
-  const { sequence } = h.project;
-  sequence.videoTracks[0].getCurrentClip = frame => frame === 0 ? sequence.clip : null;
-  h.project.sequence.object.loadShaders = gate.promise;
-  h.project.sequence.object.objects.push({ prepare(frame) { started.push(frame); } });
-  h.viewport._render(); await flush(); await h.idle();
-
-  const playback = h.viewport.editor.playback;
-  playback.currentFrame = 1;
-  playback.speed = 1;
-  playback.onSpeedChanged.update();
-  h.viewport._render(); await flush();
-  assert.deepEqual(h.api.ranges(h.viewport).map(([start]) => start), [1]);
-  gate.resolve(); await flush();
-  assert.deepEqual(started, []);
-});
-
-test("a failed automatic copy from a queued temporal draw retries", async t => {
+test("activity cancels a copy and permits one redraw once input settles", async t => {
   const h = harness({ manualChecks: true });
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
-  h.viewport.draws = false;
-  h.viewport._render(); await flush(); await h.idle();
-  assert.equal(h.counts.live, 2);
-  const request = h.api.previewCaptureRequest?.(h.viewport, 0);
-
-  h.viewport.lastFrame = 0;
-  h.viewport.renderer.pixel = 128;
-  h.viewport.renderer.context.copyError = 1282;
-  h.api.capturePreview(h.viewport, 0, request);
-  h.check(); await flush();
-  assert.equal(h.api.debug.entries, 0);
-
-  h.viewport.draws = true;
-  h.viewport.renderPixel = () => 128;
-  await h.idle(); h.check(); await flush();
-  assert.equal(h.counts.copies, 2);
+  h.viewport._render(); await flush();
+  h.viewport._render(); await flush();
   h.viewport._render();
-  assert.equal(h.viewport.__zoidiumCachedFrame, true);
-  assert.equal(h.viewport.renderer.pixel, 128);
-});
+  assert.equal(h.api.debug.pendingFrames, 1);
 
-test("a queued temporal draw from a cleared generation cannot complete the new request", async t => {
-  const h = harness({ manualChecks: true });
-  t.after(() => h.api.dispose());
-  h.api.debug.prefetchDisabled = true;
-  h.viewport.draws = false;
-  h.viewport._render(); await flush(); await h.idle();
-  const old = h.api.previewCaptureRequest?.(h.viewport, 0);
-  h.api.clear();
-  h.viewport._render(); await flush();
-  await h.idle();
-  const current = h.api.previewCaptureRequest?.(h.viewport, 0);
-
-  h.api.capturePreview(h.viewport, 0, old);
-  h.check(); await flush();
-  assert.equal(h.counts.copies ?? 0, 0);
-  h.api.capturePreview(h.viewport, 0, current);
-  h.check(); await flush();
-  assert.equal(h.api.debug.entries, 1);
-});
-
-test("activity can cancel automatic copies without using their failure allowance", async t => {
-  const h = harness({ manualChecks: true });
-  t.after(() => h.api.dispose());
-  h.api.debug.prefetchDisabled = true;
-  h.viewport._render(); await flush();
   const epoch = h.editSignals.mutationEpoch;
-  for (let i = 0; i < 2; i++) {
-    await h.idle();
-    assert.equal(h.api.debug.pendingFrames, 1);
-    input(h, "pointerdown", { target: h.document.body, buttons: 1, pointerId: 1 });
-    input(h, "pointerup", { target: h.document.body, buttons: 0, pointerId: 1 });
-    h.cool(); h.check(); await flush();
-    assert.equal(h.api.debug.entries, 0);
-  }
+  input(h, "pointerdown", { target: h.document.body, buttons: 1, pointerId: 1 });
+  input(h, "pointerup", { target: h.document.body, buttons: 0, pointerId: 1 });
+  h.cool(); h.check(); await flush();
+  assert.equal(h.api.debug.entries, 0);
   assert.equal(h.editSignals.mutationEpoch, epoch);
 
-  for (let i = 0; i < 2; i++) {
-    h.viewport.renderer.context.copyError = 1282;
-    await h.idle();
-    assert.equal(h.api.debug.pendingFrames, 1);
-    h.check(); await flush();
-  }
-  await h.idle();
-  assert.equal(h.counts.copies, 4);
-  assert.equal(h.api.debug.entries, 0);
-  assert.equal(h.timers.size, 0);
+  await h.idle(); h.check(); await flush();
+  assert.equal(h.counts.copies, 2);
+  assert.equal(h.api.debug.entries, 1);
+  assert.equal(h.timers.size + h.checks.size, 0);
 });
 
 for (const interruption of ["lostpointercapture", "pointermove"]) {

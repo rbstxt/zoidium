@@ -496,8 +496,7 @@
     // clip timing, effect order, expressions, keys and sequence settings.
     const key = JSON.stringify([frame, frameSamplerInputKey(sequence, viewport.compositor),
       effects.map(({ effect }) => frameSamplerIdentity(effect))]);
-    const capture = host?.ZoidiumFrameCache?.previewCaptureRequest?.(viewport, frame) ?? null;
-    return { frame, key, effects, temporalVideo, mediaDecoders, currentFramePreview, capture };
+    return { frame, key, effects, temporalVideo, mediaDecoders, currentFramePreview };
   }
 
   function preparePreviewRequest(state, viewport, sequence, runtime, generation, request) {
@@ -506,20 +505,9 @@
     return timing ? prepared.finally(() => { if (!timing.serial) timing.discard(); }) : prepared;
   }
 
-  function capturePreparedPreview(viewport, request, completion) {
-    if (!completion) return;
-    try {
-      host?.ZoidiumFrameCache?.capturePreview?.(viewport, request.frame, request.capture,
-        completion.preparedObjects, completion.capture);
-    } catch (error) {
-      console.error("[Zoidium] temporal preview capture failed:", error);
-    }
-  }
-
   async function preparePreviewFrame(state, viewport, sequence, runtime, generation, request, timing) {
     const { frame, key, effects } = request;
     const preparedContent = new Set();
-    const preparedObjects = new WeakMap();
     async function prepareContent(layer, inputFrame) {
       if (preparedContent.has(layer)) return;
       preparedContent.add(layer);
@@ -543,10 +531,7 @@
       } else {
         for (const object of layer.objects || []) {
           await object.loading;
-          if (object.prepare) {
-            await object.prepare(inputFrame, { sequence });
-            preparedObjects.set(object, inputFrame);
-          }
+          await object.prepare?.(inputFrame, { sequence });
         }
       }
     }
@@ -579,7 +564,6 @@
       frameSamplerInputKey(sequence, viewport.compositor),
       effects.map(({ effect }) => frameSamplerIdentity(effect))])) return false;
     runtime.previewKey = key;
-    runtime.previewCompletion = null;
     // Draw the completion only while it is still useful. Paused viewports
     // show the exact requested frame; during playback a preparation that
     // fell far behind (or crossed a loop wrap) is skipped so the display
@@ -598,8 +582,7 @@
     if (decision.draw) {
       renderPreparedPreview(viewport, runtime, frame, timing);
       runtime.previewDrawnFrame = frame;
-      runtime.previewCompletion = { preparedObjects, capture: request.capture };
-      capturePreparedPreview(viewport, request, runtime.previewCompletion);
+      host?.ZoidiumFrameCache?.capturePreview?.(viewport, frame);
     }
     return true;
   }
@@ -635,7 +618,6 @@
     }).finally(() => {
       runtime.previewPending = false;
       viewport.lastFrame = -1;
-      host?.ZoidiumFrameCache?.previewPreparationFinished?.(viewport);
     });
   }
 
@@ -734,16 +716,13 @@
             runPreviewQueue(state, this, sequence, runtime, request);
             return;
           }
-          const result = renderPreparedPreview(this, runtime, frame);
-          capturePreparedPreview(this, request, runtime.previewCompletion);
-          return result;
+          return renderPreparedPreview(this, runtime, frame);
         }
         const runtime = state.frameSamplerRuntimes.get(this.compositor);
         if (runtime) {
           if (!runtime.previewNeutral) runtime.previewGeneration = (runtime.previewGeneration || 0) + 1;
           runtime.previewNeutral = true;
           runtime.previewKey = null;
-          runtime.previewCompletion = null;
           runtime.previewQueued = null;
           runtime.previewDrawnFrame = undefined;
           runtime.previewLiveFrame = undefined;

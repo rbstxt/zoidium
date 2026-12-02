@@ -235,11 +235,8 @@ test("a paused frame waits for its objects' own prepare() before it is stored", 
   h.project.sequence.object.objects.push({ async prepare(frame) { h.counts.prepared += 1; await gate; } });
   for (let i = 0; i < 6; i++) { h.viewport._render(); await flush(); }
   assert.equal(h.api.debug.entries, 0);
-  assert.equal(h.counts.prepared, 0);
-  await h.idle();
   assert.equal(h.counts.prepared, 1);
-  release(); await flush(); await flush();
-  h.viewport._render(); await flush();
+  release(); await flush(); await h.idle();
   assert.equal(h.api.debug.entries, 1);
   h.api.dispose();
 });
@@ -513,20 +510,21 @@ for (const cost of [0, 170]) {
   });
 }
 
-test("one paused draw stores the current frame once preparation completes", async t => {
+test("initial capture requests one draw after native preparation completes", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
   h.project.sequence.object.objects.push({ async prepare() { h.counts.prepared += 1; } });
-  h.viewport._render();
-  await flush();
-  await h.idle();
+  h.viewport._render(); await flush(); await h.idle();
+  assert.equal(h.counts.prepared, 0, "resource settlement alone does not start preparation");
+  assert.equal(h.counts.live, 1);
+  h.viewport._render(); await flush(); await h.idle();
   assert.equal(h.counts.prepared, 1);
   assert.equal(h.api.debug.stores, 1);
-  assert.equal(h.counts.live, 2);
+  assert.equal(h.counts.live, 3);
 });
 
-test("slow history edits rebuild the paused preview without another editor draw", async t => {
+test("Undo and Redo capture after the editor starts preparation", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
@@ -539,7 +537,12 @@ test("slow history edits rebuild the paused preview without another editor draw"
   for (const operation of ["undo", "redo"]) {
     const stores = h.api.debug.stores, validations = h.api.debug.validations;
     h.history[operation]();
+    h.cool(); h.viewport._render(); await flush();
+    h.viewport._render(); await flush();
+    assert.equal(h.api.debug.stores, stores);
+    const live = h.counts.live;
     await h.idle();
+    assert.equal(h.counts.live, live + 1, operation);
     assert.equal(h.api.debug.stores - stores, 1, operation);
     assert.equal(h.api.debug.validations - validations, 1, operation);
   }
@@ -563,6 +566,7 @@ test("idle capture gets one retry after a pending live copy fails", async t => {
   const h = harness({ manualChecks: true });
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
+  h.viewport._render(); await flush();
   h.viewport._render(); await flush();
   h.viewport.renderer.context.copyError = 1282;
   h.viewport._render();
@@ -718,6 +722,7 @@ test("a failed copy into a recycled target never publishes its old pixels", asyn
   await h.warm(); h.cool();
   const allocated = h.counts.allocated;
   h.viewport.editor.playback.currentFrame = 1;
+  h.viewport._render(); await flush();
   h.viewport.renderer.context.copyError = 1280;
   h.viewport._render(); await flush();
   assert.equal(h.counts.allocated, allocated);

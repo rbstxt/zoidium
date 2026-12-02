@@ -252,7 +252,7 @@ test("a cancelled promise cannot remove a newer pending capture for the same fra
   // Complete the new revision synchronously to exercise both promise callbacks
   // in one turn, before the cancelled request can remove the newer token.
   controller.key = controller.full;
-  controller.settled = h.editSignals.mutationEpoch;
+  controller.settled = controller.key;
   h.api.capturePreview(h.viewport, 1);
   await flush();
   assert.equal(controller.pendingFrames.size, 1);

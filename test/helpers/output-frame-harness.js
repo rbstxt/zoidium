@@ -122,7 +122,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false, native
     window, PZ, THREE, AbortController, performance: window.performance, console,
     setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id),
   };
-  for (const file of ["edit-signals", "output-frame-capture", "output-frame-validation", "output-frame-preparation", "output-frame-cache"]) {
+  for (const file of ["edit-signals", "output-frame-capture", "output-frame-validation", "output-frame-cache"]) {
     vm.runInNewContext(fs.readFileSync(require.resolve("../../plugins/core/" + file + ".js"), "utf8"), sandbox);
   }
   function check() { for (const [id, fn] of Array.from(checks)) { checks.delete(id); fn(); } }

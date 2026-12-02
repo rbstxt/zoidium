@@ -62,7 +62,7 @@ function temporalHost() {
   Object.assign(playback, { speed: 0, onSpeedChanged: observable() });
   PZ.zoidium.getDebugPlugins = () => [];
   for (const name of ["output-frame-store", "edit-signals", "output-frame-capture", "output-frame-validation",
-    "output-frame-preparation", "output-frame-cache"]) {
+    "output-frame-cache"]) {
     const file = path.join(__dirname, "../plugins/core", name + ".js");
     vm.runInContext(fs.readFileSync(file, "utf8"), sandbox, { filename: file });
   }
@@ -96,8 +96,9 @@ for (const staysPending of [false, true]) {
       if (local === 20) await gate;
       this.frame = local;
     } }];
+    h.viewport._render(); await flush();
     h.viewport._render(); await flush(); await h.idle();
-    assert.deepEqual(starts, [[20, "cache"]]);
+    assert.deepEqual(starts, [[20, "live"]]);
 
     const beforePlayback = h.presented.length;
     h.playback.speed = 1;
@@ -112,8 +113,8 @@ for (const staysPending of [false, true]) {
     await h.idle();
     assert.deepEqual(h.presented.slice(beforePlayback), expected);
     assert.deepEqual(starts.slice(1), expected.map(([, pixel]) => [pixel, "live"]));
-    assert.deepEqual(h.copied, staysPending ? [] : expected);
-    assert.deepEqual(Array.from(h.api.ranges(h.viewport), range => Array.from(range)), staysPending ? [] : [[31, 35]]);
+    assert.deepEqual(h.copied, expected);
+    assert.deepEqual(Array.from(h.api.ranges(h.viewport), range => Array.from(range)), [[31, 35]]);
   });
 }
 
