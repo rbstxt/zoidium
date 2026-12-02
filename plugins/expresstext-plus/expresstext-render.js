@@ -10,7 +10,7 @@ const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.j
 const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
-const { collectLetterRun, containerLetterRun, containerTexts, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textWorldOf, throughParent } = require("./expresstext-run.js");
+const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textMatrixOf, textWorldOf, throughParent } = require("./expresstext-run.js");
 
 function getSplitState(textObject) {
   let splitState = state.splitStates.get(textObject);
@@ -624,10 +624,20 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     bases: run.bases,
     selfWorld: run.selfWorld,
   };
-  // Across texts measures fields in the run's shared space: its bases are the
-  // container's undeformed coordinates, so one Linear/Box/Sphere volume ramps
-  // over every text. Per text and a lone text keep each letter's local base.
-  if (run.fieldAcrossTexts) aux.fieldBases = run.bases;
+  // Across texts measures fields in the run's exact shared space: its field
+  // bases are the container's undeformed coordinates through every Group and
+  // native rotation order, so one Linear/Box/Sphere volume ramps over every
+  // text. Per text and a lone text keep each letter's local base. Orbit and
+  // Spline keep reading `bases`, so their output does not change.
+  if (run.fieldAcrossTexts) {
+    aux.fieldBases = run.fieldBases;
+    // Delay steps sample stage targets at earlier frames. When a child or a
+    // Group can move, the sampler reads the exact placement at that step
+    // instead of reusing the output frame's point.
+    const sampler = createFieldSampler(run);
+    aux.fieldPointAt = (index, at) => sampler.at(index, at);
+    aux.fieldMoving = sampler.moving;
+  }
   return {
     globalList,
     sharedPivot,

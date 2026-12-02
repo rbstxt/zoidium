@@ -3,12 +3,14 @@
 const { customSections } = require("./expresstext-sections.js");
 const { containerTexts } = require("./expresstext-render.js");
 const { lettersScopeOf } = require("./expresstext-layout.js");
+const { contributingTextCount } = require("./expresstext-run.js");
+const { isLocalField } = require("./expresstext-field-space.js");
 const { LETTERS_SCOPE_PER_TEXT } = require("./expresstext-constants.js");
 const { readProp, readVector } = require("./expresstext-eval.js");
 
 // Unit-box edges. Field evaluation uses the container's undeformed space for
-// a run of several texts (one volume across the run) and each text's local
-// space otherwise, so the guide is drawn in that same space.
+// a run of contributing texts (one volume across the run) and each text's
+// local space otherwise, so the guide is drawn in that same space.
 function boxEdges() {
   const points = [];
   for (let axis = 0; axis < 3; axis++) {
@@ -21,6 +23,16 @@ function boxEdges() {
     }
   }
   return points;
+}
+
+// Anchors for the guides of one owner, matching the evaluation rule exactly:
+// a legacy effector object keeps one guide per text in that text's local
+// space; an inline section draws one box for a run of contributing texts,
+// anchored on the container, and one box per text otherwise.
+function guideAnchors(owner, texts, frame) {
+  if (owner.zoidiumExpressEffector || isLocalField(owner)) return texts;
+  if (lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT) return texts;
+  return contributingTextCount(texts, frame) > 1 ? [owner] : texts;
 }
 
 function installFieldGuides(PZ, THREE, editor) {
@@ -51,13 +63,9 @@ function installFieldGuides(PZ, THREE, editor) {
         : customSections(owner);
       const active = sections.filter(section => Number(readProp(section.props, `${section.kind}Field`, frame, 0)) > 0);
       const texts = containerTexts(owner);
-      // Across texts draws one guide for the whole connected run in the
-      // container's undeformed space (the space its letters are measured in);
-      // Per text, a lone text and standalone effector owners keep one guide
-      // per text in that text's own space.
-      const perText = lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT;
-      const shared = !perText && owner.zoidiumExpressTextObject === true && texts.length > 1;
-      const anchors = shared ? [owner] : texts;
+      // Same rule as the renderer: a legacy effector object keeps per-text
+      // local guides; an inline section shares one guide with the run.
+      const anchors = guideAnchors(owner, texts, frame);
       const guides = helper.__expressFieldGuides;
       const count = active.length * anchors.length;
       while (guides.length > count) {
@@ -101,4 +109,4 @@ function installFieldGuides(PZ, THREE, editor) {
   };
 }
 
-module.exports = { boxEdges, installFieldGuides };
+module.exports = { boxEdges, guideAnchors, installFieldGuides };

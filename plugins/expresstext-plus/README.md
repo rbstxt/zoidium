@@ -127,11 +127,21 @@ Letters scope picks whether every text under it is its own letter set
 (Per text: numbering, selections, id/u/count, ranks, centers and the
 Random draws resolve inside each text, exactly as if each text sat
 alone under a copy of the container) or all texts form one continuous
-run (Across texts: first text's letters first, with fields sampled in
-the container's space so one volume ramps over the whole run). Texts may
-sit directly under the container or inside Groups; each text keeps its
-own placement, composed through any Group wrappers. New containers
-default to Per text; projects saved before the scope keep Across texts.
+run (Across texts: first text's letters first). Fields sample in the
+container's undeformed space only when the run has two or more texts
+that contain letters: one volume then ramps over the whole run. A run
+with a single contributing text, and every text in Per text, measures
+its own local space; an empty text does not count. Texts may sit
+directly under the container or inside Groups; each text keeps its own
+placement, composed through any Group wrappers, and its native rotation
+order. New containers default to Per text; projects saved before the
+scope keep Across texts, where a run on several texts can change
+appearance. A legacy effector object keeps local space per text.
+
+A non-Infinite field draws one wire box per field, in the same
+undeformed space the evaluation uses. In Across texts the box sits on
+the container. In Per text, on a run with one contributing text, and on
+a legacy effector object, the box sits on each text.
 
 ## Bouncing text, the C4D way
 

@@ -3,6 +3,7 @@
 // ExpressText+ Text layout, tracking and repeater specs.
 
 const { LETTERS_SCOPE_ACROSS_TEXTS, LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, REPEATER_MAX_COPIES, state } = require("./expresstext-constants.js");
+const { markLocalField } = require("./expresstext-field-space.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
 const { hashLattice } = require("./expresstext-random.js");
 const { readProp, readVector } = require("./expresstext-eval.js");
@@ -160,6 +161,9 @@ function expressStackOf(layers) {
   const pushLayer = (kind, props, source) => {
     if (!kind || seen.has(props)) return;
     seen.add(props);
+    // A legacy effector object predates the container's letter scope, so it
+    // keeps each text's local field space; its guide uses the same rule.
+    markLocalField(props);
     stack.push({ kind, props, source });
   };
   // Ancestor effectors first (outer to inner), then the container's own

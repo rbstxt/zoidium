@@ -223,6 +223,11 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
   parts.push(",");
   pushValue(parts, aux && [aux.rate, aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
     !!aux.fieldBases, world && [world.position, world.rotation, world.scale, world.eulerOrder]], 1);
+  // A run whose child or wrapper placement moves is sampled per step: its
+  // points cannot be summarized here, so the fingerprint marks it moving and
+  // the target cache bypasses reuse (see cachedDelayTarget).
+  parts.push(",");
+  pushValue(parts, aux && !!aux.fieldMoving, 1);
   parts.push(",");
   pushValue(parts, tween && [tween.easingList.map(e => e.fn && identity(e.fn)),
     ...["linear", "correctCurve", "findZero", "bezier"].map(k => identity(tween[k]))], 1);
@@ -251,7 +256,7 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
       generations.set(fingerprint, gen);
     } else {
       if (generations.size >= MAX_GENERATIONS) generations.delete(generations.keys().next().value);
-      gen = { letters: new Map() };
+      gen = { letters: new Map(), movingPlacement: !!(aux && aux.fieldMoving) };
       generations.set(fingerprint, gen);
     }
     const letters = gen.letters;
@@ -261,7 +266,8 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
     if (!entry) {
       if (letters.size >= MAX_LETTERS) letters.delete(letters.keys().next().value);
       entry = { frames: new Float64Array(WINDOW_SAMPLES).fill(-1),
-        values: new Float64Array(WINDOW_SAMPLES * 9), params: [] };
+        values: new Float64Array(WINDOW_SAMPLES * 9), params: [],
+        movingPlacement: gen.movingPlacement === true };
     }
     // LRU bounds even scenes with changing bases and many letters.
     letters.delete(key);
@@ -275,6 +281,10 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
 function cachedDelayTarget(entry, frame, sample) {
   // Fractional tails always sample the current inputs directly.
   if (!entry || !Number.isSafeInteger(frame) || frame < 0) return sample(frame);
+  // A run whose placement moves has field points that change per step: the
+  // cached values belong to another frame, so reuse would hide a moving
+  // child's own trail. Sample every step instead.
+  if (entry.movingPlacement) return sample(frame);
   const slot = frame % WINDOW_SAMPLES;
   const offset = slot * 9;
   const values = entry.values;
@@ -298,7 +308,7 @@ function cachedDelayTarget(entry, frame, sample) {
 // Delay parameters depend on the same tracks, selections, base and layout as
 // targets. The first two stages get bounded buffers; further stages stay cold.
 function cachedDelayParams(entry, stage, frame, sample) {
-  if (!entry || stage >= MAX_PARAM_STAGES || !Number.isSafeInteger(frame) || frame < 0) return sample(frame);
+  if (!entry || entry.movingPlacement || stage >= MAX_PARAM_STAGES || !Number.isSafeInteger(frame) || frame < 0) return sample(frame);
   let buffer = entry.params[stage];
   if (!buffer) {
     buffer = { frames: new Float64Array(WINDOW_SAMPLES).fill(-1), values: new Float64Array(WINDOW_SAMPLES * 6) };

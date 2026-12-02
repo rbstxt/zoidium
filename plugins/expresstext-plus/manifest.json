@@ -141,6 +141,16 @@
       "source": "./plugins/expresstext-plus/expresstext-delay-cache.js?v=13"
     },
     {
+      "id": "expresstext-matrix",
+      "type": "text",
+      "source": "./plugins/expresstext-plus/expresstext-matrix.js?v=13"
+    },
+    {
+      "id": "expresstext-field-space",
+      "type": "text",
+      "source": "./plugins/expresstext-plus/expresstext-field-space.js?v=13"
+    },
+    {
       "id": "expresstext-field-guides",
       "type": "text",
       "source": "./plugins/expresstext-plus/expresstext-field-guides.js?v=13"

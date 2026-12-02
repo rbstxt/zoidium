@@ -3,6 +3,7 @@
 // ExpressText+ Per-letter evaluation helpers: property readers and contexts.
 
 const { fieldWeight, numberValue, resolveSelection, strengthWeight, vector3 } = require("./expresstext-select.js");
+const { isLocalField } = require("./expresstext-field-space.js");
 const { staticReaders } = require("./expresstext-delay-cache.js");
 const { delayRank } = require("./expresstext-random.js");
 
@@ -84,11 +85,19 @@ function selectedListOrder(selected, list) {
 }
 
 // Where a letter sits for field evaluation. The run supplies shared field
-// space for Across texts (a letter's base lifted into the run's own
-// coordinates, so one volume ramps over every text). Per text, a lone text and
-// host harnesses without the array keep the letter's own text-local base.
-function fieldPoint(aux, index, base) {
-  const shared = aux && aux.fieldBases;
+// space for Across texts (a letter's base lifted into the run's own exact
+// coordinates, so one volume ramps over every text). A Delay step passes the
+// step frame, so moving child placement is sampled where the letter actually
+// sat. Per text, a lone text, a legacy effector layer and host harnesses
+// without the array keep the letter's own text-local base.
+function fieldPoint(aux, index, base, at) {
+  if (!aux || aux.localField === true) return base;
+  const sampler = aux.fieldPointAt;
+  if (typeof sampler === "function") {
+    const point = sampler(index, at);
+    return Array.isArray(point) && Number.isFinite(point[0]) ? point : base;
+  }
+  const shared = aux.fieldBases;
   if (!Array.isArray(shared)) return base;
   const point = shared[index];
   return Array.isArray(point) && Number.isFinite(point[0]) ? point : base;
@@ -102,11 +111,19 @@ function applyFieldWeight(weight, props, prefix, frame, base, aux, index) {
     weight *
     fieldWeight(
       kind,
-      fieldPoint(aux, index, base),
+      fieldPoint(isLocalField(props) ? localFieldView(aux) : aux, index, base, frame),
       readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]),
       readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100])
     )
   );
+}
+
+// A legacy effector object keeps each text's own field space, so a shared run
+// cannot leak its container coordinates into that layer. The marker lives on
+// the layer's property reader, never in the saved project.
+function localFieldView(aux) {
+  if (!aux || aux.localField === true) return aux;
+  return aux.localView || (aux.localView = { ...aux, localField: true });
 }
 
 function blankControls() {
