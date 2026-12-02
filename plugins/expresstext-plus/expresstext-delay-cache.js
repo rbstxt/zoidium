@@ -222,7 +222,7 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
   pushValue(parts, list.order, 1);
   parts.push(",");
   pushValue(parts, aux && [aux.rate, aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
-    world && [world.position, world.rotation, world.scale, world.eulerOrder]], 1);
+    !!aux.fieldBases, world && [world.position, world.rotation, world.scale, world.eulerOrder]], 1);
   parts.push(",");
   pushValue(parts, tween && [tween.easingList.map(e => e.fn && identity(e.fn)),
     ...["linear", "correctCurve", "findZero", "bezier"].map(k => identity(tween[k]))], 1);
