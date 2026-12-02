@@ -65,6 +65,40 @@ test("hits outside the post-signal window never serialize the project", async ()
   h.api.dispose();
 });
 
+test("an open composition cannot reuse a memoized Main cache key", async t => {
+  const h = harness({ prefetch: true });
+  const original = global.PZ;
+  t.after(() => { h.api.dispose(); global.PZ = original; });
+  global.PZ = h.PZ;
+  let editing = false;
+  h.PZ.precomp = { isEditing: project => project === h.project && editing };
+  await h.warm();
+  h.cool();
+  h.viewport._render();
+  const hits = h.api.debug.hits, live = h.counts.live, stores = h.api.debug.stores;
+  assert.ok(hits);
+
+  editing = true;
+  h.viewport._render();
+  assert.equal(h.counts.live, live + 1);
+  assert.equal(h.api.debug.hits, hits);
+  assert.equal(h.api.debug.entries, 0);
+  assert.match(h.api.usage().reason, /Precomp\+ composition is open/);
+  for (const [id, tick] of h.timers) {
+    h.timers.delete(id);
+    tick();
+  }
+  await flush();
+  assert.equal(h.api.debug.stores, stores);
+  assert.equal(h.api.debug.prefetched, 0);
+  assert.equal(h.counts.privateFrames, undefined);
+
+  editing = false;
+  await h.warm();
+  h.viewport._render();
+  assert.ok(h.api.debug.hits > hits);
+});
+
 for (const [name, signal] of [
   ["an input event", h => h.events.get("pointerdown")({ type: "pointerdown" })],
   ["a history operation", h => { h.history.startOperation(); h.history.finishOperation(); }],

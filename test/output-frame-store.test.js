@@ -152,7 +152,12 @@ test("active Animated GIF keeps a referenced image live-only before and after de
     return { ok: true, arrayBuffer: async () => gifArrayBuffer() };
   } });
   const disposers = [];
+  let usages = [];
   await GifSupport.activate({ PZ, document: { createElement: () => makeFakeCanvas() },
+    editor: { project: s.project }, apis: { assets: {
+      renderNeeded: asset => asset.references > 0,
+      snapshot: () => ({ items: [{ asset: s.asset, usages }] }),
+    } },
     lifecycle: { onDispose: fn => disposers.push(fn) } });
   t.after(() => disposers.reverse().forEach(fn => fn()));
   Object.assign(s.asset, { filename: "upload", url: "https://example.invalid/a.GiF?image=1", references: 0, data: new Map() });
@@ -160,9 +165,13 @@ test("active Animated GIF keeps a referenced image live-only before and after de
   const data = {};
   const image = new PZ.asset.image({ ...s.asset, data });
   s.asset.data.set(PZ.asset.image, data);
-  s.asset.references = 1;
   let reason;
   const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
+  usages = [{ composition: { id: "nested" } }];
+  assert.equal(revision(), null, "a stored composition can use the asset before a native wrapper takes a reference");
+  usages = [];
+  s.sequence.videoTracks[0].clips[0].object.objects = [{ material: { type: "custom", properties: { normalMap: "one" } } }];
+  s.asset.references = 1;
   assert.equal(revision(), null, "filename or URL detection works before decode starts");
   assert.match(reason, /Animated GIF/);
   image.getTexture();
@@ -172,6 +181,8 @@ test("active Animated GIF keeps a referenced image live-only before and after de
   await data.loading;
   assert.equal(data.gif.frames.length, 2);
   assert.equal(revision(), null, "decoded GIFs are also live-only");
+  s.asset.url = "blob:renamed";
+  assert.equal(revision(), null, "an already decoded GIF still serves its frames after a rename");
   disposers.reverse().forEach(fn => fn());
   disposers.length = 0;
   assert.ok(revision(), "the active decoder owns the live-only rule");

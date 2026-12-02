@@ -59,7 +59,7 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   const addFont = data => { data.assets["oracle-font"] = { sha256: "oracle-font", source: 1, filename: "RobotoFlex.ttf" }; };
   for (const type of ["pbrplus", "uvcustom"]) {
     const data = materialProject(type, { ...maps, roughness: scalar(0.9) }, copy(text), [copy(camera)], { syntheticImage: true });
-    sceneOf(data).objects[2].properties = { position: vector([0, 0, 70]), intensity: scalar(4) };
+    sceneOf(data).objects[2].properties = { position: vector([0, 0, 70]), intensity: scalar(1) };
     addFont(data);
     const options = { ...prefetch, syntheticImage: true, fontBytes, materialType: type, cameraCheck: "scene",
       textMaterial: true, pixelControls: [imageControl(3, "texture", "")] };
