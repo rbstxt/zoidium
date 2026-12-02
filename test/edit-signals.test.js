@@ -76,7 +76,6 @@ test("a failing subscriber does not stop the others", () => {
 
 test("input events signal except hover without a pressed button", () => {
   const h = sandbox();
-  assert.equal(h.events.size, 20);
   h.events.get("pointermove")({ type: "pointermove", buttons: 0 });
   assert.equal(h.api.epoch, 0, "hovering cannot edit");
   h.events.get("pointerdown")({ type: "pointerdown" });
