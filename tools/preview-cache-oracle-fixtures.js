@@ -931,17 +931,19 @@ async function compareFixture(fixture) {
         if (viewport.__zoidiumOutputFrames.unsupported) break;
         await pause(8);
       }
+      if (fixture.syntheticVideo && cache.debug.prefetched > before) {
+        // Pausing the viewport again can release the idle worker's snapshot.
+        const schedules = viewport.__zoidiumOutputFrames.snapshot?.project.sequence.videoSchedules || [];
+        const videos = schedules.filter(schedule => schedule.items.some(item => item.media));
+        privateVideos = videos.length;
+        if (!privateVideos) throw new Error("Private snapshot did not include the video schedule");
+        if (videos.some(schedule => schedule.currentItem || schedule.el?.getAttribute("src") ||
+            schedule.__zoidiumVideoExportState)) throw new Error("Private video decoder started outside its window");
+      }
     } finally { restorePrefetch(); }
     // Let any in-flight capture finish before a seek invalidates its graph.
     while (viewport.__zoidiumOutputFrames.prefetching) await pause(8);
     if (cache.debug.prefetched > before) {
-      if (fixture.syntheticVideo) {
-        const schedules = viewport.__zoidiumOutputFrames.snapshot?.project.sequence.videoSchedules || [];
-        const videos = schedules.filter(schedule => schedule.items.some(item => item.media));
-        privateVideos = videos.length;
-        if (!privateVideos || videos.some(schedule => schedule.currentItem || schedule.el?.getAttribute("src") ||
-            schedule.__zoidiumVideoExportState)) throw new Error("Private video decoder started outside its window");
-      }
       let frame = 1;
       while (viewport.__zoidiumOutputFrames.prefetchSkipped.has(frame)) frame++;
       const cached = await replay(frame);
