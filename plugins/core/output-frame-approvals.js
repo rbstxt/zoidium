@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "13fafe3b5d501e3c41701829459ffde245f071520c57d69d9f10bb17223dba8e",
+  "fingerprint": "212efb8bdce0ca34f05463c817b84a05a6029bf02703c5470ba48c4cd3ec645e",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -203,12 +203,20 @@
         "render-image-plus",
         "render-matcap",
         "render-color-ramp",
+        "render-pbr-emissive-map",
+        "render-pbr-roughness-map",
+        "render-pbr-metalness-map",
+        "render-pbr-normal-map",
+        "render-pbr-alpha-map",
+        "render-uv-normal-map",
         "render-extruded-text-camera-pbrplus",
+        "render-extruded-text-legacy-uv",
         "render-extruded-text-camera-uvcustom",
         "render-node-procedural",
         "render-node-image",
         "render-pbr-node",
         "render-pbr-environment",
+        "render-pbr-scene-reflection",
         "render-pbr-image-full"
       ]
     },
@@ -246,13 +254,16 @@
       "version": "10",
       "cases": [
         "render-seeded-sprite",
+        "render-deferred-sprite",
         "render-seeded-sprite-full"
       ]
     },
     "precomp-plus": {
-      "version": "25",
+      "version": "26",
       "cases": [
         "render-nested-clip-offset",
+        "render-deferred-composition-image",
+        "render-open-composition",
         "render-nested-clip-offset-full"
       ]
     }
