@@ -108,7 +108,9 @@ function recoverSectionValues(PZ, liveList) {
         if (!definition || !row.keyframes || definition.value === undefined) continue;
         for (let k = 0; k < row.keyframes.length; k += 1) {
           const keyframe = row.keyframes[k];
-          if (keyframe && isDamagedValue(keyframe.value, definition, PZ, index)) keyframe.value = definition.value;
+          if (!keyframe || !isDamagedValue(keyframe.value, definition, PZ, index)) continue;
+          keyframe.value = definition.value;
+          try { row.onKeyframeChanged?.update(keyframe); } catch (_error) { /* Finish repairing the other keys. */ }
         }
       }
     }

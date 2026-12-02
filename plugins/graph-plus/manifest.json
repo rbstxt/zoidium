@@ -3,7 +3,7 @@
   "id": "graph-plus",
   "name": "Graph Editor 2",
   "author": "DaviFX",
-  "version": "26",
+  "version": "27",
   "kind": "extension",
   "modules": [
     {
