@@ -28,6 +28,9 @@
   // paused and quiet. A large project takes over 100 ms per serialization.
   const KEY_BUDGET_MS = 8;
   const LIVE = Symbol("live");
+  // Shown while a slow project defers its full-key validation. The status
+  // treats it as a placeholder, not as a rejection.
+  const DEFERRED_REASON = "Project validation is deferred until playback stops and editing is idle";
   // Idle prefetch renders a private copy of the project after this much
   // quiet time, one frame per task, skipping scenes whose synchronous draw
   // would block input for longer than PREFETCH_SYNC_MS.
@@ -183,7 +186,7 @@
     const hot = editSignals.isHot() || viewport.editor.history?.operation;
     if (hot || controller.validated !== editSignals.epoch || controller.cheap !== cheap) {
       if ((hot || viewport.editor.playback.speed !== 0) && controller.keyCost > KEY_BUDGET_MS) {
-        controller.reason = "Project validation is deferred until playback stops and editing is idle";
+        controller.reason = DEFERRED_REASON;
         debug.liveDraws += 1;
         return LIVE;
       }
@@ -471,7 +474,7 @@
       viewport.renderMode || !store.effectiveLimit ||
       !viewport.options?.widget2dObjects) return fallback();
     const frame = viewport.editor.playback.currentFrame;
-    if (!Number.isInteger(frame) || frame < 0) return fallback();
+    if (!model.cacheableFrame(frame, viewport.editor.project.sequence.length)) return fallback();
     const controller = controllerFor(viewport);
     if (!contextAvailable(viewport.renderer.context)) return fallback();
     const key = currentKey(controller);
@@ -530,7 +533,7 @@
     if (controller) shown(frame);
     if (disposed || debug.disabled || !store.effectiveLimit || !controller || viewport.renderMode ||
       viewport.__zoidiumLivePreviewGrid || viewport.__zoidiumPlayerPlusExactEffects === true ||
-      !Number.isInteger(frame) || frame < 0) return;
+      !model.cacheableFrame(frame, viewport.editor?.project?.sequence?.length)) return;
     const key = keyFor(controller);
     if (!key || key === LIVE || key !== controller.key || store.entries.has(entryKey(controller, frame))) return;
     if (complete(controller, key, frame, true)) storeFrame(controller, frame);
@@ -542,6 +545,11 @@
     controller.pendingFrames.set(frame, pending);
     pending.then(entry => {
       if (controller.pendingFrames.get(frame) === pending) controller.pendingFrames.delete(frame);
+      // The sequence length can change while the copy and its GPU check run.
+      if (!model.cacheableFrame(frame, controller.viewport.editor?.project?.sequence?.length)) {
+        if (entry && contextAvailable(entry.renderer.context)) entry.dispose();
+        return;
+      }
       if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
         controller.reason = null;
         debug.stores += 1;
@@ -939,22 +947,11 @@
   compositorPrototype.unload = unloadWithOutputFrames;
 
   function usageReason(viewport) {
-    if (approvalsStale) return "Preview cache approvals are stale for this build";
-    if (disposed) return "Preview cache is unavailable";
-    if (!store.limit || debug.disabled) return "Preview caching is disabled";
-    if (store.contextLost) return "The WebGL context was lost";
-    if (!store.effectiveLimit) return "GPU memory is unavailable for this session";
-    if (!viewport) return "Waiting for a preview viewport";
-    if (viewport.__zoidiumPlayerPlusPaused) {
-      const reason = viewport.__zoidiumOutputFrames?.reason;
-      return "Preview drawing is paused" + (reason ? "; " + reason : "");
-    }
-    if (viewport.renderMode || !viewport.options?.widget2dObjects) return "The 3D editing camera is active";
-    if (plainTimeProject(viewport)) return "Time operators use live preview evaluation";
-    const frame = viewport.editor.playback.currentFrame;
-    if (!Number.isInteger(frame) || frame < 0) return "The playhead is not on a cacheable frame";
-    return viewport.__zoidiumOutputFrames?.reason ??
-      (viewport.__zoidiumOutputFrames ? null : "Waiting for a complete preview frame");
+    const deferral = Boolean(viewport) && (viewport.editor?.playback?.speed !== 0 || editSignals.isHot() ||
+      editSignals.gestureActive() || Boolean(viewport.editor?.history?.operation));
+    return model.usageReason({ approvalsStale, disposed, limit: store.limit, disabled: debug.disabled,
+      contextLost: store.contextLost, effectiveLimit: store.effectiveLimit, viewport,
+      plainTime: Boolean(viewport) && plainTimeProject(viewport), deferredReason: DEFERRED_REASON, deferral });
   }
 
   const api = {

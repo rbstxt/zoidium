@@ -128,6 +128,65 @@ test("CM3's own schedule update leaves the element behind on a scrub", { skip: !
   }
 });
 
+test("the patch clamps the real CM3 round at the sequence end", { skip: !bundle }, () => {
+  // The real native update: one tick from 349.2 at 60 Hz reaches 349.7, rounds
+  // to the length 350 and hands that frame to every schedule.
+  const original = extractFunction(bundle.ui, "PZ.ui.playback.prototype.update=function");
+  const frames = [];
+  const schedule = { update(frame) { frames.push(frame); } };
+  const sequence = {
+    length: 350,
+    properties: { rate: { get: () => FPS } },
+    videoSchedules: [schedule],
+    audioSchedules: [],
+    update() {},
+  };
+  const makePlayback = () => {
+    const playback = {
+      _sequence: sequence, _exactFrame: 349.2, _currentFrame: 349, lastFrame: 0, speed: 1, loop: false,
+      syncSchedule: null,
+      get totalFrames() { return this._sequence.length; },
+      get frameRate() { return FPS; },
+      updateSchedule() {},
+    };
+    Object.defineProperty(playback, "currentFrame", {
+      configurable: true,
+      get() { return this._currentFrame; },
+      set(value) { this._exactFrame = value; this._currentFrame = Math.round(value); },
+    });
+    return playback;
+  };
+
+  // Native first, as the defect was reported. The extracted text starts a
+  // statement with `PZ...`, so turn it into a plain function and call it.
+  const native = makePlayback();
+  const nativeUpdate = new Function("requestAnimationFrame", "return " +
+    original.slice(original.indexOf("function")))(() => 1);
+  nativeUpdate.call(native, 1000 / 60);
+  assert.equal(native.currentFrame, 350, "CM3's own update reaches the ring length");
+  assert.deepEqual(frames, [350], "and updates the schedules with it");
+
+  frames.length = 0;
+  const playbackPrototype = { update: nativeUpdate };
+  Object.defineProperty(playbackPrototype, "currentFrame", {
+    configurable: true,
+    get() { return this._currentFrame; },
+    set(value) { this._exactFrame = value; this._currentFrame = Math.round(value); },
+  });
+  global.PZ = { schedule: { prototype: {} } };
+  try {
+    new Function("PZ", extractFunction(bundle.core, "PZ.schedule.prototype.update=function")).call(null, global.PZ);
+    assert.equal(install({ schedule: global.PZ.schedule, ui: { playback: { prototype: playbackPrototype } } }), true);
+    const patched = Object.create(playbackPrototype);
+    Object.assign(patched, makePlayback());
+    patched.update(1000 / 60);
+    assert.equal(patched.currentFrame, 349, "the patched tick keeps the last real frame");
+    assert.deepEqual(frames, [349], "CM3's schedule never sees frame 350");
+  } finally {
+    delete global.PZ;
+  }
+});
+
 test("the patch repositions the element the native update left alone", { skip: !bundle }, () => {
   const original = extractFunction(bundle.core, "PZ.schedule.prototype.update=function");
   global.PZ = { schedule: { prototype: {} } };

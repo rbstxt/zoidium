@@ -483,6 +483,88 @@ test("plain time operators draw once without serializing or scheduling prefetch"
   assert.match(h.api.usage().reason, /Time operators/);
 });
 
+// The reported boundary: the harness sequence holds frames 0..99, and the
+// host rounds a playhead near the ring up to the length.
+test("a stale deferred-validation reason clears once playback stops and the editor is idle", async () => {
+  const h = harness();
+  const toJSON = h.project.sequence.toJSON;
+  h.project.sequence.toJSON = function () { h.clock.now += 20; return toJSON.call(this); };
+  await h.warm(); h.cool(); h.viewport._render();
+  h.history.startOperation(); h.history.finishOperation();
+  h.viewport.editor.playback.speed = 1;
+  h.viewport._render();
+  assert.match(h.api.usage().reason, /validation is deferred/, "deferral is real while playback runs");
+
+  // Playback stops while the edit is still recent. The deferral still holds,
+  // because validation waits for the idle draw. Once time passes, a full
+  // validation is due, so the status must stop claiming it is deferred.
+  h.viewport.editor.playback.speed = 0;
+  assert.match(h.api.usage().reason, /validation is deferred/, "a paused but still-hot editor keeps the notice");
+  h.cool();
+  assert.doesNotMatch(String(h.api.usage().reason ?? ""), /validation is deferred/);
+  h.api.dispose();
+});
+
+test("a real plugin rejection outranks the deferred-validation notice", async () => {
+  const h = harness();
+  const toJSON = h.project.sequence.toJSON;
+  h.project.sequence.toJSON = function () { h.clock.now += 20; return toJSON.call(this); };
+  await h.warm(); h.cool(); h.viewport._render();
+  h.history.startOperation(); h.history.finishOperation();
+  h.viewport.editor.playback.speed = 1;
+  h.viewport._render();
+  const controller = h.viewport.__zoidiumOutputFrames;
+  assert.match(h.api.usage().reason, /validation is deferred/);
+  controller.keyReason = "Plugin unverified version 3 is not verified for preview caching";
+  assert.match(h.api.usage().reason, /is not verified for preview caching/,
+    "the held rejection is reported instead of the deferral");
+  h.api.dispose();
+});
+
+test("a playhead past the last frame is never stored or replayed", async () => {
+  const h = harness();
+  await h.warm();
+  assert.equal(h.api.debug.entries, 1);
+  const entries = h.api.debug.entries, stores = h.api.debug.stores, live = h.counts.live;
+  h.viewport.editor.playback.currentFrame = h.project.sequence.length;
+  h.viewport._render();
+  assert.equal(h.counts.live, live + 1, "the out-of-range frame still draws live");
+  assert.equal(h.api.debug.entries, entries, "and is not stored");
+  h.api.capturePreview(h.viewport, h.project.sequence.length);
+  await flush();
+  assert.equal(h.api.debug.entries, entries, "the preview capture is rejected too");
+  assert.equal(h.api.debug.stores, stores);
+  assert.match(h.api.usage().reason, /past the last frame/);
+  h.api.dispose();
+});
+
+test("usage names a playhead past the last frame and a negative one", async () => {
+  const h = harness();
+  await h.warm();
+  h.viewport.editor.playback.currentFrame = h.project.sequence.length + 1;
+  assert.match(h.api.usage().reason, /past the last frame/);
+  h.viewport.editor.playback.currentFrame = -1;
+  assert.match(h.api.usage().reason, /not on a cacheable frame/);
+  h.api.dispose();
+});
+
+test("a shortened sequence drops the frame that fell past its new end", async () => {
+  const h = harness({ manualChecks: true });
+  await h.warm();
+  h.check(); await flush();
+  h.viewport.editor.playback.speed = 1;
+  // A capture for frame 60 is pending when the sequence shrinks below it.
+  h.api.capturePreview(h.viewport, 60);
+  assert.equal(h.api.debug.pendingFrames, 1);
+  h.project.sequence.length = 40;
+  h.clock.now += 101;
+  h.check(); await flush();
+  assert.equal(h.api.debug.entries, 1, "only the original frame remains");
+  const ranged = h.api.ranges(h.viewport).flat();
+  assert.equal(Math.max(...ranged) <= 40, true, "no stored range reaches past the new end");
+  h.api.dispose();
+});
+
 
 test("GPU memory failures lower the ceiling, evict frames and notify only once", async () => {
   const h = harness(), gl = h.viewport.renderer.context;
