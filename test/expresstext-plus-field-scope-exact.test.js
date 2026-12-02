@@ -6,7 +6,7 @@ const { installFieldGuides } = require("../plugins/expresstext-plus/expresstext-
 
 // Across texts samples each letter in the run's exact undeformed space. The
 // reference here is independent of the plugin's transform walk: it reads the
-// drawn guide's own matrix (origin and X extent) and the rendered root's
+// inverse of the drawn guide's matrix and the rendered root's
 // matrixWorld for the undeformed glyph centers. The Plain rotations must
 // match the weights that guide describes.
 //
@@ -34,22 +34,17 @@ function plainField(h, values = {}) {
 }
 
 // Open the viewport guide for the container and read its field frame: the
-// world origin and the unit X axis with its real length (the field scale).
+// inverse transform for the unit box drawn by the guide.
 function openGuide(h, container, frame = 0) {
   const dispose = installFieldGuides(h.PZ, h.THREE, { mainViewport: {}, playback: { currentFrame: frame } });
   const helper = new h.THREE.BoxHelper(container.threeObj);
-  const guide = helper.__expressFieldGuides[0];
-  const world = guide.matrixWorld;
-  const origin = new h.THREE.Vector3().setFromMatrixPosition(world);
-  const axis = new h.THREE.Vector3().setFromMatrixColumn(world, 0);
-  const length = axis.length();
-  return { dispose, guide, origin, axis: axis.normalize(), length };
+  const [guide] = helper.__expressFieldGuides;
+  return { dispose, inverse: new h.THREE.Matrix4().getInverse(guide.matrixWorld) };
 }
 
 // Linear weight in the guide's own frame for one world point.
 function guideWeight(frame, world) {
-  const delta = world.clone().sub(frame.origin);
-  const t = delta.dot(frame.axis) / frame.length + 0.5;
+  const t = world.clone().applyMatrix4(frame.inverse).x + 0.5;
   return Math.min(1, Math.max(0, t));
 }
 
@@ -171,6 +166,36 @@ test("the screenshot's four children under one Group stay on one continuous ramp
     for (let index = 1; index < rendered.length; index += 1) {
       assert.ok(rendered[index] > rendered[index - 1], "one continuous ramp across the four texts");
     }
+  } finally {
+    h.close();
+  }
+});
+
+test("nested Groups apply noncommuting transforms in the same order as the guide", () => {
+  const h = fixture();
+  try {
+    h.container.expressProperties.lettersMode.set(1, 0);
+    plainField(h, { plainFieldPosition: [13.6, 0, 0], plainFieldScale: [100, 100, 100] });
+    h.container.properties.rotation.set([0.1, 0.4, -0.3], 0);
+    h.container.properties.scale.set([1.2, 0.6, 2.3], 0);
+    const outer = h.group();
+    outer.properties.eulerOrder.set("YXZ", 0);
+    outer.properties.rotation.set([14 * DEG, -21 * DEG, 45 * DEG], 0);
+    outer.properties.scale.set([3, 1, 1], 0);
+    const inner = h.group(outer);
+    inner.properties.eulerOrder.set("ZXY", 0);
+    inner.properties.position.set([12, -7, 4], 0);
+    inner.properties.rotation.set([0.2, 0.4, -0.35], 0);
+    inner.properties.scale.set([0.9, 1.2, 1.1], 0);
+    const text = h.text(inner, "AB");
+    text.properties.position.set([10, 0, 0], 0);
+    text.properties.rotation.set([0.3, -0.6, Math.PI / 3], 0);
+    text.properties.eulerOrder.set("YXZ", 0);
+    const sibling = h.text(h.container, "A");
+    sibling.properties.position.set([-20, 0, 0], 0);
+    h.container.update(0);
+    h.project.threeObj.updateMatrixWorld(true);
+    assertMatchesGuide(h, [text, sibling]);
   } finally {
     h.close();
   }

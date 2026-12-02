@@ -115,3 +115,46 @@ test("the legacy layer's guide anchors match the rule the evaluation uses", () =
     h.close();
   }
 });
+
+for (const legacyFirst of [true, false]) {
+  test(`an inline field shares its guide across legacy and direct texts (legacy first: ${legacyFirst})`, () => {
+    const h = fixture();
+    let dispose;
+    try {
+      h.container.expressProperties.lettersMode.set(1, 0);
+      h.section("Plain", {
+        plainRotation: [PLAIN_ROTATION_X, 0, 0],
+        plainField: 1,
+        plainFieldPosition: [13.6, 0, 0],
+        plainFieldScale: [100, 100, 100],
+      });
+      const effector = legacyEffector(h, { plainEnable: 0 });
+      const addSibling = () => h.text(h.container, "A");
+      let sibling = legacyFirst ? null : addSibling();
+      h.container.objects.push(effector);
+      const child = h.text(effector, "A");
+      child.properties.position.set([40, 0, 0], 0);
+      sibling ||= addSibling();
+      sibling.properties.position.set([-30, 0, 0], 0);
+      h.container.update(0);
+      h.project.threeObj.updateMatrixWorld(true);
+      dispose = installFieldGuides(h.PZ, h.THREE, { mainViewport: {}, playback: { currentFrame: 0 } });
+      const [guide] = new h.THREE.BoxHelper(h.container.threeObj).__expressFieldGuides;
+      for (const [text, expected] of [[sibling, 0.064], [child, 0.764]]) {
+        const weight = h.T.getSplitState(text).entries[0].anchor.rotation.x / PLAIN_ROTATION_X;
+        assert.ok(Math.abs(weight - expected) < 1e-9, `rendered weight is ${expected} (${weight})`);
+        const guided = guideWeightAt(h, guide, glyphWorld(h, text));
+        assert.ok(Math.abs(guided - weight) < 1e-9, `inline guide agrees with render (${guided} vs ${weight})`);
+      }
+      effector.expressProperties.plainEnable.set(1, 0);
+      h.container.update(0);
+      for (const [text, expected] of [[sibling, 0.064], [child, 0.764]]) {
+        const combined = h.T.getSplitState(text).entries[0].anchor.rotation.x / PLAIN_ROTATION_X;
+        assert.ok(Math.abs(combined - expected - 0.364) < 1e-9, "the legacy layer adds its local weight");
+      }
+    } finally {
+      dispose?.();
+      h.close();
+    }
+  });
+}
