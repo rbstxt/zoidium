@@ -9,11 +9,10 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   const prefetch = { prefetch: true, requirePrefetch: true, animatedOutput: true };
   const image = "oracle-image-a";
   const addImage = data => { data.assets[image] = { sha256: image, source: 1, filename: image + ".png" }; };
-  const ambient = { type: 3, objectType: 0, properties: { intensity: scalar(1) } };
   const keyLight = { type: 3, objectType: 3, properties: { position: vector([20, 40, 60]), intensity: scalar(1.5) } };
   function materialProject(type, properties, subject = box(), objects = [], options = {}) {
     subject.material = { type, properties };
-    const data = project([...objects, copy(ambient), copy(keyLight), subject]);
+    const data = project([...objects, copy(keyLight), subject]);
     if (options.syntheticImage) addImage(data);
     return data;
   }
@@ -29,13 +28,16 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage: true }),
       { ...prefetch, syntheticImage: true });
   }
-  const text = { type: 1, properties: { text: "CACHE", font: "oracle-font", detail: 2,
+  const text = { type: 1, properties: { text: "AV", font: "oracle-font", detail: 2,
     position: vector([-16, -5, 0]), rotation: vector([0, 0, 0], [0, 35, 0]) } };
-  const textData = materialProject("uvcustom", maps, text, [copy(camera)], { syntheticImage: true });
   const fontFile = "test/fixtures/shape-text/RobotoFlex-subset.ttf";
-  textData.assets["oracle-font"] = { sha256: "oracle-font", source: 1, filename: "RobotoFlex.ttf" };
-  add("material-plus", "render-extruded-text-camera", textData, { ...prefetch, syntheticImage: true,
-    fontBytes: fs.readFileSync(path.join(root, fontFile)).toString("base64") });
+  const fontBytes = fs.readFileSync(path.join(root, fontFile)).toString("base64");
+  const addFont = data => { data.assets["oracle-font"] = { sha256: "oracle-font", source: 1, filename: "RobotoFlex.ttf" }; };
+  for (const type of ["pbrplus", "uvcustom"]) {
+    const data = materialProject(type, maps, copy(text), [copy(camera)], { syntheticImage: true });
+    addFont(data);
+    add("material-plus", "render-extruded-text-camera-" + type, data, { ...prefetch, syntheticImage: true, fontBytes });
+  }
 
   const colorGraph = (type, params) => ({
     nodes: [{ id: "source", type, params }, { id: "output", type: "output", params: {} }],
@@ -65,6 +67,11 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     contents: require("../plugins/shape-plus/model.js").defaults(),
   };
   add("shape-plus", "render-vector-shape", shape, prefetch);
+  const shapeText = copy(shape);
+  addFont(shapeText);
+  sceneOf(shapeText).contents[0].contents[0] = { id: "text", kind: "text", properties: { sourceText: "AV", font: "oracle-font" } };
+  add("shape-plus", "render-vector-text", shapeText, { liveOnly: true, fontBytes, animatedOutput: true,
+    rejectReason: "Shape+ text fonts load asynchronously, so this project is not cached" });
 
   for (const kind of ["rounded-box", "polyhedron", "cone", "capsule", "tube", "gear", "helix", "spline"]) {
     const subject = box();
@@ -92,6 +99,13 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     ...prefetch, requiredPlugin: null, crossingBezier: true,
   });
 
+  const sprite = "data:image/png;base64," + fs.readFileSync(path.join(root, "plugins/particles-plus/sprites/diamond.png")).toString("base64");
+  const particles = project([{ type: 4, _zoidiumParticlesPlusSprite: "diamond", properties: {
+    texture: sprite, number: 32, rate: 24, lifetime: 1.8, pspread: [30, 20, 8], ivel: [10, 5, 0], time: scalar(0.1, 1.6),
+  } }]);
+  particles.assets[sprite] = { source: 3, url: sprite, filename: "diamond.png" };
+  add("particles-plus", "render-seeded-sprite", particles, prefetch);
+
   const precomp = project();
   precomp.media.push({ properties: { name: "Oracle nested" }, assets: [], data: [copy(precomp.sequence.videoTracks[0])],
     comp: { id: "oracle-render-precomp", clipLinks: null } });
@@ -100,6 +114,4 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   };
   add("precomp-plus", "render-nested-clip-offset", precomp, prefetch);
 
-  add("sglow-hq-v2-preview", "render-glow", project([box()], [{ type: "sglow-hq-v2-preview",
-    properties: { enabled: scalar(1), threshold: scalar(0), brightness: scalar(0.75, 1.5) } }]), prefetch);
 };

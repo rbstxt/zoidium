@@ -6,7 +6,7 @@ const crypto = require("node:crypto");
 const root = path.resolve(__dirname, "..");
 const approvalPath = "plugins/core/output-frame-approvals.js";
 const candidates = ["native-fx", "ccfx-shader-pack", "text-plus", "repeater", "effector-plus", "trapcode-suite", "optical-flares", "expresstext-plus", "shader-plus", "camera-plus", "layer-input", "expressions-plus",
-  "material-plus", "shape-plus", "geometry-plus", "easing-plus", "precomp-plus", "sglow-hq-v2-preview"];
+  "material-plus", "shape-plus", "geometry-plus", "easing-plus", "particles-plus", "precomp-plus"];
 
 function filesBelow(folder) {
   // Dotfiles such as .DS_Store are local clutter, never runtime sources.

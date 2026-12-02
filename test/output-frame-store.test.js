@@ -87,6 +87,22 @@ test("approved Material+ keeps asynchronous graphs and environments live-only", 
   assert.match(reason, /Material\+ environment images/);
 });
 
+test("approved Shape+ keeps vector text with asynchronous fonts live-only", () => {
+  const s = scene();
+  s.project.plugins = [{ id: "shape-plus" }];
+  const layer = s.sequence.videoTracks[0].clips[0].object;
+  layer.type = "zoidium:shape-plus/shape-layer";
+  layer.contents = [{ kind: "group", contents: [{ kind: "rectangle" }] }];
+  const plugins = [{ id: "shape-plus", enabled: true, version: "50" }];
+  let reason;
+  const revision = () => revisionOf(s.viewport, plugins, value => value, 0,
+    new Map([["shape-plus", "50"]]), message => { reason = message; });
+  assert.ok(revision());
+  layer.contents[0].contents[0] = { kind: "text", properties: { font: "my-font" } };
+  assert.equal(revision(), null);
+  assert.match(reason, /Shape\+ text fonts/);
+});
+
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
   const s = scene();
   const object = s.sequence.videoTracks[0].clips[0].object;
