@@ -44,7 +44,7 @@ The container's **ExpressText** category exposes two container-wide controls. A 
 The container's **Letters** setting controls how multiple **3D Text** objects under one container are numbered and evaluated:
 
 - **Per text:** Treats each **3D Text** under the container as its own set of letters. The result matches giving each text its own copy of the container with the same effectors. Letter numbering, section **Letters** selections, Formula `id`, `u`, and `count`, **Random** **Sorted** ranks, pivots and centers, fields, **Delay** trails, **Repeater** and **Voronoi** parts, and random draws all evaluate per text.
-- **Across texts:** Numbers letters continuously across every **3D Text** under the container in outliner order, with the first text's letters first. This matches the previous behavior from before the **Letters** setting existed.
+- **Across texts:** Numbers letters continuously across every **3D Text** under the container in outliner order, with the first text's letters first. Fields sample each letter in the container's space, so one volume ramps continuously over every text of the run. This matches the previous behavior from before the **Letters** setting existed.
 - **Existing projects:** New containers start on **Per text**. Projects saved before the **Letters** setting existed open on **Across texts** so their output stays unchanged.
 
 Every effector section shares these controls (except **Delay**, which replaces the stagger rows with channel toggles):
@@ -63,7 +63,8 @@ Every effector section shares these controls (except **Delay**, which replaces t
 
 - **Live values:** **Letters** and Formula **Expression** show their current evaluated text even between keyframes.
 - **When Delay appears:** Per-letter **Delay** shifts evaluation time. Static **Plain** transforms and static **Random** ranges produce the same pose at every time; animate their transforms (or set **Animation speed** > `0` in **Random Noise** / **Turbulence**) to see the stagger.
-- **Viewport field guides:** When the container is selected, each non-**Infinite** **Field** draws a wire box in the 3D editor in undeformed text coordinates (showing bounds for **Box** and **Sphere**, or the reference volume for **Linear**). Guides never appear in Preview cache frames or exports.
+- **Field space:** A field samples each letter's undeformed position. With **Across texts**, every letter of every text is measured in the container's space, so one volume produces one continuous falloff across the whole run. With **Per text**, each text measures in its own space, so every text gets the same falloff on its own letters.
+- **Viewport field guides:** When the container is selected, each non-**Infinite** **Field** draws a wire box in the 3D editor in the same undeformed space the evaluation uses (showing bounds for **Box** and **Sphere**, or the reference volume for **Linear**). **Across texts** draws one box for the whole run; **Per text** draws one box on each text. Guides never appear in Preview cache frames or exports.
 
 ## Shake
 

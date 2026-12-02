@@ -624,10 +624,10 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     bases: run.bases,
     selfWorld: run.selfWorld,
   };
-  // Across texts evaluates fields in the run's shared space: a span of
-  // several texts hands the lifted bases in, so one Linear/Box/Sphere volume
-  // ramps over every text. Per text (and a lone text) keeps local space.
-  if (Array.isArray(run.fieldBases)) aux.fieldBases = run.fieldBases;
+  // Across texts measures fields in the run's shared space: its bases are the
+  // container's undeformed coordinates, so one Linear/Box/Sphere volume ramps
+  // over every text. Per text and a lone text keep each letter's local base.
+  if (run.fieldAcrossTexts) aux.fieldBases = run.bases;
   return {
     globalList,
     sharedPivot,

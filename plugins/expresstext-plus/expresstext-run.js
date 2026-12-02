@@ -5,7 +5,7 @@
 // needs.
 
 const { LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, state } = require("./expresstext-constants.js");
-const { localBaseOf, rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
+const { rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
 const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
 const { rawArray } = require("./expresstext-sections.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
@@ -184,13 +184,21 @@ function collectLetterRun(texts, frame, entriesOf) {
     }
   }
   const total = bases.length;
-  // A run of several texts measures fields in one shared space: the bases are
-  // already the container's undeformed coordinates (text placement composed
-  // through its Group wrappers, above the texts), so one Linear/Box/Sphere
-  // volume ramps over every letter of every text. A lone text keeps its own
-  // local base, so single-text scenes stay bit-identical.
-  const fieldBases = texts.length > 1 ? bases : null;
-  return { byText, connected: { total, order: letterOrder(total), starts, counts, bases, fieldBases, extent: extentOf(bases) } };
+  // A run of several texts measures fields in one shared space: its bases are
+  // already the container's undeformed coordinates (each text's placement
+  // composed through its Group wrappers, above the texts), so one Linear/Box/
+  // Sphere volume ramps over every letter of every text. A lone text keeps its
+  // own local base, so single-text scenes stay bit-identical.
+  const connected = {
+    total,
+    order: letterOrder(total),
+    starts,
+    counts,
+    bases,
+    fieldAcrossTexts: texts.length > 1,
+    extent: extentOf(bases),
+  };
+  return { byText, connected };
 }
 
 function runForText(layout, text, perText, frame) {
@@ -207,8 +215,8 @@ function runForText(layout, text, perText, frame) {
     starts: [0],
     counts: [selfCount],
     bases,
-    // Per text reads its own local space, never the connected run's.
-    fieldBases: null,
+    // Per text measures its own local space, never the connected run's.
+    fieldAcrossTexts: false,
     extent: extentOf(bases),
     selfStart: 0,
     selfCount,

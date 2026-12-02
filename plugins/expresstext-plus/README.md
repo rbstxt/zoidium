@@ -127,10 +127,11 @@ Letters scope picks whether every text under it is its own letter set
 (Per text: numbering, selections, id/u/count, ranks, centers and the
 Random draws resolve inside each text, exactly as if each text sat
 alone under a copy of the container) or all texts form one continuous
-run (Across texts: first text's letters first). Texts may sit directly
-under the container or inside Groups; each text keeps its own
-placement, composed through any Group wrappers. New containers default
-to Per text; projects saved before the scope keep Across texts.
+run (Across texts: first text's letters first, with fields sampled in
+the container's space so one volume ramps over the whole run). Texts may
+sit directly under the container or inside Groups; each text keeps its
+own placement, composed through any Group wrappers. New containers
+default to Per text; projects saved before the scope keep Across texts.
 
 ## Bouncing text, the C4D way
 
