@@ -598,9 +598,7 @@ Object.assign(CompLayer, {
     const ct = e + this.offset;
     this.setCompTime(ct);
     for (const clip of this.activeClips.slice()) {
-      const frame = ct - clip.start;
-      if (CompLayer.isPrototypeOf(clip.object)) clip.object.update(frame, depth + 1);
-      else clip.object.update(frame);
+      clip.object.update(ct - clip.start, depth + 1);
     }
   },
 
@@ -612,9 +610,7 @@ Object.assign(CompLayer, {
       const ct = e + this.offset;
       this.setCompTime(ct);
       for (const clip of this.activeClips.slice()) {
-        const frame = ct - clip.start;
-        if (CompLayer.isPrototypeOf(clip.object)) await clip.object.prepare(frame, t, depth + 1);
-        else await clip.object.prepare(frame, t);
+        await clip.object.prepare(ct - clip.start, t, depth + 1);
       }
     }
     await PZ.layer.prototype.prepare.call(this, e, t);

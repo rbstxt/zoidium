@@ -137,7 +137,7 @@
     return JSON.stringify([
       // Font and image loading finishes without an edit signal.
       Object.entries(project.assets?.list || {}).map(([id, asset]) =>
-        [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size,
+        [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size, asset.filename,
           model.assetCompletion(asset, identity)]),
       [project.sequence.videoTracks.map(track => track.enabled), global.PZ?.precomp?.isEditing?.(project) === true],
       gl.drawingBufferWidth, gl.drawingBufferHeight,

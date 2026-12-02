@@ -599,6 +599,68 @@ async function compareFixture(fixture) {
     if (cache.usage().entries !== 0) throw new Error("Rejected project retained frames");
     return { rejected: true, reason: blockReason, liveDraws: 3 };
   }
+  if (fixture.deferredGraph) {
+    await load();
+    const project = editor.project, frame = 11;
+    const layer = project.sequence.videoTracks[0].clips[0].object;
+    await project.media[0].loading;
+    const scene = layer.nestedTracks()[0].clips[0].object;
+    await resources(scene);
+    const material = scene.objects.find(object => object.material?.type === "pbrplus")?.material;
+    const saved = JSON.parse(JSON.stringify(project)).media[0].data[0].clips[0].object;
+    if (saved.objects.find(object => object.material?.type === "pbrplus")?.material.properties.useNodeGraph?.value !== 1 ||
+        material?.properties.useNodeGraph.get() !== 1 || PZ.precomp.isEditing(project)) {
+      throw new Error("The closed composition must preserve and load the wrapped option");
+    }
+    await material.prepare(0);
+    const previousBake = material.pzBakeKey;
+    const post = Worker.prototype.postMessage;
+    let heldResponse;
+    Worker.prototype.postMessage = function (job, ...args) {
+      if (job.graph && job.time === frame / 30) {
+        const receive = this.onmessage;
+        this.onmessage = event => { heldResponse = () => receive.call(this, event); };
+      }
+      return post.call(this, job, ...args);
+    };
+    cache.debug.disabled = false;
+    cache.debug.prefetchDisabled = false;
+    const { hits, stores, prefetched } = cache.debug;
+    try {
+      let incomplete;
+      for (let attempt = 0; attempt < 100 && (!heldResponse || !incomplete); attempt++) {
+        incomplete = viewportDraw(frame) || incomplete;
+        if (!heldResponse || !incomplete) await pause(16);
+      }
+      if (!heldResponse || !incomplete || material.pzBakeKey !== previousBake) {
+        throw new Error("The viewport did not draw with the preceding graph bake");
+      }
+      // Keep the response pending across full revision validation and idle prefetch.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await pause(400);
+        incomplete = viewportDraw(frame) || incomplete;
+      }
+      if (!cache.usage().reason?.split("; ").includes(fixture.rejectReason)) {
+        throw new Error("Unexpected graph rejection: " + cache.usage().reason);
+      }
+      Worker.prototype.postMessage = post;
+      heldResponse();
+      heldResponse = null;
+      await material.prepare(frame);
+      const complete = await draw(frame, false, false);
+      if (material.pzBakeKey === previousBake || complete.every((byte, i) => byte === incomplete[i])) {
+        throw new Error("The released graph bake did not change the live frame");
+      }
+      await assertRejected(fixture.rejectReason);
+      if (cache.debug.stores !== stores || cache.debug.hits !== hits || cache.debug.prefetched !== prefetched ||
+          cache.debug.entries || cache.debug.pendingFrames) throw new Error("A delayed graph frame was cached");
+      return { rejected: true, reason: fixture.rejectReason, delayedWorker: true };
+    } finally {
+      heldResponse?.();
+      Worker.prototype.postMessage = post;
+      cache.debug.prefetchDisabled = true;
+    }
+  }
   if (fixture.environment) {
     await load();
     // The loaded map can still produce different pixels across seeks. The

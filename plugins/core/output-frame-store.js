@@ -132,7 +132,7 @@
       const image = data.image || data.el;
       const img = image?.tagName === "IMG" ? image : null;
       return [data.zoidiumAssetRevision || 0, data.zoidiumDecodeError, data.zoidiumFont3dState, data.zoidiumFont3dError?.message,
-        identity(data.font3d), identity(data.font2d),
+        identity(data.font3d), identity(data.font2d), !!data.gif,
         img ? [identity(img), img.complete, img.naturalWidth, img.naturalHeight] : null];
     });
   }
@@ -190,9 +190,15 @@
     return Array.isArray(contents) && contents.some(item => item?.kind === "text" || hasShapeText(item?.contents));
   }
 
+  function optionEnabled(value) {
+    // CM3's static property load unwraps a truthy value, then the material
+    // coerces the result to a number. Stored compositions keep the input form.
+    return Number(value?.value || value) === 1;
+  }
+
   function materialBlocker(material) {
     const type = material?.type, properties = material?.properties;
-    if (type === "nodes" || (type === "pbrplus" && Number(properties?.useNodeGraph) === 1)) {
+    if (type === "nodes" || (type === "pbrplus" && optionEnabled(properties?.useNodeGraph))) {
       // A live draw can use a worker result from another frame while the next
       // bake is pending. Paused prepare() alone cannot protect playback.
       return "Material+ node graphs bake asynchronously, so this project is not cached";
@@ -200,7 +206,7 @@
     if (type === "pbrplus" && properties?.environment) {
       return "Material+ environment images can render differently across seeks, so this project is not cached";
     }
-    if (type === "pbrplus" && (Number(properties?.reflection) === 1 || Number(properties?.reflReflection) === 1)) {
+    if (type === "pbrplus" && (optionEnabled(properties?.reflection) || optionEnabled(properties?.reflReflection))) {
       return "Material+ scene reflections are not verified for preview caching";
     }
     return null;
@@ -232,6 +238,64 @@
       }
     }
     return null;
+  }
+
+  function renderUsesGif(project, content, plugins) {
+    const active = plugins.some(plugin => plugin.id === "gif-support" && plugin.enabled);
+    const isGif = /\.gif([?#].*)?$/i;
+    const keys = new Set();
+    for (const [key, asset] of Object.entries(project.assets?.list || {})) {
+      // Native wrappers can keep their placeholder or last clip-local canvas
+      // after disable. New wrappers still read the shared GIF decoder record.
+      if ((active && (isGif.test(asset.filename || "") || isGif.test(asset.url || ""))) ||
+          Array.from(asset.data?.values?.() || []).some(data => data?.gif)) keys.add(key);
+    }
+    if (!keys.size) return false;
+
+    const main = content.sequence?.videoTracks || [];
+    const live = project.sequence.videoTracks;
+    const compositions = new Map((content.media || []).filter(media => media?.comp?.id)
+      .map(media => [media.comp.id, media.data]));
+    const trackIds = new Map(main.filter(track => track._zoidiumLayerInputId)
+      .map(track => [track._zoidiumLayerInputId, track]));
+    const pending = new Set();
+    const excludedBySolo = (track, tracks) => global.ZoidiumTrackSwitches?.excludedBySolo(track, tracks);
+    main.forEach((track, index) => {
+      if (live[index]?.enabled !== false && !excludedBySolo(live[index], live)) pending.add(track);
+    });
+    function includeLayerInputTrack(token) {
+      if (token.startsWith("track:id:")) {
+        const track = trackIds.get(token.slice("track:id:".length).trim());
+        if (track) pending.add(track);
+      } else if (token.startsWith("track:")) {
+        // Old Layer Input saves use an object address. New saves serialize
+        // the resolved track ID, including for pinned positional sources.
+        try {
+          const address = JSON.parse(token.slice("track:".length));
+          const index = Array.isArray(address) ? live.indexOf(project.addressLookup?.(address)) : -1;
+          if (main[index]) pending.add(main[index]);
+        } catch (_error) { /* A stale address cannot supply an image. */ }
+      }
+    }
+    function visit(node) {
+      if (typeof node === "string") {
+        if (keys.has(node)) return true;
+        includeLayerInputTrack(node);
+        return false;
+      }
+      if (!node || typeof node !== "object") return false;
+      if (node.type === 2 && node.compId) {
+        const tracks = (compositions.get(node.compId) || []).filter(track => track.type !== 1);
+        for (const track of tracks) {
+          if ((track.enabled === undefined || track.enabled) && !excludedBySolo(track, tracks)) pending.add(track);
+        }
+      }
+      return Object.values(node).some(visit);
+    }
+    // Scan authored clips rather than native reference counts. A disabled
+    // track can still be sampled, and an unopened composition may own no wrappers.
+    for (const track of pending) if ((track.clips || []).some(visit)) return true;
+    return false;
   }
 
   function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {}) {
@@ -267,7 +331,11 @@
         return null;
       }
     }
-    // Plugin-owned eligibility checks beyond the version allowlist above. An
+    if (renderUsesGif(project, content, plugins)) {
+      onReject("Animated GIF image assets are not verified for preview caching");
+      return null;
+    }
+    // Plugin-owned eligibility checks beyond the version allowlist. An
     // expression that may keep values between frames is one: live rendering
     // and export stay exactly as usual, only the preview cache stays off.
     for (const blocker of global.PZ?.zoidium?.previewCacheBlockers || []) {

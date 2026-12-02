@@ -79,6 +79,7 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   });
   const procedural = colorGraph("noise", { seed: 7, scale: 3, contrast: 1.4, speedX: 1.25 });
   const imageGraph = colorGraph("texture", { asset: image });
+  const graphRejection = "Material+ node graphs bake asynchronously, so this project is not cached";
   for (const [name, type, graph, syntheticImage] of [
     ["node-procedural", "nodes", procedural, false],
     ["node-image", "nodes", imageGraph, true],
@@ -86,12 +87,20 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   ]) {
     const properties = { graph: JSON.stringify(graph), useNodeGraph: 1, bakeResolution: 1 };
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage }), {
-      liveOnly: true, rejectReason: "Material+ node graphs bake asynchronously, so this project is not cached",
+      liveOnly: true, rejectReason: graphRejection,
       syntheticImage, animatedOutput: true, materialType: type, nodeGraph: true,
       pixelControls: syntheticImage ? [control("graph image", ["objects", 2, "material", "properties", "graph"],
         JSON.stringify(colorGraph("texture", { asset: alternate })), 11)] : [],
     });
   }
+  const wrappedGraph = materialProject("pbrplus", { graph: JSON.stringify(procedural), useNodeGraph: { value: 1 }, bakeResolution: 0 });
+  wrappedGraph.media.push({ comp: { id: "oracle-wrapped-graph" }, assets: [],
+    properties: { name: "Wrapped PBR+ graph" }, data: [copy(wrappedGraph.sequence.videoTracks[0])] });
+  wrappedGraph.sequence.videoTracks[0].clips[0].object = {
+    type: 2, compId: "oracle-wrapped-graph", offset: 0, properties: {}, effects: [], objects: [],
+  };
+  add("material-plus", "render-wrapped-graph-in-closed-composition", wrappedGraph,
+    { liveOnly: true, deferredGraph: true, rejectReason: graphRejection });
   add("material-plus", "render-pbr-environment", materialProject("pbrplus",
     { environment: image, metalness: scalar(1), roughness: scalar(0.3) }, undefined, [], { syntheticImage: true }),
     { liveOnly: true, syntheticImage: true, materialType: "pbrplus", environment: true,

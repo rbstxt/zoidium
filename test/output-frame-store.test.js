@@ -91,6 +91,27 @@ test("approved Material+ keeps asynchronous graphs and environments live-only", 
   assert.match(reason, /Material\+ scene reflections/);
 });
 
+for (const [name, message] of [["reflection", /scene reflections/], ["reflReflection", /scene reflections/],
+  ["useNodeGraph", /node graphs/]]) {
+  test(`serialized ${name} follows CM3 static option values`, () => {
+    const s = scene();
+    s.project.plugins = [{ id: "material-plus" }];
+    const properties = {};
+    s.sequence.videoTracks[0].clips[0].object.objects = [{ material: { type: "pbrplus", properties } }];
+    let reason;
+    const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, value => { reason = value; });
+    for (const value of [undefined, 0, "0", { value: 0 }, { value: "0" }, { keyframes: [{ frame: 0, value: 1 }] }]) {
+      properties[name] = value;
+      assert.ok(revision(), JSON.stringify(value));
+    }
+    for (const value of [1, "1", true, [1], { value: 1 }, { value: "1" }, { value: true }, { value: [1] }]) {
+      properties[name] = value;
+      assert.equal(revision(), null, JSON.stringify(value));
+      assert.match(reason, message);
+    }
+  });
+}
+
 test("approved Shape+ keeps vector text with asynchronous fonts live-only", () => {
   const s = scene();
   s.project.plugins = [{ id: "shape-plus" }];
@@ -152,14 +173,10 @@ test("active Animated GIF keeps a referenced image live-only before and after de
     return { ok: true, arrayBuffer: async () => gifArrayBuffer() };
   } });
   const disposers = [];
-  let usages = [];
   await GifSupport.activate({ PZ, document: { createElement: () => makeFakeCanvas() },
-    editor: { project: s.project }, apis: { assets: {
-      renderNeeded: asset => asset.references > 0,
-      snapshot: () => ({ items: [{ asset: s.asset, usages }] }),
-    } },
-    lifecycle: { onDispose: fn => disposers.push(fn) } });
+    editor: { project: s.project }, lifecycle: { onDispose: fn => disposers.push(fn) } });
   t.after(() => disposers.reverse().forEach(fn => fn()));
+  s.plugins.push({ id: "gif-support", enabled: true });
   Object.assign(s.asset, { filename: "upload", url: "https://example.invalid/a.GiF?image=1", references: 0, data: new Map() });
   assert.ok(s.key(), "an imported GIF without a render reference is eligible");
   const data = {};
@@ -167,10 +184,15 @@ test("active Animated GIF keeps a referenced image live-only before and after de
   s.asset.data.set(PZ.asset.image, data);
   let reason;
   const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
-  usages = [{ composition: { id: "nested" } }];
+  const root = s.sequence.videoTracks[0].clips[0].object;
+  const nested = { material: { type: "custom", properties: { normalMap: "one" } } };
+  s.project.media.push({ comp: { id: "nested" }, data: [{ clips: [{ object: nested }] }] });
+  assert.ok(revision(), "a composition outside the render graph is eligible");
+  root.type = 2;
+  root.compId = "nested";
   assert.equal(revision(), null, "a stored composition can use the asset before a native wrapper takes a reference");
-  usages = [];
-  s.sequence.videoTracks[0].clips[0].object.objects = [{ material: { type: "custom", properties: { normalMap: "one" } } }];
+  delete root.compId;
+  root.objects = [nested];
   s.asset.references = 1;
   assert.equal(revision(), null, "filename or URL detection works before decode starts");
   assert.match(reason, /Animated GIF/);
@@ -185,7 +207,30 @@ test("active Animated GIF keeps a referenced image live-only before and after de
   assert.equal(revision(), null, "an already decoded GIF still serves its frames after a rename");
   disposers.reverse().forEach(fn => fn());
   disposers.length = 0;
-  assert.ok(revision(), "the active decoder owns the live-only rule");
+  s.plugins.pop();
+  assert.equal(revision(), null, "the decoder record outlives the active plugin");
+});
+
+test("Layer Input can bring a disabled GIF track into the render graph", () => {
+  const s = scene();
+  s.plugins.push({ id: "gif-support", enabled: true });
+  s.asset.filename = "moving.gif";
+  const active = s.sequence.videoTracks[0];
+  const source = { enabled: false, _zoidiumLayerInputId: "source", clips: [
+    { object: { type: 3, properties: { childProperties: { image: "one" } } } },
+  ] };
+  const unrelated = { enabled: false, _zoidiumLayerInputId: "other", clips: [] };
+  s.sequence.videoTracks.push(unrelated, source);
+  const effect = { type: "layerinput", properties: { source: "track:id:other" } };
+  active.clips[0].object.effects = [effect];
+  assert.ok(s.key());
+  effect.properties.source = "track:id:source";
+  assert.equal(s.key(), null);
+  effect.properties.source = { value: "track:[0,1,2]" };
+  s.project.addressLookup = address => address.join(",") === "0,1,2" ? source : null;
+  assert.equal(s.key(), null, "legacy addresses can also sample a disabled track");
+  effect.properties.source = "";
+  assert.ok(s.key());
 });
 
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {
