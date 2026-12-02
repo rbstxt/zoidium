@@ -624,9 +624,14 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     bases: run.bases,
     selfWorld: run.selfWorld,
   };
+  // Across texts evaluates fields in the run's shared space: a span of
+  // several texts hands the lifted bases in, so one Linear/Box/Sphere volume
+  // ramps over every text. Per text (and a lone text) keeps local space.
+  if (Array.isArray(run.fieldBases)) aux.fieldBases = run.fieldBases;
   return {
     globalList,
     sharedPivot,
+    aux,
     evaluate(entry, at = frame) {
       return evaluateStack(stack, containerProps, at, run.selfStart + entry.index, globalList, entry.base, aux, selectionLayers);
     },
@@ -659,7 +664,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
       root.scale.copy(sourceMesh.scale);
     }
   } catch (_rootTransform) {}
-  const { globalList, sharedPivot, evaluate } = createLetterEvaluator(
+  const { globalList, sharedPivot, aux, evaluate } = createLetterEvaluator(
     textObject, stack, container, run, splitState.textCenter, frame);
   for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
@@ -687,7 +692,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
       }
       const ctx = letterContext(spec.layer.props, "repeater", frame, globalIndex, globalList, plainLists);
       const w = isLetterSelected(ctx.selected, globalIndex)
-        ? applyFieldWeight(ctx.strength, spec.layer.props, "repeater", frame, entry.base)
+        ? applyFieldWeight(ctx.strength, spec.layer.props, "repeater", frame, entry.base, aux, globalIndex)
         : 0;
       if (!(w > 0)) {
         node.visible = false;
@@ -725,7 +730,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
         if (!numberValue(readProp(layer.props, "voronoiEnable", frame, 1), 1)) continue;
         const ctx = letterContext(layer.props, "voronoi", frame, globalIndex, globalList, plainLists);
         if (!isLetterSelected(ctx.selected, globalIndex)) continue;
-        const w = applyFieldWeight(ctx.strength, layer.props, "voronoi", frame, entry.base);
+        const w = applyFieldWeight(ctx.strength, layer.props, "voronoi", frame, entry.base, aux, globalIndex);
         if (!(w > 0)) continue;
         const local = frame - ctx.delay;
         explode += numberValue(readProp(layer.props, "voronoiExplode", local, 0), 0) * w;

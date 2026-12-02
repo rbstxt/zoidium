@@ -83,7 +83,18 @@ function selectedListOrder(selected, list) {
   return list.order.filter((index) => selected.has(index));
 }
 
-function applyFieldWeight(weight, props, prefix, frame, base) {
+// Where a letter sits for field evaluation. The run supplies shared field
+// space for Across texts (a letter's base lifted into the run's own
+// coordinates, so one volume ramps over every text). Per text, a lone text and
+// host harnesses without the array keep the letter's own text-local base.
+function fieldPoint(aux, index, base) {
+  const shared = aux && aux.fieldBases;
+  if (!Array.isArray(shared)) return base;
+  const point = shared[index];
+  return Array.isArray(point) && Number.isFinite(point[0]) ? point : base;
+}
+
+function applyFieldWeight(weight, props, prefix, frame, base, aux, index) {
   if (weight <= 0) return 0;
   const kind = Math.round(numberValue(readProp(props, `${prefix}Field`, frame, 0), 0));
   if (kind === 0) return weight;
@@ -91,7 +102,7 @@ function applyFieldWeight(weight, props, prefix, frame, base) {
     weight *
     fieldWeight(
       kind,
-      base,
+      fieldPoint(aux, index, base),
       readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]),
       readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100])
     )
@@ -115,4 +126,4 @@ function mulScale(target, vector, amount) {
 }
 
 
-module.exports = { addScaled, applyFieldWeight, blankControls, letterContext, mulScale, readProp, readVector, selectedListOrder, staticProps };
+module.exports = { addScaled, applyFieldWeight, blankControls, fieldPoint, letterContext, mulScale, readProp, readVector, selectedListOrder, staticProps };

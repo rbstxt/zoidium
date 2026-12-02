@@ -2,9 +2,13 @@
 
 const { customSections } = require("./expresstext-sections.js");
 const { containerTexts } = require("./expresstext-render.js");
+const { lettersScopeOf } = require("./expresstext-layout.js");
+const { LETTERS_SCOPE_PER_TEXT } = require("./expresstext-constants.js");
 const { readProp, readVector } = require("./expresstext-eval.js");
 
-// Unit-box edges. Field evaluation uses each text's undeformed local space.
+// Unit-box edges. Field evaluation uses the container's undeformed space for
+// a run of several texts (one volume across the run) and each text's local
+// space otherwise, so the guide is drawn in that same space.
 function boxEdges() {
   const points = [];
   for (let axis = 0; axis < 3; axis++) {
@@ -47,13 +51,19 @@ function installFieldGuides(PZ, THREE, editor) {
         : customSections(owner);
       const active = sections.filter(section => Number(readProp(section.props, `${section.kind}Field`, frame, 0)) > 0);
       const texts = containerTexts(owner);
+      // Across texts draws one guide for the whole connected run in the
+      // container's undeformed space; Per text (and a lone text) keeps one
+      // guide per text in that text's own space.
+      const perText = lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT;
+      const shared = !perText && texts.length > 1;
+      const anchors = shared ? [owner] : texts;
       const guides = helper.__expressFieldGuides;
-      const count = active.length * texts.length;
+      const count = active.length * anchors.length;
       while (guides.length > count) {
         const guide = guides.pop(); helper.remove(guide); guide.geometry.dispose(); guide.material.dispose();
       }
       let at = 0;
-      for (const text of texts) for (let index = 0; index < active.length; index++) {
+      for (const anchor of anchors) for (let index = 0; index < active.length; index++) {
         let guide = guides[at++];
         if (!guide) {
           const geometry = new THREE.BufferGeometry();
@@ -68,10 +78,10 @@ function installFieldGuides(PZ, THREE, editor) {
         const { kind, props } = active[index];
         const position = readVector(props, `${kind}FieldPosition`, frame, [0, 0, 0]);
         const scale = readVector(props, `${kind}FieldScale`, frame, [100, 100, 100]).map(v => Math.max(0.01, Math.abs(v)));
-        text.threeObj.updateMatrixWorld(true);
+        anchor.threeObj.updateMatrixWorld(true);
         guide.matrix.makeScale(...scale);
         guide.matrix.setPosition(new THREE.Vector3(...position));
-        guide.matrix.premultiply(text.threeObj.matrixWorld);
+        guide.matrix.premultiply(anchor.threeObj.matrixWorld);
         guide.matrixWorld.copy(guide.matrix);
       }
     }
