@@ -246,7 +246,6 @@ function install(editor) {
     releaseEditor();
     restores.reverse().forEach(function (restore) { restore(); });
     timeline.clearTimelineCache();
-    engine.resetRenderDepth();
   };
 }
 

@@ -889,6 +889,22 @@ const GifSupport = (() => {
     state.active = true;
     syncProject();
     const assets = context.apis?.assets || context.window?.ZoidiumAssets || globalThis.ZoidiumAssets;
+    const zoidium = host.zoidium || (host.zoidium = {});
+    const blockers = zoidium.previewCacheBlockers || (zoidium.previewCacheBlockers = []);
+    const blockGifCaching = project => {
+      if (!installation.active) return null;
+      const gifs = Object.values(project.assets?.list || {})
+        .filter(asset => isGifAsset(asset) || asset.data?.get?.(ImageAsset)?.gif);
+      if (!gifs.length) return null;
+      const used = gifs.some(asset => assets?.renderNeeded ? assets.renderNeeded(asset, project) : asset.references > 0);
+      // Stored compositions and asset keyframes can refer to images before
+      // the live renderer creates a wrapper and takes a native reference.
+      const authored = !used && context.editor?.project === project &&
+        assets?.snapshot?.(context.editor)?.items.some(item => item.usages.length && gifs.includes(item.asset));
+      return used || authored ? "Animated GIF image assets are not verified for preview caching" : null;
+    };
+    blockers.push(blockGifCaching);
+    context.lifecycle.onDispose(() => blockers.splice(blockers.indexOf(blockGifCaching), 1));
     if (assets?.registerReloader) context.lifecycle.onDispose(assets.registerReloader({
       id: "gif-support/frames",
       async reload(_key, asset) {

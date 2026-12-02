@@ -139,7 +139,7 @@
       Object.entries(project.assets?.list || {}).map(([id, asset]) =>
         [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size,
           model.assetCompletion(asset, identity)]),
-      project.sequence.videoTracks.map(track => track.enabled),
+      [project.sequence.videoTracks.map(track => track.enabled), global.PZ?.precomp?.isEditing?.(project) === true],
       gl.drawingBufferWidth, gl.drawingBufferHeight,
       viewport.__zoidiumPlayerPlusExactEffects === true,
       [viewport.compositor?.readBuffer?.width ?? null, viewport.compositor?.readBuffer?.height ?? null],

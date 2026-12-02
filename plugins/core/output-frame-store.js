@@ -190,28 +190,53 @@
     return Array.isArray(contents) && contents.some(item => item?.kind === "text" || hasShapeText(item?.contents));
   }
 
-  function pluginContentBlocker(value) {
-    if (!value || typeof value !== "object") return null;
-    if (value.type === "nodes" || (value.type === "pbrplus" && Number(value.properties?.useNodeGraph) === 1)) {
+  function materialBlocker(material) {
+    const type = material?.type, properties = material?.properties;
+    if (type === "nodes" || (type === "pbrplus" && Number(properties?.useNodeGraph) === 1)) {
       // A live draw can use a worker result from another frame while the next
       // bake is pending. Paused prepare() alone cannot protect playback.
       return "Material+ node graphs bake asynchronously, so this project is not cached";
     }
-    if (value.type === "pbrplus" && value.properties?.environment) {
+    if (type === "pbrplus" && properties?.environment) {
       return "Material+ environment images can render differently across seeks, so this project is not cached";
     }
-    if (value.type === "zoidium:shape-plus/shape-layer" && hasShapeText(value.contents)) {
-      return "Shape+ text fonts load asynchronously, so this project is not cached";
+    if (type === "pbrplus" && (Number(properties?.reflection) === 1 || Number(properties?.reflReflection) === 1)) {
+      return "Material+ scene reflections are not verified for preview caching";
     }
-    for (const child of Object.values(value)) {
-      const reason = pluginContentBlocker(child);
+    return null;
+  }
+
+  function pluginContentBlocker(content, required) {
+    function visit(object) {
+      if (!object) return null;
+      const reason = required.has("material-plus") && materialBlocker(object.material);
       if (reason) return reason;
+      if (required.has("shape-plus") && object.type === "zoidium:shape-plus/shape-layer" && hasShapeText(object.contents)) {
+        return "Shape+ text fonts load asynchronously, so this project is not cached";
+      }
+      for (const child of object.objects || []) {
+        const blocked = visit(child);
+        if (blocked) return blocked;
+      }
+      return null;
+    }
+    const tracks = (content.sequence?.videoTracks || []).concat((content.media || [])
+      .filter(media => media?.comp?.id).flatMap(media => media.data || []));
+    for (const track of tracks) {
+      for (const clip of track.clips || []) {
+        const reason = visit(clip.object);
+        if (reason) return reason;
+      }
     }
     return null;
   }
 
   function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {}) {
     const project = viewport.editor.project;
+    if (global.PZ?.precomp?.isEditing?.(project)) {
+      onReject("A Precomp+ composition is open, so this timeline is not cached");
+      return null;
+    }
     const sequence = project.sequence;
     // Native toJSON() methods return nested live objects. Finish the JSON
     // conversion before scanning, so geometry, parent links and renderer
@@ -233,7 +258,7 @@
       return null;
     }
     if (required.has("material-plus") || required.has("shape-plus")) {
-      const reason = pluginContentBlocker(content);
+      const reason = pluginContentBlocker(content, required);
       if (reason) {
         onReject(reason);
         return null;

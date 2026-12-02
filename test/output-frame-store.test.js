@@ -68,7 +68,7 @@ test("approved Material+ keeps asynchronous graphs and environments live-only", 
   s.project.plugins = [{ id: "material-plus" }];
   const material = { type: "pbrplus", properties: { useNodeGraph: 0 } };
   // Saved compositions store materials in media rather than the main sequence.
-  s.project.media = [{ data: [{ clips: [{ object: { objects: [{ material }] } }] }] }];
+  s.project.media = [{ comp: { id: "nested" }, data: [{ clips: [{ object: { objects: [{ material }] } }] }] }];
   const plugins = [{ id: "material-plus", enabled: true, version: "43" }];
   const approved = new Map([["material-plus", "43"]]);
   let reason;
@@ -85,6 +85,10 @@ test("approved Material+ keeps asynchronous graphs and environments live-only", 
   material.properties.environment = "environment-image";
   assert.equal(revision(), null);
   assert.match(reason, /Material\+ environment images/);
+  delete material.properties.environment;
+  material.properties.reflReflection = 1;
+  assert.equal(revision(), null);
+  assert.match(reason, /Material\+ scene reflections/);
 });
 
 test("approved Shape+ keeps vector text with asynchronous fonts live-only", () => {
@@ -101,6 +105,72 @@ test("approved Shape+ keeps vector text with asynchronous fonts live-only", () =
   layer.contents[0].contents[0] = { kind: "text", properties: { font: "my-font" } };
   assert.equal(revision(), null);
   assert.match(reason, /Shape\+ text fonts/);
+});
+
+test("serialized blockers only inspect the corresponding plugin render records", () => {
+  const s = scene();
+  const layer = s.sequence.videoTracks[0].clips[0].object;
+  s.project.plugins = [{ id: "shape-plus" }];
+  layer.effects = [{ type: "nodes" }, { type: "zoidium:shape-plus/shape-layer", contents: [{ kind: "text" }] }];
+  layer.objects = [{ material: { type: "nodes" } }];
+  assert.ok(s.key(), "Shape+ alone does not reject a Material+ type");
+  s.project.plugins.push({ id: "material-plus" });
+  delete layer.objects;
+  s.project.media = [{ data: [{ clips: [{ object: { objects: [{ material: { type: "nodes" } }] } }] }] }];
+  assert.ok(s.key(), "effects and ordinary media data are outside the render records");
+});
+
+test("an open composition rejects the same serialized Main project until the editor returns to Main", t => {
+  const s = scene();
+  let editing = false, reason;
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = { precomp: { isEditing: project => project === s.project && editing } };
+  const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
+  const main = revision();
+  editing = true;
+  assert.equal(revision(), null);
+  assert.match(reason, /Precomp\+ composition is open/);
+  editing = false;
+  assert.equal(revision(), main);
+});
+
+test("active Animated GIF keeps a referenced image live-only before and after decoding", async t => {
+  const { loadGifSupport, makeFakeHost, makeFakeCanvas, gifArrayBuffer } = require("./gif-support-fixture");
+  const s = scene(), { PZ } = makeFakeHost();
+  const original = global.PZ;
+  t.after(() => { global.PZ = original; });
+  global.PZ = PZ;
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const { GifSupport } = loadGifSupport({ fetch: async () => {
+    await pending;
+    return { ok: true, arrayBuffer: async () => gifArrayBuffer() };
+  } });
+  const disposers = [];
+  await GifSupport.activate({ PZ, document: { createElement: () => makeFakeCanvas() },
+    lifecycle: { onDispose: fn => disposers.push(fn) } });
+  t.after(() => disposers.reverse().forEach(fn => fn()));
+  Object.assign(s.asset, { filename: "upload", url: "https://example.invalid/a.GiF?image=1", references: 0, data: new Map() });
+  assert.ok(s.key(), "an imported GIF without a render reference is eligible");
+  const data = {};
+  const image = new PZ.asset.image({ ...s.asset, data });
+  s.asset.data.set(PZ.asset.image, data);
+  s.asset.references = 1;
+  let reason;
+  const revision = () => revisionOf(s.viewport, s.plugins, value => value, 0, null, message => { reason = message; });
+  assert.equal(revision(), null, "filename or URL detection works before decode starts");
+  assert.match(reason, /Animated GIF/);
+  image.getTexture();
+  assert.equal(data.image.width, 1);
+  assert.equal(revision(), null, "the 1x1 placeholder is live-only");
+  release();
+  await data.loading;
+  assert.equal(data.gif.frames.length, 2);
+  assert.equal(revision(), null, "decoded GIFs are also live-only");
+  disposers.reverse().forEach(fn => fn());
+  disposers.length = 0;
+  assert.ok(revision(), "the active decoder owns the live-only rule");
 });
 
 test("revision validation follows nested project JSON without visiting runtime geometry", () => {

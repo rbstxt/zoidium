@@ -3,7 +3,7 @@
   "id": "gif-support",
   "name": "Animated GIF",
   "author": "DaviFX",
-  "version": "7",
+  "version": "8",
   "kind": "extension",
   "description": "Decodes animated GIF image assets and animates them deterministically from clip-local time wherever CM3 uses image assets.",
   "modules": [
