@@ -145,6 +145,7 @@ function createMaskHost({ nativeLayer, Content, editor, project }) {
     validate(normalized);
     validateMasks(normalized);
     nativeLayer[FIELD] = normalized;
+    globalThis.ZoidiumFrameCache?.touch?.("shape-plus-mask-channels");
     state.source = null;
     sync();
   }
@@ -177,6 +178,7 @@ function createMaskHost({ nativeLayer, Content, editor, project }) {
       validate(data);
       validateMasks(data);
       target[FIELD] = clone(data);
+      globalThis.ZoidiumFrameCache?.touch?.("shape-plus-mask-channels");
     },
     persist() {
       const data = readLive();

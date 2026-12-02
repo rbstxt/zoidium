@@ -150,6 +150,23 @@ test("keyframing the path persists animated channels to the field", () => {
   assert.ok(moved.keyframes.some(k => k.value[0] === 5));
 });
 
+test("publishing mask channel edits and restored snapshots signals the frame cache", t => {
+  const source = pathMask("m1", [0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0, 0]);
+  const { host, nativeLayer } = harness([source]);
+  const snapshots = [];
+  globalThis.ZoidiumFrameCache = { touch: () => snapshots.push(clone(getMasks(nativeLayer))) };
+  t.after(() => { delete globalThis.ZoidiumFrameCache; });
+
+  const edit = [clone(source)];
+  edit[0].properties.path.keyframes[0].value[0] = 3;
+  host.write(edit);
+  assert.deepEqual(snapshots, [getMasks(nativeLayer)]);
+
+  host.writeHistory(nativeLayer, [source]);
+  assert.equal(snapshots.length, 2);
+  assert.deepEqual(snapshots[1], [source]);
+});
+
 test("mask parameters survive the Content round-trip", () => {
   const source = { ...pathMask("m1", [0, 0, 0, 0, 0, 0, 10, 10, 0, 0, 0, 0]), mode: "subtract", feather: 12, opacity: 0.5, invert: 1 };
   const { nativeLayer } = harness([source]);
