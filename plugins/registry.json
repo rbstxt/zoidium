@@ -273,7 +273,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/expresstext-plus/manifest.json?v=13",
       "bundle": "./plugins/expresstext-plus/bundle.json?v=13",
-      "integrity": "sha256-DbK4acIKXIFbP5Y6SM9UK2Rf2kjWWGCGOwVppkl6JwU="
+      "integrity": "sha256-ylVtj3QvNKiq530I0a5U9bvz8y1lxQemBA4FOg+XYro="
     },
     {
       "id": "particles-plus",

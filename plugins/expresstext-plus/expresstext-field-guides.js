@@ -52,10 +52,11 @@ function installFieldGuides(PZ, THREE, editor) {
       const active = sections.filter(section => Number(readProp(section.props, `${section.kind}Field`, frame, 0)) > 0);
       const texts = containerTexts(owner);
       // Across texts draws one guide for the whole connected run in the
-      // container's undeformed space; Per text (and a lone text) keeps one
-      // guide per text in that text's own space.
+      // container's undeformed space (the space its letters are measured in);
+      // Per text, a lone text and standalone effector owners keep one guide
+      // per text in that text's own space.
       const perText = lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT;
-      const shared = !perText && texts.length > 1;
+      const shared = !perText && owner.zoidiumExpressTextObject === true && texts.length > 1;
       const anchors = shared ? [owner] : texts;
       const guides = helper.__expressFieldGuides;
       const count = active.length * anchors.length;
