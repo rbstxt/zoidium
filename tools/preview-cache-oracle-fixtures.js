@@ -329,6 +329,7 @@ async function compareFixture(fixture) {
     videoBlob = new Blob(chunks, { type: "video/webm" });
     if (!videoBlob.size) throw new Error("Synthetic video recording is empty");
   }
+  let materialSubject;
   async function resources(object, seen = new Set()) {
     if (!object || typeof object !== "object" || seen.has(object)) return;
     seen.add(object);
@@ -352,6 +353,13 @@ async function compareFixture(fixture) {
     editor.project = project;
     await project._zoidiumPluginActivationPending;
     await resources(editor.project.sequence);
+    if (fixture.materialType) {
+      materialSubject = project.sequence.videoTracks[0].clips[0].object.objects.find(object =>
+        object.material?.type === fixture.materialType);
+      if (!materialSubject?.material?.threeObj) throw new Error("Material fixture did not load its material");
+      if (fixture.textMaterial && !materialSubject.font) throw new Error("Text fixture did not load its font");
+      if (fixture.environment) await materialSubject.material.pzEnvironment?.loading;
+    }
     if (fixture.imageEdit) {
       const scene = project.sequence.videoTracks[1].clips[0].object;
       const consumer = fixture.imageEdit === "material" ? scene.objects[1].material : scene.effects[0];
@@ -395,6 +403,8 @@ async function compareFixture(fixture) {
     editor.playback.currentFrame = frame;
     cache.debug.disabled = !capture;
     await editor.project.sequence.prepare(frame, { sequence: editor.project.sequence });
+    if (fixture.nodeGraph && !materialSubject.material.pzGraphTextures?.color) throw new Error("Node graph did not bake its color map");
+    if (fixture.environment && !materialSubject.material.pzEnvironment?.texture) throw new Error("Environment image did not load");
 
     for (let attempt = 0; attempt < 250; attempt++) {
       const hits = cache.debug.hits;

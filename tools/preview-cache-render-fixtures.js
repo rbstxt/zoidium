@@ -26,7 +26,7 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
       ramp: [{ position: 0, color: "rgba(32,60,220,1)" }, { position: 1, color: "rgba(255,20,150,1)" }] }],
   ]) {
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage: true }),
-      { ...prefetch, syntheticImage: true });
+      { ...prefetch, syntheticImage: true, materialType: type });
   }
   const text = { type: 1, properties: { text: "AV", font: "oracle-font", detail: 2,
     position: vector([-16, -5, 0]), rotation: vector([0, 0, 0], [0, 35, 0]) } };
@@ -36,7 +36,8 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
   for (const type of ["pbrplus", "uvcustom"]) {
     const data = materialProject(type, maps, copy(text), [copy(camera)], { syntheticImage: true });
     addFont(data);
-    add("material-plus", "render-extruded-text-camera-" + type, data, { ...prefetch, syntheticImage: true, fontBytes });
+    add("material-plus", "render-extruded-text-camera-" + type, data, { ...prefetch, syntheticImage: true, fontBytes,
+      materialType: type, cameraCheck: "scene", textMaterial: true });
   }
 
   const colorGraph = (type, params) => ({
@@ -53,11 +54,11 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
     const properties = { graph: JSON.stringify(graph), useNodeGraph: 1, bakeResolution: 1 };
     add("material-plus", "render-" + name, materialProject(type, properties, undefined, [], { syntheticImage }), {
       liveOnly: true, rejectReason: "Material+ node graphs bake asynchronously, so this project is not cached",
-      syntheticImage, animatedOutput: true,
+      syntheticImage, animatedOutput: true, materialType: type, nodeGraph: true,
     });
   }
   add("material-plus", "render-pbr-environment", materialProject("pbrplus", { environment: image }, undefined, [],
-    { syntheticImage: true }), { liveOnly: true, syntheticImage: true, animatedOutput: true,
+    { syntheticImage: true }), { liveOnly: true, syntheticImage: true, animatedOutput: true, materialType: "pbrplus", environment: true,
     rejectReason: "Material+ environment images load asynchronously, so this project is not cached" });
 
   const shape = project();
