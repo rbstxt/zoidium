@@ -197,6 +197,7 @@
       controller.keyCost = performance.now() - start;
       controller.cheap = cheap;
       controller.validated = editSignals.epoch;
+      if (controller.reason === DEFERRED_REASON) controller.reason = null;
       debug.validations += 1;
     } else if (debug.assertKeys) {
       const fresh = fullKey(controller);
@@ -545,11 +546,9 @@
     controller.pendingFrames.set(frame, pending);
     pending.then(entry => {
       if (controller.pendingFrames.get(frame) === pending) controller.pendingFrames.delete(frame);
-      // The sequence length can change while the copy and its GPU check run.
-      if (!model.cacheableFrame(frame, controller.viewport.editor?.project?.sequence?.length)) {
-        if (entry && contextAvailable(entry.renderer.context)) entry.dispose();
-        return;
-      }
+      // The sequence can shrink while the copy and its GPU check run.
+      const length = controller.viewport.editor?.project?.sequence?.length;
+      if (!model.cacheableFrame(frame, length)) { if (entry && contextAvailable(entry.renderer.context)) entry.dispose(); return; }
       if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
         controller.reason = null;
         debug.stores += 1;
@@ -661,7 +660,8 @@
     const viewport = controller.viewport;
     const epoch = editSignals.epoch, visibility = visibilityEpoch;
     const valid = () => !hidden() && visibility === visibilityEpoch && !disposed && !controller.disposed && !debug.disabled && controller.key === key &&
-      editSignals.epoch === epoch && contextAvailable(viewport.renderer.context) && !!store.effectiveLimit &&
+      editSignals.epoch === epoch && model.framesCacheable(viewport.editor.project.sequence.length, current, frame) &&
+      contextAvailable(viewport.renderer.context) && !!store.effectiveLimit &&
       !plainTimeProject(viewport) && viewport.editor.playback.speed === 0 &&
       viewport.editor.playback.currentFrame === current && !viewport.renderMode && !viewport.__zoidiumLivePreviewGrid &&
       viewport.__zoidiumPlayerPlusExactEffects !== true;
@@ -719,6 +719,7 @@
     const epoch = editSignals.epoch, generation = controller.generation, cheap = cheapKey(viewport), visibility = visibilityEpoch;
     const valid = () => !hidden() && visibility === visibilityEpoch && !disposed && !controller.disposed && !debug.disabled && !debug.prefetchDisabled &&
       controller.key === key && controller.generation === generation && editSignals.epoch === epoch &&
+      model.framesCacheable(viewport.editor.project.sequence.length, current, frame) &&
       viewport.editor.playback.speed === 0 && viewport.editor.playback.currentFrame === current &&
       !viewport.renderMode && !viewport.__zoidiumLivePreviewGrid && contextAvailable(viewport.renderer.context) && !!store.effectiveLimit &&
       viewport.__zoidiumPlayerPlusExactEffects !== true &&
@@ -845,6 +846,8 @@
       if (!settle(controller, key)) { scheduleIdle(25); continue; }
       const current = viewport.editor.playback.currentFrame;
       if (controller.snapshot?.videoCurrent !== undefined && controller.snapshot.videoCurrent !== current) endVideoQueue(controller);
+      // A playhead outside the live sequence cannot be cached; do not start.
+      if (!model.cacheableFrame(current, viewport.editor.project.sequence.length)) continue;
       if (!store.entries.has(entryKey(controller, current))) {
         const sequence = viewport.editor.project.sequence;
         if (videoFrames?.eligible(sequence, PZ.zoidium.temporal) &&

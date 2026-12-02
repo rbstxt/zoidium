@@ -25,6 +25,13 @@
     return frame < length ? null : "The playhead is past the last frame";
   }
 
+  // Both frames of an asynchronous job (the one it keeps on screen and the one
+  // it publishes) must stay inside the live sequence, which can shrink while
+  // decoders and the GPU check run.
+  function framesCacheable(length, shown, published) {
+    return cacheableFrame(shown, length) && cacheableFrame(published, length);
+  }
+
   // The status the settings panel shows. `context` carries the cache's own
   // gate flags plus the viewport and the two predicates that inspect the
   // project, so the wording stays in the model and the state stays in the
@@ -310,8 +317,8 @@
   }
 
   const api = { assetCompletion, assetsComplete, cacheableFrame, decoderComplete, videoPrefetchBlocked, restoreLinkKeys,
-    canonicalJSON, playheadProblem, usageReason, DEFAULT_BYTES, MAX_MIB, MAX_ENTRIES, FrameStore, frameRanges,
-    revisionOf, sizeMiB };
+    canonicalJSON, framesCacheable, playheadProblem, usageReason, DEFAULT_BYTES, MAX_MIB, MAX_ENTRIES, FrameStore,
+    frameRanges, revisionOf, sizeMiB };
   global.ZoidiumOutputFrameStore = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

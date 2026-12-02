@@ -80,67 +80,6 @@
   // outside (timeline, start/end buttons, keyboard, plugins). The playback
   // binds update in its constructor, after this pre-init patch.
   const tickState = new WeakMap();
-
-  // The one gap in the native boundary handling: a clock inside
-  // [length - 0.5, length) is still below the ring, so the native code neither
-  // stops nor wraps it, and Math.round() then reports the nonexistent frame
-  // `length`. Move the exact clock just under the rounding threshold before
-  // the native tick rounds it and hands it to every schedule.
-  //
-  // Only a projected clock that lands strictly inside that window is moved.
-  // A tick that reaches the ring keeps the native stop or loop, so looping and
-  // reverse playback behave exactly as before.
-  const ROUND_EPSILON = 1e-6;
-  function clampExactFrame(playback, projection) {
-    const length = playback?._sequence?.length;
-    if (!Number.isFinite(projection) || !(length > 0)) return;
-    const threshold = length - 0.5;
-    if (projection < threshold || projection >= length) return;
-    const current = playback._exactFrame;
-    // Keep the advance the native tick will add; the projection already
-    // includes it.
-    if (!Number.isFinite(current)) return;
-    playback._exactFrame = threshold - ROUND_EPSILON - (projection - current);
-  }
-
-  // The exact frame this tick will reach, using the native clock formula. A
-  // media element that drives the clock is not predicted; a restored frame that
-  // already rounds past the end is corrected after the tick instead.
-  function projectedExactFrame(playback, now) {
-    const sync = playback.syncSchedule;
-    if (sync && sync.currentItem && !sync.currentItem.clip?.properties?.time?.animated) return NaN;
-    const last = Number(playback.lastFrame);
-    const rate = Number(playback.frameRate);
-    const speed = Number(playback.speed);
-    const current = Number(playback._exactFrame);
-    if (![now, last, rate, speed, current].every(Number.isFinite)) return NaN;
-    return current + 0.001 * (now - last) * rate * speed;
-  }
-
-  // A frame written outside update() (a restored clock) can still round past
-  // the end. Correct the stored integer frame, keeping the schedules consistent
-  // with it.
-  function clampFrame(playback, frame) {
-    const length = playback?._sequence?.length;
-    if (!Number.isInteger(frame) || !(length > 0)) return frame;
-    return frame >= length ? length - 1 : frame;
-  }
-
-  function clampRoundedFrame(playback) {
-    const rounded = playback._currentFrame;
-    const clamped = clampFrame(playback, rounded);
-    if (clamped === rounded) return;
-    const exact = playback._exactFrame;
-    playback._currentFrame = clamped;
-    playback._exactFrame = clamped;
-    try {
-      for (const schedule of [].concat(playback._sequence?.audioSchedules || [],
-        playback._sequence?.videoSchedules || [])) schedule?.update?.(clamped, playback.frameRate);
-    } finally {
-      playback._exactFrame = exact;
-    }
-  }
-
   function installUpdatePatch(playbackPrototype) {
     if (playbackPrototype[UPDATE_MARKER]) return true;
     const originalUpdate = playbackPrototype.update;
@@ -151,12 +90,10 @@
       if (previous !== undefined && Number.isFinite(frame) && frame !== previous) {
         markSchedulesForSeek(this, frame, true);
       }
-      clampExactFrame(this, projectedExactFrame(this, Number(arguments[0])));
       try {
         return originalUpdate.apply(this, arguments);
       } finally {
         tickState.set(this, this._exactFrame);
-        clampRoundedFrame(this);
       }
     };
     playbackPrototype[UPDATE_MARKER] = true;
@@ -305,9 +242,6 @@
       PATCH_MARKER,
       STATE_KEY,
       SEEK_FRAMES,
-      clampExactFrame,
-      clampFrame,
-      clampRoundedFrame,
       install,
       UPDATE_MARKER,
       installPlaybackPatch,

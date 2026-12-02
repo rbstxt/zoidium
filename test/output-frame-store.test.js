@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { FrameStore, cacheableFrame, playheadProblem, usageReason, revisionOf, sizeMiB } = require("../plugins/core/output-frame-store.js");
+const { FrameStore, cacheableFrame, framesCacheable, playheadProblem, usageReason, revisionOf, sizeMiB } = require("../plugins/core/output-frame-store.js");
 
 function viewportState({ frame = 0, length = 350, reason = null, keyReason = null } = {}) {
   return { __zoidiumOutputFrames: { reason, keyReason }, options: { widget2dObjects: [] },
@@ -49,6 +49,9 @@ test("cacheability and playhead problems cover both sequence edges", () => {
   assert.equal(playheadProblem(-1, 350), "The playhead is not on a cacheable frame");
   assert.equal(playheadProblem(0.5, 350), "The playhead is not on a cacheable frame");
   assert.equal(playheadProblem(0, 0), "The sequence is empty");
+  assert.equal(framesCacheable(350, 349, 349), true);
+  assert.equal(framesCacheable(350, 349, 350), false, "the published frame must be inside the sequence");
+  assert.equal(framesCacheable(350, 350, 349), false, "the restored playhead must be inside the sequence");
 });
 
 test("the status reports a stale deferral only while a full key is waiting", () => {
