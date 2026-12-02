@@ -256,7 +256,7 @@ test("a disabled GIF track permits a cache hit until it is enabled", native, asy
   assert.equal(h.api.debug.hits, 1);
 });
 
-test("a grouped shader stays live-only when its pinned GIF track is muted and reordered", native, async t => {
+async function groupedGifShader(t, { disabled }) {
   const { context, PZ, project, imageTrack, live, release } = await gifProject(t, { withBox: true });
   const nativeRender = PZ.compositor.prototype.renderSequence;
   const layerInput = pluginLoader(context, "layer-input")("./layer-input.js");
@@ -278,6 +278,7 @@ test("a grouped shader stays live-only when its pinned GIF track is muted and re
     _zoidiumLayerSource: true, _zoidiumShaderLayerSource: true, _zoidiumLayerInputMode: "source" },
   properties: { name: "Input" }, value: token }] }] });
   const shader = group.objects[0], input = shader.customProperties[0];
+  if (disabled) group.properties.enabled.set(0, 0);
   await shader.loading;
   await box.objects[1].material.loading;
   release();
@@ -291,10 +292,34 @@ test("a grouped shader stays live-only when its pinned GIF track is muted and re
   assert.equal(project.addressLookup([0, 1, 1]), other);
   assert.equal(input.get(), token);
   assert.equal(PZ.layerInput.getSourceToken(shader, input), "track:id:gif");
+  return { PZ, project, box, group, nativeRender };
+}
+
+test("a grouped shader stays live-only when its pinned GIF track is muted and reordered", native, async t => {
+  const { PZ, project, nativeRender } = await groupedGifShader(t, { disabled: false });
   const { h } = installViewport(t, PZ, project, [{ id: "gif-support", enabled: true, version: "8" }], () => null, nativeRender);
   await assertLiveOnly(h, /Animated GIF/);
   assert.equal(h.counts.copies ?? 0, 0);
   assert.equal(h.counts.privateFrames?.length ?? 0, 0);
+});
+
+test("a native effect group that stays off does not let its GIF input block caching", native, async t => {
+  const { PZ, project, box, group, nativeRender } = await groupedGifShader(t, { disabled: true });
+  group.update(0);
+  assert.equal(group.enabled, false);
+  const sample = layer => layer === box ? layer.objects[1].threeObj.geometry.vertices.length : null;
+  const { h } = installViewport(t, PZ, project, [{ id: "gif-support", enabled: true, version: "8" }], sample, nativeRender);
+  await h.warm();
+  assert.equal(h.api.debug.stores, 1, h.api.usage().reason);
+  h.viewport._render();
+  assert.equal(h.api.debug.hits, 1);
+  assert.equal(h.counts.displayTextures.at(-1).sample, 8);
+  group.properties.enabled.set(1, 0);
+  h.api.touch();
+  h.viewport._render();
+  assert.match(h.api.usage().reason, /Animated GIF/);
+  assert.equal(h.api.debug.stores, 1);
+  assert.equal(h.api.debug.hits, 1);
 });
 
 test("a GIF asset key in a clip name permits a cache hit, but an Image property blocks caching", native, async t => {

@@ -392,7 +392,24 @@
       }
     }
     const layerInput = PZ?.layerInput;
+    // CM3 skips an effect, and a native group's children, while Enabled is
+    // off. Only a plain keyframe list that is off at every key proves that for
+    // the whole clip; any other saved form (expressions, wrappers) is scanned.
+    function staysDisabled(enabled) {
+      if (!enabled || typeof enabled !== "object") return false;
+      if (Object.keys(enabled).some(key => key !== "keyframes" && key !== "animated") ||
+        !Array.isArray(enabled.keyframes)) return false;
+      return enabled.keyframes.length > 0 && enabled.keyframes.every(key => Number(key?.value) !== 1);
+    }
+    function liveStaysDisabled(effect) {
+      try {
+        return staysDisabled(JSON.parse(JSON.stringify(effect?.properties?.enabled ?? null)));
+      } catch (_error) {
+        return false;
+      }
+    }
     function includeLiveEffectSources(effect) {
+      if (liveStaysDisabled(effect)) return;
       for (const property of effect.customProperties || []) {
         if (!property.definition?._zoidiumLayerSource) continue;
         const value = property.get();
@@ -439,6 +456,7 @@
     }
     function visit(node, instance, kind) {
       if (!node) return false;
+      if (kind === "effect" && staysDisabled(node.properties?.enabled)) return false;
       if (kind === "layer" && node.type === 2 && node.compId) {
         const tracks = (compositions.get(node.compId) || []).filter(track => track.type !== 1);
         tracks.forEach((track, index) => {
