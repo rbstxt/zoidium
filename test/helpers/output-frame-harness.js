@@ -9,7 +9,7 @@ function observable() {
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ prefetch = false, stale = false, manualChecks = false } = {}) {
+function harness({ prefetch = false, stale = false, manualChecks = false, native = {} } = {}) {
   const events = new Map(), docEvents = new Map(), timers = new Map();
   let nextTimer = 0;
   const notices = [], canvasEvents = new Map();
@@ -65,12 +65,15 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
   class Viewport {
     _render() {
       counts.live += 1;
-      if (this.draws !== false) this.lastFrame = this.editor.playback.currentFrame;
+      if (this.draws !== false) {
+        this.lastFrame = this.editor.playback.currentFrame;
+        if (this.renderPixel) this.renderer.pixel = this.renderPixel(this.lastFrame);
+      }
     }
     pickColor() { counts.pick += 1; this._render(); }
   }
   const temporalRuntimes = new Map();
-  const PZ = { compositor: Compositor, ui: { viewport: Viewport, history: History },
+  const PZ = { ...native, compositor: Compositor, ui: { viewport: Viewport, history: History, timeline: class {} },
     project: Project, asset: class {}, property: { static: StaticProperty },
     zoidium: { getDebugPlugins: () => [], temporal: { frameSamplerRuntimes: temporalRuntimes,
       usesSingleEvaluation: () => false, registerExportCompositor() {} } } };
@@ -79,11 +82,14 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     copyTexSubImage2D(...args) {
       counts.copies = (counts.copies || 0) + 1;
       counts.copySize = args.slice(-2);
+      renderer.boundTexture.pixel = renderer.pixel;
       this.error ||= this.copyError; this.copyError = 0;
     },
     getError() { counts.checks = (counts.checks || 0) + 1; const error = this.error; this.error = 0; return error; },
     isContextLost() { return this.lost; }, NO_ERROR: 0, OUT_OF_MEMORY: 1285 };
-  const renderer = { context, shadowMap: {}, setRenderTarget() {}, setViewport() {}, setTexture2D() {} };
+  if (native.property) PZ.property = native.property;
+  const renderer = { context, shadowMap: {}, setRenderTarget() {}, setViewport() {},
+    setTexture2D(texture) { this.boundTexture = texture; } };
   const project = new Project();
   const history = new History();
   history.operation = null;
@@ -93,8 +99,9 @@ function harness({ prefetch = false, stale = false, manualChecks = false } = {})
     options: { widget2dObjects: [] } });
   const THREE = {
     ShaderMaterial: class { constructor(o) { Object.assign(this, o); } dispose() {} },
-    ShaderPass: class { constructor(m) { this.material = m; this.uniforms = m.uniforms; } render() {
+    ShaderPass: class { constructor(m) { this.material = m; this.uniforms = m.uniforms; } render(renderer) {
       counts.display += 1; (counts.displayTextures ||= []).push(this.uniforms.tDiffuse.value);
+      renderer.pixel = this.uniforms.tDiffuse.value.pixel;
     } },
     WebGLRenderTarget: class { constructor() { this.texture = {}; counts.allocated += 1; } dispose() { counts.disposed += 1; } },
   };
