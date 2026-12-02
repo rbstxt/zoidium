@@ -118,6 +118,10 @@ test("serialized blockers only inspect the corresponding plugin render records",
   delete layer.objects;
   s.project.media = [{ data: [{ clips: [{ object: { objects: [{ material: { type: "nodes" } }] } }] }] }];
   assert.ok(s.key(), "effects and ordinary media data are outside the render records");
+  layer.objects = [{ type: 0, frontMaterial: { type: "nodes" } }];
+  assert.ok(s.key(), "an unrelated object does not serialize a front material");
+  layer.objects[0].type = "zoidium:text-plus/character-material";
+  assert.equal(s.key(), null, "Text+ character material slots are render records");
 });
 
 test("an open composition rejects the same serialized Main project until the editor returns to Main", t => {

@@ -209,8 +209,11 @@
   function pluginContentBlocker(content, required) {
     function visit(object) {
       if (!object) return null;
-      const reason = required.has("material-plus") && materialBlocker(object.material);
-      if (reason) return reason;
+      if (required.has("material-plus")) {
+        const reason = materialBlocker(object.material) || (object.type === "zoidium:text-plus/character-material" &&
+          (materialBlocker(object.frontMaterial) || materialBlocker(object.sideMaterial)));
+        if (reason) return reason;
+      }
       if (required.has("shape-plus") && object.type === "zoidium:shape-plus/shape-layer" && hasShapeText(object.contents)) {
         return "Shape+ text fonts load asynchronously, so this project is not cached";
       }

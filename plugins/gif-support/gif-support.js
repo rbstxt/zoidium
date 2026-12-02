@@ -904,7 +904,10 @@ const GifSupport = (() => {
       return used || authored ? "Animated GIF image assets are not verified for preview caching" : null;
     };
     blockers.push(blockGifCaching);
-    context.lifecycle.onDispose(() => blockers.splice(blockers.indexOf(blockGifCaching), 1));
+    context.lifecycle.onDispose(() => {
+      const index = blockers.indexOf(blockGifCaching);
+      if (index >= 0) blockers.splice(index, 1);
+    });
     if (assets?.registerReloader) context.lifecycle.onDispose(assets.registerReloader({
       id: "gif-support/frames",
       async reload(_key, asset) {

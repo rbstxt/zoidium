@@ -38,27 +38,31 @@ module.exports = function renderFixtures({ add, box, camera, copy, manifest, pro
       { ...prefetch, syntheticImage: true, materialType: type,
         pixelControls: [imageControl(2, type === "matcap" ? "matcap" : "texture")] });
   }
-  for (const [property, settings] of [
-    ["emissiveMap", { emissive: vector([1, 0.6, 0.3]), emissiveIntensity: scalar(1) }],
-    ["roughnessMap", { roughness: scalar(0.9) }],
-    ["metalnessMap", { metalness: scalar(0.9) }],
-    ["normalMap", {}],
-    ["alphaMap", { transparent: 1 }],
+  for (const [name, property, settings] of [
+    ["emissive-map", "emissiveMap", { emissive: vector([1, 0.6, 0.3]), emissiveIntensity: scalar(1) }],
+    ["roughness-map", "roughnessMap", { roughness: scalar(0.9) }],
+    ["metalness-map", "metalnessMap", { metalness: scalar(0.9) }],
+    ["normal-map", "normalMap", {}],
+    ["alpha-map", "alphaMap", { transparent: 1 }],
   ]) {
-    add("material-plus", "render-pbr-" + property, materialProject("pbrplus", { ...settings, [property]: image },
+    add("material-plus", "render-pbr-" + name, materialProject("pbrplus", { ...settings, [property]: image },
       undefined, [], { syntheticImage: true }), { ...prefetch, syntheticImage: true, materialType: "pbrplus",
       pixelControls: [imageControl(2, property)] });
   }
+  add("material-plus", "render-uv-normal-map", materialProject("uvcustom", { normalMap: image }, undefined, [],
+    { syntheticImage: true }), { ...prefetch, syntheticImage: true, materialType: "uvcustom",
+    pixelControls: [imageControl(2, "normalMap")] });
   const text = { type: 1, properties: { text: "AV", font: "oracle-font", detail: 2,
     position: vector([-16, -5, 0]), rotation: vector([0, 0, 0], [0, 35, 0]) } };
   const fontFile = "test/fixtures/shape-text/RobotoFlex-subset.ttf";
   const fontBytes = fs.readFileSync(path.join(root, fontFile)).toString("base64");
   const addFont = data => { data.assets["oracle-font"] = { sha256: "oracle-font", source: 1, filename: "RobotoFlex.ttf" }; };
   for (const type of ["pbrplus", "uvcustom"]) {
-    const data = materialProject(type, maps, copy(text), [copy(camera)], { syntheticImage: true });
+    const data = materialProject(type, { ...maps, roughness: scalar(0.9) }, copy(text), [copy(camera)], { syntheticImage: true });
+    sceneOf(data).objects[2].properties = { position: vector([0, 0, 70]), intensity: scalar(4) };
     addFont(data);
     const options = { ...prefetch, syntheticImage: true, fontBytes, materialType: type, cameraCheck: "scene",
-      textMaterial: true, pixelControls: [imageControl(3, "texture")] };
+      textMaterial: true, pixelControls: [imageControl(3, "texture", "")] };
     add("material-plus", "render-extruded-text-camera-" + type, data, options);
     if (type === "pbrplus") {
       const legacy = copy(data);

@@ -381,16 +381,27 @@ async function compareFixture(fixture) {
       const property = project.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects[0];
       if (PZ.tween.correctCurve(...property.keyframes) !== 1) throw new Error("Easing+ crossing handles were not preserved");
     }
+    if (fixture.reseedCheck) {
+      const { time, lifetime } = project.sequence.videoTracks[0].clips[0].object.objects[1].properties;
+      if (time.get(11) >= lifetime.get() || time.get(37) <= lifetime.get() * 2 || time.get(48) <= time.get(37)) {
+        throw new Error("The particle sample frames do not cross two lifetimes");
+      }
+    }
     if (pluginError && requirements.some(item => item.id === pluginError.id)) throw new Error("Failed plugin is required");
     if (fixture.syntheticVideo && !fixture.combined && !project.sequence.videoSchedules.some(schedule =>
       schedule.items.some(item => item.media && item.start === 300))) throw new Error("Video schedule is missing");
   }
-  function pixels() {
+  function pixels(pendingImage = false) {
     const renderer = editor.mainViewport.renderer, gl = renderer.context;
+    if (pendingImage) {
+      const error = gl.getError();
+      if (error !== gl.NO_ERROR && error !== gl.INVALID_VALUE) throw new Error("Incomplete image draw failed: " + error);
+    }
     renderer.setRenderTarget(null);
     const bytes = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
     gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-    if (gl.getError() !== gl.NO_ERROR) throw new Error("WebGL readback failed");
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error("WebGL readback failed: " + error);
     return bytes;
   }
   function equal(a, b, label) {
@@ -401,13 +412,13 @@ async function compareFixture(fixture) {
     }
     if (count) throw new Error(label + ": " + count + " unequal bytes, first " + first + ", max " + max);
   }
-  function viewportDraw(frame) {
+  function viewportDraw(frame, pendingImage = false) {
     const viewport = editor.mainViewport;
     editor.playback.currentFrame = frame;
     viewport.__zoidiumPlayerPlusRenderOnce = true;
     viewport.lastFrame = NaN;
     viewport._render();
-    return viewport.lastFrame === frame ? pixels() : null;
+    return viewport.lastFrame === frame ? pixels(pendingImage) : null;
   }
   async function draw(frame, capture, prepare = true) {
     const viewport = editor.mainViewport;
@@ -502,7 +513,7 @@ async function compareFixture(fixture) {
       cache.debug.prefetchDisabled = false;
       let incomplete, image;
       for (let attempt = 0; attempt < 50; attempt++) {
-        incomplete = viewportDraw(0) || incomplete;
+        incomplete = viewportDraw(0, true) || incomplete;
         image = asset?.data.get(PZ.asset.image);
         if (requested && incomplete && image?.image?.tagName === "IMG" && !image.image.naturalWidth) break;
         await pause(8);
@@ -513,7 +524,7 @@ async function compareFixture(fixture) {
       // Give an incorrect capture and its idle prefetch time to complete.
       for (let attempt = 0; attempt < 3; attempt++) {
         await pause(380);
-        viewportDraw(0);
+        viewportDraw(0, true);
       }
       if (cache.debug.stores !== stores || cache.debug.hits !== hits || cache.debug.prefetched !== prefetched ||
           cache.debug.entries || cache.debug.pendingFrames) throw new Error("Incomplete image was cached");
@@ -545,11 +556,11 @@ async function compareFixture(fixture) {
 
     await load();
     equal(main.get(0), await draw(0, true), "retained Main before opening composition");
-    const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
     const viewport = editor.mainViewport;
     cache.debug.prefetchDisabled = false;
     // The retained Main draw schedules the idle worker before the switch.
     viewportDraw(0);
+    const hits = cache.debug.hits, stores = cache.debug.stores, prefetched = cache.debug.prefetched;
     switchTo(choice);
     if (!PZ.precomp.isEditing(editor.project)) throw new Error("The composition did not stay open");
     equal(open.get(0), await draw(0, false), "cold open composition");
