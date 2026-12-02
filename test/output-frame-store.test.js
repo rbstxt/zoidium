@@ -1,7 +1,12 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { FrameStore, revisionOf, sizeMiB } = require("../plugins/core/output-frame-store.js");
+const { FrameStore, cacheableFrame, framesCacheable, playheadProblem, usageReason, revisionOf, sizeMiB } = require("../plugins/core/output-frame-store.js");
+
+function viewportState({ frame = 0, length = 350, reason = null, keyReason = null } = {}) {
+  return { __zoidiumOutputFrames: { reason, keyReason }, options: { widget2dObjects: [] },
+    editor: { playback: { currentFrame: frame, speed: 0 }, project: { sequence: { length } } } };
+}
 
 function entry(bytes = 16, complete = true) {
   return { bytes, complete, released: 0, dispose() { this.released += 1; } };
@@ -30,6 +35,36 @@ test("reserve evicts before allocation and rejects oversized frames", () => {
   assert.equal(cache.reserve(16), true);
   assert.equal(cache.bytes, 0);
   assert.equal(a.released, 1);
+});
+
+test("cacheability and playhead problems cover both sequence edges", () => {
+  assert.equal(cacheableFrame(0, 350), true);
+  assert.equal(cacheableFrame(349, 350), true);
+  assert.equal(cacheableFrame(350, 350), false, "the ring length is not a frame");
+  assert.equal(cacheableFrame(-1, 350), false);
+  assert.equal(cacheableFrame(1.5, 350), false);
+  assert.equal(cacheableFrame(0, 0), false, "an empty sequence has no frames");
+  assert.equal(playheadProblem(349, 350), null);
+  assert.equal(playheadProblem(350, 350), "The playhead is past the last frame");
+  assert.equal(playheadProblem(-1, 350), "The playhead is not on a cacheable frame");
+  assert.equal(playheadProblem(0.5, 350), "The playhead is not on a cacheable frame");
+  assert.equal(playheadProblem(0, 0), "The sequence is empty");
+  assert.equal(framesCacheable(350, 349, 349), true);
+  assert.equal(framesCacheable(350, 349, 350), false, "the published frame must be inside the sequence");
+  assert.equal(framesCacheable(350, 350, 349), false, "the restored playhead must be inside the sequence");
+});
+
+test("the status reports a stale deferral only while a full key is waiting", () => {
+  const look = (overrides = {}) => usageReason({ limit: 1, effectiveLimit: 1, viewport: viewportState(),
+    deferredReason: "deferred", deferral: false, ...overrides });
+  assert.equal(look({ deferral: true, viewport: viewportState({ reason: "deferred" }) }), "deferred");
+  assert.equal(look({ viewport: viewportState({ reason: "deferred" }) }), null,
+    "an idle, paused editor is due a full validation");
+  assert.equal(look({ viewport: viewportState({ keyReason: "Plugin x is not verified", reason: "deferred" }) }),
+    "Plugin x is not verified", "a held rejection outranks the deferral");
+  assert.equal(look({ viewport: viewportState({ frame: 350 }) }), "The playhead is past the last frame");
+  assert.equal(look({ viewport: viewportState({ frame: -1 }) }), "The playhead is not on a cacheable frame");
+  assert.equal(look({ viewport: viewportState({ length: 0, frame: 0 }) }), "The sequence is empty");
 });
 
 test("unprepared and expired generations cannot store partial output", () => {

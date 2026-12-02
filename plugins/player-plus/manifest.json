@@ -3,39 +3,39 @@
   "id": "player-plus",
   "name": "Player+",
   "author": "Zoidium",
-  "version": "25",
+  "version": "26",
   "kind": "extension",
   "modules": [
     {
       "id": "player-controls",
-      "source": "./plugins/player-plus/player-plus.js?v=25"
+      "source": "./plugins/player-plus/player-plus.js?v=26"
     }
   ],
   "resources": [
     {
       "id": "toolbar-menus",
       "type": "text",
-      "source": "./plugins/player-plus/toolbar-menus.js?v=25"
+      "source": "./plugins/player-plus/toolbar-menus.js?v=26"
     },
     {
       "id": "preview-quality",
       "type": "text",
-      "source": "./plugins/player-plus/preview-quality.js?v=25"
+      "source": "./plugins/player-plus/preview-quality.js?v=26"
     },
     {
       "id": "adaptive-quality",
       "type": "text",
-      "source": "./plugins/player-plus/adaptive-quality.js?v=25"
+      "source": "./plugins/player-plus/adaptive-quality.js?v=26"
     },
     {
       "id": "transparency-grid",
       "type": "text",
-      "source": "./plugins/player-plus/transparency-grid.js?v=25"
+      "source": "./plugins/player-plus/transparency-grid.js?v=26"
     },
     {
       "id": "fps-meter",
       "type": "text",
-      "source": "./plugins/player-plus/fps-meter.js?v=25"
+      "source": "./plugins/player-plus/fps-meter.js?v=26"
     }
   ]
 }

@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=186",
       "bundle": "./plugins/core/bundle.json?v=186",
-      "integrity": "sha256-uMBe1r8dWXXLwoGHexhfT0E/1FkQzTuswn+53t0CQ0g="
+      "integrity": "sha256-AVhSQAUx+56VTTvnAH0PhdZEG3exItDELl+5MbJWlR0="
     },
     {
       "id": "easing-plus",
@@ -87,16 +87,16 @@
       "category": "utilities",
       "name": "Player+",
       "author": "Zoidium",
-      "version": "25",
+      "version": "26",
       "defaultEnabled": true,
       "itemCount": 1,
       "format": "playback controls",
       "tagline": "Playback Quality Controls",
       "color": "#4f7dbf",
       "description": "Adds drawing pause, single-render, and preview quality controls to the playback bar.",
-      "manifest": "./plugins/player-plus/manifest.json?v=25",
-      "bundle": "./plugins/player-plus/bundle.json?v=25",
-      "integrity": "sha256-DH8pHN2Ul6S+LlCOltBneKVsBbLD7uFifYOdu4cgino="
+      "manifest": "./plugins/player-plus/manifest.json?v=26",
+      "bundle": "./plugins/player-plus/bundle.json?v=26",
+      "integrity": "sha256-qYvkERblq5bvQJifRumwmNPE3PozFHDfolbIrgdGX4o="
     },
     {
       "id": "asset-manager",
@@ -119,47 +119,47 @@
       "category": "utilities",
       "name": "Precomp+",
       "author": "DaviFX",
-      "version": "26",
+      "version": "25",
       "itemCount": 1,
       "format": "workflow",
       "tagline": "Pre-compose and nested compositions",
       "color": "#4f9db6",
       "description": "Pre-compose selected video clips into compositions, manage them in a Compositions window, and render them nested in Main.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/precomp-plus/manifest.json?v=26",
-      "bundle": "./plugins/precomp-plus/bundle.json?v=26",
-      "integrity": "sha256-YSln6f8HqDuXbiLBYd4VDnJBQb3U9GA+GoPEFTpUMOY="
+      "manifest": "./plugins/precomp-plus/manifest.json?v=25",
+      "bundle": "./plugins/precomp-plus/bundle.json?v=25",
+      "integrity": "sha256-oda0tzfgBsF7vLEn7hVJT+oM3rtOqVv+5ya7UVGR8Ag="
     },
     {
       "id": "gif-support",
       "category": "utilities",
       "name": "Animated GIF",
       "author": "DaviFX",
-      "version": "8",
+      "version": "7",
       "itemCount": 1,
       "format": "animated images",
       "tagline": "Animated GIF image assets",
       "color": "#4f7dbf",
       "description": "Decodes animated GIF image assets and animates them deterministically from clip-local time.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/gif-support/manifest.json?v=8",
-      "bundle": "./plugins/gif-support/bundle.json?v=8",
-      "integrity": "sha256-itz6jROMpAeCkUrbqxOV/ZxO3ULyDFrRTkGry+dIFTs="
+      "manifest": "./plugins/gif-support/manifest.json?v=7",
+      "bundle": "./plugins/gif-support/bundle.json?v=7",
+      "integrity": "sha256-B4aG9pZ0ZtQ73nuSbhpJo7HbJTzmKD0ttX9EKOpqo0c="
     },
     {
       "id": "graph-plus",
       "category": "utilities",
       "name": "Graph Editor 2",
       "author": "DaviFX",
-      "version": "26",
+      "version": "27",
       "itemCount": 1,
       "format": "graph editor",
       "tagline": "Rebuilt keyframe graph editor",
       "color": "#4f7dbf",
       "description": "Replaces the keyframe graph editor with DaviFX's Graph Editor 2: easing presets, tangent tools, ruler scrubbing, a track list with live values and a full keyboard set.",
-      "manifest": "./plugins/graph-plus/manifest.json?v=26",
-      "bundle": "./plugins/graph-plus/bundle.json?v=26",
-      "integrity": "sha256-+5DXDieS4glWXS5btkTcod2MxrPcRPEPOrj1ZGci0w8="
+      "manifest": "./plugins/graph-plus/manifest.json?v=27",
+      "bundle": "./plugins/graph-plus/bundle.json?v=27",
+      "integrity": "sha256-U1E7IM7QnoGMFZVcjoZrSMRxBmvA7gnlYqM2erI6jj0="
     },
     {
       "id": "motion-path",
@@ -229,16 +229,16 @@
       "category": "scene",
       "name": "Material+",
       "author": "Zoidium",
-      "version": "43",
+      "version": "44",
       "itemCount": 5,
       "format": "3D materials",
       "tagline": "Node, PBR+, Matcap & Image+ materials",
       "color": "#b36bca",
       "description": "Adds procedural Node Materials with a node editor, PBR+ with ramps, Fresnel, cel shading and projection, Image+ with opacity, Matcap, and corrected-UV materials for 3D objects.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/material-plus/manifest.json?v=43",
-      "bundle": "./plugins/material-plus/bundle.json?v=43",
-      "integrity": "sha256-qdi5ptDHWen5qwjFWMba3h6Omnsxr9bwFCVKEfL3770="
+      "manifest": "./plugins/material-plus/manifest.json?v=44",
+      "bundle": "./plugins/material-plus/bundle.json?v=44",
+      "integrity": "sha256-T4GimQh5mxSmzLGeMP9LJEy0beJGQajTrFU1hVPAj34="
     },
     {
       "id": "text-plus",
@@ -263,7 +263,7 @@
       "category": "scene",
       "name": "ExpressText+",
       "author": "DaviFX",
-      "version": "12",
+      "version": "13",
       "defaultEnabled": true,
       "itemCount": 11,
       "format": "3D text containers",
@@ -271,9 +271,9 @@
       "color": "#b2704f",
       "description": "Tracks separate 3D text letters and drives them with Shake, Plain, Random, Formula, Delay, Spline, Orbit, Repeater, Twist, Wrap and Voronoi effectors.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/expresstext-plus/manifest.json?v=12",
-      "bundle": "./plugins/expresstext-plus/bundle.json?v=12",
-      "integrity": "sha256-3Q8HnevCcFtoAkJ+3J5+ONXcX/6H93rJRAWrw/mJHok="
+      "manifest": "./plugins/expresstext-plus/manifest.json?v=13",
+      "bundle": "./plugins/expresstext-plus/bundle.json?v=13",
+      "integrity": "sha256-DT0oLVre7Zq7+O/d2C3V2jnJY1nwTKM58GS8OJB8UZI="
     },
     {
       "id": "particles-plus",
@@ -478,14 +478,14 @@
       "id": "shape-plus",
       "name": "Shape+",
       "author": "Zoidium",
-      "version": "50",
+      "version": "51",
       "tagline": "Animated vector layers",
       "description": "Animated vector layers, procedural contents, pen masks for Scene and Adjustment layers, SVG import and native preview path editing.",
       "category": "scene",
       "defaultEnabled": true,
-      "manifest": "./plugins/shape-plus/manifest.json?v=50",
-      "bundle": "./plugins/shape-plus/bundle.json?v=50",
-      "integrity": "sha256-UoGGqO2IjvMII/a/YxthIDS/sB3IFNSehkMJpqkUWdo="
+      "manifest": "./plugins/shape-plus/manifest.json?v=51",
+      "bundle": "./plugins/shape-plus/bundle.json?v=51",
+      "integrity": "sha256-W9LcASCKvLud0efDFL9w/aN9gWHq+OJDfYCgd20nd28="
     },
     {
       "id": "constraints",

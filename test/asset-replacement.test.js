@@ -106,9 +106,12 @@ test("Material+ graph and IES hooks write through propertyOps and restore all pa
   f.properties(material, { graph: new f.Property("Graph", graph, 7), nodeImage: new f.Property("Image", old.key) });
   material._selectedImageNode = "a";
   material.properties.nodeImage.set = () => { throw new Error("The UI mirror must not author the graph again."); };
+  const mirrorWrites = [];
+  f.sandbox.ZoidiumFrameCache = { touch: () => mirrorWrites.push(material.properties.nodeImage.get()) };
   f.adapter("material-plus");
   const result = await f.api.replace(old.key, { itemId: next.key });
   assert.equal(result.ok, true); assert.equal(result.replaced, 2);
+  assert.deepEqual(mirrorWrites, [next.key]);
   assert(JSON.parse(material.properties.graph.get()).nodes.every(node => node.params.asset === next.key));
   // The graph edit and the removal of the now-unused old file form one undo step.
   assert.equal(f.editor.history.undoStack.length, 1);

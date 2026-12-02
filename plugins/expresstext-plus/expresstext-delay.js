@@ -29,7 +29,7 @@ const DELAY_SIM_WINDOW = 7200;
 // Per-letter Delay parameters for one simulation step. null means the
 // letter bypasses the chase and follows its own target (disabled layer,
 // unselected letter, or zero field weight — like unselected clones in C4D).
-function delayLinkParams(props, frame, index, list, base, plainLists) {
+function delayLinkParams(props, frame, index, list, base, plainLists, aux) {
   if (!numberValue(readProp(props, "delayEnable", frame, 1), 1)) return null;
   const selected = resolveSelection(
     readProp(props, "delayLetters", frame, ""),
@@ -42,7 +42,8 @@ function delayLinkParams(props, frame, index, list, base, plainLists) {
     props,
     "delay",
     frame,
-    base
+    base,
+    aux
   );
   if (!(gated > 0)) return null;
   return {
@@ -124,11 +125,11 @@ function evaluateEffectors(layers, frame, index, list, base, plainLists, aux) {
   for (const layer of layers) {
     if (!layer || layer.kind === "delay") continue;
     if (layer.kind === "shake") evaluateShake(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "plain") evaluatePlain(layer.props, frame, index, list, base, out, plainLists);
-    else if (layer.kind === "random") evaluateRandom(layer.props, frame, index, list, base, out, plainLists);
+    else if (layer.kind === "plain") evaluatePlain(layer.props, frame, index, list, base, out, plainLists, aux);
+    else if (layer.kind === "random") evaluateRandom(layer.props, frame, index, list, base, out, plainLists, aux);
     else if (layer.kind === "formula") evaluateFormula(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "twist") evaluateTwist(layer.props, frame, index, list, base, out, plainLists);
-    else if (layer.kind === "wrap") evaluateWrap(layer.props, frame, index, list, base, out, plainLists);
+    else if (layer.kind === "twist") evaluateTwist(layer.props, frame, index, list, base, out, plainLists, aux);
+    else if (layer.kind === "wrap") evaluateWrap(layer.props, frame, index, list, base, out, plainLists, aux);
     else if (layer.kind === "orbit") evaluateOrbit(layer.props, frame, index, list, base, out, plainLists, aux);
     else if (layer.kind === "spline") evaluateSpline(layer.props, frame, index, list, base, out, plainLists, aux);
   }
@@ -278,10 +279,10 @@ function tailForEndFrame(paramsAt, sampleInput, endFrame, state, velocity, trave
   chaseToward(chased, nextVel, own, own, chase, travel, frac);
   return mode === 2 ? blendDelayOutput(own, chased, params ? params.strength : 0) : chased;
 }
-function runDelayLetterStage(layers, delayProps, sampleInput, endFrame, lastStep, index, list, base, retainTable = true, sampleParams) {
+function runDelayLetterStage(layers, delayProps, sampleInput, endFrame, lastStep, index, list, base, retainTable = true, sampleParams, aux) {
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   const listsAt = (f) => plainListsAt(layers, f);
-  const paramsAt = sampleParams || ((f) => delayLinkParams(delayProps, f, index, list, base, listsAt(f)));
+  const paramsAt = sampleParams || ((f) => delayLinkParams(delayProps, f, index, list, base, listsAt(f), aux));
   // Stage targets over the window; Even paces itself on their travel.
   const targets = [];
   for (let f = firstStep; f <= lastStep; f += 1) targets.push(sampleInput(f));
@@ -465,7 +466,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
   for (let stage = 0; stage < delays.length; stage += 1) {
     const delay = delays[stage];
     const paramsFor = (stepFrame) => cachedDelayParams(cache, stage, stepFrame, (f) =>
-      delayLinkParams(delay.props, f, index, list, base, plainListsAt(selectionLayers, f)));
+      delayLinkParams(delay.props, f, index, list, base, plainListsAt(selectionLayers, f), aux));
     const checkpoint = checks ? checks[stage] : null;
     let staged = null;
     if (checkpoint && checkpoint.firstStep === firstStep && lastStep >= checkpoint.lastStep &&
@@ -486,7 +487,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     for (let j = from; j <= stage; j += 1) {
       const resumed = delays[j];
       const resumedParams = (stepFrame) => cachedDelayParams(cache, j, stepFrame, (f) =>
-        delayLinkParams(resumed.props, f, index, list, base, plainListsAt(selectionLayers, f)));
+        delayLinkParams(resumed.props, f, index, list, base, plainListsAt(selectionLayers, f), aux));
       const full = runDelayLetterStage(
         layers,
         resumed.props,
@@ -497,7 +498,8 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
         list,
         base,
         j < delays.length - 1,
-        resumedParams
+        resumedParams,
+        aux
       );
       samplers[j + 1] = full.sample;
       extended[j] = false;

@@ -79,3 +79,36 @@ test("timeline cache bar batches cache changes and draws clipped frame ranges", 
   assert.deepEqual(calls.filter(call => call[0] === "fill"), [["fill", 0, 0, 20, 3], ["fill", 60, 0, 40, 3]]);
   bar.dispose();
 });
+
+// The meter only samples during playback, so this fixture runs a fixed clock
+// and reads the label the meter writes.
+function meterLabel(ranges, length) {
+  const element = { hidden: true, style: {}, textContent: "" };
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  const sequence = { length };
+  const viewport = { __zoidiumCachedFrame: true, canvas,
+    editor: { playback: { speed: 1, frameRate: 30 }, project: { sequence }, mainViewport: null } };
+  viewport.editor.mainViewport = viewport;
+  const document = { body: { appendChild() {} }, createElement: () => element };
+  const win = { document, localStorage: null, ZoidiumFrameCache: { ranges: () => ranges },
+    performance: { now: () => 0 } };
+  const meter = require("../plugins/player-plus/fps-meter.js").createMeter(win);
+  meter.setEnabled(true);
+  let now = 0;
+  win.performance.now = () => now;
+  for (let frame = 0; frame < 30; frame++) {
+    now += 34;
+    viewport.lastFrame = frame;
+    viewport.__zoidiumCachedFrame = true;
+    meter.sample(viewport);
+  }
+  return element.textContent;
+}
+
+test("the cache label never counts more frames than the sequence holds", () => {
+  assert.match(meterLabel([[0, 100]], 100), /cached 100 of 100/);
+  assert.match(meterLabel([[0, 101]], 100), /cached 100 of 100/, "an end-exclusive endpoint past the ring is clipped");
+  assert.match(meterLabel([[0, 351]], 350), /cached 350 of 350/, "the reported stored endpoint is clipped to the ring");
+  assert.match(meterLabel([[0, 350], [350, 351]], 350), /cached 350 of 350/, "a trailing out-of-range range adds nothing");
+  assert.match(meterLabel([[0, 20], [90, 140]], 100), /cached 30 of 100/, "a wild endpoint cannot inflate the count");
+});

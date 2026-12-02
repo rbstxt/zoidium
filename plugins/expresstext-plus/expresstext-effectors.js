@@ -16,7 +16,7 @@ function evaluateShake(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "shakeEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "shake", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
-  let weight = applyFieldWeight(ctx.strength, props, "shake", frame, base);
+  let weight = applyFieldWeight(ctx.strength, props, "shake", frame, base, aux);
   if (weight <= 0) return;
   // True time placement: negative local frames are meaningful (sinusoids
   // read naturally; keyframed rows clamp inside the host reader), so no
@@ -39,11 +39,11 @@ function evaluateShake(props, frame, index, list, base, out, plainLists, aux) {
   mulScale(out.scale, readVector(props, "shakeScale", frame, [1, 1, 1]), amount);
 }
 
-function evaluatePlain(props, frame, index, list, base, out, plainLists) {
+function evaluatePlain(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "plainEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "plain", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
-  const weight = applyFieldWeight(ctx.strength, props, "plain", frame, base);
+  const weight = applyFieldWeight(ctx.strength, props, "plain", frame, base, aux);
   if (weight <= 0) return;
   const localFrame = frame - ctx.delay;
   // Invert odd: odd-numbered letters (1st, 3rd, 5th…) mirror the position
@@ -109,14 +109,14 @@ function randomUnit(mode, index, group, axis, base, frame, opts) {
   return hashLattice(index, groupSalt, axis, seedInt);
 }
 
-function evaluateRandom(props, frame, index, list, base, out, plainLists) {
+function evaluateRandom(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "randomEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "random", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
   // Strength is unbounded (the manual allows below 0% and above 100%):
   // negative strengths mirror the scatter.
   const rawStrength = numberValue(readProp(props, "randomStrength", frame, 100), 100) / 100;
-  const field = applyFieldWeight(1, props, "random", frame, base);
+  const field = applyFieldWeight(1, props, "random", frame, base, aux);
   const weight = rawStrength * field;
   if (!(weight > 0 || weight < 0)) return;
   const seed = readProp(props, "randomSeed", frame, 1);
@@ -164,7 +164,7 @@ function evaluateFormula(props, frame, index, list, base, out, plainLists, aux) 
   // Strength is unbounded (the manual allows below 0% and above 100%):
   // negative strengths mirror the result.
   const rawStrength = numberValue(readProp(props, "formulaStrength", frame, 100), 100) / 100;
-  const field = applyFieldWeight(1, props, "formula", frame, base);
+  const field = applyFieldWeight(1, props, "formula", frame, base, aux);
   const weight = rawStrength * field;
   if (!(weight > 0 || weight < 0)) return;
   const localFrame = frame - ctx.delay;
@@ -335,7 +335,7 @@ function evaluateSpline(props, frame, index, list, base, out, plainLists, aux) {
   // Strength is unbounded (the manual allows below 0% and above 100%):
   // it blends the distance to the path, mirroring past it when negative.
   const rawStrength = numberValue(readProp(props, "splineStrength", frame, 100), 100) / 100;
-  const field = applyFieldWeight(1, props, "spline", frame, base);
+  const field = applyFieldWeight(1, props, "spline", frame, base, aux);
   const weight = rawStrength * field;
   if (!(weight > 0 || weight < 0)) return;
   const mode = Math.round(numberValue(readProp(props, "splineMode", frame, 0), 0));
@@ -436,7 +436,7 @@ function evaluateOrbit(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "orbitEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "orbit", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
-  const weight = applyFieldWeight(ctx.strength, props, "orbit", frame, base);
+  const weight = applyFieldWeight(ctx.strength, props, "orbit", frame, base, aux);
   if (!(weight > 0)) return;
   const localFrame = frame - ctx.delay;
   // XYZ orbit angles (radians on the wire): the pair tumbles rigidly in
@@ -489,11 +489,11 @@ function evaluateOrbit(props, frame, index, list, base, out, plainLists, aux) {
 // chosen axis proportionally to its rank, centered so the middle holds
 // and the ends counter-rotate. Angle is the total end-to-end twirl;
 // a lone letter holds (no line to twist across).
-function evaluateTwist(props, frame, index, list, base, out, plainLists) {
+function evaluateTwist(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "twistEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "twist", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
-  const weight = applyFieldWeight(ctx.strength, props, "twist", frame, base);
+  const weight = applyFieldWeight(ctx.strength, props, "twist", frame, base, aux);
   if (!(weight > 0)) return;
   const localFrame = frame - ctx.delay;
   const angle = numberValue(readProp(props, "twistAngle", localFrame, 0), 0);
@@ -509,11 +509,11 @@ function evaluateTwist(props, frame, index, list, base, out, plainLists) {
 // Wrap: flag wave in the letter run — sine displacement along Direction
 // with Frequency cycles across the run and animatable Phase. Upright
 // letters (no tilt math); amplitude 0 is the identity.
-function evaluateWrap(props, frame, index, list, base, out, plainLists) {
+function evaluateWrap(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "wrapEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "wrap", frame, index, list, plainLists);
   if (!isLetterSelected(ctx.selected, index)) return;
-  const weight = applyFieldWeight(ctx.strength, props, "wrap", frame, base);
+  const weight = applyFieldWeight(ctx.strength, props, "wrap", frame, base, aux);
   if (!(weight > 0)) return;
   const localFrame = frame - ctx.delay;
   const amplitude = numberValue(readProp(props, "wrapAmplitude", localFrame, 0), 0);

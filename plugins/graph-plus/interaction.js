@@ -110,6 +110,7 @@ PZ.ui.graph.prototype.attachKeyframeHandlers = function (el) {
         if (s.el.pz_handles) self.updateHandles(s.el.pz_handles);
         self.refreshAdjacentCurves(s.el);
       }
+      globalThis.ZoidiumFrameCache?.touch?.("graph-plus-keyframe-drag");
       self.updateStatus("Key · frame " + el.pz_object.frame + " · value " + el.pz_object.value);
     };
     var up = function (ev) {
@@ -257,6 +258,7 @@ PZ.ui.graph.prototype.attachHandleHandlers = function (el, cpIdx, kfEl) {
         self.updateHandles(sn.el.pz_handles);
         self.refreshAdjacentCurves(sn.el);
       }
+      globalThis.ZoidiumFrameCache?.touch?.("graph-plus-handle-drag");
       self.updateStatus("Handle · frame " + kf.frame + " · " + kf.controlPoints[cpIdx].map(v => Math.round(v * 100) / 100).join(", "));
     };
     var up = function () {

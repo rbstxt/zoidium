@@ -71,7 +71,10 @@ module.exports = {
           ops.setValue({ property: owner.properties.graph.getAddress(), value: JSON.stringify(graph) });
           // This field mirrors the selected graph node; its changed handler
           // would author the graph a second time inside this operation.
-          if (owner.properties.nodeImage?.get() === oldKey) owner.properties.nodeImage.value = newKey;
+          if (owner.properties.nodeImage?.get() === oldKey) {
+            owner.properties.nodeImage.value = newKey;
+            context.window.ZoidiumFrameCache?.touch?.("material-plus-node-image");
+          }
         });
       },
       collect(project, emit) {

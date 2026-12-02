@@ -144,9 +144,12 @@ test("recovery changes only what the old row could write", () => {
   const fieldAfterVector = set("formulaField", [null, 1]);
   const axis = row(group, "formulaPosition").objects[0];
   axis.keyframes = [{ value: null, frame: 0 }, { value: NaN, frame: 1 }];
+  const changed = [];
+  letters.onKeyframeChanged = { update: key => changed.push([key.frame, key.value]) };
 
   recoverSectionValues(PZ, [group]);
 
+  assert.deepEqual(changed, [[0, ""], [2, ""], [3, ""], [4, ""]]);
   assert.deepEqual(letters.keyframes.map(k => k.value), ["", "1-3", "", "", "", "", "bad"]);
   assert.deepEqual(strength.keyframes.map(k => k.value), [100, 100, 100, 0, -3, Infinity, -Infinity, "", "12", "bad"]);
   assert.deepEqual(minimum.keyframes.map(k => k.value), [0, 0, 5, Infinity, ""]);

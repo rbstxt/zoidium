@@ -22,19 +22,15 @@
   // sources and oracle, so a version or source edit cannot silently expire it.
   const approvedPlugins = new Map(Object.entries(global.ZoidiumOutputFrameApprovals?.plugins || {})
     .map(([id, record]) => [id, record.version]));
-  // Projects whose serialization takes longer than this are not serialized
-  // on every draw: while input is recent or playback runs they draw live,
-  // exactly as without the cache, and are validated once the editor is
-  // paused and quiet. A large project takes over 100 ms per serialization.
-  const KEY_BUDGET_MS = 8;
-  const LIVE = Symbol("live");
+  const { LIVE, DEFERRED_REASON, createValidation, observeProjectMutations } = global.ZoidiumOutputFrameValidation;
   // Idle prefetch renders a private copy of the project after this much
-  // quiet time, one frame per task, skipping scenes whose synchronous draw
-  // would block input for longer than PREFETCH_SYNC_MS.
+  // quiet time, one frame per task. A slow draw leaves a longer gap before
+  // the next frame so that input can run.
   const IDLE_MS = 800;
   const PREFETCH_SYNC_MS = 50;
   const PREFETCH_AHEAD = 150;
   const PREFETCH_BEHIND = 8;
+  const FRAME_CAPTURE_ATTEMPTS = 2;
   let idleTimer = null;
   let visibilityEpoch = 0;
   const controllers = new Set();
@@ -109,6 +105,10 @@
     return identities.get(value);
   }
 
+  const mutations = observeProjectMutations(editSignals);
+  const { keyFor, fullKey, cheapKey } = createValidation({ model, editSignals, identity, approvedPlugins, debug,
+    observe: mutations.observe });
+
   function signal(source) {
     editSignals.signal(source);
   }
@@ -122,92 +122,12 @@
       controller.videoSlow = 0;
       if (!controller.prefetching) endVideoQueue(controller);
     }
-    if (editSignals.graphReason(reason)) {
+    if (editSignals.graphReason(reason) || reason === "project.onShaderError") {
       for (const controller of controllers) reset(controller, reason);
     }
+    if (controllers.size) scheduleIdle();
   }
   const editSubscription = editSignals.subscribe(onEditSignal);
-
-  // Cheap state that can change without an edit: asset replacement and
-  // loading, fonts, plugin activation, drawing-buffer size and render settings.
-  function cheapKey(viewport) {
-    const project = viewport.editor.project;
-    const gl = viewport.renderer.context;
-    const renderer = viewport.renderer;
-    return JSON.stringify([
-      // Font and image loading finishes without an edit signal.
-      Object.entries(project.assets?.list || {}).map(([id, asset]) =>
-        [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size, asset.filename,
-          model.assetCompletion(asset, identity)]),
-      [project.sequence.videoTracks.map(track => track.enabled), global.PZ?.precomp?.isEditing?.(project) === true],
-      gl.drawingBufferWidth, gl.drawingBufferHeight,
-      viewport.__zoidiumPlayerPlusExactEffects === true,
-      [viewport.compositor?.readBuffer?.width ?? null, viewport.compositor?.readBuffer?.height ?? null],
-      viewport.compositor.__zoidiumRenderSettings || null,
-      renderer.shadowMap.enabled, renderer.shadowMap.type, renderer.toneMapping, renderer.toneMappingExposure,
-      editSignals.pluginEpoch, global.PZ?.zoidium?.getDebugPlugins?.().map(plugin =>
-        [plugin.id, plugin.version, plugin.enabled, plugin.phase, plugin.activationStarted, !!plugin.lastError]),
-      editSignals.fontEpoch, global.document.fonts?.status,
-    ]);
-  }
-
-  function fullKey(controller) {
-    const viewport = controller.viewport;
-    controller.keyReason = null;
-    const plugins = global.PZ?.zoidium?.getDebugPlugins?.();
-    // Registration can still change shared factories while any plugin loads.
-    // Failed plugins need the serialized requirements check in revisionOf().
-    if (!plugins || plugins.some(plugin => plugin.phase === "loading")) {
-      controller.keyReason = "Plugins are loading or have errors";
-      return null;
-    }
-    if (global.document?.fonts?.status === "loading") {
-      controller.keyReason = "Fonts are loading";
-      return null;
-    }
-    try {
-      return model.revisionOf(viewport, plugins, identity, editSignals.fontEpoch, approvedPlugins,
-        reason => { controller.keyReason = reason; });
-    } catch (_error) {
-      controller.keyReason = "Project state could not be validated";
-      return null;
-    }
-  }
-
-  // The project serialization is recomputed only after a signal, during an
-  // open native history operation, or when the cheap state changed. Returns
-  // LIVE when a slow serialization has to wait (see KEY_BUDGET_MS).
-  function keyFor(controller) {
-    const viewport = controller.viewport;
-    const cheap = cheapKey(viewport);
-    const hot = editSignals.isHot() || viewport.editor.history?.operation;
-    if (hot || controller.validated !== editSignals.epoch || controller.cheap !== cheap) {
-      if ((hot || viewport.editor.playback.speed !== 0) && controller.keyCost > KEY_BUDGET_MS) {
-        controller.reason = "Project validation is deferred until playback stops and editing is idle";
-        debug.liveDraws += 1;
-        return LIVE;
-      }
-      const cause = hot ? "hot" : controller.validated !== editSignals.epoch ? "signal" : "cheap";
-      debug.validationCauses[cause] = (debug.validationCauses[cause] || 0) + 1;
-      const start = performance.now();
-      controller.full = fullKey(controller);
-      controller.keyCost = performance.now() - start;
-      controller.cheap = cheap;
-      controller.validated = editSignals.epoch;
-      debug.validations += 1;
-    } else if (debug.assertKeys) {
-      const fresh = fullKey(controller);
-      if (fresh !== controller.full) {
-        debug.keyMismatches += 1;
-        let at = 0;
-        const before = controller.full || "";
-        while (at < before.length && before[at] === fresh?.[at]) at += 1;
-        debug.lastMismatch = [before.slice(Math.max(0, at - 160), at + 160), fresh?.slice(Math.max(0, at - 160), at + 160)];
-        controller.full = fresh;
-      }
-    }
-    return controller.full;
-  }
 
   // The validated key, dropping the stored frames when the project changed.
   function currentKey(controller) {
@@ -234,18 +154,23 @@
     controller.videoLive = null;
     controller.generation += 1;
     controller.key = null;
-    controller.settled = null;
+    controller.resourceWait = null;
     controller.ready = null;
+    controller.redraw = null;
+    controller.requestedFrames.clear();
     controller.reason = "Waiting for a complete preview frame";
     controller.prefetchCost = 0;
     controller.videoSlow = 0;
     controller.prefetchSkipped = new Set();
+    controller.prefetchFailures.clear();
     removeEntries(controller);
     // A running prefetch still owns its private graph; it disposes it after.
     if (!controller.prefetching) disposeSnapshot(controller);
   }
 
   function watchProject(controller) {
+    controller.unwatchMutations?.();
+    controller.unwatchMutations = mutations.watch(controller.viewport.editor.project);
     controller.projectSignal?.unwatch(signal);
     controller.projectSignal = controller.viewport.editor.project?.ui?.onChanged || null;
     controller.projectSignal?.watch(signal);
@@ -258,9 +183,10 @@
     let controller = viewport.__zoidiumOutputFrames;
     if (controller) return controller;
     controller = { id: ++controllerId, viewport, generation: 0, key: null, full: null, cheap: null,
-      validated: -1, settled: null, settling: null, ready: null, readying: null, snapshot: null,
+      validated: -1, resourceWait: null, snapshot: null, prefetchFailures: new Map(),
       prefetching: false, prefetchCost: 0, prefetchSkipped: new Set(), unsupported: null,
-      disposed: false, projectSignal: null, keyCost: 0, pendingFrames: new Map() };
+      disposed: false, projectSignal: null, keyCost: 0, pendingFrames: new Map(),
+      livePreparations: 0, requestedFrames: new Set() };
     viewport.__zoidiumOutputFrames = controller;
     controllers.add(controller);
     controller.canvas = viewport.renderer.domElement || viewport.renderer.context.canvas;
@@ -283,10 +209,12 @@
     // which every draw serializes the project. A running prefetch frame sees
     // the speed change and stops on its own.
     controller.speedChanged = () => {
+      if (viewport.editor.playback.speed !== 0) controller.redraw = null;
       controller.videoJob?.cancel();
       if (contextAvailable(viewport.renderer.context)) controller.videoLive?.dispose();
       controller.videoLive = null;
       if (!controller.prefetching) disposeSnapshot(controller);
+      if (viewport.editor.playback.speed === 0) scheduleIdle();
     };
     viewport.editor.playback.onSpeedChanged?.watch(controller.speedChanged);
     return controller;
@@ -330,29 +258,38 @@
       .filter(item => item && item.media && frame >= item.start && frame < item.start + item.length);
   }
 
+  function previewRuntime(viewport) {
+    return global.PZ?.zoidium?.temporal?.frameSamplerRuntimes?.get(viewport.compositor);
+  }
+
   // The editor's own <video> elements are not frame-exact: playing elements
   // drift and paused ones are re-seeked on every playback tick. A time-effect
   // preview instead draws every visible item from isolated decoders that
   // finished decoding exactly this frame (temporal-render prepareLowerSchedules).
   function previewCoversVideo(viewport, frame, items, fromPreview) {
-    const runtime = global.PZ?.zoidium?.temporal?.frameSamplerRuntimes?.get(viewport.compositor);
+    const runtime = previewRuntime(viewport);
     if (!runtime || (runtime.previewPending && !fromPreview) || !runtime.previewKey?.startsWith("[" + frame + ",")) return false;
     const decoded = new Set((runtime.previewMedia || []).map(sample => sample.item));
     return items.every(item => decoded.has(item));
   }
 
   function settle(controller, key) {
-    if (controller.settled === key) return true;
-    if (controller.settling === key) return false;
-    controller.settling = key;
-    const sequence = controller.viewport.editor.project.sequence;
+    const { viewport, generation, resourceWait } = controller;
+    const { project } = viewport.editor;
+    const { sequence } = project;
+    if (resourceWait?.project === project && resourceWait.sequence === sequence &&
+        resourceWait.key === key && resourceWait.generation === generation) return resourceWait.ready;
+    const wait = { project, sequence, key, generation, ready: false };
+    controller.resourceWait = wait;
     (async () => {
       await awaitResources(sequence);
       await global.document.fonts?.ready;
     })().then(() => {
-      if (controller.key === key) controller.settled = key;
-    }, () => {}).finally(() => {
-      if (controller.settling === key) controller.settling = null;
+      if (controller.resourceWait !== wait || viewport.editor.project !== project || project.sequence !== sequence) return;
+      wait.ready = true;
+      scheduleIdle();
+    }, () => {
+      if (controller.resourceWait === wait) controller.resourceWait = null;
     });
     return false;
   }
@@ -367,6 +304,13 @@
     const viewport = controller.viewport;
     const sequence = viewport.editor.project.sequence;
     const temporal = global.PZ?.zoidium?.temporal;
+    const runtime = previewRuntime(viewport);
+    // Skip the redraw if another preparation can still write to the graph.
+    // A failed temporal seek can also leave an older preview eligible to draw.
+    const redraw = controller.redraw = !controller.livePreparations && !runtime?.previewPending &&
+      runtime?.previewNeutral !== false && !controller.requestedFrames.has(frame) ?
+      { frame, epoch: editSignals.mutationEpoch, cheap: controller.cheap, prepared: false } : null;
+    controller.livePreparations += 1;
     (async () => {
       for (const clip of activeClips(sequence, frame)) {
         const local = frame - clip.start;
@@ -376,9 +320,14 @@
         for (const object of clip.object.objects || []) await object.prepare?.(contentFrame, { sequence });
       }
     })().then(() => {
-      if (controller.key === key && viewport.editor.playback.currentFrame === frame) controller.ready = token;
+      if (controller.key === key && viewport.editor.playback.currentFrame === frame) {
+        controller.ready = token;
+        if (redraw) redraw.prepared = true;
+      }
     }, () => {}).finally(() => {
+      controller.livePreparations -= 1;
       if (controller.readying === token) controller.readying = null;
+      if (controller.redraw === redraw && redraw?.prepared) scheduleIdle();
     });
     return false;
   }
@@ -445,7 +394,8 @@
   }
 
   function capture(controller, frame) {
-    return captures.capture(controller, frame, () => editSignals.epoch);
+    return captures.capture(controller, frame,
+      () => editSignals.epoch + ":" + visibilityEpoch + ":" + cheapKey(controller.viewport));
   }
 
   function currentCapture(entry) {
@@ -471,8 +421,9 @@
       viewport.renderMode || !store.effectiveLimit ||
       !viewport.options?.widget2dObjects) return fallback();
     const frame = viewport.editor.playback.currentFrame;
-    if (!Number.isInteger(frame) || frame < 0) return fallback();
+    if (!model.cacheableFrame(frame, viewport.editor.project.sequence.length)) return fallback();
     const controller = controllerFor(viewport);
+    if (controller.redraw && controller.redraw.frame !== frame) controller.redraw = null;
     if (!contextAvailable(viewport.renderer.context)) return fallback();
     const key = currentKey(controller);
     if (key === LIVE) {
@@ -504,9 +455,10 @@
     const drew = viewport.lastFrame === frame;
     if (Number.isNaN(viewport.lastFrame)) viewport.lastFrame = previous;
     if (drew) shown(frame);
-    const captureReady = global.ZoidiumVideoSeekPolicy?.canCapture(viewport.editor.project.sequence, frame) ?? true;
-    if (drew && captureReady && !debug.disabled && complete(controller, key, frame)) storeFrame(controller, frame);
-    if (drew && captureReady && !debug.disabled && viewport.editor.playback.speed === 0) {
+    const captureReady = drew && controller.validated === editSignals.mutationEpoch && controller.cheap === cheapKey(viewport) &&
+      (global.ZoidiumVideoSeekPolicy?.canCapture(viewport.editor.project.sequence, frame) ?? true);
+    if (captureReady && !debug.disabled && complete(controller, key, frame)) storeFrame(controller, frame);
+    if (captureReady && !debug.disabled && viewport.editor.playback.speed === 0) {
       if (videoFrames?.eligible(viewport.editor.project.sequence, PZ.zoidium.temporal) &&
           videoFrames.inputs(viewport.editor.project.sequence, frame, global.__zoidiumTemporalParts.sampler).length) {
         controller.videoLive?.dispose();
@@ -530,7 +482,7 @@
     if (controller) shown(frame);
     if (disposed || debug.disabled || !store.effectiveLimit || !controller || viewport.renderMode ||
       viewport.__zoidiumLivePreviewGrid || viewport.__zoidiumPlayerPlusExactEffects === true ||
-      !Number.isInteger(frame) || frame < 0) return;
+      !model.cacheableFrame(frame, viewport.editor?.project?.sequence?.length)) return;
     const key = keyFor(controller);
     if (!key || key === LIVE || key !== controller.key || store.entries.has(entryKey(controller, frame))) return;
     if (complete(controller, key, frame, true)) storeFrame(controller, frame);
@@ -542,9 +494,17 @@
     controller.pendingFrames.set(frame, pending);
     pending.then(entry => {
       if (controller.pendingFrames.get(frame) === pending) controller.pendingFrames.delete(frame);
+      // The sequence can shrink while the copy and its GPU check run.
+      const length = controller.viewport.editor?.project?.sequence?.length;
+      if (!model.cacheableFrame(frame, length)) { if (entry && contextAvailable(entry.renderer.context)) entry.dispose(); return; }
       if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
         controller.reason = null;
         debug.stores += 1;
+        if (controller.redraw?.frame === frame) controller.redraw = null;
+      }
+      if (!controller.disposed && controller.viewport.editor.playback.speed === 0 &&
+          (controller.redraw || !debug.prefetchDisabled)) {
+        scheduleIdle();
       }
     });
   }
@@ -651,9 +611,11 @@
 
   async function prefetchFrame(controller, key, frame, current) {
     const viewport = controller.viewport;
-    const epoch = editSignals.epoch, visibility = visibilityEpoch;
+    const epoch = editSignals.epoch, generation = controller.generation, visibility = visibilityEpoch;
     const valid = () => !hidden() && visibility === visibilityEpoch && !disposed && !controller.disposed && !debug.disabled && controller.key === key &&
-      editSignals.epoch === epoch && contextAvailable(viewport.renderer.context) && !!store.effectiveLimit &&
+      controller.generation === generation && editSignals.epoch === epoch && !viewport.__zoidiumPlayerPlusPaused &&
+      model.framesCacheable(viewport.editor.project.sequence.length, current, frame) &&
+      contextAvailable(viewport.renderer.context) && !!store.effectiveLimit && controller.cheap === cheapKey(viewport) &&
       !plainTimeProject(viewport) && viewport.editor.playback.speed === 0 &&
       viewport.editor.playback.currentFrame === current && !viewport.renderMode && !viewport.__zoidiumLivePreviewGrid &&
       viewport.__zoidiumPlayerPlusExactEffects !== true;
@@ -679,7 +641,8 @@
       if (!valid()) return false;
     }
     const runtime = global.__zoidiumTemporalParts.sampler.getFrameSamplerRuntime(PZ.zoidium.temporal, snapshot.compositor);
-    if (!valid() || global.document.fonts?.status === "loading" || !model.assetsComplete(snapshot.project) ||
+    if (!valid()) return false;
+    if (global.document.fonts?.status === "loading" || !model.assetsComplete(snapshot.project) ||
       ![...sequence.videoSchedules, ...runtime.schedules.values()].every(model.decoderComplete) ||
       !activeClips(sequence, frame).every(clip => objectsReady(clip.object.objects, frame - clip.start))) {
       skipPrefetch(controller, frame, "Frame dependencies are incomplete.");
@@ -697,11 +660,18 @@
     if (store.entries.get(entryKey(controller, current)) === live) display(controller, live);
     else if (contextAvailable(viewport.renderer.context)) viewport._render();
     const entry = await pending;
-    if (currentCapture(entry) && valid()) {
-      if (store.put(entryKey(controller, frame), entry)) debug.prefetched += 1;
+    if (!valid()) {
+      if (entry && contextAvailable(viewport.renderer.context)) entry.dispose();
+      return false;
+    }
+    if (currentCapture(entry) && store.put(entryKey(controller, frame), entry)) {
+      controller.prefetchFailures.delete(frame);
+      debug.prefetched += 1;
       return true;
     }
-    if (entry && contextAvailable(viewport.renderer.context)) entry.dispose();
+    const attempts = (controller.prefetchFailures.get(frame) || 0) + 1;
+    controller.prefetchFailures.set(frame, attempts);
+    if (attempts >= FRAME_CAPTURE_ATTEMPTS) skipPrefetch(controller, frame, "Frame capture or storage failed.");
     return false;
   }
 
@@ -710,7 +680,8 @@
     const sampler = global.__zoidiumTemporalParts.sampler;
     const epoch = editSignals.epoch, generation = controller.generation, cheap = cheapKey(viewport), visibility = visibilityEpoch;
     const valid = () => !hidden() && visibility === visibilityEpoch && !disposed && !controller.disposed && !debug.disabled && !debug.prefetchDisabled &&
-      controller.key === key && controller.generation === generation && editSignals.epoch === epoch &&
+      controller.key === key && controller.generation === generation && editSignals.epoch === epoch && !viewport.__zoidiumPlayerPlusPaused &&
+      model.framesCacheable(viewport.editor.project.sequence.length, current, frame) &&
       viewport.editor.playback.speed === 0 && viewport.editor.playback.currentFrame === current &&
       !viewport.renderMode && !viewport.__zoidiumLivePreviewGrid && contextAvailable(viewport.renderer.context) && !!store.effectiveLimit &&
       viewport.__zoidiumPlayerPlusExactEffects !== true &&
@@ -806,27 +777,44 @@
   global.document.addEventListener("visibilitychange", visibilityChanged);
 
   function scheduleIdle(delay = IDLE_MS) {
-    if (hidden() || idleTimer !== null || disposed || debug.disabled || debug.prefetchDisabled || !store.effectiveLimit) return;
+    if (hidden() || idleTimer !== null || disposed || debug.disabled || !store.effectiveLimit) return;
     idleTimer = setTimeout(() => { idleTimer = null; prefetchStep(); }, delay);
   }
 
+  function requestPreparedDraw(controller, key, frame) {
+    const { viewport, redraw } = controller;
+    const runtime = previewRuntime(viewport);
+    if (!redraw?.prepared || redraw.frame !== frame || redraw.epoch !== editSignals.mutationEpoch ||
+        redraw.cheap !== controller.cheap || controller.ready !== key + "\n" + frame ||
+        viewport.lastFrame !== frame || runtime?.previewPending || runtime?.previewNeutral === false ||
+        !contextAvailable(viewport.renderer.context)) return;
+    controller.redraw = null;
+    controller.requestedFrames.add(frame);
+    try { viewport._render(); }
+    catch (error) { console.error("[Zoidium] preview capture draw failed:", error); }
+  }
+
   async function prefetchStep() {
-    if (hidden() || disposed || debug.disabled || debug.prefetchDisabled || !store.effectiveLimit) {
+    if (hidden() || disposed || debug.disabled || !store.effectiveLimit) {
       for (const controller of controllers) if (!controller.prefetching) endVideoQueue(controller);
       return;
     }
+    if (editSignals.gestureActive()) return;
     const quiet = editSignals.quietMs();
     if (quiet < IDLE_MS) { scheduleIdle(IDLE_MS - quiet); return; }
     for (const controller of controllers) {
       if (hidden()) return;
       const viewport = controller.viewport;
+      if (!viewport.editor.project) continue;
       if (plainTimeProject(viewport)) {
         if (!controller.prefetching) disposeSnapshot(controller);
         continue;
       }
-      if (controller.prefetching || controller.disposed || viewport.renderMode || viewport.__zoidiumLivePreviewGrid ||
-          viewport.__zoidiumPlayerPlusExactEffects === true ||
-          viewport.editor.playback.speed !== 0) continue;
+      if (controller.prefetching || controller.disposed || viewport.renderMode || viewport.__zoidiumImmediateOutput ||
+          viewport.__zoidiumLivePreviewGrid ||
+          viewport.__zoidiumPlayerPlusExactEffects === true || viewport.enabled === false ||
+          viewport.editor.history?.operation || viewport.editor.playback.speed !== 0) continue;
+      if (viewport.__zoidiumPlayerPlusPaused) { endVideoQueue(controller); continue; }
       // Draws that ran live left the key unvalidated; validate it now.
       if (currentKey(controller) === LIVE) {
         scheduleIdle(Math.max(50, editSignals.hotWindowMs - quiet));
@@ -834,14 +822,18 @@
       }
       const key = controller.key;
       if (!key || controller.unsupported === key) continue;
-      if (!settle(controller, key)) { scheduleIdle(25); continue; }
+      if (!settle(controller, key)) continue;
       const current = viewport.editor.playback.currentFrame;
       if (controller.snapshot?.videoCurrent !== undefined && controller.snapshot.videoCurrent !== current) endVideoQueue(controller);
+      // A playhead outside the live sequence cannot be cached; do not start.
+      if (!model.cacheableFrame(current, viewport.editor.project.sequence.length)) continue;
       if (!store.entries.has(entryKey(controller, current))) {
+        if (controller.pendingFrames.has(current)) continue;
         const sequence = viewport.editor.project.sequence;
-        if (videoFrames?.eligible(sequence, PZ.zoidium.temporal) &&
-            !controller.prefetchSkipped.has(current) &&
+        if (!debug.prefetchDisabled && videoFrames?.eligible(sequence, PZ.zoidium.temporal) &&
+            viewport.lastFrame === current &&
             videoFrames.inputs(sequence, current, global.__zoidiumTemporalParts.sampler).length) {
+          if (controller.prefetchSkipped.has(current)) continue;
           controller.prefetching = true;
           const visibility = visibilityEpoch;
           try { await fillVideoFrame(controller, key, current); }
@@ -849,10 +841,10 @@
           if (visibility !== visibilityEpoch) scheduleIdle(0);
           controller.videoSlow = (controller.videoSlow || 0) + (debug.videoFillMs > 1000 ? 1 : 0);
           if (store.entries.has(entryKey(controller, current))) scheduleIdle(0);
-        }
+        } else requestPreparedDraw(controller, key, current);
         continue;
       }
-      if (controller.prefetchCost > PREFETCH_SYNC_MS) { endVideoQueue(controller); continue; }
+      if (debug.prefetchDisabled) { endVideoQueue(controller); continue; }
       const sequence = viewport.editor.project.sequence;
       const video = videoFrames?.eligible(sequence, PZ.zoidium.temporal) &&
         (sequence.videoSchedules || []).some(schedule => (schedule.items || []).some(item => item?.media));
@@ -880,8 +872,8 @@
           disposeSnapshot(controller);
         }
       }
-      // Yield to input between frames.
-      scheduleIdle(0);
+      // Give the editor time to respond after a slow private draw.
+      scheduleIdle(controller.prefetchCost > PREFETCH_SYNC_MS ? Math.min(IDLE_MS, controller.prefetchCost) : 0);
       return;
     }
   }
@@ -893,6 +885,7 @@
     reset(controller, "release");
     if (!controller.prefetching) disposeSnapshot(controller);
     viewport.editor.onProjectChanged.unwatch(controller.projectChanged);
+    controller.unwatchMutations?.();
     controller.projectSignal?.unwatch(signal);
     controller.resolution?.unwatch(controller.resized);
     viewport.editor.playback.onSpeedChanged?.unwatch(controller.speedChanged);
@@ -939,22 +932,11 @@
   compositorPrototype.unload = unloadWithOutputFrames;
 
   function usageReason(viewport) {
-    if (approvalsStale) return "Preview cache approvals are stale for this build";
-    if (disposed) return "Preview cache is unavailable";
-    if (!store.limit || debug.disabled) return "Preview caching is disabled";
-    if (store.contextLost) return "The WebGL context was lost";
-    if (!store.effectiveLimit) return "GPU memory is unavailable for this session";
-    if (!viewport) return "Waiting for a preview viewport";
-    if (viewport.__zoidiumPlayerPlusPaused) {
-      const reason = viewport.__zoidiumOutputFrames?.reason;
-      return "Preview drawing is paused" + (reason ? "; " + reason : "");
-    }
-    if (viewport.renderMode || !viewport.options?.widget2dObjects) return "The 3D editing camera is active";
-    if (plainTimeProject(viewport)) return "Time operators use live preview evaluation";
-    const frame = viewport.editor.playback.currentFrame;
-    if (!Number.isInteger(frame) || frame < 0) return "The playhead is not on a cacheable frame";
-    return viewport.__zoidiumOutputFrames?.reason ??
-      (viewport.__zoidiumOutputFrames ? null : "Waiting for a complete preview frame");
+    const deferral = Boolean(viewport) && (viewport.editor?.playback?.speed !== 0 || editSignals.isHot() ||
+      editSignals.gestureActive() || Boolean(viewport.editor?.history?.operation));
+    return model.usageReason({ approvalsStale, disposed, limit: store.limit, disabled: debug.disabled,
+      contextLost: store.contextLost, effectiveLimit: store.effectiveLimit, viewport,
+      plainTime: Boolean(viewport) && plainTimeProject(viewport), deferredReason: DEFERRED_REASON, deferral });
   }
 
   const api = {
@@ -989,6 +971,7 @@
       // The shared edit-signal sources and history hooks stay installed: the
       // temporal input key memo still needs them after the cache goes away.
       editSubscription.unwatch();
+      mutations.dispose();
       if (compositorPrototype.unload === unloadWithOutputFrames) compositorPrototype.unload = originalUnload;
       if (viewportPrototype._render === cachedViewportRender) viewportPrototype._render = originalViewportRender;
       if (viewportPrototype.pickColor === immediatePickColor) viewportPrototype.pickColor = originalPickColor;
