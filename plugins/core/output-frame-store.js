@@ -11,6 +11,57 @@
     return Number.isFinite(number) ? Math.max(0, Math.min(MAX_MIB, Math.floor(number))) : 512;
   }
 
+  // A frame the editor can draw and the preview cache may keep: an integer
+  // inside the sequence. A playhead that rounds past the last frame evaluates
+  // nothing, so its pixels must never be stored or replayed.
+  function cacheableFrame(frame, length) {
+    return Number.isInteger(frame) && frame >= 0 && frame < length;
+  }
+
+  // Why the playhead cannot be cached, or null when it can.
+  function playheadProblem(frame, length) {
+    if (!Number.isInteger(frame) || frame < 0) return "The playhead is not on a cacheable frame";
+    if (!(length > 0)) return "The sequence is empty";
+    return frame < length ? null : "The playhead is past the last frame";
+  }
+
+  // Both frames of an asynchronous job (the one it keeps on screen and the one
+  // it publishes) must stay inside the live sequence, which can shrink while
+  // decoders and the GPU check run.
+  function framesCacheable(length, shown, published) {
+    return cacheableFrame(shown, length) && cacheableFrame(published, length);
+  }
+
+  // The status the settings panel shows. `context` carries the cache's own
+  // gate flags plus the viewport and the two predicates that inspect the
+  // project, so the wording stays in the model and the state stays in the
+  // cache. `deferredReason` marks the validation deferral, which is a pending
+  // state, not a rejection: it is reported only while a full key is really
+  // waiting, and a held rejection always outranks it.
+  function usageReason(context) {
+    const { approvalsStale, disposed, limit, disabled, contextLost, effectiveLimit, viewport,
+      plainTime, deferredReason, deferral } = context;
+    if (approvalsStale) return "Preview cache approvals are stale for this build";
+    if (disposed) return "Preview cache is unavailable";
+    if (!limit || disabled) return "Preview caching is disabled";
+    if (contextLost) return "The WebGL context was lost";
+    if (!effectiveLimit) return "GPU memory is unavailable for this session";
+    if (!viewport) return "Waiting for a preview viewport";
+    const controller = viewport.__zoidiumOutputFrames;
+    const state = controller?.reason;
+    const rejection = controller?.keyReason || (state && state !== deferredReason ? state : null);
+    if (viewport.__zoidiumPlayerPlusPaused) {
+      return "Preview drawing is paused" + (rejection ? "; " + rejection : "");
+    }
+    if (viewport.renderMode || !viewport.options?.widget2dObjects) return "The 3D editing camera is active";
+    if (plainTime) return "Time operators use live preview evaluation";
+    const problem = playheadProblem(viewport.editor.playback.currentFrame,
+      viewport.editor.project.sequence.length);
+    if (problem) return problem;
+    const deferred = state === deferredReason && deferral ? state : null;
+    return rejection ?? deferred ?? (controller ? null : "Waiting for a complete preview frame");
+  }
+
   function frameRanges(entries, owner) {
     const frames = Array.from(entries).filter(entry => entry.owner === owner && Number.isInteger(entry.frame))
       .map(entry => entry.frame).sort((a, b) => a - b);
@@ -265,8 +316,9 @@
     return JSON.stringify(sort(JSON.parse(JSON.stringify(value))));
   }
 
-  const api = { assetCompletion, assetsComplete, decoderComplete, videoPrefetchBlocked, restoreLinkKeys, canonicalJSON,
-    DEFAULT_BYTES, MAX_MIB, MAX_ENTRIES, FrameStore, frameRanges, revisionOf, sizeMiB };
+  const api = { assetCompletion, assetsComplete, cacheableFrame, decoderComplete, videoPrefetchBlocked, restoreLinkKeys,
+    canonicalJSON, framesCacheable, playheadProblem, usageReason, DEFAULT_BYTES, MAX_MIB, MAX_ENTRIES, FrameStore,
+    frameRanges, revisionOf, sizeMiB };
   global.ZoidiumOutputFrameStore = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -23,6 +23,20 @@ function createTracker() {
   }
   return { sample, reset };
 }
+// Stored frame count for the label. Ranges are end-exclusive, and a stale
+// endpoint (a frame stored before the sequence shrank, or one past the ring)
+// must never report more frames than the sequence holds.
+function countCachedFrames(ranges, length) {
+  let count = 0;
+  for (const range of ranges || []) {
+    if (!Array.isArray(range)) continue;
+    const start = Number(range[0]), end = Number(range[1]);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const last = Number.isFinite(length) ? Math.min(end, length) : end;
+    if (last > start) count += last - start;
+  }
+  return count;
+}
 function createMeter(win) {
   const tracker = createTracker();
   let storage;
@@ -50,8 +64,8 @@ function createMeter(win) {
     element.style.top = rect.top + 6 + "px";
     element.style.color = result.notRealtime ? "#ff6060" : "white";
     const ranges = viewport.__zoidiumCachedFrame ? win.ZoidiumFrameCache?.ranges(viewport) || [] : [];
-    const count = ranges.reduce((sum, range) => sum + range[1] - range[0], 0);
     const length = viewport.editor?.project?.sequence?.length;
+    const count = countCachedFrames(ranges, length);
     const cached = viewport.__zoidiumCachedFrame && Number.isFinite(length) ? " · cached " + count + " of " + length : "";
     const text = result.fps.toFixed(2) + " / " + target + " fps" + cached + (result.notRealtime ? " (not realtime)" : "");
     if (element.textContent !== text) element.textContent = text;
