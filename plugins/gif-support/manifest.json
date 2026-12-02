@@ -9,7 +9,7 @@
   "modules": [
     {
       "id": "gif-support",
-      "source": "./plugins/gif-support/gif-support.js?v=7"
+      "source": "./plugins/gif-support/gif-support.js?v=8"
     }
   ]
 }
