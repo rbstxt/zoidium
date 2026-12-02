@@ -43,8 +43,7 @@ function delayLinkParams(props, frame, index, list, base, plainLists, aux) {
     "delay",
     frame,
     base,
-    aux,
-    index
+    aux
   );
   if (!(gated > 0)) return null;
   return {

@@ -4,10 +4,11 @@
 // their undeformed layouts, and the placement each Text's render root needs.
 
 const { LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, state } = require("./expresstext-constants.js");
-const { composeMatrix, identityMatrix, multiplyMatrices, transformPoint } = require("./expresstext-matrix.js");
+const { placementTrackKey } = require("./expresstext-delay-cache.js");
+const { mayUseSharedField } = require("./expresstext-eval.js");
 const { rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
 const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
-const { rawArray } = require("./expresstext-sections.js");
+const { customSections, rawArray } = require("./expresstext-sections.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
 
 const activeUpdates = new WeakMap();
@@ -33,11 +34,9 @@ function expressUpdateOf(container, frame) {
 }
 
 // Ordered Text objects under a container (outliner order, descending
-// through plain Group wrappers): the connected letter run. Texts count
-// wherever they sit — directly under the container or nested in groups.
-// Nested ExpressText+ containers and effector instances have their own scope.
-// Saved/array-like lists normalize via rawArray.
-function containerTexts(container) {
+// through Group wrappers). Nested ExpressText+ containers have their own
+// scope. An inline field can also include texts under legacy effectors.
+function containerTexts(container, includeEffectorTexts = false) {
   const out = [];
   const visited = new Set();
   const walk = (node, depth) => {
@@ -51,7 +50,7 @@ function containerTexts(container) {
     }
     for (const child of kids) {
       if (!child || visited.has(child)) continue;
-      if (child.zoidiumExpressTextObject || child.zoidiumExpressEffector) continue;
+      if (child.zoidiumExpressTextObject || (!includeEffectorTexts && child.zoidiumExpressEffector)) continue;
       if (child.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) continue;
       if (child.font && child.font.font3d && child.properties && "text" in Object(child.properties)) {
         out.push(child);
@@ -112,50 +111,51 @@ function throughParent(parent, child) {
   };
 }
 
-function localMatrixOf(object, frame) {
-  const transform = ownTransformOf(object, frame);
-  // Object transform rows already hold radians: CM3 copies them straight into
-  // THREE's rotation, and the panel's degree display is a scale factor only.
-  return composeMatrix(new Array(16), transform.position, transform.rotation,
-    transform.eulerOrder, transform.scale);
-}
-
-// Ancestors that turn a Text's rendered root: every 3D object up to (and
-// excluding) the ExpressText+ container, matching the walk textWorldOf uses.
-// The container's own transform is shared by all its texts, so it cancels out
-// of relative addressing and is left for the guide to apply once.
-function ancestorChainOf(textObject, frame) {
-  const chain = [];
-  try {
-    let current = getAncestorObject(textObject);
-    for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
-      if (current.zoidiumExpressTextObject === true) break;
-      if (current.zoidiumTextPlusObject === true && !state.PZ?.object3d?.text?.zoidiumTextPlusRendering) break;
-      chain.unshift(current);
-      current = getAncestorObject(current);
-    }
-  } catch (_ancestors) {}
+// Walk from the text out to the owning container. The container's own matrix
+// is common to every text and belongs to the guide, outside the sample space.
+function placementChainOf(text) {
+  const chain = [text];
+  let current = getAncestorObject(text);
+  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
+    if (current.zoidiumExpressTextObject === true) break;
+    chain.push(current);
+    current = getAncestorObject(current);
+  }
   return chain;
 }
 
-// Exact child-to-parent placement of the Text's render root, excluding the
-// container: the same undeformed matrix THREE builds for the rendered glyphs
-// (native rotation order per object, non-uniform scale, T * R * S).
-function textMatrixOf(textObject, frame, chain) {
-  let matrix = localMatrixOf(textObject, frame);
-  const ancestors = chain || ancestorChainOf(textObject, frame);
-  for (const ancestor of ancestors) {
-    matrix = multiplyMatrices(new Array(16), localMatrixOf(ancestor, frame), matrix);
+// Use Three's local matrix composition for both current and historical
+// placement. Premultiplication follows the hierarchy from the text outward.
+function createFieldSampler(text, frame) {
+  const THREE = state.THREE;
+  const chain = placementChainOf(text);
+  const trackKey = placementTrackKey(chain);
+  const scratch = new THREE.Object3D();
+  const point = new THREE.Vector3();
+  const matrices = new Map();
+  function matrixAt(when) {
+    const previous = matrices.get(when);
+    if (previous) return previous;
+    const matrix = new THREE.Matrix4();
+    for (const object of chain) {
+      const { position, rotation, eulerOrder, scale } = ownTransformOf(object, when);
+      scratch.position.set(...position);
+      scratch.rotation.set(...rotation, eulerOrder);
+      scratch.scale.set(...scale);
+      scratch.updateMatrix();
+      matrix.premultiply(scratch.matrix);
+    }
+    if (trackKey !== null && matrices.size < 256) matrices.set(when, matrix);
+    return matrix;
   }
-  return matrix;
-}
-
-// Undeformed container-space position of a letter: its own layout base
-// through the exact transform chain, so placement and rotation order feed the
-// field exactly as they feed the rendered glyph and the guide matrix.
-function fieldBaseOf(base, matrix) {
-  if (!Array.isArray(base)) return null;
-  return transformPoint(matrix, base);
+  return {
+    trackKey,
+    pointAt(base, at = frame) {
+      const when = trackKey === undefined ? frame : at;
+      point.set(...base).applyMatrix4(matrixAt(when));
+      return [point.x, point.y, point.z];
+    },
+  };
 }
 
 // A text's world placement for the render root: its own transform composed
@@ -210,115 +210,33 @@ function letterOrder(total) {
   return Array.from({ length: total }, (_, index) => index);
 }
 
-// Any transform row on this object that can move the letter's undeformed
-// position between frames: keyframes, an animated vector component, or an
-// expression. Static rows mean one captured field sample is exact.
-function placementMoves(object) {
-  const props = (object && object.properties) || {};
-  for (const key of ["position", "rotation", "scale", "eulerOrder", "rotationOrder"]) {
-    const row = props[key];
-    if (!row) continue;
-    try {
-      if (row.expression) return true;
-      if (row.animated === true) return true;
-      const kids = row.objects;
-      if (kids) {
-        for (let i = 0; i < kids.length; i += 1) {
-          const kid = kids[i];
-          if (kid && (kid.expression || kid.animated === true)) return true;
-        }
-      }
-    } catch (_row) {}
+function hasMultipleContributingTexts(texts, frame) {
+  let count = 0;
+  for (const text of texts) {
+    if (layoutLetterCount(text, frame) > 0) count += 1;
+    if (count > 1) return true;
   }
   return false;
 }
 
-function placementSlotAt(placement, index) {
-  if (!Array.isArray(placement)) return null;
-  for (const slot of placement) {
-    if (index >= slot.start && index < slot.start + slot.count) return slot;
+// An inline finite field can reach texts inside legacy effector wrappers.
+// Resolve their membership before any child updates. Keep the existing run
+// rules when the container has no field shared by contributing texts.
+function textsForRun(container, frame, sections = customSections(container)) {
+  if (lettersScopeOf(container, frame) !== LETTERS_SCOPE_PER_TEXT && sections.some(mayUseSharedField)) {
+    const texts = containerTexts(container, true);
+    if (hasMultipleContributingTexts(texts, frame)) return texts;
   }
-  return null;
-}
-
-// One slot per text: the objects whose transforms feed its field point, the
-// glyph bases in layout order, and whether any of those transforms can move.
-function placementOf(text, sizeofText, chain, localBases) {
-  return {
-    text,
-    chain,
-    start: sizeofText.start,
-    count: sizeofText.count,
-    localBases,
-    moves: placementMoves(text) || (chain || []).some(placementMoves),
-  };
-}
-
-function slotLocalBases(entries, count) {
-  const localBases = new Array(count).fill(null);
-  for (const entry of entries || []) {
-    if (entry?.base && entry.index >= 0 && entry.index < count) {
-      localBases[entry.index] = vector3(entry.base, [0, 0, 0]);
-    }
-  }
-  return localBases;
-}
-
-// Field sampler for one run. A run whose text and wrapper transforms never
-// move reuses the captured bases. A run with moving placement reads the exact
-// chain at the requested frame, so a Delay step sees the letter where it
-// actually sat at that step. A bounded per-text memo keeps repeated requests
-// (stage targets, params, the fractional tail) from recomposing the chain.
-function createFieldSampler(connected, frame) {
-  const placement = connected.placement || [];
-  const statics = connected.fieldBases || [];
-  const moving = placement.some((slot) => slot.moves);
-  const memo = new Map();
-  return {
-    moving,
-    at(index, at) {
-      const when = Number.isFinite(at) ? at : frame;
-      if (!moving || when === frame) return statics[index];
-      const slot = placementSlotAt(placement, index);
-      if (!slot) return statics[index];
-      const local = slot.localBases[index - slot.start];
-      if (!Array.isArray(local)) return null;
-      const key = `${slot.start}:${when}`;
-      let matrix = memo.get(key);
-      if (!matrix) {
-        matrix = textMatrixOf(slot.text, when, slot.chain);
-        if (memo.size >= 256) memo.clear();
-        memo.set(key, matrix);
-      }
-      return transformPoint(matrix, local);
-    },
-  };
-}
-
-// Texts that actually produce letters. An empty Text still counts as an
-// object in the outliner but not as a letter source, so it must not turn a
-// visible text's local field space into a shared one.
-function contributingTextCount(texts, frame) {
-  let count = 0;
-  for (const text of texts || []) {
-    const letters = layoutLetterCount(text, frame) ||
-      state.splitStates.get(text)?.entries?.length || 0;
-    if (letters > 0) count += 1;
-  }
-  return count;
+  return containerTexts(container);
 }
 
 // Build the undeformed layout in outliner order. Missing glyphs still
-// occupy a position in the connected run. Two base lists ride the run:
-// `fieldBases` are the exact child-to-parent coordinates used by fields,
-// `bases` are the historical world bases Orbit and Spline read, so their
-// output does not change.
+// occupy a position in the connected run. Orbit and Spline read these world
+// bases. The field sampler uses the local pose directly.
 function collectLetterRun(texts, frame, entriesOf) {
   const bases = [];
-  const fieldBases = [];
   const starts = [];
   const counts = [];
-  const placement = [];
   const byText = new Map();
   let contributing = 0;
   for (const text of texts) {
@@ -326,23 +244,17 @@ function collectLetterRun(texts, frame, entriesOf) {
     const selfStart = bases.length;
     const selfCount = layoutLetterCount(text, frame) || state.splitStates.get(text)?.entries?.length || 0;
     const selfWorld = textWorldOf(text, frame);
-    const chain = ancestorChainOf(text, frame);
-    const matrix = textMatrixOf(text, frame, chain);
     if (selfCount > 0) contributing += 1;
-    byText.set(text, { selfStart, selfCount, selfWorld, matrix });
+    byText.set(text, { selfStart, selfCount, selfWorld });
     starts.push(selfStart);
     counts.push(selfCount);
-    placement.push(placementOf(text, { start: selfStart, count: selfCount }, chain,
-      slotLocalBases(entries, selfCount)));
     for (let index = 0; index < selfCount; index += 1) {
       bases.push(null);
-      fieldBases.push(null);
     }
     for (const entry of entries || []) {
       if (entry?.base && entry.index >= 0 && entry.index < selfCount) {
         const at = selfStart + entry.index;
         bases[at] = worldBaseOf(entry.base, selfWorld);
-        fieldBases[at] = fieldBaseOf(entry.base, matrix);
       }
     }
   }
@@ -359,8 +271,6 @@ function collectLetterRun(texts, frame, entriesOf) {
     starts,
     counts,
     bases,
-    fieldBases,
-    placement,
     fieldAcrossTexts: contributing > 1,
     extent: extentOf(bases),
   };
@@ -375,14 +285,12 @@ function runForText(layout, text, perText, frame) {
   if (!perText) return { ...layout.connected, ...self };
   const { selfStart, selfCount, selfWorld } = self;
   const bases = layout.connected.bases.slice(selfStart, selfStart + selfCount);
-  const fieldBases = layout.connected.fieldBases.slice(selfStart, selfStart + selfCount);
   return {
     total: selfCount,
     order: letterOrder(selfCount),
     starts: [0],
     counts: [selfCount],
     bases,
-    fieldBases,
     // Per text measures its own local space, never the connected run's.
     fieldAcrossTexts: false,
     extent: extentOf(bases),
@@ -393,7 +301,7 @@ function runForText(layout, text, perText, frame) {
 }
 
 function readLetterRun(container, text, entries, frame, sharedEntries, perText) {
-  const texts = text ? containerTexts(container) : [];
+  const texts = text ? textsForRun(container, frame) : [];
   if (text && !texts.includes(text)) texts.push(text);
   const layout = collectLetterRun(texts, frame, current => current === text
     ? entries
@@ -411,7 +319,7 @@ function letterRunFor(container, text, entries, frame, sharedEntries) {
 }
 
 module.exports = {
-  ancestorChainOf, collectLetterRun, containerLetterRun, containerTexts, contributingTextCount,
-  createFieldSampler, expressUpdateOf, fieldBaseOf, layoutLetterCount, letterRunFor, localMatrixOf,
-  ownTransformOf, placementMoves, runForText, textMatrixOf, textWorldOf, throughParent, withExpressUpdate,
+  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf,
+  hasMultipleContributingTexts, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf,
+  throughParent, withExpressUpdate,
 };

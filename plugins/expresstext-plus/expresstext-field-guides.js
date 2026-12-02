@@ -1,10 +1,8 @@
 "use strict";
 
 const { customSections } = require("./expresstext-sections.js");
-const { containerTexts } = require("./expresstext-render.js");
+const { containerTexts, hasMultipleContributingTexts, textsForRun } = require("./expresstext-run.js");
 const { lettersScopeOf } = require("./expresstext-layout.js");
-const { contributingTextCount } = require("./expresstext-run.js");
-const { isLocalField } = require("./expresstext-field-space.js");
 const { LETTERS_SCOPE_PER_TEXT } = require("./expresstext-constants.js");
 const { readProp, readVector } = require("./expresstext-eval.js");
 
@@ -30,9 +28,9 @@ function boxEdges() {
 // space; an inline section draws one box for a run of contributing texts,
 // anchored on the container, and one box per text otherwise.
 function guideAnchors(owner, texts, frame) {
-  if (owner.zoidiumExpressEffector || isLocalField(owner)) return texts;
+  if (owner.zoidiumExpressEffector) return texts;
   if (lettersScopeOf(owner, frame) === LETTERS_SCOPE_PER_TEXT) return texts;
-  return contributingTextCount(texts, frame) > 1 ? [owner] : texts;
+  return hasMultipleContributingTexts(texts, frame) ? [owner] : texts;
 }
 
 function installFieldGuides(PZ, THREE, editor) {
@@ -62,7 +60,7 @@ function installFieldGuides(PZ, THREE, editor) {
         ? [{ kind: owner.zoidiumExpressEffector, props: owner.expressProperties }]
         : customSections(owner);
       const active = sections.filter(section => Number(readProp(section.props, `${section.kind}Field`, frame, 0)) > 0);
-      const texts = containerTexts(owner);
+      const texts = owner.zoidiumExpressEffector ? containerTexts(owner) : textsForRun(owner, frame, sections);
       // Same rule as the renderer: a legacy effector object keeps per-text
       // local guides; an inline section shares one guide with the run.
       const anchors = guideAnchors(owner, texts, frame);

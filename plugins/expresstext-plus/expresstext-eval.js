@@ -2,6 +2,7 @@
 
 // ExpressText+ Per-letter evaluation helpers: property readers and contexts.
 
+const { state } = require("./expresstext-constants.js");
 const { fieldWeight, numberValue, resolveSelection, strengthWeight, vector3 } = require("./expresstext-select.js");
 const { isLocalField } = require("./expresstext-field-space.js");
 const { staticReaders } = require("./expresstext-delay-cache.js");
@@ -39,6 +40,32 @@ function readProp(props, key, frame, fallback) {
 
 function readVector(props, key, frame, fallback) {
   return vector3(readProp(props, key, frame, fallback), fallback);
+}
+
+// Delay can sample a field that is Infinite at the output frame but finite
+// earlier. Only rule it out when the row is known to stay off.
+function mayReadNonzero(props, key, fallback, finiteField = false) {
+  const row = typeof props?.get === "function" ? props.get(key) : props?.[key];
+  const enabled = value => {
+    const n = numberValue(value ?? fallback, fallback);
+    return finiteField ? Math.round(n) > 0 : n !== 0;
+  };
+  if (typeof row?.get !== "function") return enabled(row);
+  if (Object.hasOwn(row, "get") || Object.hasOwn(row, "getClosestKeyframeIndex") || row.expression) return true;
+  const P = state.PZ?.property;
+  const proto = Object.getPrototypeOf(row);
+  if (proto === P?.static?.prototype) return enabled(row.value ?? row.definition?.value);
+  if (proto !== P?.dynamic?.keyframes?.prototype) return true;
+  const keys = row.keyframes;
+  const first = keys[0]?.value;
+  if (first == null) return keys.length > 0 || enabled(row.value ?? row.definition?.value);
+  return enabled(first) || keys.some(key => key.value !== first || (key.tween >> 8) === 1);
+}
+
+function mayUseSharedField({ kind, props }) {
+  return !isLocalField(props) &&
+    mayReadNonzero(props, `${kind}Field`, 0, true) &&
+    mayReadNonzero(props, `${kind}Enable`, 1);
 }
 
 function staticProps(values) {
@@ -84,46 +111,22 @@ function selectedListOrder(selected, list) {
   return list.order.filter((index) => selected.has(index));
 }
 
-// Where a letter sits for field evaluation. The run supplies shared field
-// space for Across texts (a letter's base lifted into the run's own exact
-// coordinates, so one volume ramps over every text). A Delay step passes the
-// step frame, so moving child placement is sampled where the letter actually
-// sat. Per text, a lone text, a legacy effector layer and host harnesses
-// without the array keep the letter's own text-local base.
-function fieldPoint(aux, index, base, at) {
-  if (!aux || aux.localField === true) return base;
-  const sampler = aux.fieldPointAt;
-  if (typeof sampler === "function") {
-    const point = sampler(index, at);
-    return Array.isArray(point) && Number.isFinite(point[0]) ? point : base;
-  }
-  const shared = aux.fieldBases;
-  if (!Array.isArray(shared)) return base;
-  const point = shared[index];
-  return Array.isArray(point) && Number.isFinite(point[0]) ? point : base;
-}
-
-function applyFieldWeight(weight, props, prefix, frame, base, aux, index) {
+function applyFieldWeight(weight, props, prefix, frame, base, aux) {
   if (weight <= 0) return 0;
   const kind = Math.round(numberValue(readProp(props, `${prefix}Field`, frame, 0), 0));
   if (kind === 0) return weight;
+  // Inline finite fields can share container space. Legacy layers always
+  // measure in the text's own space, even when they reach the same letter.
+  const point = kind > 0 && !isLocalField(props) ? aux?.fieldPlacement?.pointAt(base, frame) : base;
   return (
     weight *
     fieldWeight(
       kind,
-      fieldPoint(isLocalField(props) ? localFieldView(aux) : aux, index, base, frame),
+      Number.isFinite(point?.[0]) ? point : base,
       readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]),
       readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100])
     )
   );
-}
-
-// A legacy effector object keeps each text's own field space, so a shared run
-// cannot leak its container coordinates into that layer. The marker lives on
-// the layer's property reader, never in the saved project.
-function localFieldView(aux) {
-  if (!aux || aux.localField === true) return aux;
-  return aux.localView || (aux.localView = { ...aux, localField: true });
 }
 
 function blankControls() {
@@ -143,4 +146,4 @@ function mulScale(target, vector, amount) {
 }
 
 
-module.exports = { addScaled, applyFieldWeight, blankControls, fieldPoint, letterContext, mulScale, readProp, readVector, selectedListOrder, staticProps };
+module.exports = { addScaled, applyFieldWeight, blankControls, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps };

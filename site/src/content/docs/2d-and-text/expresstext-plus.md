@@ -44,8 +44,8 @@ The container's **ExpressText** category exposes two container-wide controls. A 
 The container's **Letters** setting controls how multiple **3D Text** objects under one container are numbered and evaluated:
 
 - **Per text:** Treats each **3D Text** under the container as its own set of letters. The result matches giving each text its own copy of the container with the same effectors. Letter numbering, section **Letters** selections, Formula `id`, `u`, and `count`, **Random** **Sorted** ranks, pivots and centers, fields, **Delay** trails, **Repeater** and **Voronoi** parts, and random draws all evaluate per text.
-- **Across texts:** Numbers letters continuously across every **3D Text** under the container in outliner order, with the first text's letters first. This matches the previous behavior from before the **Letters** setting existed.
-- **Existing projects:** New containers start on **Per text**. Projects saved before the **Letters** setting existed open on **Across texts**, so their output stays unchanged in that mode. A selected **Across texts** run on several texts can change appearance (see **Field space**).
+- **Across texts:** Numbers letters continuously across **3D Text** objects in outliner order.
+- **Default and migration.** New containers default to **Per text**. Projects saved before the **Letters** setting open in **Across texts**. A finite field can change the output of an older project when an **Across texts** run contains two or more texts with letters.
 
 Every effector section shares these controls (except **Delay**, which replaces the stagger rows with channel toggles):
 
@@ -63,8 +63,8 @@ Every effector section shares these controls (except **Delay**, which replaces t
 
 - **Live values:** **Letters** and Formula **Expression** show their current evaluated text even between keyframes.
 - **When Delay appears:** Per-letter **Delay** shifts evaluation time. Static **Plain** transforms and static **Random** ranges produce the same pose at every time; animate their transforms (or set **Animation speed** > `0` in **Random Noise** / **Turbulence**) to see the stagger.
-- **Field space:** A field samples each letter at its undeformed position. In **Across texts**, a run of two or more texts that contain letters measures every letter in the container's undeformed space, so one volume produces one continuous falloff across the whole run. A run with only one such text measures that text in its own space, and an empty **3D Text** does not count. In **Per text**, each text measures in its own space, so every text gets the same falloff on its own letters. The sampled weight therefore depends on each text's glyph layout.
-- **Viewport field guides:** When the container is selected, each non-**Infinite** **Field** draws one wire box per field in the 3D editor in the same undeformed space the evaluation uses (showing bounds for **Box** and **Sphere**, or the reference volume for **Linear**). In **Across texts**, the box sits on the container. In **Per text**, on a run with one text that contains letters, and on a legacy effector object, the box sits on each text. Guides never appear in Preview cache frames or exports.
+- **Field space.** A field samples each letter at its undeformed position. If an **Across texts** run contains two or more texts with letters, an inline field samples in container space. One field then spans the whole run. In **Per text** and in a run with one text that contains letters, each field samples in text-local space. The run counts only **3D Text** objects with letters. Legacy effector objects sample in text-local space. The sampled weight depends on the position of each letter.
+- **Viewport field guides.** When the container or a legacy effector object is selected, each non-**Infinite** field appears as a wire box in the 3D editor. The box shows the bounds for **Box** and **Sphere**, or the reference volume for **Linear**. If an **Across texts** run contains two or more texts with letters, the inline field guide anchors the box on the container. In **Per text**, in a run with one text that contains letters, and for a legacy effector object, the guide anchors the box on each text. Guides appear only in the 3D editor viewport.
 
 ## Shake
 

@@ -119,29 +119,30 @@ see Letters scope below for how Per text counts them).
   `voronoi-1` trails the chunks of the first Voronoi section (every
   section kind answers `kind-N` tokens: `plain-2`, `shake-1`, ...).
 
-Every XYZ effector has independent position, rotation (degrees) and
-scale plus a Character/Text pivot. Ancestor effectors evaluate
-outermost first; Delay layers trail every effector of the stack; the
-container owns tracking plus the shared rotation order. The container's
-Letters scope picks whether every text under it is its own letter set
-(Per text: numbering, selections, id/u/count, ranks, centers and the
-Random draws resolve inside each text, exactly as if each text sat
-alone under a copy of the container) or all texts form one continuous
-run (Across texts: first text's letters first). Fields sample in the
-container's undeformed space only when the run has two or more texts
-that contain letters: one volume then ramps over the whole run. A run
-with a single contributing text, and every text in Per text, measures
-its own local space; an empty text does not count. Texts may sit
-directly under the container or inside Groups; each text keeps its own
-placement, composed through any Group wrappers, and its native rotation
-order. New containers default to Per text; projects saved before the
-scope keep Across texts, where a run on several texts can change
-appearance. A legacy effector object keeps local space per text.
+Every XYZ effector has independent position, rotation in degrees, and scale.
+**Shake**, **Plain**, and **Random** also offer **Pivot** options of
+**Character** and **Text**. Ancestor effectors evaluate outermost first.
+**Delay** layers trail the stack's motion. The container owns letter tracking
+and **Rotation order**.
 
-A non-Infinite field draws one wire box per field, in the same
-undeformed space the evaluation uses. In Across texts the box sits on
-the container. In Per text, on a run with one contributing text, and on
-a legacy effector object, the box sits on each text.
+In **Per text**, each text has its own letter numbering, selections, Formula
+variables, ranks, centers, and **Random** draws. In **Across texts**, the
+container numbers letters continuously in outliner order. New containers
+default to **Per text**. Projects saved before the **Letters** setting open
+in **Across texts**. A finite field can change the output of an older
+project when an **Across texts** run contains two or more texts with letters.
+
+If an **Across texts** run contains two or more texts with letters, an inline
+field samples in undeformed container space. Each text keeps its position,
+scale, and native **Rotation order** through any parent Groups. In
+**Per text** and in a run with one text that contains letters, fields sample
+in text-local space. The run counts only texts with letters.
+Legacy effector objects sample in text-local space.
+
+Each non-**Infinite** field draws a wire box in the space the field samples.
+If an **Across texts** run contains two or more texts with letters, the inline field guide anchors the box on the container.
+In **Per text**, in a run with one text that contains letters, and for a
+legacy effector object, the guide anchors the box on each text.
 
 ## Bouncing text, the C4D way
 

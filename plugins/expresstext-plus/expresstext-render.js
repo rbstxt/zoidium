@@ -5,12 +5,12 @@
 const { MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, REPEATER_MAX_COPIES, LETTERS_SCOPE_PER_TEXT, state } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue } = require("./expresstext-select.js");
 const { hashLattice } = require("./expresstext-random.js");
-const { applyFieldWeight, letterContext, readProp, readVector } = require("./expresstext-eval.js");
+const { applyFieldWeight, letterContext, mayUseSharedField, readProp, readVector } = require("./expresstext-eval.js");
 const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.js");
 const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
-const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textMatrixOf, textWorldOf, throughParent } = require("./expresstext-run.js");
+const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf, throughParent } = require("./expresstext-run.js");
 
 function getSplitState(textObject) {
   let splitState = state.splitStates.get(textObject);
@@ -563,7 +563,7 @@ function prepareExpressRendering(textObject, splitState, { repeaters, voronoi: v
 // update, so live layout and outliner edits are seen on the next draw.
 function prepareExpressRun(container, textObject, frame, ownEntries) {
   const record = expressUpdateOf(container, frame) || { frame, plans: new Map(), prepared: new Map() };
-  const texts = record.texts || (record.texts = containerTexts(container));
+  const texts = record.texts || (record.texts = textsForRun(container, frame));
   if (!texts.includes(textObject)) texts.push(textObject);
   const textPlus = state.PZ?.object3d?.text?.zoidiumTextPlusRendering;
   const prepare = (text) => {
@@ -624,19 +624,15 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     bases: run.bases,
     selfWorld: run.selfWorld,
   };
-  // Across texts measures fields in the run's exact shared space: its field
-  // bases are the container's undeformed coordinates through every Group and
-  // native rotation order, so one Linear/Box/Sphere volume ramps over every
-  // text. Per text and a lone text keep each letter's local base. Orbit and
-  // Spline keep reading `bases`, so their output does not change.
   if (run.fieldAcrossTexts) {
-    aux.fieldBases = run.fieldBases;
-    // Delay steps sample stage targets at earlier frames. When a child or a
-    // Group can move, the sampler reads the exact placement at that step
-    // instead of reusing the output frame's point.
-    const sampler = createFieldSampler(run);
-    aux.fieldPointAt = (index, at) => sampler.at(index, at);
-    aux.fieldMoving = sampler.moving;
+    const fields = stack.filter(mayUseSharedField);
+    if (fields.length) {
+      aux.fieldPlacement = createFieldSampler(textObject, frame);
+      // Geometry effectors apply their fields outside the Delay simulation.
+      if (fields.some(layer => layer.kind !== "repeater" && layer.kind !== "voronoi")) {
+        aux.delayFieldPlacement = aux.fieldPlacement;
+      }
+    }
   }
   return {
     globalList,
@@ -702,7 +698,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
       }
       const ctx = letterContext(spec.layer.props, "repeater", frame, globalIndex, globalList, plainLists);
       const w = isLetterSelected(ctx.selected, globalIndex)
-        ? applyFieldWeight(ctx.strength, spec.layer.props, "repeater", frame, entry.base, aux, globalIndex)
+        ? applyFieldWeight(ctx.strength, spec.layer.props, "repeater", frame, entry.base, aux)
         : 0;
       if (!(w > 0)) {
         node.visible = false;
@@ -740,7 +736,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
         if (!numberValue(readProp(layer.props, "voronoiEnable", frame, 1), 1)) continue;
         const ctx = letterContext(layer.props, "voronoi", frame, globalIndex, globalList, plainLists);
         if (!isLetterSelected(ctx.selected, globalIndex)) continue;
-        const w = applyFieldWeight(ctx.strength, layer.props, "voronoi", frame, entry.base, aux, globalIndex);
+        const w = applyFieldWeight(ctx.strength, layer.props, "voronoi", frame, entry.base, aux);
         if (!(w > 0)) continue;
         const local = frame - ctx.delay;
         explode += numberValue(readProp(layer.props, "voronoiExplode", local, 0), 0) * w;
