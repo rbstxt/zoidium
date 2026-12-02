@@ -14,11 +14,21 @@ function input(h, type, event) {
   h.events.get(type)({ type, ...event });
 }
 
-for (const [field, change, withKey = true] of [
+for (const [field, change, notify = (_first, second, channel) => channel.onKeyframeChanged.update(second)] of [
   ["value", (_first, second) => { second.value = 200; }],
   ["time", (_first, second) => { second.frame = 20; }],
   ["tween", (_first, second) => { second.tween = 0; }],
-  ["control points", first => { first.controlPoints[1][1] = 50; }, false],
+  ["control points", first => { first.controlPoints[1][1] = 50; },
+    (_first, _second, channel) => channel.onKeyframeChanged.update()],
+  ["move", (_first, second) => { second.frame = 20; },
+    (_first, second, channel) => channel.onKeyframeMoved.update({ oldFrame: 10, newFrame: 20 }, second)],
+  ["creation", (_first, _second, channel) => { Array.prototype.splice.call(channel.keyframes, 1, 0,
+    Object.assign(new channel.keyframes.type(90, 5), { parent: channel.keyframes })); },
+    (_first, _second, channel) => channel.onKeyframeCreated.update(channel.keyframes[1], 1)],
+  ["deletion", (_first, _second, channel) => { Array.prototype.pop.call(channel.keyframes); },
+    (_first, second, channel) => channel.onKeyframeDeleted.update(second)],
+  ["list changes", (_first, second) => { second.value = 200; },
+    (_first, _second, channel) => channel.keyframes.onListChanged.update()],
 ]) {
   test("a native notification about keyframe " + field + " invalidates the pixels before Space", {
     skip: !hasNative && "the CM3 resource cache is not staged",
@@ -41,8 +51,8 @@ for (const [field, change, withKey = true] of [
     assert.equal(h.viewport.__zoidiumCachedFrame, true);
     const original = h.viewport.renderer.pixel;
 
-    change(first, second);
-    channel.onKeyframeChanged.update(...(withKey ? [second] : []));
+    change(first, second, channel);
+    notify(first, second, channel);
     input(h, "keydown", { key: " ", target: h.document.body });
     playback.speed = 1;
     const validations = h.api.debug.validations;
@@ -195,7 +205,7 @@ test("a changed key cancels pending prefetch and gives the new key its own retri
   assert.deepEqual(h.counts.privateFrames, [1, 1, 1, 1, 2]);
 });
 
-for (const action of ["viewport Space", "Play click", "ruler scrub", "Play click from an editable control"]) {
+for (const action of ["viewport Space", "Play Enter", "Play click", "ruler scrub", "Play click from an editable control"]) {
   test(action + " respects the focus change when validating retained frames", async t => {
     const h = harness();
     t.after(() => h.api.dispose());
@@ -206,13 +216,19 @@ for (const action of ["viewport Space", "Play click", "ruler scrub", "Play click
     const panel = { pz_panel: h.viewport };
     const timeline = { pz_panel: new h.PZ.ui.timeline() };
     const ruler = { parentElement: timeline };
-    const button = { cmd: { observable: playback.onSpeedChanged, key: " " } };
+    const button = { tagName: "BUTTON", cmd: { observable: playback.onSpeedChanged, key: " " } };
     h.editSignals.markPlaybackControl(ruler);
     const hits = h.api.debug.hits, validations = h.api.debug.validations;
     if (action === "viewport Space") {
       input(h, "keydown", { key: " ", target: panel });
       playback.speed = 1;
       input(h, "keyup", { key: " ", target: panel });
+    } else if (action === "Play Enter") {
+      input(h, "keydown", { key: "Enter", target: button });
+      input(h, "click", { target: button });
+      playback.speed = 1;
+      playback.onSpeedChanged.update();
+      input(h, "keyup", { key: "Enter", target: button });
     } else {
       const scrub = action === "ruler scrub";
       const editable = action.endsWith("editable control");
@@ -231,5 +247,163 @@ for (const action of ["viewport Space", "Play click", "ruler scrub", "Play click
     h.viewport._render();
     assert.equal(h.api.debug.hits - hits, action.endsWith("editable control") ? 0 : 1);
     assert.equal(h.api.debug.validations - validations, 0);
+  });
+}
+
+for (const outcome of ["resolve", "reject", "abort"]) {
+  test("playback captures resume safely after obsolete preparation can " + outcome, async t => {
+    const h = harness();
+    t.after(() => h.api.dispose());
+    h.api.debug.prefetchDisabled = true;
+    const gate = deferred(), started = [];
+    let preparedFrame;
+    h.project.sequence.object.objects.push({ prepare(frame, { signal }) {
+      started.push(frame);
+      if (frame !== 0) { preparedFrame = frame; return; }
+      if (outcome === "abort") {
+        signal?.addEventListener("abort", () => gate.reject(signal.reason), { once: true });
+      }
+      return gate.promise.then(() => { preparedFrame = frame; });
+    } });
+    h.viewport.renderPixel = () => preparedFrame;
+    h.viewport._render(); await flush(); await h.idle();
+    assert.deepEqual(started, [0]);
+
+    const playback = h.viewport.editor.playback;
+    playback.currentFrame = 1;
+    playback.speed = 1;
+    playback.onSpeedChanged.update();
+    h.viewport._render(); await flush();
+    if (outcome === "resolve") gate.resolve();
+    if (outcome === "reject") gate.reject(new Error("preparation failed"));
+    await flush();
+    assert.equal(h.api.debug.entries, 0, "a draw made before readiness must not be stored");
+
+    for (let frame = 2; frame < 5; frame++) {
+      playback.currentFrame = frame;
+      h.viewport._render(); await flush();
+    }
+    assert.deepEqual(started, [0, 2, 3, 4]);
+    assert.equal(h.api.debug.entries, 3);
+    for (let frame = 2; frame < 5; frame++) {
+      playback.currentFrame = frame;
+      h.viewport._render();
+      assert.equal(h.viewport.__zoidiumCachedFrame, true);
+      assert.equal(h.viewport.renderer.pixel, frame);
+    }
+  });
+}
+
+test("Pause drawing prevents the remaining objects from preparing", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  const gate = deferred(), started = [];
+  h.project.sequence.object.objects.push(
+    { prepare() { started.push("first"); return gate.promise; } },
+    { prepare() { started.push("second"); } },
+  );
+  h.viewport._render(); await flush(); await h.idle();
+  h.viewport.__zoidiumPlayerPlusPaused = true;
+  gate.resolve(); await flush(); await h.idle();
+  assert.deepEqual(started, ["first"]);
+  assert.equal(h.api.debug.stores, 0);
+});
+
+test("a failed automatic copy from a queued temporal draw retries", async t => {
+  const h = harness({ manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  h.viewport.draws = false;
+  h.viewport._render(); await flush(); await h.idle();
+  assert.equal(h.counts.live, 2);
+  const request = h.api.previewCaptureRequest?.(h.viewport, 0);
+
+  h.viewport.lastFrame = 0;
+  h.viewport.renderer.pixel = 128;
+  h.viewport.renderer.context.copyError = 1282;
+  h.api.capturePreview(h.viewport, 0, request);
+  h.check(); await flush();
+  assert.equal(h.api.debug.entries, 0);
+
+  h.viewport.draws = true;
+  h.viewport.renderPixel = () => 128;
+  await h.idle(); h.check(); await flush();
+  assert.equal(h.counts.copies, 2);
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, true);
+  assert.equal(h.viewport.renderer.pixel, 128);
+});
+
+test("a queued temporal draw from a cleared generation cannot complete the new request", async t => {
+  const h = harness({ manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  h.viewport.draws = false;
+  h.viewport._render(); await flush(); await h.idle();
+  const old = h.api.previewCaptureRequest?.(h.viewport, 0);
+  h.api.clear();
+  await h.idle();
+  const current = h.api.previewCaptureRequest?.(h.viewport, 0);
+
+  h.api.capturePreview(h.viewport, 0, old);
+  h.check(); await flush();
+  assert.equal(h.counts.copies ?? 0, 0);
+  h.api.capturePreview(h.viewport, 0, current);
+  h.check(); await flush();
+  assert.equal(h.api.debug.entries, 1);
+});
+
+test("activity can cancel automatic copies without using their failure allowance", async t => {
+  const h = harness({ manualChecks: true });
+  t.after(() => h.api.dispose());
+  h.api.debug.prefetchDisabled = true;
+  h.viewport._render(); await flush();
+  const epoch = h.editSignals.mutationEpoch;
+  for (let i = 0; i < 2; i++) {
+    await h.idle();
+    assert.equal(h.api.debug.pendingFrames, 1);
+    input(h, "pointerdown", { target: h.document.body, buttons: 1, pointerId: 1 });
+    input(h, "pointerup", { target: h.document.body, buttons: 0, pointerId: 1 });
+    h.cool(); h.check(); await flush();
+    assert.equal(h.api.debug.entries, 0);
+  }
+  assert.equal(h.editSignals.mutationEpoch, epoch);
+
+  for (let i = 0; i < 2; i++) {
+    h.viewport.renderer.context.copyError = 1282;
+    await h.idle();
+    assert.equal(h.api.debug.pendingFrames, 1);
+    h.check(); await flush();
+  }
+  await h.idle();
+  assert.equal(h.counts.copies, 4);
+  assert.equal(h.api.debug.entries, 0);
+  assert.equal(h.timers.size, 0);
+});
+
+for (const interruption of ["lostpointercapture", "pointermove"]) {
+  test(interruption + " ends a gesture and lets preview verification finish", async t => {
+    const h = harness({ manualChecks: true });
+    t.after(() => h.api.dispose());
+    h.api.debug.prefetchDisabled = true;
+    await h.warm();
+    assert.equal(h.api.debug.pendingFrames, 1);
+    const panel = { pz_panel: h.viewport };
+    const timeline = { pz_panel: new h.PZ.ui.timeline() };
+    const ruler = { parentElement: timeline };
+    h.editSignals.markPlaybackControl(ruler);
+    input(h, "pointerdown", { target: ruler, buttons: 1, pointerId: 1 });
+    input(h, "blur", { target: panel, relatedTarget: timeline });
+    h.cool(); h.check(); await flush();
+    assert.equal(h.api.debug.pendingFrames, 1, "verification waits while a gesture is active");
+    h.events.get(interruption)?.({ type: interruption, pointerId: 1,
+      target: interruption === "pointermove" ? panel : ruler, buttons: interruption === "pointermove" ? 0 : 1 });
+    h.cool(); h.check(); await flush();
+    await h.idle(); h.check(); await flush();
+    assert.equal(h.editSignals.gestureActive(), false);
+    assert.equal(h.api.debug.pendingFrames, 0);
+    assert.equal(h.api.debug.entries, 1);
+    assert.equal(h.checks.size, 0);
   });
 }
