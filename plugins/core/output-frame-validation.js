@@ -138,6 +138,13 @@
   }
 
   function createValidation({ model, editSignals, identity, approvedPlugins, debug, observe }) {
+    function drawsProjectSequence(viewport) {
+      const { project, sequence } = viewport.editor;
+      const composited = viewport.compositor._sequence;
+      return (sequence === undefined || sequence === project.sequence) &&
+        (composited === undefined || composited === project.sequence);
+    }
+
     // Cheap state that can change without an edit: asset replacement and
     // loading, fonts, plugin activation, drawing-buffer size and render settings.
     function cheapKey(viewport) {
@@ -145,7 +152,7 @@
       const gl = viewport.renderer.context;
       const renderer = viewport.renderer;
       return JSON.stringify([
-        identity(project), identity(project.sequence),
+        identity(project), identity(project.sequence), drawsProjectSequence(viewport),
         // Font and image loading finishes without an edit signal.
         Object.entries(project.assets?.list || {}).map(([id, asset]) =>
           [id, identity(asset), identity(asset.file), asset.url, asset.sha256, asset.size, asset.filename,
@@ -166,6 +173,10 @@
     function fullKey(controller) {
       const viewport = controller.viewport;
       controller.keyReason = null;
+      if (!drawsProjectSequence(viewport)) {
+        controller.keyReason = "The viewport is drawing a different sequence";
+        return null;
+      }
       const plugins = global.PZ?.zoidium?.getDebugPlugins?.();
       // Registration can still change shared factories while any plugin loads.
       // Failed plugins need the serialized requirements check in revisionOf().

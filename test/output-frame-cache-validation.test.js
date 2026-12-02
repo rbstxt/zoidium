@@ -112,6 +112,25 @@ test("a native static property notification invalidates the cached pixel", {
   assert.equal(h.viewport.renderer.pixel, 75);
 });
 
+test("the viewport draws live after the editor switches to a different sequence", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  const editor = h.viewport.editor;
+  editor.sequence = h.project.sequence;
+  editor.sequence.value = 50;
+  h.viewport.renderPixel = () => editor.sequence.value;
+  await h.warm(); h.cool();
+
+  // Native onSequenceChanged installs the new sequence on the compositor.
+  editor.sequence = { value: 75, videoTracks: [] };
+  h.viewport.compositor._sequence = editor.sequence;
+  editor.playback.speed = 1;
+  h.viewport._render(); await flush();
+  assert.equal(h.viewport.__zoidiumCachedFrame, false);
+  assert.equal(h.viewport.renderer.pixel, 75);
+  assert.equal(h.api.debug.entries, 0);
+});
+
 test("obsolete asynchronous preparation cannot be stored under the new frame", async t => {
   const h = harness();
   t.after(() => h.api.dispose());
