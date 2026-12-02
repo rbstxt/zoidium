@@ -315,9 +315,9 @@ function dropGeneration(fingerprint) {
   for (const partition of gen.partitions.values()) cachedLetters -= partition.letters.size;
 }
 
-// A partition holds one text's letters inside a generation. Letters from
-// older runs of the same text are evicted first, so the LRU order inside
-// one partition is oldest-partition to newest-partition.
+// A partition holds one Text's letters inside one generation. The owner map
+// is small (one entry per Text in the run), so a new owner past the cap
+// drops the least recently used text, which ages out its letters with it.
 function partitionFor(gen, owner) {
   let partition = gen.partitions.get(owner);
   if (partition) {
