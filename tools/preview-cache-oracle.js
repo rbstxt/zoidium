@@ -37,6 +37,7 @@ async function run(options, test) {
   let runtime, server, browser, locked = false;
   try {
     if (lock) { await acquire(lock); locked = true; }
+    if (options.oracle) execFileSync(process.execPath, [path.join(approvals.root, "tools/build-plugin-bundles.js"), "--check"], { stdio: "inherit" });
     runtime = await prepareRuntimeStage();
     options.onStage?.(runtime.root);
     server = http.createServer((request, response) => handler(request, response, {
@@ -93,13 +94,8 @@ async function main() {
   if (!profile || !reportPath) throw new Error("Use --profile=<directory> --report=<file> [--write] [--filter=<text>]");
   const filter = option("--filter");
   if (args.includes("--write") && filter) throw new Error("Filtered runs cannot write approvals");
-  execFileSync(process.execPath, [path.join(approvals.root, "tools/build-plugin-bundles.js"), "--check"], { stdio: "inherit" });
   const current = approvals.versions();
   const candidates = Object.fromEntries(Object.entries(current).map(([id, version]) => [id, { version }]));
-  // The nested Layer Input fixture exercises Precomp+ under a temporary gate.
-  // It does not add Precomp+ to the generated approval receipt.
-  candidates["precomp-plus"] = { version: String(JSON.parse(fs.readFileSync(
-    path.join(approvals.root, "plugins/precomp-plus/manifest.json"), "utf8")).version) };
   const report = { schemaVersion: 1, fingerprint: approvals.fingerprint(), plugins: {}, excluded: {}, cases: [], failures: [] };
   const all = fixtures();
   let matrix = all.filter(fixture => !filter || (fixture.plugin + "/" + fixture.name).includes(filter));

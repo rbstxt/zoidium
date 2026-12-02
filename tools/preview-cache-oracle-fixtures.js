@@ -268,7 +268,7 @@ function fixtures() {
       /echo|smartmotionblur|timedisplacement|ccwidetime|timedifference|Shake|Delay|Particular|Form|Plexus/.test(fixture.name));
   }
   add(native.id, "unrelated-bundle-error", project(), {
-    bundleFailure: "easing-plus", prefetch: true, requirePrefetch: true,
+    bundleFailure: "gif-support", prefetch: true, requirePrefetch: true,
   });
   const video = project();
   video.assets["oracle-video"] = { sha256: "oracle-video", source: 1, filename: "oracle-video.webm" };
@@ -278,6 +278,8 @@ function fixtures() {
   add(native.id, "video-outside-prefetch-window", video, {
     syntheticVideo: true, prefetch: true, requirePrefetch: true,
   });
+  const addRenderFixture = (plugin, name, data, extra) => add(plugin, name, data, { requiredPlugin: plugin, ...extra });
+  require("./preview-cache-render-fixtures")({ add: addRenderFixture, box, camera, copy, manifest, project, scalar, vector });
   return result;
 }
 
@@ -290,7 +292,7 @@ async function compareFixture(fixture) {
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   let videoBlob = null, pluginError = null;
   const imageBlobs = {};
-  if (fixture.imageEdit) {
+  if (fixture.imageEdit || fixture.syntheticImage) {
     const canvas = document.createElement("canvas");
     canvas.width = 64; canvas.height = 64;
     const context = canvas.getContext("2d");
@@ -299,7 +301,7 @@ async function compareFixture(fixture) {
         context.fillStyle = ((x + y) / 8 % 2 === 0) !== inverse ? "#ffffff" : "#101020";
         context.fillRect(x, y, 8, 8);
       }
-      imageBlobs[id] = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      if (fixture.data.assets[id]) imageBlobs[id] = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
     }
   }
   if (fixture.bundleFailure) {
@@ -343,6 +345,9 @@ async function compareFixture(fixture) {
     const data = JSON.parse(JSON.stringify(fixture.data));
     if (videoBlob) for (const id of ["oracle-video", "oracle-video-2"]) if (data.assets[id]) data.assets[id].file = videoBlob;
     for (const [id, blob] of Object.entries(imageBlobs)) data.assets[id].file = blob;
+    if (fixture.fontBytes) data.assets["oracle-font"].file = new Blob([
+      Uint8Array.from(atob(fixture.fontBytes), character => character.charCodeAt(0)),
+    ], { type: "font/ttf" });
     project.load(data);
     editor.project = project;
     await project._zoidiumPluginActivationPending;
@@ -360,6 +365,10 @@ async function compareFixture(fixture) {
     const requirements = JSON.parse(JSON.stringify(editor.project)).plugins || [];
     if (fixture.requiredPlugin && !requirements.some(item => item.id === fixture.requiredPlugin)) {
       throw new Error("Fixture does not require its plugin: " + JSON.stringify(requirements));
+    }
+    if (fixture.crossingBezier) {
+      const property = project.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects[0];
+      if (PZ.tween.correctCurve(...property.keyframes) !== 1) throw new Error("Easing+ crossing handles were not preserved");
     }
     if (pluginError && requirements.some(item => item.id === pluginError.id)) throw new Error("Failed plugin is required");
     if (fixture.syntheticVideo && !fixture.combined && !project.sequence.videoSchedules.some(schedule =>
@@ -429,7 +438,7 @@ async function compareFixture(fixture) {
     throw new Error("Expected cache hit at " + frame + ": " + cache.usage().reason + " " + JSON.stringify({ entries: cache.usage().entries, skipped: cache.debug.videoSkipped, error: cache.debug.videoError, resets: cache.debug.resets }));
   }
   const blockReason = "An expression may keep values between frames, so this project is not cached";
-  async function assertRejected() {
+  async function assertRejected(reason = blockReason) {
     cache.debug.disabled = false;
     const hits = cache.debug.hits, stores = cache.debug.stores;
     for (const frame of [11, 37, 11]) {
@@ -439,7 +448,7 @@ async function compareFixture(fixture) {
       editor.mainViewport.lastFrame = NaN;
       editor.mainViewport._render();
       if (editor.mainViewport.lastFrame !== frame) throw new Error("Rejected frame did not draw live");
-      if (!cache.usage().reason?.split("; ").includes(blockReason)) throw new Error("Unexpected rejection: " + cache.usage().reason);
+      if (!cache.usage().reason?.split("; ").includes(reason)) throw new Error("Unexpected rejection: " + cache.usage().reason);
     }
     if (cache.debug.hits !== hits || cache.debug.stores !== stores) {
       throw new Error("Rejected frames did not remain live");
@@ -496,6 +505,10 @@ async function compareFixture(fixture) {
   for (const frame of frames) {
     equal(references.get(frame), await draw(frame, false), "history vs fresh " + frame);
     checks.push("history-" + frame);
+  }
+  if (fixture.rejectReason) {
+    await assertRejected(fixture.rejectReason);
+    checks.push("live-only-rejection");
   }
   if (fixture.expressionEdit) {
     const property = editor.project.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects[0];
@@ -702,8 +715,11 @@ async function compareFixture(fixture) {
   const referenceDigests = [];
   for (const [frame, bytes] of references) referenceDigests.push([frame,
     Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("")]);
+  if (fixture.animatedOutput && !fixture.full && new Set(referenceDigests.map(([, digest]) => digest)).size < 2) {
+    throw new Error("Fixture output does not change across frames");
+  }
   if (cache.debug.keyMismatches !== mismatches) throw new Error("Project key changed without invalidation");
-  if (fixture.liveOnly && cache.debug.entries !== 0) throw new Error("Plain time operator unexpectedly retained frames");
+  if (fixture.liveOnly && cache.debug.entries !== 0) throw new Error("Live-only fixture unexpectedly retained frames");
   const colorsOf = bytes => {
     const values = new Set();
     for (let i = 0; i < bytes.length; i += 4) values.add(bytes.slice(i, i + 4).join(","));
@@ -719,7 +735,7 @@ async function compareFixture(fixture) {
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", sample)), b => b.toString(16).padStart(2, "0")).join("");
   const colors = colorsOf(sample);
   if (colors < 2) throw new Error("Fixture has no visible content");
-  return { checks: checks.length, warmPasses, prefetch, prefetchFrame, privateVideos,
+  return { checks: checks.length, warmPasses, prefetch, prefetchFrame, privateVideos, rejection: fixture.rejectReason,
     pluginError: pluginError && { id: pluginError.id, phase: pluginError.phase, activationStarted: pluginError.activationStarted },
     referenceDigests, bytes: sample.length, colors, digest,
     entries: cache.debug.entries, liveOnly: !!fixture.liveOnly };

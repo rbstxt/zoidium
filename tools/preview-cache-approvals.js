@@ -5,7 +5,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const root = path.resolve(__dirname, "..");
 const approvalPath = "plugins/core/output-frame-approvals.js";
-const candidates = ["native-fx", "ccfx-shader-pack", "text-plus", "repeater", "effector-plus", "trapcode-suite", "optical-flares", "expresstext-plus", "shader-plus", "camera-plus", "layer-input", "expressions-plus"];
+const candidates = ["native-fx", "ccfx-shader-pack", "text-plus", "repeater", "effector-plus", "trapcode-suite", "optical-flares", "expresstext-plus", "shader-plus", "camera-plus", "layer-input", "expressions-plus",
+  "material-plus", "shape-plus", "geometry-plus", "easing-plus", "precomp-plus", "sglow-hq-v2-preview"];
 
 function filesBelow(folder) {
   // Dotfiles such as .DS_Store are local clutter, never runtime sources.
@@ -33,7 +34,8 @@ function fingerprint(directory = root) {
       !/(^|\/)(bundle\.json|registry\.json|README[^/]*|LICENSE[^/]*)$/i.test(file))
     .sort();
   for (const file of files) hash.update(file + "\0").update(fs.readFileSync(path.join(directory, file))).update("\0");
-  for (const file of ["tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-approvals.js"]) {
+  for (const file of ["tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-render-fixtures.js",
+    "tools/preview-cache-approvals.js", "test/fixtures/shape-text/RobotoFlex-subset.ttf"]) {
     hash.update(file + "\0").update(fs.readFileSync(path.join(directory, file))).update("\0");
   }
   const config = fs.readFileSync(path.join(directory, "zoidium/runtime-config.js"), "utf8")
