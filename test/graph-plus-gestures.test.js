@@ -2,6 +2,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { host, fixture, editorFor } = require("./helpers/editor-identity-host.cjs");
+function recordCacheTouches(t) {
+  const touches = [];
+  globalThis.ZoidiumFrameCache = { touch: reason => touches.push(reason) };
+  t.after(() => { delete globalThis.ZoidiumFrameCache; });
+  return touches;
+}
 function setup(pointerDrag) {
   const { PZ } = host();
   const { project, layer } = fixture({ PZ });
@@ -57,7 +63,8 @@ test("double-click handle reset uses one undo step",()=>{
  assert.equal(JSON.stringify(s.property.keyframes[0].controlPoints),'[[-10,0],[10,0]]');
  s.editor.history.undo();assert.equal(JSON.stringify(s.project),before);
 });
-test("key value drags change only selected axes and share a delta across normalized axes",()=>{
+test("key value drags change only selected axes and share a delta across normalized axes", t => {
+ const touches = recordCacheTouches(t);
  for(const grouped of [false,true]){
   const s=setup(),{graph,property,editor}=s;
   const props=Array.from(property.parent.parent.objects);
@@ -74,7 +81,9 @@ test("key value drags change only selected axes and share a delta across normali
   graph.snapFrame=x=>Math.round(x);graph.updateLegend=()=>{};
   PZ.ui.graph.prototype.attachKeyframeHandlers.call(graph,keys[1]);
   const before=JSON.stringify(s.project),values=props.map(p=>p.keyframes[0].value);
-  keys[1]._g2down(s.event());move(s.event({clientY:-10,ctrlKey:true}));up(s.event());
+  keys[1]._g2down(s.event());move(s.event({clientY:-10,ctrlKey:true}));
+  assert.deepEqual(touches.splice(0), ["graph-plus-keyframe-drag"]);
+  up(s.event());
   assert.deepEqual(props.map((p,i)=>p.keyframes[0].value-values[i]),grouped?[1000,1000]:[0,1000]);
   assert.equal(editor.history.undoStack.length,1);
   editor.history.undo();assert.equal(JSON.stringify(s.project),before);
@@ -106,7 +115,8 @@ test("Pan tool bypasses key and handle edits",()=>{
 });
 
 
-for (const ending of ["blur", "dispose", "lostpointercapture"]) test(`native handle drag ends once through ${ending} and history stays usable`, () => {
+for (const ending of ["blur", "dispose", "lostpointercapture"]) test(`native handle drag ends once through ${ending} and history stays usable`, t => {
+  const touches = recordCacheTouches(t);
   const { beginPointerDrag, gpPointerDrags } = require("../plugins/graph-plus/pointer.js");
   const s = setup(beginPointerDrag), root = {}, owner = new EventTarget();
   const target = new EventTarget();
@@ -117,6 +127,7 @@ for (const ending of ["blur", "dispose", "lostpointercapture"]) test(`native han
   const before = JSON.stringify(s.project);
   target.dispatchEvent(event("pointerdown"));
   target.dispatchEvent(event("pointermove", { clientX: 30, clientY: -10 }));
+  assert.deepEqual(touches, ["graph-plus-handle-drag"]);
   // A pointerup for a second finger cannot finish the first pointer's edit.
   target.dispatchEvent(event("pointerup", { pointerId: 8 }));
   assert.notEqual(s.editor.history.operation, null);

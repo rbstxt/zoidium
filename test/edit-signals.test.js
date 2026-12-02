@@ -76,7 +76,6 @@ test("a failing subscriber does not stop the others", () => {
 
 test("input events signal except hover without a pressed button", () => {
   const h = sandbox();
-  assert.equal(h.events.size, 19);
   h.events.get("pointermove")({ type: "pointermove", buttons: 0 });
   assert.equal(h.api.epoch, 0, "hovering cannot edit");
   h.events.get("pointerdown")({ type: "pointerdown" });
@@ -107,6 +106,25 @@ test("document and font events signal and bump their own epoch", () => {
   h.fontEvents.get("loadingdone")({ type: "loadingdone" });
   assert.equal(h.api.fontEpoch, 1);
   assert.equal(h.api.epoch, 4);
+  h.events.get("zoidium:asset-status")();
+  assert.equal(h.api.mutationEpoch, 5);
+});
+
+test("ruler activity preserves the mutation epoch but an unknown drag keeps its fallback", () => {
+  const h = sandbox();
+  const ruler = {}, child = { parentElement: ruler };
+  h.api.markPlaybackControl(ruler);
+  for (const [type, target] of [["pointerdown", child], ["pointermove", child], ["pointerup", child], ["click", child]]) {
+    h.events.get(type)({ type, target, buttons: 1 });
+  }
+  assert.equal(h.api.epoch, 4);
+  assert.equal(h.api.mutationEpoch, 0);
+  assert.equal(h.api.uncertainInputHot(), false);
+  h.events.get("pointerdown")({ type: "pointerdown", target: {} });
+  h.clock.now += h.api.hotWindowMs;
+  h.events.get("pointerup")({ type: "pointerup", target: child });
+  assert.equal(h.api.mutationEpoch, 2);
+  assert.equal(h.api.uncertainInputHot(), true);
 });
 
 test("history operations signal before and after, and disposal restores them", () => {

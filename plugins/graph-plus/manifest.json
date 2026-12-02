@@ -3,104 +3,104 @@
   "id": "graph-plus",
   "name": "Graph Editor 2",
   "author": "DaviFX",
-  "version": "26",
+  "version": "27",
   "kind": "extension",
   "modules": [
     {
       "id": "graph-editor",
-      "source": "./plugins/graph-plus/graph-plus.js?v=26"
+      "source": "./plugins/graph-plus/graph-plus.js?v=27"
     }
   ],
   "resources": [
     {
       "id": "canvas",
       "type": "text",
-      "source": "./plugins/graph-plus/canvas.js?v=26"
+      "source": "./plugins/graph-plus/canvas.js?v=27"
     },
     {
       "id": "curves",
       "type": "text",
-      "source": "./plugins/graph-plus/curves.js?v=26"
+      "source": "./plugins/graph-plus/curves.js?v=27"
     },
     {
       "id": "editor-core",
       "type": "text",
-      "source": "./plugins/graph-plus/editor-core.js?v=26"
+      "source": "./plugins/graph-plus/editor-core.js?v=27"
     },
     {
       "id": "editor-helpers",
       "type": "text",
-      "source": "./plugins/graph-plus/editor-helpers.js?v=26"
+      "source": "./plugins/graph-plus/editor-helpers.js?v=27"
     },
     {
       "id": "editor",
       "type": "text",
-      "source": "./plugins/graph-plus/editor.js?v=26"
+      "source": "./plugins/graph-plus/editor.js?v=27"
     },
     {
       "id": "interaction",
       "type": "text",
-      "source": "./plugins/graph-plus/interaction.js?v=26"
+      "source": "./plugins/graph-plus/interaction.js?v=27"
     },
     {
       "id": "operations",
       "type": "text",
-      "source": "./plugins/graph-plus/operations.js?v=26"
+      "source": "./plugins/graph-plus/operations.js?v=27"
     },
     {
       "id": "pointer",
       "type": "text",
-      "source": "./plugins/graph-plus/pointer.js?v=26"
+      "source": "./plugins/graph-plus/pointer.js?v=27"
     },
     {
       "id": "theme",
       "type": "text",
-      "source": "./plugins/graph-plus/theme.js?v=26"
+      "source": "./plugins/graph-plus/theme.js?v=27"
     },
     {
       "id": "toolbar",
       "type": "text",
-      "source": "./plugins/graph-plus/toolbar.js?v=26"
+      "source": "./plugins/graph-plus/toolbar.js?v=27"
     },
     {
       "id": "selection",
       "type": "text",
-      "source": "./plugins/graph-plus/selection.js?v=26"
+      "source": "./plugins/graph-plus/selection.js?v=27"
     },
     {
       "id": "selection-host",
       "type": "text",
-      "source": "./plugins/graph-plus/selection-host.js?v=26"
+      "source": "./plugins/graph-plus/selection-host.js?v=27"
     },
     {
       "id": "sampling",
       "type": "text",
-      "source": "./plugins/graph-plus/sampling.js?v=26"
+      "source": "./plugins/graph-plus/sampling.js?v=27"
     },
     {
       "id": "axes",
       "type": "text",
-      "source": "./plugins/graph-plus/axes.js?v=26"
+      "source": "./plugins/graph-plus/axes.js?v=27"
     },
     {
       "id": "property-state",
       "type": "text",
-      "source": "./plugins/graph-plus/property-state.js?v=26"
+      "source": "./plugins/graph-plus/property-state.js?v=27"
     },
     {
       "id": "input",
       "type": "text",
-      "source": "./plugins/graph-plus/input.js?v=26"
+      "source": "./plugins/graph-plus/input.js?v=27"
     },
     {
       "id": "targets",
       "type": "text",
-      "source": "./plugins/graph-plus/targets.js?v=26"
+      "source": "./plugins/graph-plus/targets.js?v=27"
     },
     {
       "id": "view",
       "type": "text",
-      "source": "./plugins/graph-plus/view.js?v=26"
+      "source": "./plugins/graph-plus/view.js?v=27"
     }
   ]
 }

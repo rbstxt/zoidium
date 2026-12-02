@@ -237,13 +237,14 @@
     return Object.values(value).some(child => containsCommunity(child, seen));
   }
 
-  function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {}) {
+  function revisionOf(viewport, plugins, assetId, fontEpoch = 0, approvedPlugins = null, onReject = () => {},
+      observe = null) {
     const project = viewport.editor.project;
     const sequence = project.sequence;
     // Native toJSON() methods return nested live objects. Finish the JSON
     // conversion before scanning, so geometry, parent links and renderer
     // caches cannot enter the dependency walk.
-    const content = JSON.parse(JSON.stringify(project));
+    const content = JSON.parse(JSON.stringify(project, observe));
     const required = new Set((content.plugins || []).map(plugin => plugin.id));
     // A failed bundle fetch cannot have patched rendering. Once registration
     // started, an unrelated error still blocks: rollback is not proof that

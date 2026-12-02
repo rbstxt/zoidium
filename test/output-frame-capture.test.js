@@ -247,12 +247,13 @@ test("the task timer verifies later and cancels its scheduled check on disposal"
 test("a cancelled promise cannot remove a newer pending capture for the same frame", async () => {
   const h = await prepared();
   h.api.capturePreview(h.viewport, 1);
-  h.api.clear();
   const controller = h.viewport.__zoidiumOutputFrames;
+  const resourceWait = controller.resourceWait;
+  h.api.clear();
   // Complete the new revision synchronously to exercise both promise callbacks
   // in one turn, before the cancelled request can remove the newer token.
   controller.key = controller.full;
-  controller.settled = controller.key;
+  controller.resourceWait = { ...resourceWait, generation: controller.generation };
   h.api.capturePreview(h.viewport, 1);
   await flush();
   assert.equal(controller.pendingFrames.size, 1);
