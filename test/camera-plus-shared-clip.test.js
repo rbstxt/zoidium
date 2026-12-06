@@ -109,25 +109,120 @@ test("a non-XYZ master rotation order copies the exact world orientation", () =>
   } finally { runtime.deactivate(); }
 });
 
-test("leaving 3D tracking restores the native Transform clip planes", () => {
+test("leaving 3D tracking restores the native Transform clip planes and projection matrix", () => {
   const { runtime, track, render, pass } = setup({ cameraZ: 300 });
   try {
     render();
     assert.notEqual(pass.camera.far, 3840, "the shared camera widened the planes");
+    assert.deepEqual(pass.camera.projectionPlanes, { near: 0.1 * 24, far: 120000 });
+    const updatesBeforeRestore = pass.camera.projectionMatrixUpdates;
     track.track3d = false;
     render();
     assert.equal(pass.camera.near, 1, "native near plane restored");
     assert.equal(pass.camera.far, 3840, "native far plane restored");
+    assert.equal(pass.camera.projectionMatrixUpdates, updatesBeforeRestore + 1, "restore recomputes the projection matrix");
+    assert.deepEqual(pass.camera.projectionPlanes, { near: 1, far: 3840 });
   } finally { runtime.deactivate(); }
 });
 
-test("disable also restores the native clip planes", () => {
+test("disable also restores the native clip planes and projection matrix", () => {
   const { runtime, render, pass } = setup({ cameraZ: 300 });
   render();
   assert.notEqual(pass.camera.far, 3840);
+  const updatesBeforeDeactivate = pass.camera.projectionMatrixUpdates;
   runtime.deactivate();
   assert.equal(pass.camera.near, 1);
   assert.equal(pass.camera.far, 3840);
+  assert.equal(pass.camera.projectionMatrixUpdates, updatesBeforeDeactivate + 1);
+  assert.deepEqual(pass.camera.projectionPlanes, { near: 1, far: 3840 });
+});
+
+test("a native resize while tracked refreshes the native clip-plane record", () => {
+  const { runtime, track, layer, render, pass } = setup({ cameraZ: 300 });
+  try {
+    render();
+    // Native Transform.resize updates pass.camera for a 7680x4320 layer while still tracked.
+    layer.properties.resolution.set([7680, 4320]);
+    pass.camera.near = 1;
+    pass.camera.far = 15360;
+    pass.camera.updateProjectionMatrix();
+    render();
+    assert.equal(pass.camera.far, 5000 * (7680 / 80), "tracked draw scales to the new resolution");
+    track.track3d = false;
+    render();
+    assert.equal(pass.camera.near, 1);
+    assert.equal(pass.camera.far, 15360, "untracking restores the resized native far, not the stale 3840");
+    assert.deepEqual(pass.camera.projectionPlanes, { near: 1, far: 15360 });
+  } finally { runtime.deactivate(); }
+});
+
+test("undoing the 3D track toggle restores and releases the removed Transform camera", () => {
+  const { ctx, runtime, track, layer, render } = setup({ cameraZ: 300 });
+  try {
+    track.track3d = false;
+    track.clips = [{ object: layer }];
+    layer.effects.length = 0;
+    let createdPass = null;
+    ctx.PZ.effect = {
+      create(type) {
+        const camera = new ctx.THREE.PerspectiveCamera();
+        camera.near = 1;
+        camera.far = 3840;
+        const quad = new ctx.THREE.Object3D();
+        quad.material = { side: 0 };
+        quad.scale = new ctx.THREE.Vector3(1, 1, 1);
+        createdPass = { camera, quad };
+        return {
+          type,
+          pass: createdPass,
+          offsetZ: -1920,
+          load() {},
+          unload() {},
+          toJSON() { return { type }; },
+        };
+      },
+    };
+    const commands = [];
+    ctx.editor.project.ui = { dirty: false };
+    ctx.editor.history.pushCommand = (fn, info) => commands.push({ fn, info });
+    ctx.apis.timeline.buttonSpec.onToggle(track, ctx.editor);
+    assert.equal(track.track3d, true);
+    render();
+    assert.equal(createdPass.camera.far, 120000);
+    // Undo via the pushed swapToggle command removes the added Transform effect.
+    const undo = commands.pop();
+    undo.fn(undo.info);
+    assert.equal(track.track3d, false);
+    assert.equal(createdPass.camera.near, 1, "removed camera's native near restored");
+    assert.equal(createdPass.camera.far, 3840, "removed camera's native far restored");
+    assert.deepEqual(createdPass.camera.projectionPlanes, { near: 1, far: 3840 });
+    // Further deactivation should not touch the already-released camera.
+    const updatesAfterUndo = createdPass.camera.projectionMatrixUpdates;
+    createdPass.camera.far = 9999;
+    runtime.deactivate();
+    assert.equal(createdPass.camera.far, 9999, "released camera was removed from trackedClipPlanes");
+    assert.equal(createdPass.camera.projectionMatrixUpdates, updatesAfterUndo);
+  } finally { runtime.deactivate(); }
+});
+
+test("replacing Transform pass.camera while tracked releases the previous camera", () => {
+  const { ctx, runtime, render, pass } = setup({ cameraZ: 300 });
+  try {
+    const originalCamera = pass.camera;
+    render();
+    assert.equal(originalCamera.far, 120000);
+    // Simulate native Transform.updateCamera switching to an orthographic camera.
+    const orthoCamera = new ctx.THREE.OrthographicCamera();
+    orthoCamera.near = 1;
+    orthoCamera.far = 3840;
+    pass.camera = orthoCamera;
+    render();
+    assert.equal(originalCamera.near, 1, "previous camera restored and released");
+    assert.equal(originalCamera.far, 3840);
+    assert.equal(orthoCamera.near, 0.1 * 24, "orthographic pass camera receives scaled near");
+    assert.equal(orthoCamera.far, 120000, "orthographic pass camera receives scaled far");
+    assert.deepEqual(orthoCamera.projectionPlanes, { near: 0.1 * 24, far: 120000 });
+  } finally { runtime.deactivate(); }
 });
 
 test("a later native resize owns the planes after the layer stops tracking", () => {

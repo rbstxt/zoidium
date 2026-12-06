@@ -74,6 +74,7 @@ parts.shared = function (options) {
           const json = typeof item.effect.toJSON === "function" ? JSON.stringify(item.effect) : undefined;
           item.data = json === undefined ? { type: "transform" } : JSON.parse(json);
           trackedMaterials.delete(item.effect.pass?.quad?.material);
+          restoreEffectClipPlanes(item.effect);
           item.effect.unload();
           item.layer.effects.splice(index, 1);
         }
@@ -110,6 +111,7 @@ parts.shared = function (options) {
   const touched = new Set();
   const trackedMaterials = new Map();
   const trackedClipPlanes = new Map();
+  const trackedEffectCameras = new WeakMap();
 
   // Native CM3 Transform sets near=1 and far=2*max(resolution) once per
   // resize. A 3D-tracked layer borrows the shared camera, so it must use that
@@ -130,13 +132,17 @@ parts.shared = function (options) {
       : Math.max(nativeFar, near * 2);
     return { near, far };
   }
-  // Remember the native planes once, then only restore them while the camera
-  // still holds the value written here. A later native resize owns them.
+  // Remember the native planes once, refreshing if an external writer (such as
+  // native Transform.resize) updates the camera while tracked. Restore only
+  // while the camera still holds the value written here.
   function applyClipPlanes(camera, planes) {
     let entry = trackedClipPlanes.get(camera);
     if (!entry) {
       entry = { near: camera.near, far: camera.far, wroteNear: null, wroteFar: null };
       trackedClipPlanes.set(camera, entry);
+    } else {
+      if (entry.wroteNear !== null && camera.near !== entry.wroteNear) entry.near = camera.near;
+      if (entry.wroteFar !== null && camera.far !== entry.wroteFar) entry.far = camera.far;
     }
     const changed = camera.near !== planes.near || camera.far !== planes.far;
     camera.near = planes.near;
@@ -149,11 +155,25 @@ parts.shared = function (options) {
     const entry = trackedClipPlanes.get(camera);
     if (!entry) return;
     trackedClipPlanes.delete(camera);
-    if (entry.wroteNear !== null && camera.near === entry.wroteNear) camera.near = entry.near;
-    if (entry.wroteFar !== null && camera.far === entry.wroteFar) camera.far = entry.far;
+    let changed = false;
+    if (entry.wroteNear !== null && camera.near === entry.wroteNear && camera.near !== entry.near) {
+      camera.near = entry.near;
+      changed = true;
+    }
+    if (entry.wroteFar !== null && camera.far === entry.wroteFar && camera.far !== entry.far) {
+      camera.far = entry.far;
+      changed = true;
+    }
+    if (changed && typeof camera.updateProjectionMatrix === "function") camera.updateProjectionMatrix();
+  }
+  function restoreEffectClipPlanes(effect) {
+    const previous = trackedEffectCameras.get(effect);
+    trackedEffectCameras.delete(effect);
+    if (previous && previous !== effect.pass?.camera) restoreClipPlanes(previous);
+    if (effect.pass?.camera) restoreClipPlanes(effect.pass.camera);
   }
   function restoreLayerClipPlanes(layer) {
-    for (const effect of layer.effects) if (effect.pass?.camera) restoreClipPlanes(effect.pass.camera);
+    for (const effect of layer.effects) restoreEffectClipPlanes(effect);
   }
   function ensureDepth(layer, data, loading) {
     let saved = data?.properties;
@@ -208,7 +228,7 @@ parts.shared = function (options) {
   const originalUnload = layerProto.unload;
   patchMethod(layerProto, "unload", function () {
     touched.delete(this);
-    for (const effect of this.effects) { trackedMaterials.delete(effect.pass?.quad?.material); if (effect.pass?.camera) restoreClipPlanes(effect.pass.camera); }
+    for (const effect of this.effects) { trackedMaterials.delete(effect.pass?.quad?.material); restoreEffectClipPlanes(effect); }
     return originalUnload.apply(this, arguments);
   }, teardown);
   teardown.push(() => { for (const [material, side] of trackedMaterials) { if (material.side === THREE.DoubleSide) { material.side = side; material.needsUpdate = true; } } trackedMaterials.clear(); });
@@ -343,6 +363,9 @@ parts.shared = function (options) {
           pass.camera.fov = master.camera.threeObj.fov;
           pass.camera.updateProjectionMatrix();
         }
+        const previousCamera = trackedEffectCameras.get(transform);
+        if (previousCamera && previousCamera !== pass.camera) restoreClipPlanes(previousCamera);
+        trackedEffectCameras.set(transform, pass.camera);
         const planes = sharedClipPlanes(master.camera.threeObj, unit, resolution);
         applyClipPlanes(pass.camera, planes);
         pass.quad.position.set(position[0], position[1], depth * unit + (transform.offsetZ ?? -Math.max(...resolution)));

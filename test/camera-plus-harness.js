@@ -221,14 +221,29 @@ class PerspectiveCamera extends Object3D {
     this.filmGauge = 35;
     this.filmOffset = 0;
     this.projectionMatrix = { elements: new Array(16).fill(0) };
+    this.projectionMatrixUpdates = 0;
+    this.projectionPlanes = { near: this.near, far: this.far };
   }
-  updateProjectionMatrix() {}
+  updateProjectionMatrix() {
+    this.projectionMatrixUpdates += 1;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
   getFilmHeight() { return this.filmGauge / Math.max(this.aspect, 1); }
 }
 
 class OrthographicCamera extends Object3D {
-  constructor() { super(); this.isOrthographicCamera = true; }
-  updateProjectionMatrix() {}
+  constructor() {
+    super();
+    this.isOrthographicCamera = true;
+    this.near = 0.1;
+    this.far = 2000;
+    this.projectionMatrixUpdates = 0;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
+  updateProjectionMatrix() {
+    this.projectionMatrixUpdates += 1;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
 }
 
 class Scene extends Object3D {
