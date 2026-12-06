@@ -492,8 +492,17 @@ test("Escape cancels a drag, finishes drawing, then clears points; Enter can fin
   assert.equal(h.key("Escape").defaultPrevented, true);
   assert.equal(controller.activePathId, id);
   assert.deepEqual(controller.getSelection(), []);
+  // The next Escape leaves mask editing: the overlay unmounts and the
+  // overlay stops consuming the key.
+  assert.equal(h.key("Escape").defaultPrevented, true);
+  assert.equal(h.maskOverlay.state, undefined);
+  assert.equal(h.maskOverlay.active, false);
+  assert.equal(controller.tool, "select");
   assert.equal(h.key("Escape").defaultPrevented, undefined);
 
+  // Re-entering the pen mounts the overlay again and the next canvas click
+  // starts a fresh mask.
+  h.viewport.el.focus(); h.key("q");
   h.click(100, 90);
   assert.notEqual(controller.activePathId, id);
   const selected = controller.getSelection();
@@ -774,4 +783,45 @@ test("Delete removes a selected non-path item and Enter commits a nudge on a pat
   assert.equal(h.editor.history.undoStack.length, undoBefore + 1);
   assert.equal(h.editor.history.operation, null);
   assert.ok(line());
+});
+
+test("Mask pen toolbar button toggles off, and Escape and V exit mask editing", t => {
+  const h = editorFixture(t, ({ addClip, choose }) => {
+    const clip = addClip(4, { masks: [mask("mask", [[60, 60], [180, 60], [180, 105]])] });
+    choose(clip);
+    return { layer: clip.object };
+  });
+  const button = h.toolbarEl.querySelectorAll("button").find(node => node.title === "Mask pen (q)");
+  assert.ok(button, "mask pen button");
+  // Off -> pen mounts the overlay and presses the button.
+  h.toolbar.click({ currentTarget: button });
+  h.frame();
+  assert.ok(h.maskOverlay.state, "overlay mounts on the first press");
+  assert.equal(h.paths.controller.tool, "pen");
+  assert.equal(button.getAttribute("aria-pressed"), "true");
+  // A second press toggles mask editing off: overlay unmounts, pen suspends.
+  h.toolbar.click({ currentTarget: button });
+  h.frame();
+  assert.equal(h.maskOverlay.state, undefined);
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  assert.equal(h.paths.controller.tool, "select");
+  // Pen re-entry then Escape with an idle mask exits the overlay.
+  h.toolbar.click({ currentTarget: button });
+  h.frame();
+  assert.ok(h.maskOverlay.state);
+  h.maskOverlay.state.canvas.focus();
+  h.key("Escape");
+  h.frame();
+  assert.equal(h.maskOverlay.state, undefined);
+  assert.equal(h.paths.controller.tool, "select");
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  // V with no active mask also exits instead of staying on the overlay.
+  h.toolbar.click({ currentTarget: button });
+  h.frame();
+  assert.ok(h.maskOverlay.state);
+  h.maskOverlay.state.canvas.focus();
+  h.key("v");
+  h.frame();
+  assert.equal(h.maskOverlay.state, undefined);
+  assert.equal(button.getAttribute("aria-pressed"), "false");
 });

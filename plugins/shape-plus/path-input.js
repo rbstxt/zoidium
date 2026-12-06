@@ -142,7 +142,7 @@ function createPathInput(options = {}) {
     return result(event, "restore-tool", false, { tool: "pen" });
   }
 
-  function pressEscape(event) {
+  function pressEscape(event, context = {}) {
     // During a drag, cancel that drag first.
     if (controller.gesture) {
       const gesture = controller.endGesture(true);
@@ -161,6 +161,9 @@ function createPathInput(options = {}) {
       resetCycle(state.cycle);
       return result(event, "clear-selection", true, { cleared: selected.length });
     }
+    // A mask overlay step: once the drag, drawing and selection are done,
+    // Escape leaves mask editing instead of being stuck on the overlay.
+    if (context.maskEditing) return result(event, "exit-mask", true, {});
     return result(event, "defer-to-native", false, { reason: "nothing-to-cancel" });
   }
 
@@ -222,9 +225,10 @@ function createPathInput(options = {}) {
       if (controller.tool !== "select") controller.setTool("select");
       return result(event, "select-points", true, { tool: "select" });
     }
-    if (context.activeHere === false && ["escape", "enter", "delete", "backspace"].includes(key))
+    if (context.activeHere === false && !context.maskEditing &&
+        ["escape", "enter", "delete", "backspace"].includes(key))
       return result(event, "defer-to-native", false, {});
-    if (key === "escape") return pressEscape(event);
+    if (key === "escape") return pressEscape(event, context);
     if (key === "enter") {
       // Optional finish alias; never required, never consumes otherwise.
       if (!controller.drawing) return result(event, "ignore", false, { reason: "nothing-to-finish" });

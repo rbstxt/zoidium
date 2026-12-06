@@ -351,7 +351,42 @@ function rowCallbacks(session, layer, focusPen, refresh, hooks) {
   };
 }
 
+// Rows are rebuilt from scratch on every project change; focus and caret
+// state owned by a row control must survive that rebuild so typing a name or
+// feather value is not interrupted by a live refresh.
+function focusSignature(container) {
+  const element = container?.ownerDocument?.activeElement;
+  if (!element || !container?.contains?.(element)) return null;
+  const control = element.matches?.(".mask-row-name-input, .mask-row-feather, .mask-row-opacity, .mask-row-expansion")
+    ? element : null;
+  if (!control) return null;
+  const row = control.closest?.(".mask-row-view");
+  const ids = row?.getAttribute?.("data-mask-id");
+  return { className: control.className, id: control.id || "", maskId: ids || "",
+    start: control.selectionStart ?? null, end: control.selectionEnd ?? null };
+}
+
+function restoreFocus(container, signature) {
+  if (!signature) return;
+  const document = container?.ownerDocument;
+  if (!document) return;
+  const match = container.querySelectorAll("." + signature.className).find(node => {
+    if (signature.id && node.id !== signature.id) return false;
+    if (!signature.id) {
+      const row = node.closest?.(".mask-row-view");
+      if ((row?.getAttribute?.("data-mask-id") || "") !== signature.maskId) return false;
+    }
+    return true;
+  });
+  if (!match) return;
+  match.focus?.({ preventScroll: true });
+  if (signature.start !== null && typeof match.setSelectionRange === "function") {
+    try { match.setSelectionRange(signature.start, signature.end); } catch (_error) { /* Not a text control. */ }
+  }
+}
+
 function renderMasksSection(document, container, session, layer, focusPen, refresh, hooks) {
+  const focused = focusSignature(container);
   while (container.firstChild) container.firstChild.remove();
   const head = document.createElement("div");
   head.textContent = "Masks";
@@ -389,6 +424,14 @@ function renderMasksSection(document, container, session, layer, focusPen, refre
         keyframeStateFor(mask, frame));
     });
   };
+  container.appendChild(addMaskButton(document, session, layer, focusPen, refresh));
+  restoreFocus(container, focused);
+}
+
+// "+ Add mask" creates one mask and makes it the path controller's active
+// drawing target, so the first viewport click appends to it instead of
+// creating a second mask. The controller is registered from this session.
+function addMaskButton(document, session, layer, focusPen, refresh) {
   const add = document.createElement("button");
   add.className = "actionbutton";
   add.textContent = "+ Add mask";
@@ -403,13 +446,25 @@ function renderMasksSection(document, container, session, layer, focusPen, refre
       } catch (_error) { /* Defaults above. */ }
       const item = session.s.addItem("path", [size[0] / 2, size[1] / 2]);
       if (item) session.s.selectItem(item.id);
-      if (typeof focusPen === "function") focusPen("pen");
+      // Start drawing on the new mask through the shared controller: without
+      // this the first canvas click opens a fresh mask (a second one).
+      const controller = session.s.pathController, host = session.s.sharedPathHost;
+      const drawing = item && controller && host && !controller.disposed && host.hasPath?.(item.id);
+      if (drawing) {
+        const raw = item.kind === "path" ? item.properties?.path?.get?.(0) : null;
+        const point = Array.isArray(raw) ? raw.slice(0, 2) : [size[0] / 2, size[1] / 2];
+        controller.activate(host, item.id);
+        // Entering pen mode may rebuild the session state; start the drawing
+        // last so the tool switch cannot clear it.
+        if (typeof focusPen === "function") focusPen("pen");
+        controller.startDrawing({ points: [point] });
+      } else if (typeof focusPen === "function") focusPen("pen");
     } catch (error) {
       session.s.message(error.message);
     }
     if (typeof refresh === "function") refresh();
   });
-  container.appendChild(add);
+  return add;
 }
 
 // Refresh the Properties rows only when controller activation changes the
@@ -429,15 +484,20 @@ function watchPathSelection(session, refresh) {
   return () => { if (state.onPathSelection === changed) state.onPathSelection = previous; };
 }
 
-function installMaskPanels(context, Content, focusPen, transfer) {
+function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
   const PZ = window.PZ, editor = window.CM;
   if (!PZ?.ui?.edit?.prototype) throw Error("Layer masks require the native property panels");
   const prototype = PZ.ui.edit.prototype;
   const original = prototype.generateListItem;
   const originalUnload = prototype.unloadListItem;
   function sessionFor(layer) {
-    return maskSessionFor(layer, () => createMaskSession({ PZ, editor, project: editor.project, nativeLayer: layer, Content,
+    const session = maskSessionFor(layer, () => createMaskSession({ PZ, editor, project: editor.project, nativeLayer: layer, Content,
       notify: text => context.ui.notify({ title: "Masks", message: text }) }));
+    // The panel can open before the pen overlay mounts. Register the session
+    // here too so pathController/sharedPathHost exist for "+ Add mask" and
+    // path activation without waiting for the overlay.
+    paths?.register("mask", layer, session.s);
+    return session;
   }
   // Live sections re-render their contents on project changes without
   // disturbing the surrounding native panel.
