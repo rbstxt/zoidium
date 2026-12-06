@@ -122,19 +122,16 @@ function install(context) {
     const format = extension.toUpperCase();
     const filename = (audioOnly ? "audio." : "video.") + extension;
     const controls = PZ.ui.controls.legacy;
-    let cancelled = false, settled = false, job = null, timer = null, finished = false;
+    let cancelled = false, settled = false, job = null, timer = null, finished = false, createdExports = 0;
     // One release per render: Back can finish it before the job's own promise
     // settles, and the finally block then finds the work already done.
     function finishExport() {
       if (finished) return;
       finished = true;
       activeJobs = Math.max(0, activeJobs - 1);
-      releaseEditor(finishedExports);
-      // A cancelled job's own settlement marked nothing else; this keeps the
-      // Back handler and the finally block consistent about the page state.
+      releaseEditor(createdExports);
       settled = true;
     }
-    let finishedExports = 0;
     const page = this.export.createPage("Rendering " + format + "...", true, () => {
       if (!settled) { cancelled = true; job?.cancel(); }
       else owner.renderCleanUp();
@@ -188,6 +185,7 @@ function install(context) {
         const showPreview = Boolean(preview && preview.element);
         let renderStartedAt = null;
         exporter = new PZ.export(owner.editor.sequence, owner.params);
+        createdExports = 1;
         job = audioOnly ? createAudioJob(scope, exporter, loadBunny) :
           createJob(scope, PZ, exporter, loadBunny,
             showPreview ? {
@@ -246,7 +244,6 @@ function install(context) {
         // unload() is idempotent, and cancel() already aborted the guard, so a
         // double unload after a cancel releases the context exactly once.
         try { exporter?.unload(); } catch (_unloadError) { /* The export is ending anyway. */ }
-        finishedExports = exporter ? 1 : 0;
         finishExport();
       }
     });

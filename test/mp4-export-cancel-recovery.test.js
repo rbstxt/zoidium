@@ -151,13 +151,11 @@ test("unloading twice after a cancel does not double-release the export", async 
 // even when the job's own promise settles late or never.
 function progressHarness() {
   const plugin = require("../plugins/mp4-export/mp4-export.js");
-  const { PZ } = patchedExport();
   let generation = 0;
   const disposers = [];
   class Export {
-    constructor(sequence) {
+    constructor() {
       generation += 1;
-      this.sequence = sequence;
       this.framesRendered = 0;
       this.totalFrames = 1;
       this.unloaded = 0;
@@ -165,10 +163,14 @@ function progressHarness() {
     unload() { this.unloaded += 1; }
   }
   const control = () => ({ pz_update() {} });
-  PZ.zoidium = { exportGeneration: () => generation };
-  PZ.ui = {
-    controls: { legacy: { generateDescription: control, generateProgressbar: control, generateValue: control } },
-    export: { device: { prototype: { createOptionsPage() {}, createProgressPage() {}, createFinishedPage() {} } } },
+  const PZ = {
+    export: Export,
+    schedule: class {},
+    zoidium: { exportGeneration: () => generation },
+    ui: {
+      controls: { legacy: { generateDescription: control, generateProgressbar: control, generateValue: control } },
+      export: { device: { prototype: { createOptionsPage() {}, createProgressPage() {}, createFinishedPage() {} } } },
+    },
   };
   const exporters = [];
   const job = {
