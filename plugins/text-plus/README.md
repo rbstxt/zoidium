@@ -188,10 +188,14 @@ object, its controls, and the original child objects once.
 
 ## Character materials
 
-`Character Material` has a `Characters` field and two native material slots,
-`Front material` and `Side material`. Front covers both caps. Side covers the
-extrusion walls and bevels. Each slot supports native and Material+ materials,
+`Character Material` has a `Characters` field, two native material slots, and a
+`Bevel material` choice. `Front material` covers both caps. `Side material`
+covers the extrusion walls. Each slot supports native and Material+ materials,
 including their properties, asset references, and keyframes.
+
+Three.js r91 puts every bevel ring in the side group. `Bevel material` decides
+which slot the ring uses: `Front` (default) continues the cap material around
+the rounded rim, and `Side` keeps the legacy grouping.
 
 The Characters field uses the same one-based syntax as the selected animation
 parents. An empty field selects every character. Spaces count as character
@@ -205,7 +209,17 @@ Text material. Other object types retain their materials.
 
 Material+ applies its shared UV layout only to faces that use a UV-sampling
 Material+ material. Native materials retain their native UVs on the other faces.
+Character Material reaches the glyph geometry, so a change to `Bevel material`
+invalidates the cached per-face UV mask.
+
+Each glyph is its own `ExtrudeGeometry`, so its geometry records the whole-word
+UV frame (`__zoidiumUvReference`). The layout uses those bounds and the glyph
+offset, and the glyph's UV generator shifts native coordinates the same way.
+A textured Text therefore keeps the same scale and offset inside Text+ that it
+had as one unsplit mesh. Geometry without a frame keeps its previous bounds.
+
 Generated glyph meshes and material arrays are runtime data. Project JSON stores
-`frontMaterial` and `sideMaterial` on the parent, alongside its native Group data.
+`frontMaterial`, `sideMaterial`, and `bevelProperties` on the parent, alongside its
+native Group data.
 Missing Text+ retains these slots and renders the children as a native Group.
 The Plugins panel prevents disabling Text+ while its parent objects are in use.

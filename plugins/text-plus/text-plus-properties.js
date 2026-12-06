@@ -51,14 +51,18 @@ function dynamicNumberDefinition(PZ, name, value, options) {
   };
 }
 
-function createPropertyCategory(PZ, owner, name, definitions) {
+function createPropertyCategory(PZ, owner, name, definitions, options) {
   const properties = new PZ.propertyList(definitions, owner);
   Object.defineProperty(properties, "_zoidiumCategoryName", {
     value: name,
     configurable: true,
   });
-  const propertyIndex = owner.children.indexOf(owner.properties);
-  owner.children.splice(propertyIndex + 1, 0, properties);
+  if (options && options.append) {
+    owner.children.push(properties);
+  } else {
+    const propertyIndex = owner.children.indexOf(owner.properties);
+    owner.children.splice(propertyIndex + 1, 0, properties);
+  }
   return properties;
 }
 

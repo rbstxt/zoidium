@@ -27,13 +27,16 @@ For a 3D text container with 11 reorderable effectors (including Formula, Spline
 
 Nested animation parents compose their transforms. New scale controls multiply the source Text scale.
 
+A Material+ texture on a 3D Text keeps its scale and position when the text moves inside a Text+ parent (excluding standalone ExpressText+ Repeater and Voronoi stacks, which build separate per-letter geometry). Text+ builds each character as its own mesh, and it lays the texture out against the whole word, so every letter samples the same slice it sampled before.
+
 ## Assign materials to selected 3D characters
 
 1. In a 3D Scene's **Objects** panel, add **Character Material** from **Text+**.
 2. Put a native **3D Text** object inside it.
 3. Enter one-based numbers such as `1,3,4` in **Characters** (leave empty to affect all characters).
-4. Open **Front material** (both caps) and **Side material** (extrusion walls and bevels) and choose materials. Delete a slot's material to keep the source Text material on that face.
-5. Edit or keyframe each material's native properties.
+4. Open **Front material** (both caps) and **Side material** (extrusion walls) and choose materials. Delete a slot's material to keep the source Text material on that face.
+5. Set **Bevel material** to choose which slot the bevel ring around each cap uses. **Front** (default) makes the bevel continue the cap material, so a rounded rim has no seam. **Side** keeps the legacy grouping where the bevel uses the side material.
+6. Edit or keyframe each material's native properties.
 
 To swap materials on a specific letter, nest a second **Character Material** parent inside the first and select that letter in the inner parent's **Characters** field. The innermost parent selecting a character controls both slots (an empty inner slot uses the source Text material).
 You can nest **Character Material** with any Text+ animation parent and keep non-text objects in the group (Character Material affects only 3D Text). Opening the project without Text+ renders the source Text materials while preserving saved slots.
@@ -41,6 +44,17 @@ You can nest **Character Material** with any Text+ animation parent and keep non
 ## Property reference
 
 The tables below describe the 3D parent controls. In 2D, Position and Scale are 2D vectors, Rotation is a scalar angle, and **Rotation order** and **Axis** do not appear. A dash (`—`) means no declared minimum or maximum.
+
+### Character Material
+
+Character Material has no animation controls. It assigns materials to the characters it selects.
+
+| Control | Type | Range or options | Default | Effect on output |
+| --- | --- | --- | --- | --- |
+| **Characters** | Text | Text | empty | One-based character numbers. Empty selects all characters. |
+| **Front material** | Material slot | — | source material | Material for both caps. |
+| **Side material** | Material slot | — | source material | Material for the extrusion walls. |
+| **Bevel material** | Choice | **Front**, **Side** | **Front** | Slot for the bevel ring around each cap. |
 
 ### Character Transform (and Selected Character Transform)
 
