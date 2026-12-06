@@ -277,7 +277,10 @@ function createCharacterGeometry(character, options, uvOffset) {
 // Attach the whole-word UV frame to every glyph built for this word. Material+
 // uses it to lay out caps and walls against the whole-word bounds instead of a
 // per-glyph box, so a textured Text keeps its scale and offset inside Text+.
+// A runtime without a readable WorldUVGenerator keeps its native UVs unscaled,
+// so it also gets no frame and the layout stays on per-glyph bounds as before.
 function attachCharacterUvReference(pending, bounds) {
+  if (!uvReference.worldUvGenerator(state.THREE)) return;
   for (const item of pending || []) {
     uvReference.attachReference(item?.geometry, item?.unit, bounds);
   }

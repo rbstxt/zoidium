@@ -241,7 +241,7 @@
   "modules": [
     {
       "id": "text-plus-runtime",
-      "source": "./plugins/text-plus/text-plus.js?v=37"
+      "source": "./plugins/text-plus/text-plus.js?v=38"
     }
   ]
 }
