@@ -4,7 +4,7 @@ const { frameCount, frameTiming, projectFrame, SAMPLE_RATE, firstSupported, vide
 const { createAudioEncoding } = require("./audio-encode.js");
 const { createAudioMixer, planAudio } = require("./audio-mix.js");
 const { createStorage } = require("./stream-target.js");
-const { settleWithin } = require("./cancel-settle.js");
+const { cancelOutputSafely, settleWithin } = require("./cancel-settle.js");
 
 const UNAVAILABLE = "VP8 alpha encoding is unavailable in this browser.";
 const MISSING_ALPHA = "The VP8 encoder did not produce an alpha plane.";
@@ -48,9 +48,7 @@ async function renderAlphaVideo(scope, PZ, exporter, bunny, signal) {
   const check = () => { signal.throwIfAborted(); exporter.checkExportContext(); };
   let storage, output, mixer, audio, cancellation;
   const cancelOutput = () => {
-    if (output && output.state !== "finalized") {
-      cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {}));
-    }
+    if (output && output.state !== "finalized") cancellation ||= cancelOutputSafely(output);
   };
   const onAbort = () => {
     // The exporter's own guard stops a frame that is still preparing; without

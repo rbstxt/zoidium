@@ -31,4 +31,12 @@ function settleWithin(work, ms) {
   });
 }
 
-module.exports = { DEFAULT_SETTLE_MS, settleWithin };
+function cancelOutputSafely(output) {
+  try {
+    return settleWithin(Promise.resolve(output.cancel()).catch(() => {}));
+  } catch (_error) {
+    return Promise.resolve();
+  }
+}
+
+module.exports = { DEFAULT_SETTLE_MS, settleWithin, cancelOutputSafely };
