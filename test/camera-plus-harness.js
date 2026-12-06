@@ -32,16 +32,145 @@ class Vec4 {
   copy(v) { return this.set(v.x, v.y, v.z, v.w); }
 }
 class Euler {
-  constructor(x = 0, y = 0, z = 0, order = "XYZ") { this.x = x; this.y = y; this.z = z; this.order = order; }
-  set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+  constructor(x = 0, y = 0, z = 0, order = "XYZ") {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.order = order;
+    this.onChange = null;
+  }
+  set(x, y, z, order) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    if (order !== undefined && order !== null) this.order = order;
+    if (this.onChange) this.onChange();
+    return this;
+  }
+  // Quaternion -> Euler, as three.js Euler.setFromQuaternion. Only the orders
+  // the shared-camera code and these tests use are modelled; others read XYZ.
+  setFromQuaternion(q, order) {
+    order = order || this.order;
+    const { x, y, z, w } = q;
+    const m11 = 1 - 2 * (y * y + z * z);
+    const m12 = 2 * (x * y - z * w);
+    const m13 = 2 * (x * z + y * w);
+    const m21 = 2 * (x * y + z * w);
+    const m22 = 1 - 2 * (x * x + z * z);
+    const m23 = 2 * (y * z - x * w);
+    const m31 = 2 * (x * z - y * w);
+    const m32 = 2 * (y * z + x * w);
+    const m33 = 1 - 2 * (x * x + y * y);
+    const clamp = (value) => Math.min(1, Math.max(-1, value));
+    if (order === "YXZ") {
+      this.x = Math.asin(-clamp(m23));
+      if (Math.abs(m23) < 0.9999999) {
+        this.y = Math.atan2(m13, m33);
+        this.z = Math.atan2(m21, m22);
+      } else {
+        this.y = Math.atan2(-m31, m11);
+        this.z = 0;
+      }
+    } else {
+      this.y = Math.asin(clamp(m13));
+      if (Math.abs(m13) < 0.9999999) {
+        this.x = Math.atan2(-m23, m33);
+        this.z = Math.atan2(-m12, m11);
+      } else {
+        this.x = Math.atan2(m32, m22);
+        this.z = 0;
+      }
+    }
+    this.order = order || "XYZ";
+    if (this.onChange) this.onChange();
+    return this;
+  }
+}
+
+class Quaternion {
+  constructor(x = 0, y = 0, z = 0, w = 1) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.w = w;
+    this.onChange = null;
+  }
+  set(x, y, z, w) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.w = w;
+    if (this.onChange) this.onChange();
+    return this;
+  }
+  copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+  setFromEuler(euler) {
+    const c1 = Math.cos(euler.x / 2);
+    const c2 = Math.cos(euler.y / 2);
+    const c3 = Math.cos(euler.z / 2);
+    const s1 = Math.sin(euler.x / 2);
+    const s2 = Math.sin(euler.y / 2);
+    const s3 = Math.sin(euler.z / 2);
+    switch (euler.order) {
+      case "YXZ":
+        this.set(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3,
+          c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3);
+        break;
+      case "ZXY":
+        this.set(s1 * c2 * c3 - c1 * s2 * s3, c1 * s2 * c3 + s1 * c2 * s3,
+          c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3);
+        break;
+      case "ZYX":
+        this.set(s1 * c2 * c3 - c1 * s2 * s3, c1 * s2 * c3 + s1 * c2 * s3,
+          c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3);
+        break;
+      case "YZX":
+        this.set(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 + s1 * c2 * s3,
+          c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3);
+        break;
+      case "XZY":
+        this.set(s1 * c2 * c3 - c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3,
+          c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3);
+        break;
+      default:
+        this.set(s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3,
+          c1 * c2 * s3 + s1 * s2 * c3, c1 * c2 * c3 - s1 * s2 * s3);
+    }
+    return this;
+  }
+  // self = a * b
+  multiplyQuaternions(a, b) {
+    const ax = a.x, ay = a.y, az = a.z, aw = a.w;
+    const bx = b.x, by = b.y, bz = b.z, bw = b.w;
+    return this.set(
+      ax * bw + aw * bx + ay * bz - az * by,
+      ay * bw + aw * by + az * bx - ax * bz,
+      az * bw + aw * bz + ax * by - ay * bx,
+      aw * bw - ax * bx - ay * by - az * bz
+    );
+  }
 }
 
 class Object3D {
   constructor() {
     this.position = new Vec3();
     this.rotation = new Euler();
+    this.quaternion = new Quaternion();
     this.children = [];
     this.parent = null;
+    // Keep rotation and quaternion in step, as the real THREE.Object3D does.
+    const link = this;
+    let busy = false;
+    this.rotation.onChange = () => {
+      if (busy) return;
+      busy = true;
+      try { link.quaternion.setFromEuler(link.rotation); } finally { busy = false; }
+    };
+    this.quaternion.onChange = () => {
+      if (busy) return;
+      busy = true;
+      try { link.rotation.setFromQuaternion(link.quaternion, link.rotation.order); } finally { busy = false; }
+    };
   }
   add(child) {
     if (child.parent) child.parent.remove(child);
@@ -69,6 +198,15 @@ class Object3D {
     }
     return target.set(x, y, z);
   }
+  getWorldQuaternion(target) {
+    // Walk root-most first so each local rotation composes on top of its parent.
+    const chain = [];
+    for (let node = this; node; node = node.parent) chain.unshift(node);
+    const out = target.set(0, 0, 0, 1);
+    const step = new Quaternion();
+    for (const node of chain) step.setFromEuler(node.rotation), out.multiplyQuaternions(out, step);
+    return out;
+  }
 }
 
 class PerspectiveCamera extends Object3D {
@@ -83,14 +221,29 @@ class PerspectiveCamera extends Object3D {
     this.filmGauge = 35;
     this.filmOffset = 0;
     this.projectionMatrix = { elements: new Array(16).fill(0) };
+    this.projectionMatrixUpdates = 0;
+    this.projectionPlanes = { near: this.near, far: this.far };
   }
-  updateProjectionMatrix() {}
+  updateProjectionMatrix() {
+    this.projectionMatrixUpdates += 1;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
   getFilmHeight() { return this.filmGauge / Math.max(this.aspect, 1); }
 }
 
 class OrthographicCamera extends Object3D {
-  constructor() { super(); this.isOrthographicCamera = true; }
-  updateProjectionMatrix() {}
+  constructor() {
+    super();
+    this.isOrthographicCamera = true;
+    this.near = 0.1;
+    this.far = 2000;
+    this.projectionMatrixUpdates = 0;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
+  updateProjectionMatrix() {
+    this.projectionMatrixUpdates += 1;
+    this.projectionPlanes = { near: this.near, far: this.far };
+  }
 }
 
 class Scene extends Object3D {
@@ -162,6 +315,7 @@ function createTHREE() {
     Vector3: Vec3,
     Vector4: Vec4,
     Euler,
+    Quaternion,
     Object3D,
     PerspectiveCamera,
     OrthographicCamera,
