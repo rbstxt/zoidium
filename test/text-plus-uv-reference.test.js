@@ -422,3 +422,135 @@ nativeTest("Text+ builds glyph geometries carrying the whole-word reference fram
     geometry.restoreTextRendering(textObject);
   }
 });
+
+nativeTest("beveled curved holed glyphs with non-zero Y offset match whole-word native and Material+ UVs", () => {
+  const { THREE } = nativeHost();
+  const baseOuter = new THREE.Shape();
+  baseOuter.absarc(0, 0, 6, 0, Math.PI * 2, false);
+  const baseOuterPoints = baseOuter.getPoints(12).slice(0, -1).map((pt) => ({
+    x: Math.round(pt.x * 100) / 100,
+    y: Math.round(pt.y * 100) / 100,
+  }));
+  const baseHole = new THREE.Path();
+  baseHole.absarc(0, 0, 2.5, 0, Math.PI * 2, true);
+  const baseHolePoints = baseHole.getPoints(10).slice(0, -1).map((pt) => ({
+    x: Math.round(pt.x * 100) / 100,
+    y: Math.round(pt.y * 100) / 100,
+  }));
+  function donutShape(ox, oy) {
+    const outer = new THREE.Shape(baseOuterPoints.map((pt) => new THREE.Vector2(pt.x + ox, pt.y + oy)));
+    const hole = new THREE.Path(baseHolePoints.map((pt) => new THREE.Vector2(pt.x + ox, pt.y + oy)));
+    outer.holes.push(hole);
+    return outer;
+  }
+  const placements = [
+    { x: 0, y: 0 },
+    { x: 16, y: 0 },
+    { x: 4, y: -18 },
+  ];
+  const extrudeOptions = {
+    amount: 3,
+    curveSegments: 6,
+    bevelEnabled: true,
+    bevelThickness: 0.35,
+    bevelSize: 0.25,
+    bevelSegments: 2,
+  };
+  const wholeShapes = placements.map((p) => donutShape(p.x, p.y));
+  const wholeNative = new THREE.ExtrudeGeometry(wholeShapes, extrudeOptions);
+  const wholeLayout = new THREE.ExtrudeGeometry(wholeShapes, extrudeOptions);
+  wholeLayout.computeBoundingBox();
+  const bounds = {
+    min: [wholeLayout.boundingBox.min.x, wholeLayout.boundingBox.min.y, wholeLayout.boundingBox.min.z],
+    max: [wholeLayout.boundingBox.max.x, wholeLayout.boundingBox.max.y, wholeLayout.boundingBox.max.z],
+    empty: false,
+  };
+  assert.equal(layout.applyToGeometry(wholeLayout), true);
+
+  function mapWallFaces(geom) {
+    const map = new Map();
+    for (let i = 0; i < geom.faces.length; i += 1) {
+      if (geom.faces[i].materialIndex === 1) {
+        map.set(faceKey(geom.vertices, geom.faces[i], 0, 0), i);
+      }
+    }
+    return map;
+  }
+  function mapCapVertexUvs(geom) {
+    const map = new Map();
+    for (let i = 0; i < geom.faces.length; i += 1) {
+      const face = geom.faces[i];
+      if (face.materialIndex !== 0) continue;
+      const indices = [face.a, face.b, face.c];
+      for (let local = 0; local < 3; local += 1) {
+        const v = geom.vertices[indices[local]];
+        map.set(positionKey(v.x, v.y, v.z), uvFor(geom, i, local));
+      }
+    }
+    return map;
+  }
+  const nativeWalls = mapWallFaces(wholeNative);
+  const layoutWalls = mapWallFaces(wholeLayout);
+  const nativeCaps = mapCapVertexUvs(wholeNative);
+  const layoutCaps = mapCapVertexUvs(wholeLayout);
+  let checkedNative = 0;
+  let checkedLayout = 0;
+
+  for (const p of placements) {
+    const uvGen = uvReference.usableUvGenerator(THREE, p.x, p.y);
+    const glyphNative = new THREE.ExtrudeGeometry(donutShape(0, 0), { ...extrudeOptions, UVGenerator: uvGen });
+    const glyphLayout = new THREE.ExtrudeGeometry(donutShape(0, 0), { ...extrudeOptions, UVGenerator: uvGen });
+    uvReference.attachReference(glyphLayout, p, bounds);
+    assert.equal(layout.applyToGeometry(glyphLayout), true);
+
+    for (const [glyph, whole, wallMap, capMap, count] of [
+      [glyphNative, wholeNative, nativeWalls, nativeCaps, "native"],
+      [glyphLayout, wholeLayout, layoutWalls, layoutCaps, "layout"],
+    ]) {
+      for (let i = 0; i < glyph.faces.length; i += 1) {
+        const face = glyph.faces[i];
+        const localIndices = [face.a, face.b, face.c];
+        if (face.materialIndex === 0) {
+          // Earcut may pick a different cap diagonal after translation; verify
+          // every cap vertex UV matches the whole-word cap vertex at (x+ox, y+oy, z).
+          for (let local = 0; local < 3; local += 1) {
+            const v = glyph.vertices[localIndices[local]];
+            const right = capMap.get(positionKey(v.x + p.x, v.y + p.y, v.z));
+            assert.ok(right, `${count} cap vertex at (${p.x},${p.y}) exists in whole geometry`);
+            const left = uvFor(glyph, i, local);
+            assert.ok(
+              Math.abs(left[0] - right[0]) < 1e-4 && Math.abs(left[1] - right[1]) < 1e-4,
+              `${count} cap (${p.x},${p.y}) face ${i} v${local}: ${left} vs ${right}`
+            );
+            if (count === "native") checkedNative += 1;
+            else checkedLayout += 1;
+          }
+          continue;
+        }
+        const wholeIdx = wallMap.get(faceKey(glyph.vertices, face, p.x, p.y));
+        assert.ok(wholeIdx !== undefined, `${count} wall/bevel face ${i} at (${p.x},${p.y}) matches whole geometry`);
+        const wholeFace = whole.faces[wholeIdx];
+        const wholeVerts = [wholeFace.a, wholeFace.b, wholeFace.c].map((vi) => whole.vertices[vi]);
+        for (let local = 0; local < 3; local += 1) {
+          const v = glyph.vertices[localIndices[local]];
+          const expectedKey = positionKey(v.x + p.x, v.y + p.y, v.z);
+          const twin = wholeVerts.findIndex((wv) => positionKey(wv.x, wv.y, wv.z) === expectedKey);
+          assert.notEqual(twin, -1);
+          const left = uvFor(glyph, i, local);
+          const right = uvFor(whole, wholeIdx, twin);
+          assert.ok(
+            Math.abs(left[0] - right[0]) < 1e-4 && Math.abs(left[1] - right[1]) < 1e-4,
+            `${count} wall/bevel (${p.x},${p.y}) face ${i} v${local}: ${left} vs ${right}`
+          );
+          if (count === "native") checkedNative += 1;
+          else checkedLayout += 1;
+        }
+      }
+    }
+    glyphNative.dispose?.();
+    glyphLayout.dispose?.();
+  }
+  assert.ok(checkedNative > 100 && checkedLayout > 100);
+  wholeNative.dispose?.();
+  wholeLayout.dispose?.();
+});

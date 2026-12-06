@@ -34,7 +34,7 @@ const FRONT = bevelFaces.BEVEL_FRONT;
 const SIDE = bevelFaces.BEVEL_SIDE;
 
 // A square glyph extruded with a real bevel. `height` is the extrusion amount.
-function beveledGlyph(THREE, { height = 3, bevel = true } = {}) {
+function beveledGlyph(THREE, { height = 3, bevel = true, thickness = 0.2, size = 0.3, segments = 3 } = {}) {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
   shape.lineTo(6, 0);
@@ -47,9 +47,9 @@ function beveledGlyph(THREE, { height = 3, bevel = true } = {}) {
     amount: height,
     curveSegments: 2,
     bevelEnabled: bevel,
-    bevelThickness: 0.2,
-    bevelSize: 0.3,
-    bevelSegments: 3,
+    bevelThickness: thickness,
+    bevelSize: size,
+    bevelSegments: segments,
     bevelRound: true,
     bevelProfile: 0.5,
     material: 0,
@@ -179,19 +179,87 @@ nativeTest("a glyph without bevel keeps its faces untouched", () => {
   glyph.dispose?.();
 });
 
-nativeTest("zero-depth glyphs and missing face data are left alone", () => {
+nativeTest("zero-depth beveled glyphs classify bevel faces as Front, while missing face data is a no-op", () => {
   const { THREE } = nativeHost();
-  const glyph = beveledGlyph(THREE, { height: 0 });
-  const original = glyph.faces.map((face) => face.materialIndex);
-  assert.equal(bevelFaces.setBevelMaterialIndex(glyph, FRONT), false);
-  assert.deepEqual(
-    glyph.faces.map((face) => face.materialIndex),
-    original
+  const glyph = beveledGlyph(THREE, { height: 0, thickness: 0.2, segments: 3 });
+  const sideBefore = glyph.faces.filter((face) => face.materialIndex === 1).length;
+  assert.ok(sideBefore > 0, "height=0 with bevel still builds bevel faces");
+  assert.equal(bevelFaces.setBevelMaterialIndex(glyph, FRONT), true);
+  assert.equal(
+    glyph.faces.filter((face) => face.materialIndex === 1).length,
+    0,
+    "all bevel faces move to slot 0 at height=0"
   );
+  assert.equal(bevelFaces.restoreBevelMaterialIndex(glyph), true);
+  assert.equal(glyph.faces.filter((face) => face.materialIndex === 1).length, sideBefore);
   glyph.dispose?.();
   assert.equal(bevelFaces.setBevelMaterialIndex(null, FRONT), false);
   assert.equal(bevelFaces.setBevelMaterialIndex({}, FRONT), false);
   assert.equal(bevelFaces.restoreBevelMaterialIndex({}), false);
+});
+
+nativeTest("flat zero-thickness chamfer rings move to Front and restore cleanly", () => {
+  const { THREE } = nativeHost();
+  const glyph = beveledGlyph(THREE, { height: 3, thickness: 0, size: 0.2, segments: 3 });
+  const original = glyph.faces.map((face) => face.materialIndex);
+  const straightWalls = glyph.faces.filter((face) => {
+    const zs = [glyph.vertices[face.a].z, glyph.vertices[face.b].z, glyph.vertices[face.c].z];
+    return Math.max(...zs) - Math.min(...zs) > 1e-6;
+  }).length;
+  assert.ok(straightWalls > 0, "body walls exist");
+  assert.equal(bevelFaces.setBevelMaterialIndex(glyph, FRONT), true);
+  assert.equal(
+    glyph.faces.filter((face) => face.materialIndex === 1).length,
+    straightWalls,
+    "only straight extrusion walls remain on Side; flat chamfer rings move to Front"
+  );
+  assert.equal(bevelFaces.setBevelMaterialIndex(glyph, SIDE), true);
+  assert.deepEqual(glyph.faces.map((face) => face.materialIndex), original);
+  assert.equal(bevelFaces.restoreBevelMaterialIndex(glyph), true);
+  assert.deepEqual(glyph.faces.map((face) => face.materialIndex), original);
+  glyph.dispose?.();
+});
+
+nativeTest("curved holed shapes and single-segment bevels classify bevel rings accurately", () => {
+  const { THREE } = nativeHost();
+  const outer = new THREE.Shape();
+  outer.absarc(0, 0, 10, 0, Math.PI * 2, false);
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, 4, 0, Math.PI * 2, true);
+  outer.holes.push(hole);
+  const glyph = new THREE.ExtrudeGeometry(outer, {
+    amount: 3,
+    curveSegments: 8,
+    bevelEnabled: true,
+    bevelThickness: 0.3,
+    bevelSize: 0.2,
+    bevelSegments: 1,
+  });
+  const wallCount = glyph.faces.filter((face) => {
+    const zs = [glyph.vertices[face.a].z, glyph.vertices[face.b].z, glyph.vertices[face.c].z];
+    return Math.max(...zs) - Math.min(...zs) > 1e-6 && Math.min(...zs) >= -1e-6 && Math.max(...zs) <= 3 + 1e-6;
+  }).length;
+  assert.equal(bevelFaces.setBevelMaterialIndex(glyph, FRONT), true);
+  assert.equal(
+    glyph.faces.filter((face) => face.materialIndex === 1).length,
+    wallCount,
+    "curved holed bevel faces move to Front while inner and outer walls stay on Side"
+  );
+  glyph.dispose?.();
+});
+
+nativeTest("applyBevel targets __zoidiumSourceGeometry when an effector replaces mesh.geometry", () => {
+  const { THREE } = nativeHost();
+  const source = beveledGlyph(THREE);
+  const working = new THREE.BufferGeometry();
+  const entry = { mesh: { geometry: working, __zoidiumSourceGeometry: source, material: {} } };
+  const owner = characterOwner({ bevelMode: FRONT });
+  materials.apply(entry, {}, owner, 0);
+  assert.deepEqual(materialIndices(source, 3).bevel, [0], "source geometry bevel faces updated");
+  assert.equal(source.groupsNeedUpdate, true);
+  assert.ok(source.__zoidiumUvRevision > 0, "effector buffer cache revision bumped");
+  source.dispose?.();
+  working.dispose?.();
 });
 
 test("bevel mode parsing defaults unknown values to Front", () => {
@@ -334,4 +402,22 @@ test("saved Character Material data without bevel values loads as Front", async 
   });
   assert.equal(json.frontMaterial, null);
   assert.equal(json.sideMaterial, null);
+});
+
+nativeTest("Character Material appends bevelProperties so existing child addresses stay stable", () => {
+  const { PZ } = nativeHost();
+  const CharacterMaterial = materials.createClass(PZ);
+  const object = new CharacterMaterial();
+  assert.equal(object.children.indexOf(object.properties), 0);
+  assert.equal(object.children.indexOf(object.characterProperties), 1);
+  assert.equal(object.children.indexOf(object.customProperties), 2);
+  assert.equal(object.children.indexOf(object.objects), 3);
+  assert.equal(object.children.indexOf(object.frontMaterials), 4);
+  assert.equal(object.children.indexOf(object.sideMaterials), 5);
+  assert.equal(object.children.indexOf(object.bevelProperties), 6);
+  assert.deepEqual(Array.from(object.characterProperties.characterNumbers.getAddress()), [1, "characterNumbers"]);
+  assert.deepEqual(Array.from(object.objects.getAddress()), [3]);
+  assert.deepEqual(Array.from(object.frontMaterials.getAddress()), [4]);
+  assert.deepEqual(Array.from(object.sideMaterials.getAddress()), [5]);
+  assert.deepEqual(Array.from(object.bevelProperties.bevelMaterial.getAddress()), [6, "bevelMaterial"]);
 });

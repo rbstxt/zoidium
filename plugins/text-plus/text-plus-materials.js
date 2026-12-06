@@ -24,6 +24,14 @@ function createClass(PZ) {
       this.characterProperties = createPropertyCategory(PZ, this, "Character", {
         characterNumbers: { name: "Characters", type: PZ.property.type.TEXT, value: "" },
       });
+      this.frontMaterials = new PZ.objectSingleton(this, PZ.material);
+      this.frontMaterials.name = "Front material";
+      this.sideMaterials = new PZ.objectSingleton(this, PZ.material);
+      this.sideMaterials.name = "Side material";
+      // Append collections to keep native addresses stable across slot edits.
+      this.children.push(this.frontMaterials, this.sideMaterials);
+      // Append Bevel after the existing children so saved addresses for
+      // characterProperties, objects, frontMaterials, and sideMaterials stay unchanged.
       this.bevelProperties = createPropertyCategory(PZ, this, "Bevel", {
         bevelMaterial: {
           name: "Bevel material",
@@ -31,13 +39,7 @@ function createClass(PZ) {
           items: bevelFaces.BEVEL_LABELS.join(";"),
           value: bevelFaces.BEVEL_FRONT,
         },
-      });
-      this.frontMaterials = new PZ.objectSingleton(this, PZ.material);
-      this.frontMaterials.name = "Front material";
-      this.sideMaterials = new PZ.objectSingleton(this, PZ.material);
-      this.sideMaterials.name = "Side material";
-      // Append collections to keep native addresses stable across slot edits.
-      this.children.push(this.frontMaterials, this.sideMaterials);
+      }, { append: true });
       trackTextPlusInstance(this);
     }
 

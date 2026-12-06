@@ -10,11 +10,11 @@
 //   0 "Front" (default) - bevel rings render with the cap, walls keep the side
 //   1 "Side"            - legacy grouping, bevel rings render with the walls
 //
-// A bevel face lies outside the extrusion body: any of its vertices falls
-// below z = 0 or above z = height (bevelThickness grows outward, so this holds
-// for both bevel directions and stays empty when beveling is off). The original
-// indices are kept so a glyph that leaves Character Material, or switches
-// modes, restores exactly.
+// A bevel face either spans outside the extrusion body (below z = 0 or above
+// z = height when bevelThickness > 0) or is a flat side-group chamfer ring
+// (materialIndex === 1 with zero z span when bevelThickness === 0). The
+// original indices are kept so a glyph that leaves Character Material, or
+// switches modes, restores exactly.
 
 const Z_EPSILON = 1e-6;
 
@@ -31,8 +31,7 @@ function normalizeBevelMode(value) {
 
 // Extrusion height for a live glyph. Text+ and CM3 TextGeometry both keep the
 // construction options under `parameters.options` or `parameters.parameters`.
-// When neither is readable, the bevel thickness separates the body span; with
-// no readable thickness this returns 0, so the caller leaves faces untouched.
+// Returns null when unreadable so explicit height = 0 stays distinguishable.
 function extrusionHeight(geometry, vertices) {
   const parameters = geometry && geometry.parameters;
   const pools = parameters
@@ -47,10 +46,10 @@ function extrusionHeight(geometry, vertices) {
     const thickness = Number(pool.bevelThickness);
     if (Number.isFinite(thickness) && thickness > 0 && pool.bevelEnabled) {
       const span = zSpan(vertices);
-      if (span > 2 * thickness) return span - 2 * thickness;
+      if (span >= 2 * thickness - Z_EPSILON) return Math.max(0, span - 2 * thickness);
     }
   }
-  return 0;
+  return null;
 }
 
 function zSpan(vertices) {
@@ -64,10 +63,10 @@ function zSpan(vertices) {
   return maxZ > minZ ? maxZ - minZ : 0;
 }
 
-// A bevel face is a side face outside the extrusion body. Caps are flat in z
-// (they sit at z = -bevelThickness and z = height + bevelThickness), so the
-// z-span test keeps them on the front slot where they belong.
-function isBevelFace(indices, vertices, height) {
+// A bevel face is either a sloped side face outside [0, height] or a flat
+// chamfer face in the side group (bevelThickness === 0). Caps are flat in z
+// with materialIndex === 0, so they stay on the front slot.
+function isBevelFace(indices, vertices, height, materialIndex) {
   let minZ = Infinity;
   let maxZ = -Infinity;
   for (const index of indices) {
@@ -76,7 +75,7 @@ function isBevelFace(indices, vertices, height) {
     if (vertex.z < minZ) minZ = vertex.z;
     if (vertex.z > maxZ) maxZ = vertex.z;
   }
-  if (!(maxZ - minZ > Z_EPSILON)) return false;
+  if (!(maxZ - minZ > Z_EPSILON)) return materialIndex === BEVEL_SIDE;
   return minZ < -Z_EPSILON || maxZ > height + Z_EPSILON;
 }
 
@@ -103,14 +102,14 @@ function setBevelMaterialIndex(geometry, mode) {
   }
   const vertices = geometry.vertices || [];
   const height = extrusionHeight(geometry, vertices);
-  if (!(height > 0)) return false;
+  if (height === null) return false;
   const faces = geometry.faces;
   const mask = cached || new Uint8Array(faces.length * 2);
   if (!cached) {
     for (let index = 0; index < faces.length; index += 1) {
       const face = faces[index];
       if (!face) continue;
-      if (!isBevelFace([face.a, face.b, face.c], vertices, height)) continue;
+      if (!isBevelFace([face.a, face.b, face.c], vertices, height, face.materialIndex)) continue;
       mask[index * 2] = 1;
       mask[index * 2 + 1] = Number.isFinite(face.materialIndex)
         ? face.materialIndex

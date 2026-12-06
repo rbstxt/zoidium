@@ -27,7 +27,7 @@ For a 3D text container with 11 reorderable effectors (including Formula, Spline
 
 Nested animation parents compose their transforms. New scale controls multiply the source Text scale.
 
-A Material+ texture on a 3D Text keeps its scale and position when the text moves inside a Text+ parent. Text+ builds each character as its own mesh, and it lays the texture out against the whole word, so every letter samples the same slice it sampled before.
+A Material+ texture on a 3D Text keeps its scale and position when the text moves inside a Text+ parent (excluding standalone ExpressText+ Repeater and Voronoi stacks, which build separate per-letter geometry). Text+ builds each character as its own mesh, and it lays the texture out against the whole word, so every letter samples the same slice it sampled before.
 
 ## Assign materials to selected 3D characters
 

@@ -256,7 +256,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/text-plus/manifest.json?v=38",
       "bundle": "./plugins/text-plus/bundle.json?v=38",
-      "integrity": "sha256-kQToPH39HnngI8pu9n7PMgqhp6JdzqodFshddjJAJgs="
+      "integrity": "sha256-t0RRHa1Fo1IurPc64WGJwstuh+kalEd9kDuD6MMWalI="
     },
     {
       "id": "expresstext-plus",
