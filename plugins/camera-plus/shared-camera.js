@@ -120,10 +120,11 @@ parts.shared = function (options) {
   // back to the native Transform planes.
   function sharedClipPlanes(source, unit, resolution) {
     const reference = Math.max(...resolution);
-    const scaledNear = Number(source?.near) * unit;
+    const nativeFar = 2 * (Number.isFinite(reference) && reference > 0 ? reference : 1920);
+    const safeUnit = Number.isFinite(unit) && unit > 0 ? unit : 24;
+    const scaledNear = Number(source?.near) * safeUnit;
     const near = Number.isFinite(scaledNear) && scaledNear > 0 ? Math.max(0.1, scaledNear) : 1;
-    const scaledFar = Number(source?.far) * unit;
-    const nativeFar = 2 * reference;
+    const scaledFar = Number(source?.far) * safeUnit;
     const far = Number.isFinite(scaledFar) && scaledFar > near
       ? Math.max(scaledFar, nativeFar)
       : Math.max(nativeFar, near * 2);

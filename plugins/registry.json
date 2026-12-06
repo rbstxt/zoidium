@@ -353,7 +353,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/camera-plus/manifest.json?v=30",
       "bundle": "./plugins/camera-plus/bundle.json?v=30",
-      "integrity": "sha256-98iC8FGdAcYpBsA7gxMueelbQT5W17zgS2+/Bu4ksp8="
+      "integrity": "sha256-lisj7drNxmSCUvCVj4oTeEVStVWQEvv7mIyZ0vpBGdQ="
     },
     {
       "id": "native-fx",
