@@ -332,6 +332,38 @@ function uvGeometryBounds(vertices) {
   return bounds;
 }
 
+// Text+ builds one glyph at the local origin. Its geometry carries the frame of
+// the whole word, so caps and walls use the same texture unit and origin as the
+// unsplit text. Geometries without the frame keep their own bounds, which keeps
+// every existing project's UVs byte-identical.
+function uvReferenceFrame(geometry, vertices) {
+  const reference = geometry && geometry.__zoidiumUvReference;
+  const frame = reference && reference.bounds;
+  if (
+    !frame ||
+    !Number.isFinite(frame.minX) ||
+    !Number.isFinite(frame.minY) ||
+    !Number.isFinite(frame.minZ) ||
+    !Number.isFinite(frame.maxX) ||
+    !Number.isFinite(frame.maxY) ||
+    !Number.isFinite(frame.maxZ)
+  ) {
+    return { bounds: uvGeometryBounds(vertices), offsetX: 0, offsetY: 0 };
+  }
+  return {
+    bounds: {
+      minX: frame.minX,
+      minY: frame.minY,
+      minZ: frame.minZ,
+      maxX: frame.maxX,
+      maxY: frame.maxY,
+      maxZ: frame.maxZ,
+    },
+    offsetX: Number.isFinite(reference.offsetX) ? reference.offsetX : 0,
+    offsetY: Number.isFinite(reference.offsetY) ? reference.offsetY : 0,
+  };
+}
+
 function uvFaceIndices(face) {
   const indices = [face.a, face.b, face.c];
   if (typeof face.d === "number") indices.push(face.d);
@@ -358,7 +390,10 @@ function uvIsEligibleGeometry(geometry) {
 function uvNormalizeGeometry(geometry) {
   const vertices = geometry.vertices;
   const uvs = geometry.faceVertexUvs[0];
-  const bounds = uvGeometryBounds(vertices);
+  const frame = uvReferenceFrame(geometry, vertices);
+  const bounds = frame.bounds;
+  const offsetX = frame.offsetX;
+  const offsetY = frame.offsetY;
   const sizeX = bounds.maxX - bounds.minX;
   const sizeY = bounds.maxY - bounds.minY;
   const sizeZ = bounds.maxZ - bounds.minZ;
@@ -413,7 +448,10 @@ function uvNormalizeGeometry(geometry) {
       if (!uv || !vertex || typeof uv.set !== "function") continue;
 
       if (isCap) {
-        uv.set((vertex.x - bounds.minX) / scale, (vertex.y - bounds.minY) / scale);
+        uv.set(
+          (vertex.x + offsetX - bounds.minX) / scale,
+          (vertex.y + offsetY - bounds.minY) / scale
+        );
         continue;
       }
 
@@ -468,6 +506,7 @@ function uvRestoreGeometry(geometry) {
   delete geometry.__zoidiumUvNormalized;
   delete geometry.__zoidiumUvOriginal;
   delete geometry.__zoidiumUvFaceMask;
+  delete geometry.__zoidiumUvFaceGrouping;
   if (!original) return;
   const layers = geometry.faceVertexUvs;
   for (let layer = 0; layer < original.length; layer += 1) {
@@ -505,7 +544,7 @@ function uvForEachMesh(root, callback) {
 
 // A glyph may mix native and Material+ materials. Keep native UVs on each
 // face whose material does not use the shared layout. Rebuild only when the
-// face mask changes, never on an unchanged frame.
+// face mask or the face grouping changes, never on an unchanged frame.
 function uvSyncCharacterMesh(mesh, geometry, removed) {
   const source = mesh.material?.__zoidiumSourceMaterials || mesh.material;
   const materials = Array.isArray(source) ? source : [source];
@@ -513,7 +552,16 @@ function uvSyncCharacterMesh(mesh, geometry, removed) {
   for (let i = 0; i < materials.length; i++) {
     if (materials[i] !== removed && materials[i]?.__zoidiumUvLayout) mask |= Array.isArray(source) ? 1 << i : 3;
   }
-  if (!geometry || geometry.__zoidiumUvFaceMask === mask) return;
+  if (!geometry) return;
+  // Character Material can move faces between the two slots (bevel mode), so
+  // the cached per-face decision is only valid for the same grouping.
+  const grouping = geometry.__zoidiumBevelMaterialRevision || 0;
+  if (
+    geometry.__zoidiumUvFaceMask === mask &&
+    geometry.__zoidiumUvFaceGrouping === grouping
+  ) {
+    return;
+  }
   uvRestoreGeometry(geometry);
   if (mask && uvApplyToGeometry(geometry)) {
     const original = geometry.__zoidiumUvOriginal[0];
@@ -526,6 +574,7 @@ function uvSyncCharacterMesh(mesh, geometry, removed) {
     }
   }
   geometry.__zoidiumUvFaceMask = mask;
+  geometry.__zoidiumUvFaceGrouping = grouping;
 }
 
 function uvHasOtherLayout(mesh, removed) {

@@ -3,6 +3,7 @@
 const { normalizeObjectData, trackTextPlusInstance, untrackTextPlusInstance } = require("./text-plus-utils.js");
 const { createPropertyCategory } = require("./text-plus-properties.js");
 const { parseCharacterSelection, propertyValue } = require("./text-plus-controls.js");
+const bevelFaces = require("./text-plus-bevel.js");
 
 const TYPE = "zoidium:text-plus/character-material";
 const NAME = "Character Material";
@@ -23,6 +24,14 @@ function createClass(PZ) {
       this.characterProperties = createPropertyCategory(PZ, this, "Character", {
         characterNumbers: { name: "Characters", type: PZ.property.type.TEXT, value: "" },
       });
+      this.bevelProperties = createPropertyCategory(PZ, this, "Bevel", {
+        bevelMaterial: {
+          name: "Bevel material",
+          type: PZ.property.type.OPTION,
+          items: bevelFaces.BEVEL_LABELS.join(";"),
+          value: bevelFaces.BEVEL_FRONT,
+        },
+      });
       this.frontMaterials = new PZ.objectSingleton(this, PZ.material);
       this.frontMaterials.name = "Front material";
       this.sideMaterials = new PZ.objectSingleton(this, PZ.material);
@@ -36,6 +45,9 @@ function createClass(PZ) {
       const normalized = normalizeObjectData(data, TYPE, NAME, 1);
       super.load(normalized);
       this.characterProperties.load(normalized.characterProperties);
+      if (this.bevelProperties) {
+        this.bevelProperties.load(normalized.bevelProperties);
+      }
       trackTextPlusInstance(this);
       for (const [key, slot] of [["frontMaterial", this.frontMaterials], ["sideMaterial", this.sideMaterials]]) {
         if (!normalized[key]) continue;
@@ -48,6 +60,7 @@ function createClass(PZ) {
     toJSON() {
       return { ...super.toJSON(), type: TYPE, schemaVersion: 1,
         characterProperties: this.characterProperties,
+        bevelProperties: this.bevelProperties,
         frontMaterial: this.frontMaterials[0] || null,
         sideMaterial: this.sideMaterials[0] || null };
     }
@@ -96,7 +109,22 @@ function syncUvs() {
   uvLayout?.syncCharacterMesh(this, this.__zoidiumSourceGeometry || this.geometry);
 }
 
-function apply(entry, source, owner) {
+// Bevel faces follow the Bevel property of the owning Character Material. A
+// glyph that leaves the material, or whose selected parent no longer applies,
+// gets its original face grouping back so native rendering is untouched.
+function applyBevel(entry, owner, frame) {
+  const mesh = entry.mesh;
+  const geometry = mesh && (mesh.__zoidiumSourceGeometry || mesh.geometry);
+  if (!geometry) return;
+  if (!owner) {
+    bevelFaces.restoreBevelMaterialIndex(geometry);
+    return;
+  }
+  const mode = propertyValue(owner.bevelProperties?.bevelMaterial, frame, 0);
+  bevelFaces.setBevelMaterialIndex(geometry, mode);
+}
+
+function apply(entry, source, owner, frame) {
   const mesh = entry.mesh;
   if (!mesh) return;
   if (owner) {
@@ -106,6 +134,9 @@ function apply(entry, source, owner) {
     pair[1] = owner.sideMaterials[0]?.threeObj || source;
     mesh.material = pair;
   }
+  // Face grouping changes before the UV sync below so the mask it caches
+  // matches the materials the mesh will render with.
+  applyBevel(entry, owner, frame);
   // Generated glyphs appear after the native material update. Apply their
   // current layout now, before an effector snapshots them or the first draw.
   // This also restores source UVs when a glyph leaves a material selection.
@@ -113,4 +144,4 @@ function apply(entry, source, owner) {
   mesh.__zoidiumSyncMaterialUvs();
 }
 
-module.exports = { TYPE, NAME, configure, createClass, resolve, apply };
+module.exports = { TYPE, NAME, configure, createClass, resolve, apply, applyBevel };

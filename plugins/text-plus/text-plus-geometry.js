@@ -21,6 +21,7 @@ const {
   propertyValue,
 } = require("./text-plus-controls.js");
 const characterMaterials = require("./text-plus-materials.js");
+const uvReference = require("./text-plus-uv-reference.js");
 const {
   clearTextFontWarnings,
   countGeometryVertices,
@@ -244,9 +245,19 @@ function textGeometryOptions(textObject, font) {
   };
 }
 
-function createCharacterGeometry(character, options) {
+function createCharacterGeometry(character, options, uvOffset) {
   const THREE = state.THREE;
   const font = options.font;
+  const extrudeOptions = uvOffset
+    ? {
+        ...options,
+        UVGenerator: uvReference.usableUvGenerator(
+          THREE,
+          uvOffset[0],
+          uvOffset[1]
+        ),
+      }
+    : options;
   if (typeof THREE?.ExtrudeGeometry === "function") {
     const shapes = createTextShapes(
       font,
@@ -255,12 +266,21 @@ function createCharacterGeometry(character, options) {
       options.curveSegments,
       0
     );
-    return new THREE.ExtrudeGeometry(shapes, options);
+    return new THREE.ExtrudeGeometry(shapes, extrudeOptions);
   }
   if (typeof THREE?.TextGeometry === "function") {
-    return new THREE.TextGeometry(character, options);
+    return new THREE.TextGeometry(character, extrudeOptions);
   }
   return null;
+}
+
+// Attach the whole-word UV frame to every glyph built for this word. Material+
+// uses it to lay out caps and walls against the whole-word bounds instead of a
+// per-glyph box, so a textured Text keeps its scale and offset inside Text+.
+function attachCharacterUvReference(pending, bounds) {
+  for (const item of pending || []) {
+    uvReference.attachReference(item?.geometry, item?.unit, bounds);
+  }
 }
 
 function copyMeshState(source, target) {
@@ -429,7 +449,10 @@ function buildCharacterRendering(textObject, splitState, layers) {
     for (const unit of layout.units) {
       let geometry = null;
       let box = null;
-      geometry = createCharacterGeometry(unit.character, options);
+      geometry = createCharacterGeometry(unit.character, options, [
+        unit.x,
+        unit.y,
+      ]);
       box = finiteBox(geometry);
       if (!box) {
         geometry.dispose?.();
@@ -444,6 +467,7 @@ function buildCharacterRendering(textObject, splitState, layers) {
   }
 
   const positionMode = propertyValue(textObject.properties?.positionMode, 0, 0);
+  attachCharacterUvReference(pending, bounds);
   const centerOffset = getCenterOffset(
     bounds.empty ? null : bounds,
     positionMode
@@ -745,7 +769,7 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
     copyMeshState(sourceMesh, entry.mesh);
     const range = getEffectiveCharacterRange(textObject, frame, entry.index, entry.count);
     characterMaterials.apply(entry, sourceMesh.material,
-      characterMaterials.resolve(layers, frame, range.index, range.count));
+      characterMaterials.resolve(layers, frame, range.index, range.count), frame);
     const expressNodes = syncExpressNodes(entry, expressSlots);
     for (let index = 0; index < layers.length; index += 1) {
       const controls = getTextPlusControls(
@@ -924,6 +948,7 @@ module.exports = {
   expandBounds,
   textGeometryOptions,
   createCharacterGeometry,
+  attachCharacterUvReference,
   copyMeshState,
   disposeCharacterRendering,
   getSplitTextScale,
