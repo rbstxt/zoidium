@@ -3,7 +3,7 @@
   "id": "mp4-export",
   "name": "MP4 Export",
   "author": "Zoidium",
-  "version": "20",
+  "version": "21",
   "kind": "extension",
   "description": "Export H.264 MP4 with AAC audio or an Opus fallback through the native Export panel.",
   "category": "utilities",
@@ -98,6 +98,16 @@
       "id": "audio-options-js",
       "type": "text",
       "source": "./plugins/mp4-export/audio-options.js?v=20"
+    },
+    {
+      "id": "mediabunny-shared-js",
+      "type": "text",
+      "source": "./plugins/mp4-export/mediabunny-shared.js?v=20"
+    },
+    {
+      "id": "cancel-settle-js",
+      "type": "text",
+      "source": "./plugins/mp4-export/cancel-settle.js?v=20"
     }
   ]
 }

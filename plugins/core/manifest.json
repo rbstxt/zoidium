@@ -3,7 +3,7 @@
   "id": "core",
   "name": "Zoidium Core",
   "author": "Zoidium",
-  "version": "186",
+  "version": "187",
   "kind": "core",
   "visibility": "hidden",
   "alwaysEnabled": true,

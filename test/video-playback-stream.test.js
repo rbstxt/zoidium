@@ -612,6 +612,9 @@ test("unsupported source falls back cleanly to native video, and asset reload / 
 });
 
 test("createMediabunnyLoader loads optional bundle lazily once and degrades gracefully on failure", async () => {
+  const CACHE_KEY = Symbol.for("zoidium.mediabunny.v1.62.0");
+  const previousCached = globalThis[CACHE_KEY];
+  delete globalThis[CACHE_KEY];
   const calls = [];
   const getAsset = (type, assetPath) => {
     calls.push(["getAsset", type, assetPath]);
@@ -621,22 +624,36 @@ test("createMediabunnyLoader loads optional bundle lazily once and degrades grac
     calls.push(["loadOptional", bundleId]);
   };
 
-  const load = streamModule.createMediabunnyLoader(getAsset);
-  assert.equal(calls.length, 0, "must not load anything before first video decode");
+  try {
+    const load = streamModule.createMediabunnyLoader(getAsset);
+    assert.equal(calls.length, 0, "must not load anything before first video decode");
 
-  const first = await load();
-  const second = await load();
-  assert.equal(first.marker, "loaded-bunny");
-  assert.equal(second, first, "must memoize compiled module");
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0], ["loadOptional", "video-decoder"]);
-  assert.deepEqual(calls[1], ["getAsset", "text", "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs"]);
+    const first = await load();
+    const second = await load();
+    assert.equal(first.marker, "loaded-bunny");
+    assert.equal(second, first, "must memoize compiled module");
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0], ["loadOptional", "video-decoder"]);
+    assert.deepEqual(calls[1], ["getAsset", "text", "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs"]);
 
-  // Degrades gracefully when optional bundle fails to load.
-  const failingAsset = () => null;
-  failingAsset.loadOptional = async () => { throw new Error("offline"); };
-  const failLoad = streamModule.createMediabunnyLoader(failingAsset);
-  assert.equal(await failLoad(), null);
+    // A second loader in the same page reuses the shared module without
+    // reading the bundle again.
+    const shared = streamModule.createMediabunnyLoader(() => {
+      throw new Error("must not read a cached bundle");
+    });
+    assert.equal(await shared(), first, "the page shares one evaluated module");
+    assert.equal(calls.length, 2);
+
+    // Degrades gracefully when the optional bundle fails and nothing is cached.
+    delete globalThis[CACHE_KEY];
+    const failingAsset = () => null;
+    failingAsset.loadOptional = async () => { throw new Error("offline"); };
+    const failLoad = streamModule.createMediabunnyLoader(failingAsset);
+    assert.equal(await failLoad(), null);
+  } finally {
+    delete globalThis[CACHE_KEY];
+    if (previousCached !== undefined) globalThis[CACHE_KEY] = previousCached;
+  }
 });
 
 test("same-frame schedule updates reuse one in-flight request and bind its frame", async () => {

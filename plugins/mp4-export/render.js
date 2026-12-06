@@ -6,6 +6,11 @@ const { createAudioMixer, hasAudio, planAudio } = require("./audio-mix.js");
 const { createAudioEncoding } = require("./audio-encode.js");
 const { createVideoSource } = require("./video-source.js");
 const { createPacketTagger } = require("./avc-vui.js");
+const { settleWithin } = require("./cancel-settle.js");
+
+function cancelledError() {
+  return new DOMException("MP4 export cancelled.", "AbortError");
+}
 
 function createJob(scope, PZ, exporter, loadBunny, hooks) {
   let cancelled = false;
@@ -19,8 +24,13 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
   }
   return {
     cancel() {
+      if (cancelled) return;
       cancelled = true;
       controller.abort();
+      // The export guard owns the frame that is being prepared. Abort it here
+      // so renderVideoFrame() stops waiting; the job's finally block stays the
+      // single place that unloads the exporter.
+      try { exporter.failExportFrame?.(cancelledError()); } catch (_error) { /* The export is ending anyway. */ }
       if (output) cancellation ||= output.cancel().catch(() => {});
     },
     async run() {
@@ -120,7 +130,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         check();
         return await storage.finish();
       } catch (error) {
-        const failure = cancelled ? new DOMException("MP4 export cancelled.", "AbortError") : error;
+        const failure = cancelled ? cancelledError() : error;
         try { exporter.failExportFrame?.(failure); } catch (_cleanupError) { /* Preserve the export failure. */ }
         if (cancelled) throw failure;
         if (isMemoryError(error)) {
@@ -128,8 +138,10 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         }
         throw error;
       } finally {
+        // A cancel or a stalled muxer must not hold the caller: cleanup runs,
+        // but a step that never answers stops blocking after a bounded wait.
         if (output && output.state !== "finalized") {
-          cancellation ||= output.cancel().catch(() => {});
+          cancellation ||= settleWithin(output.cancel().catch(() => {}));
           await cancellation;
         }
         // Cleanup failures must never replace the export result: a file that
@@ -143,7 +155,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         ];
         for (const [name, dispose] of cleanups) {
           try {
-            await dispose();
+            await settleWithin(dispose());
           } catch (cleanupError) {
             console.warn("[Zoidium] MP4 export cleanup failed (" + name + "): " +
               (cleanupError && cleanupError.message ? cleanupError.message : String(cleanupError)));

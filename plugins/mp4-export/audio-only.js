@@ -4,6 +4,7 @@ const { SAMPLE_RATE, frameCount, firstSupported, isMemoryError } = require("./ex
 const { createAudioMixer, planAudio } = require("./audio-mix.js");
 const { createAudioEncoding } = require("./audio-encode.js");
 const { createStorage } = require("./stream-target.js");
+const { settleWithin } = require("./cancel-settle.js");
 
 const WAV = "audio_wav", M4A = "audio_m4a";
 function isAudio(params) { return params?.format === WAV || params?.format === M4A; }
@@ -33,7 +34,12 @@ function createAudioJob(scope, exporter, loadBunny) {
   let output = null, cancellation = null;
   const check = () => controller.signal.throwIfAborted();
   return {
-    cancel() { controller.abort(); if (output) cancellation ||= output.cancel().catch(() => {}); },
+    cancel() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      // Nothing awaits an audio frame, but the output can still be mid-write.
+      if (output) cancellation ||= settleWithin(output.cancel().catch(() => {}));
+    },
     async run() {
       let mixer, audio, storage;
       try {
@@ -77,8 +83,8 @@ function createAudioJob(scope, exporter, loadBunny) {
         const result = await storage.finish();
         return new Blob([result], { type: "audio/mp4" });
       } finally {
-        if (output && output.state !== "finalized") { cancellation ||= output.cancel().catch(() => {}); await cancellation; }
-        for (const resource of [audio, mixer, storage]) try { await resource?.dispose(); } catch (error) { console.warn("[Zoidium] Audio export cleanup failed: " + error.message); }
+        if (output && output.state !== "finalized") { cancellation ||= settleWithin(output.cancel().catch(() => {})); await cancellation; }
+        for (const resource of [audio, mixer, storage]) try { await settleWithin(resource?.dispose()); } catch (error) { console.warn("[Zoidium] Audio export cleanup failed: " + error.message); }
       }
     },
   };

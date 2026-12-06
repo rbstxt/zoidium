@@ -4,6 +4,7 @@ const { frameCount, frameTiming, projectFrame, SAMPLE_RATE, firstSupported, vide
 const { createAudioEncoding } = require("./audio-encode.js");
 const { createAudioMixer, planAudio } = require("./audio-mix.js");
 const { createStorage } = require("./stream-target.js");
+const { settleWithin } = require("./cancel-settle.js");
 
 const UNAVAILABLE = "VP8 alpha encoding is unavailable in this browser.";
 const MISSING_ALPHA = "The VP8 encoder did not produce an alpha plane.";
@@ -47,9 +48,14 @@ async function renderAlphaVideo(scope, PZ, exporter, bunny, signal) {
   const check = () => { signal.throwIfAborted(); exporter.checkExportContext(); };
   let storage, output, mixer, audio, cancellation;
   const cancel = () => {
-    if (output && output.state !== "finalized") cancellation ||= output.cancel().catch(() => {});
+    // The exporter's own guard stops a frame that is still preparing; without
+    // it the frame loop waits forever after the progress page is gone.
+    try { exporter.failExportFrame?.(new DOMException("Export cancelled.", "AbortError")); }
+    catch (_error) { /* The export is ending anyway. */ }
+    if (output && output.state !== "finalized") cancellation ||= settleWithin(output.cancel().catch(() => {}));
   };
   signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
   try {
     check();
     if (!await bunny.canEncodeVideo("vp8", {
@@ -116,7 +122,7 @@ async function renderAlphaVideo(scope, PZ, exporter, bunny, signal) {
     await cancellation;
     const cleanups = [() => audio?.dispose(), () => mixer?.dispose(), () => storage?.dispose()];
     for (const dispose of cleanups) {
-      try { await dispose(); }
+      try { await settleWithin(dispose()); }
       catch (error) { console.warn("[Zoidium] Alpha export cleanup failed:", error); }
     }
   }
