@@ -485,7 +485,7 @@
       "defaultEnabled": true,
       "manifest": "./plugins/shape-plus/manifest.json?v=52",
       "bundle": "./plugins/shape-plus/bundle.json?v=52",
-      "integrity": "sha256-173yXVJA9LyCQXCzahXUOPxQJtSZHEr6Mg1vKM03XE0="
+      "integrity": "sha256-Zl8XE7KNjsjwAR6Tnlag2A7DktYQ1q9fXPd9DU0bwwQ="
     },
     {
       "id": "constraints",

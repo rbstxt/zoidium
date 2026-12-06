@@ -362,15 +362,26 @@ function focusSignature(container) {
   if (!control) return null;
   const row = control.closest?.(".mask-row-view");
   const ids = row?.getAttribute?.("data-mask-id");
-  return { className: control.className, id: control.id || "", maskId: ids || "",
-    start: control.selectionStart ?? null, end: control.selectionEnd ?? null };
+  // Number inputs throw InvalidStateError when reading selectionStart in real
+  // browsers; capture caret offsets only when the control supports them.
+  let start = null, end = null;
+  if (control.type !== "number") {
+    try {
+      if (typeof control.selectionStart === "number") start = control.selectionStart;
+      if (typeof control.selectionEnd === "number") end = control.selectionEnd;
+    } catch (_error) { /* Control does not support text selection APIs. */ }
+  }
+  return { className: control.className || "", id: control.id || "", maskId: ids || "", start, end };
 }
 
 function restoreFocus(container, signature) {
   if (!signature) return;
   const document = container?.ownerDocument;
   if (!document) return;
-  const match = container.querySelectorAll("." + signature.className).find(node => {
+  const selector = signature.className.trim().split(/\s+/).filter(Boolean).map(name => "." + name).join("");
+  if (!selector) return;
+  // querySelectorAll returns a NodeList in browsers (no Array.prototype.find).
+  const match = Array.from(container.querySelectorAll(selector)).find(node => {
     if (signature.id && node.id !== signature.id) return false;
     if (!signature.id) {
       const row = node.closest?.(".mask-row-view");
@@ -381,7 +392,7 @@ function restoreFocus(container, signature) {
   if (!match) return;
   match.focus?.({ preventScroll: true });
   if (signature.start !== null && typeof match.setSelectionRange === "function") {
-    try { match.setSelectionRange(signature.start, signature.end); } catch (_error) { /* Not a text control. */ }
+    try { match.setSelectionRange(signature.start, signature.end ?? signature.start); } catch (_error) { /* Not a text control. */ }
   }
 }
 
@@ -455,9 +466,9 @@ function addMaskButton(document, session, layer, focusPen, refresh) {
         const point = Array.isArray(raw) ? raw.slice(0, 2) : [size[0] / 2, size[1] / 2];
         controller.activate(host, item.id);
         // Entering pen mode may rebuild the session state; start the drawing
-        // last so the tool switch cannot clear it.
-        if (typeof focusPen === "function") focusPen("pen");
-        controller.startDrawing({ points: [point] });
+        // last so the tool switch cannot clear it. Skip if pen entry was refused.
+        const entered = typeof focusPen === "function" ? focusPen("pen") : true;
+        if (entered !== false) controller.startDrawing({ points: [point] });
       } else if (typeof focusPen === "function") focusPen("pen");
     } catch (error) {
       session.s.message(error.message);

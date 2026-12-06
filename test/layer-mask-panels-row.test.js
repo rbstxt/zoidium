@@ -431,15 +431,47 @@ test("installMaskPanels registers each mask session with the path registry", () 
   }
 });
 
-test("a live re-render keeps focus in the edited row control", () => {
-  class FocusElement extends FakeElement {
+test("a live re-render keeps focus on number inputs and text caret under browser NodeList semantics", () => {
+  // Mirror real browser behavior: querySelectorAll returns a NodeList (iterable,
+  // no .find) and reading selectionStart/selectionEnd on type="number" throws
+  // InvalidStateError.
+  function makeNodeList(items) {
+    return {
+      length: items.length,
+      item: index => items[index] ?? null,
+      [Symbol.iterator]: () => items[Symbol.iterator](),
+    };
+  }
+  class BrowserElement extends FakeElement {
+    constructor(tag) {
+      super(tag);
+      this._selStart = null;
+      this._selEnd = null;
+    }
+    get selectionStart() {
+      if (this.type === "number") throw new Error("InvalidStateError: selectionStart not supported on number");
+      return this._selStart;
+    }
+    set selectionStart(value) { this._selStart = value; }
+    get selectionEnd() {
+      if (this.type === "number") throw new Error("InvalidStateError: selectionEnd not supported on number");
+      return this._selEnd;
+    }
+    set selectionEnd(value) { this._selEnd = value; }
     focus() { this.ownerDocument.activeElement = this; }
-    setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; }
+    setSelectionRange(start, end) {
+      if (this.type === "number") throw new Error("InvalidStateError: setSelectionRange not supported on number");
+      this._selStart = start;
+      this._selEnd = end;
+    }
+    querySelectorAll(selector) {
+      return makeNodeList(super.querySelectorAll(selector));
+    }
   }
   const document = makeDocument();
   document.activeElement = document.body;
   document.createElement = tag => {
-    const element = new FocusElement(tag);
+    const element = new BrowserElement(tag);
     element.ownerDocument = document;
     return element;
   };
@@ -447,15 +479,45 @@ test("a live re-render keeps focus in the edited row control", () => {
   const container = document.createElement("div");
   document.body.appendChild(container);
   panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
-  const input = container.querySelectorAll(".mask-row-feather")[1];
-  assert.ok(input && input.id, "the row control has an id");
-  input.selectionStart = 2;
-  input.selectionEnd = 4;
-  document.activeElement = input;
+
+  // Number input (Feather): must not throw on selectionStart and must stay focused.
+  const feather = Array.from(container.querySelectorAll(".mask-row-feather"))[1];
+  assert.ok(feather && feather.id, "the feather control has an id");
+  assert.equal(feather.type, "number");
+  document.activeElement = feather;
   panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
-  const rebuilt = container.querySelectorAll(".mask-row-feather")[1];
-  assert.equal(rebuilt === input, false, "the row was rebuilt");
-  assert.equal(document.activeElement === rebuilt, true, "the matching control is focused again");
-  assert.equal(rebuilt.selectionStart, 2, "the caret start is restored");
-  assert.equal(rebuilt.selectionEnd, 4, "the caret end is restored");
+  const rebuiltFeather = Array.from(container.querySelectorAll(".mask-row-feather"))[1];
+  assert.equal(rebuiltFeather === feather, false, "the row was rebuilt");
+  assert.equal(document.activeElement === rebuiltFeather, true, "the rebuilt number control is focused again");
+
+  // Text input (Name): focus and caret range must both survive live re-render.
+  const nameInput = Array.from(container.querySelectorAll(".mask-row-name-input"))[1];
+  assert.ok(nameInput, "the name input exists");
+  nameInput.selectionStart = 1;
+  nameInput.selectionEnd = 4;
+  document.activeElement = nameInput;
+  panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
+  const rebuiltName = Array.from(container.querySelectorAll(".mask-row-name-input"))[1];
+  assert.equal(rebuiltName === nameInput, false, "the name row was rebuilt");
+  assert.equal(document.activeElement === rebuiltName, true, "the rebuilt name input is focused again");
+  assert.equal(rebuiltName.selectionStart, 1, "the caret start is restored");
+  assert.equal(rebuiltName.selectionEnd, 4, "the caret end is restored");
+});
+
+test("Add mask does not start drawing when pen entry is refused", () => {
+  const session = makeSession([maskAm("m1", "Mask 1")]);
+  session.s.pathController = {
+    calls: [],
+    activate(host, id) { this.calls.push(["activate", id]); this.activePathId = id; },
+    startDrawing(options) { this.calls.push(["startDrawing", options.points]); this.drawing = options; },
+    activePathId: null,
+    drawing: null,
+  };
+  session.s.sharedPathHost = session.host;
+  session.host.hasPath = id => session.__test.stored().some(mask => mask.id === id);
+  const document = makeDocument();
+  const container = document.createElement("div");
+  panels.renderMasksSection(document, container, session, {}, () => false, () => {});
+  container.querySelectorAll(".actionbutton").find(node => node.textContent === "+ Add mask").click();
+  assert.equal(session.s.pathController.calls.filter(([name]) => name === "startDrawing").length, 0);
 });

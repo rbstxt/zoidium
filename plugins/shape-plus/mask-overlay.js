@@ -144,7 +144,7 @@ function install(context, Content, paths) {
     if (!MODES.includes(next)) throw Error(`Unknown mask mode ${next}`);
     if (next !== "off" && isPerspectiveView(viewport)) {
       context.ui.notify({ title: "Masks", message: PERSPECTIVE_EDIT_MESSAGE });
-      return;
+      return false;
     }
     if (next !== "off") modeLayer = maskClip(editor, viewport, PZ)?.layer || null;
     mode = next;
@@ -156,6 +156,7 @@ function install(context, Content, paths) {
     }
     else if (view?.state.pathHost.owns(modeLayer)) view.tool(mode);
     tick(false);
+    return true;
   }
   // The toolbar button is a toggle: it leaves mask editing when the overlay
   // is already active instead of re-entering pen mode.
