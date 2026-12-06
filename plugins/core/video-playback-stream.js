@@ -5,11 +5,18 @@
 
 const MEDIABUNNY_ASSET_PATH = "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs";
 const MEDIABUNNY_BUNDLE_ID = "video-decoder";
+// One evaluated Mediabunny module per page. Playback, MP4 export, and the
+// motion blur preview read this slot before evaluating the bundled source.
+const MEDIABUNNY_CACHE_KEY = Symbol.for("zoidium.mediabunny.v1.62.0");
 const DEFAULT_LOOKAHEAD_COUNT = 6;
 const DEFAULT_FRAME_RATE = 30;
 // A schedule that has not bound a frame for this long while requests stay
 // pending is considered stalled and returns to the native video element.
 const STALL_FALLBACK_MS = 1500;
+// Sequential export awaits its own decode, so a stalled WebCodecs source
+// would block the frame loop forever. Slow keyframes still finish inside this
+// window; a real hang returns the frame to the native element instead.
+const EXPORT_DECODE_TIMEOUT_MS = 5000;
 // A superseded request keeps its progress guarantee once no frame has bound
 // for two frame intervals or this floor, whichever is larger.
 const PROGRESS_FLOOR_MS = 100;
@@ -38,17 +45,56 @@ function createMediabunnyLoader(getAsset) {
   return function loadBunny() {
     if (!pending) {
       pending = Promise.resolve().then(async () => {
+        const cached = sharedMediabunny();
+        if (cached) return cached;
         if (typeof getAsset !== "function") return null;
         await getAsset.loadOptional?.(MEDIABUNNY_BUNDLE_ID);
+        const again = sharedMediabunny();
+        if (again) return again;
         const source = getAsset("text", MEDIABUNNY_ASSET_PATH);
         if (typeof source !== "string" || !source) return null;
         const mod = { exports: {} };
         new Function("module", "exports", source)(mod, mod.exports);
-        return mod.exports;
+        return rememberMediabunny(mod.exports);
       }).catch(() => { pending = null; return null; });
     }
     return pending;
   };
+}
+
+// The shared slot is a plain symbol property so the three loaders that cannot
+// import each other's bundle still agree on one evaluated module.
+function sharedMediabunny() {
+  const module = globalThis[MEDIABUNNY_CACHE_KEY];
+  return module && (typeof module === "object" || typeof module === "function") ? module : null;
+}
+
+function rememberMediabunny(exports) {
+  if (!exports || (typeof exports !== "object" && typeof exports !== "function")) return exports;
+  try {
+    Object.defineProperty(globalThis, MEDIABUNNY_CACHE_KEY, {
+      value: exports, configurable: true, enumerable: false, writable: false,
+    });
+  } catch (_error) {
+    // A frozen global still lets this caller use its own module instance.
+  }
+  return exports;
+}
+
+function exportAbortError() {
+  return new DOMException("Export stopped.", "AbortError");
+}
+
+// The timeout only names the stall for the diagnostics record; the caller
+// returns the frame to the native element, so it never reaches the export.
+function exportStallError() {
+  const error = new Error("The WebCodecs source stalled during export.");
+  error.name = "ExportDecodeTimeout";
+  return error;
+}
+
+function isExportStop(error) {
+  return error?.name === "AbortError" || error?.name === "ExportDecodeTimeout";
 }
 
 function clampMediaTime(video, requestedTime) {
@@ -437,29 +483,48 @@ function createVideoStream(options = {}) {
     clearPendingRequest(schedule);
     clearWatchdog(schedule);
 
-    context?.exportPolicy?.check?.();
-    try { await host.ZoidiumVideoSeekPolicy?.ensure?.(schedule.el, media); } catch (_error) { /* Best-effort probe. */ }
-    context?.exportPolicy?.check?.();
+    const exportPolicy = context?.exportPolicy || null;
+    const sourceKey = pool.sourceKeyFor(media);
+    const state = await exportDecodeGuard(exportPolicy, async (race) => {
+      context?.exportPolicy?.check?.();
+      try { await race(host.ZoidiumVideoSeekPolicy?.ensure?.(schedule.el, media)); }
+      catch (error) {
+        if (isExportStop(error)) throw error;
+        /* Best-effort probe. */
+      }
+      context?.exportPolicy?.check?.();
 
-    const targetTime = resolveTargetTime(schedule.el, mediaTime);
-    const seq = nextScheduleSeq(schedule);
-    schedule.__zoidiumWebCodecsPending = true;
+      const targetTime = resolveTargetTime(schedule.el, mediaTime);
+      const seq = nextScheduleSeq(schedule);
+      schedule.__zoidiumWebCodecsPending = true;
 
-    const prevFrame = schedule.texture?.image;
-    const entry = await pool.getFrame(media, targetTime, {
-      streamId: context?.streamId || streamIdOf(schedule, "playback"), schedule,
+      const prevFrame = schedule.texture?.image;
+      const entry = await race(pool.getFrame(media, targetTime, {
+        streamId: context?.streamId || streamIdOf(schedule, "playback"), schedule,
+      }));
+      context?.exportPolicy?.check?.();
+
+      if (disposed || schedule.__zoidiumWebCodecsSeq !== seq || schedule.currentItem !== item) {
+        return { handled: false, superseded: true };
+      }
+      if (!entry) { restoreNative(schedule, { markDirty: true }); return { handled: false }; }
+
+      const reused = prevFrame === entry.frame;
+      bindEntry(schedule, entry, context?.frame);
+      pauseNativeElement(schedule);
+      return { handled: true, reused, pts: entry.pts, end: entry.end };
     });
-    context?.exportPolicy?.check?.();
 
-    if (disposed || schedule.__zoidiumWebCodecsSeq !== seq || schedule.currentItem !== item) {
-      return { handled: false, superseded: true };
-    }
-    if (!entry) { restoreNative(schedule, { markDirty: true }); return { handled: false }; }
-
-    const reused = prevFrame === entry.frame;
-    bindEntry(schedule, entry, context?.frame);
-    pauseNativeElement(schedule);
-    return { handled: true, reused, pts: entry.pts, end: entry.end };
+    if (!state.timedOut) return state.value;
+    // A preparation stall also falls back for this frame and for the source.
+    let detail = null;
+    try { detail = pool.sourceInfo?.(media) || null; } catch (_error) { detail = null; }
+    counters.stallFallbacks += 1;
+    if (sourceKey) stalledSources.add(sourceKey);
+    nextScheduleSeq(schedule);
+    restoreNative(schedule, { markDirty: true });
+    emitDiagnostic("export-stall-fallback", sourceKey, detail, EXPORT_DECODE_TIMEOUT_MS);
+    return { handled: false };
   }
 
   async function decodeExportFrame(schedule, mediaTime, context = {}) {
@@ -480,60 +545,123 @@ function createVideoStream(options = {}) {
     const THREE = context?.THREE || host.THREE;
     if (!skipParity && !renderer) { restoreNative(schedule); return { handled: false }; }
 
-    context?.exportPolicy?.check?.();
-    try { await host.ZoidiumVideoSeekPolicy?.ensure?.(schedule.el, media); } catch (_error) { /* Best-effort probe. */ }
-    context?.exportPolicy?.check?.();
-
-    const targetTime = resolveTargetTime(schedule.el, mediaTime);
-    const prevFrame = schedule.texture?.image;
-    const entry = await pool.getFrame(media, targetTime, {
-      streamId: context?.streamId || streamIdOf(schedule, "export"), schedule,
-    });
-    context?.exportPolicy?.check?.();
-
-    if (disposed || !entry) { restoreNative(schedule); return { handled: false }; }
-
-    if (!skipParity) {
-      let verdict = pool.getParityVerdict(sourceKey, renderer);
-      if (verdict === undefined) {
-        if (typeof context?.decodeNative === "function") {
-          await context.decodeNative();
-          context?.exportPolicy?.check?.();
-        }
-        let nativeTexture = context?.nativeTexture || null, tempNative = null;
-        if (!nativeTexture) {
-          if (schedule.texture && schedule.texture.image === schedule.el) {
-            nativeTexture = schedule.texture;
-          } else if (schedule.el && THREE?.Texture) {
-            tempNative = new THREE.Texture(schedule.el);
-            for (const key of TEXTURE_COPY_KEYS) if (schedule.texture?.[key] !== undefined) tempNative[key] = schedule.texture[key];
-            tempNative.generateMipmaps = false;
-            tempNative.needsUpdate = true;
-            nativeTexture = tempNative;
-          }
-        }
-        try { verdict = pool.verifyParity(sourceKey, renderer, nativeTexture, entry.frame, schedule.texture, THREE); }
-        finally { tempNative?.dispose?.(); }
+    const exportPolicy = context?.exportPolicy || null;
+    const state = await exportDecodeGuard(exportPolicy, async (race) => {
+      context?.exportPolicy?.check?.();
+      try { await race(host.ZoidiumVideoSeekPolicy?.ensure?.(schedule.el, media)); }
+      catch (error) {
+        if (isExportStop(error)) throw error;
+        /* Best-effort probe. */
       }
-      if (!verdict) { restoreNative(schedule); return { handled: false }; }
-    }
+      context?.exportPolicy?.check?.();
 
-    const reused = prevFrame === entry.frame;
-    pool.pin(schedule, entry);
-    if (schedule.texture) {
-      schedule.texture.image = entry.frame;
-      if (!reused) schedule.texture.needsUpdate = true;
+      const targetTime = resolveTargetTime(schedule.el, mediaTime);
+      const prevFrame = schedule.texture?.image;
+      const entry = await race(pool.getFrame(media, targetTime, {
+        streamId: context?.streamId || streamIdOf(schedule, "export"), schedule,
+      }));
+      context?.exportPolicy?.check?.();
+
+      if (disposed || !entry) { restoreNative(schedule); return { handled: false }; }
+
+      if (!skipParity) {
+        let verdict = pool.getParityVerdict(sourceKey, renderer);
+        if (verdict === undefined) {
+          if (typeof context?.decodeNative === "function") {
+            await race(context.decodeNative());
+            context?.exportPolicy?.check?.();
+          }
+          let nativeTexture = context?.nativeTexture || null, tempNative = null;
+          if (!nativeTexture) {
+            if (schedule.texture && schedule.texture.image === schedule.el) {
+              nativeTexture = schedule.texture;
+            } else if (schedule.el && THREE?.Texture) {
+              tempNative = new THREE.Texture(schedule.el);
+              for (const key of TEXTURE_COPY_KEYS) if (schedule.texture?.[key] !== undefined) tempNative[key] = schedule.texture[key];
+              tempNative.generateMipmaps = false;
+              tempNative.needsUpdate = true;
+              nativeTexture = tempNative;
+            }
+          }
+          try { verdict = pool.verifyParity(sourceKey, renderer, nativeTexture, entry.frame, schedule.texture, THREE); }
+          finally { tempNative?.dispose?.(); }
+        }
+        if (!verdict) { restoreNative(schedule); return { handled: false }; }
+      }
+
+      const reused = prevFrame === entry.frame;
+      pool.pin(schedule, entry);
+      if (schedule.texture) {
+        schedule.texture.image = entry.frame;
+        if (!reused) schedule.texture.needsUpdate = true;
+      }
+      schedule.__zoidiumWebCodecsActive = true;
+      schedule.__zoidiumWebCodecsPending = false;
+      schedule.__zoidiumWebCodecsPendingRequest = null;
+      schedule.__zoidiumWebCodecsLastBindAt = nowMs();
+      schedule.__zoidiumWebCodecsPendingSince = null;
+      schedule.__zoidiumWebCodecsEntryId = entry.id;
+      schedule.__zoidiumWebCodecsBindSeq = (schedule.__zoidiumWebCodecsBindSeq || 0) + 1;
+      if (Number.isInteger(context?.frame)) schedule.__zoidiumWebCodecsFrame = context.frame;
+      trackedSchedules.add(schedule);
+      return { handled: true, reused, pts: entry.pts, end: entry.end };
+    });
+
+    if (state.timedOut) {
+      // A real WebCodecs hang must not block the sequential frame loop. Mark
+      // the source stalled so later frames go straight to the native element,
+      // and let the caller decode this one with its own timeout and abort.
+      let detail = null;
+      try { detail = pool.sourceInfo?.(media) || null; } catch (_error) { detail = null; }
+      counters.stallFallbacks += 1;
+      stalledSources.add(sourceKey);
+      nextScheduleSeq(schedule);
+      restoreNative(schedule, { markDirty: true });
+      emitDiagnostic("export-stall-fallback", sourceKey, detail, EXPORT_DECODE_TIMEOUT_MS);
+      return { handled: false };
     }
-    schedule.__zoidiumWebCodecsActive = true;
-    schedule.__zoidiumWebCodecsPending = false;
-    schedule.__zoidiumWebCodecsPendingRequest = null;
-    schedule.__zoidiumWebCodecsLastBindAt = nowMs();
-    schedule.__zoidiumWebCodecsPendingSince = null;
-    schedule.__zoidiumWebCodecsEntryId = entry.id;
-    schedule.__zoidiumWebCodecsBindSeq = (schedule.__zoidiumWebCodecsBindSeq || 0) + 1;
-    if (Number.isInteger(context?.frame)) schedule.__zoidiumWebCodecsFrame = context.frame;
-    trackedSchedules.add(schedule);
-    return { handled: true, reused, pts: entry.pts, end: entry.end };
+    return state.value;
+  }
+
+  // Race one export decode step against the export abort signal and a bounded
+  // decode timeout. Each race releases its own timer and listener, so no wait
+  // outlives the frame. An abort rejects with the export's own reason.
+  function exportDecodeGuard(exportPolicy, work) {
+    const signal = exportPolicy?.signal || null;
+    const timeoutMs = Number.isFinite(options.exportDecodeTimeoutMs) && options.exportDecodeTimeoutMs > 0
+      ? options.exportDecodeTimeoutMs : EXPORT_DECODE_TIMEOUT_MS;
+    const guard = { timedOut: false };
+    const race = (value) => new Promise((resolve, reject) => {
+      let settled = false, timer = null;
+      const cleanup = () => {
+        if (timer !== null) { stopTimer(timer); timer = null; }
+        signal?.removeEventListener?.("abort", onAbort);
+      };
+      const settle = (fn, payload) => { if (settled) return; settled = true; cleanup(); fn(payload); };
+      const onAbort = () => settle(reject, signal?.reason || exportAbortError());
+      if (signal?.aborted) {
+        Promise.resolve(value).then(() => {}, () => {});
+        onAbort();
+        return;
+      }
+      signal?.addEventListener?.("abort", onAbort, { once: true });
+      timer = startTimer(() => {
+        guard.timedOut = true;
+        settle(reject, exportStallError());
+      }, timeoutMs);
+      Promise.resolve(value).then(
+        (result) => settle(resolve, result),
+        (error) => settle(reject, error),
+      );
+    });
+    return Promise.resolve().then(() => work(race)).then(
+      (value) => ({ value, timedOut: guard.timedOut }),
+      (error) => {
+        // A stall is reported by the caller as a native fallback, not a failure.
+        if (guard.timedOut) return { value: { handled: false }, timedOut: true };
+        throw error;
+      },
+    );
   }
 
   function releaseSchedule(schedule) {
@@ -695,7 +823,11 @@ function deactivate() {
 module.exports = {
   MEDIABUNNY_ASSET_PATH,
   MEDIABUNNY_BUNDLE_ID,
+  MEDIABUNNY_CACHE_KEY,
+  EXPORT_DECODE_TIMEOUT_MS,
   createMediabunnyLoader,
+  sharedMediabunny,
+  rememberMediabunny,
   createVideoStream,
   activate,
   deactivate,

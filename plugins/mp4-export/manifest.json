@@ -3,101 +3,111 @@
   "id": "mp4-export",
   "name": "MP4 Export",
   "author": "Zoidium",
-  "version": "20",
+  "version": "21",
   "kind": "extension",
   "description": "Export H.264 MP4 with AAC audio or an Opus fallback through the native Export panel.",
   "category": "utilities",
   "modules": [
     {
       "id": "mp4-export",
-      "source": "./plugins/mp4-export/mp4-export.js?v=20"
+      "source": "./plugins/mp4-export/mp4-export.js?v=21"
     }
   ],
   "resources": [
     {
       "id": "alpha-video",
       "type": "text",
-      "source": "./plugins/mp4-export/alpha-video.js?v=20"
+      "source": "./plugins/mp4-export/alpha-video.js?v=21"
     },
     {
       "id": "export-math-js",
       "type": "text",
-      "source": "./plugins/mp4-export/export-math.js?v=20"
+      "source": "./plugins/mp4-export/export-math.js?v=21"
     },
     {
       "id": "export-preview-js",
       "type": "text",
-      "source": "./plugins/mp4-export/export-preview.js?v=20"
+      "source": "./plugins/mp4-export/export-preview.js?v=21"
     },
     {
       "id": "audio-mix-js",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-mix.js?v=20"
+      "source": "./plugins/mp4-export/audio-mix.js?v=21"
     },
     {
       "id": "render-js",
       "type": "text",
-      "source": "./plugins/mp4-export/render.js?v=20"
+      "source": "./plugins/mp4-export/render.js?v=21"
     },
     {
       "id": "stream-target-js",
       "type": "text",
-      "source": "./plugins/mp4-export/stream-target.js?v=20"
+      "source": "./plugins/mp4-export/stream-target.js?v=21"
     },
     {
       "id": "video-source-js",
       "type": "text",
-      "source": "./plugins/mp4-export/video-source.js?v=20"
+      "source": "./plugins/mp4-export/video-source.js?v=21"
     },
     {
       "id": "yuv-math-js",
       "type": "text",
-      "source": "./plugins/mp4-export/yuv-math.js?v=20"
+      "source": "./plugins/mp4-export/yuv-math.js?v=21"
     },
     {
       "id": "yuv-convert-js",
       "type": "text",
-      "source": "./plugins/mp4-export/yuv-convert.js?v=20"
+      "source": "./plugins/mp4-export/yuv-convert.js?v=21"
     },
     {
       "id": "avc-vui-js",
       "type": "text",
-      "source": "./plugins/mp4-export/avc-vui.js?v=20"
+      "source": "./plugins/mp4-export/avc-vui.js?v=21"
     },
     {
       "id": "vendor-mediabunny-1-62-0-cjs",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=20"
+      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=21"
     },
     {
       "id": "vendor-license",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/LICENSE?v=20"
+      "source": "./plugins/mp4-export/vendor/LICENSE?v=21"
     },
     {
       "id": "vendor-readme-md",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/README.md?v=20"
+      "source": "./plugins/mp4-export/vendor/README.md?v=21"
     },
     {
       "id": "audio-encode",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-encode.js?v=20"
+      "source": "./plugins/mp4-export/audio-encode.js?v=21"
     },
     {
       "id": "audio-decode",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-decode.js?v=20"
+      "source": "./plugins/mp4-export/audio-decode.js?v=21"
     },
     {
       "id": "audio-only-js",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-only.js?v=20"
+      "source": "./plugins/mp4-export/audio-only.js?v=21"
     },
     {
       "id": "audio-options-js",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-options.js?v=20"
+      "source": "./plugins/mp4-export/audio-options.js?v=21"
+    },
+    {
+      "id": "mediabunny-shared-js",
+      "type": "text",
+      "source": "./plugins/mp4-export/mediabunny-shared.js?v=21"
+    },
+    {
+      "id": "cancel-settle-js",
+      "type": "text",
+      "source": "./plugins/mp4-export/cancel-settle.js?v=21"
     }
   ]
 }

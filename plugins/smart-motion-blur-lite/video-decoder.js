@@ -2,12 +2,21 @@
 
 // Preview-only exact sample decoding. Keep HTML seeking as a fallback and as
 // the per-source pixel-parity oracle before enabling this path for a file.
+const MEDIABUNNY_CACHE_KEY=Symbol.for("zoidium.mediabunny.v1.62.0");
 function create(effect,THREE,root) {
   let bunny=null,disposed=false,queue=Promise.resolve();
   const sources=new Map(),resources=new Map();
   const stats={decoded:0,reused:0,verified:0,rejected:0,decodeMs:0};
   function loadBunny(){
-    if(!bunny){const module={exports:{}};new Function("module","exports",effect._zoidiumGetAsset("text","/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs"))(module,module.exports);bunny=module.exports;}
+    if(bunny)return bunny;
+    // Playback and export evaluate the same bundle. Reuse their module so the
+    // page never loads Mediabunny twice and every source shares one codec.
+    const shared=globalThis[MEDIABUNNY_CACHE_KEY];
+    if(shared&&(typeof shared==="object"||typeof shared==="function")){bunny=shared;return bunny;}
+    const module={exports:{}};
+    new Function("module","exports",effect._zoidiumGetAsset("text","/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs"))(module,module.exports);
+    bunny=module.exports;
+    try{Object.defineProperty(globalThis,MEDIABUNNY_CACHE_KEY,{value:bunny,configurable:true,enumerable:false,writable:false});}catch(_error){/* A frozen global keeps this local module. */}
     return bunny;
   }
   function closeSource(source){source.peek?.close();source.iterator?.return().catch(()=>{});for(const entry of source.frames) {entry.texture.dispose();entry.frame.close();}source.input.dispose();}

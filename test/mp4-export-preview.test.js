@@ -332,6 +332,7 @@ function loadRenderWithHashingVideoSource(hashes, document) {
       };
     }
     if (id === "./avc-vui.js") return { createPacketTagger: () => ({ handle() {} }) };
+    if (id === "./cancel-settle.js") return require("../plugins/mp4-export/cancel-settle.js");
     if (id === "./export-preview.js") return require("../plugins/mp4-export/export-preview.js");
     throw new Error("unexpected require: " + id);
   };

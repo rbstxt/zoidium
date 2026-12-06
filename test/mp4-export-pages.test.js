@@ -232,7 +232,9 @@ test("a cancelled MP4 job returns the editor when no other render started", asyn
   run.start();
   await run.settled();
   run.cancel();
-  assert.equal(run.owner.editor.enabled, false);
+  // Back restores the editor at once: a stalled job must not keep it locked.
+  assert.equal(run.owner.editor.enabled, true);
+  assert.equal(run.owner.editor.playback.enabled, true);
   run.finish();
   await run.settled();
   assert.equal(run.owner.editor.enabled, true);

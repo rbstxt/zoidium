@@ -20,8 +20,65 @@
   // this often, so a refusing element never turns into a per-tick loop.
   const RETRY_MS = 500;
 
+  // HTMLMediaElement.playbackRate accepts only this range. Chrome throws
+  // NotSupportedError for anything else, including zero, negative, and NaN.
+  const MIN_PLAYBACK_RATE = 0.0625;
+  const MAX_PLAYBACK_RATE = 16;
+
   function now() {
     return typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+  }
+
+  function clampPlaybackRate(rate) {
+    const value = Number(rate);
+    if (!Number.isFinite(value)) return 1;
+    return Math.min(MAX_PLAYBACK_RATE, Math.max(MIN_PLAYBACK_RATE, value));
+  }
+
+  // The setter lives on an ancestor prototype. Keep a stored value for a
+  // mocked element that has no accessor, and reuse the native one otherwise.
+  const GUARD = "__zoidiumPlaybackRateGuard";
+  const STORED = "__zoidiumPlaybackRate";
+
+  function findPlaybackRateDescriptor(element) {
+    for (let owner = element; owner; owner = Object.getPrototypeOf(owner)) {
+      const descriptor = Object.getOwnPropertyDescriptor(owner, "playbackRate");
+      if (descriptor) return descriptor;
+    }
+    return null;
+  }
+
+  // CM3 writes the clip's animated time ratio straight to playbackRate. An
+  // easing curve can push it outside the supported range, and the assignment
+  // then throws an uncaught NotSupportedError and stops the playback loop.
+  // Guard the property on the schedule's own element only, keep the native
+  // value for every accepted rate, and clamp the rest.
+  function guardPlaybackRate(schedule) {
+    const element = schedule && schedule.el;
+    if (!element || typeof element !== "object" || element[GUARD]) return false;
+    const descriptor = findPlaybackRateDescriptor(element);
+    if (!descriptor || typeof descriptor.set !== "function") return false;
+    const nativeSet = descriptor.set, nativeGet = descriptor.get;
+    const definition = {
+      configurable: true,
+      enumerable: descriptor.enumerable !== false,
+      get() {
+        return typeof nativeGet === "function" ? nativeGet.call(this) : this[STORED];
+      },
+      set(rate) {
+        const clamped = clampPlaybackRate(rate);
+        this[STORED] = clamped;
+        nativeSet.call(this, clamped);
+      },
+    };
+    try {
+      Object.defineProperty(element, "playbackRate", definition);
+      Object.defineProperty(element, GUARD, { value: nativeSet, configurable: true });
+    } catch (_error) {
+      // A non-configurable instance property keeps the native behaviour.
+      return false;
+    }
+    return true;
   }
 
   // Whether an element's currentTime can clock playback right now.
@@ -86,6 +143,7 @@
       return update.apply(this, arguments);
     };
     prototype.updateSchedule = function mediaClockUpdateSchedule(schedule) {
+      guardPlaybackRate(schedule);
       const result = updateSchedule.apply(this, arguments);
       resume(this, schedule);
       return result;
@@ -95,7 +153,10 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { MARKER, HAVE_FUTURE_DATA, RETRY_MS, canClock, chooseAnchor, install, resume };
+    module.exports = {
+      MARKER, HAVE_FUTURE_DATA, RETRY_MS, MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE,
+      clampPlaybackRate, guardPlaybackRate, canClock, chooseAnchor, install, resume,
+    };
     return;
   }
   install(global && global.PZ);

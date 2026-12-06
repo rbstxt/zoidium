@@ -13,6 +13,10 @@ function install(context) {
   const { installAlphaVideo } = load("./alpha-video.js");
   const { WAV, isAudio, createAudioJob } = load("./audio-only.js");
   const { addAudioOptions } = load("./audio-options.js");
+  const { createMediabunnyLoader } = load("./mediabunny-shared.js");
+  // One module per page: playback, this export, and the motion blur preview
+  // all use the same instance.
+  const loadBunny = createMediabunnyLoader(file => load(file));
   const prototype = PZ.ui.export.device.prototype;
   // The page owns its restoration record. The activation only keeps weak
   // page references so closed dialogs and their devices can be collected.
@@ -59,7 +63,7 @@ function install(context) {
   });
   // Lifecycle cleanups run in reverse order. Remove the provider before
   // refreshing alpha controls on the open Device page.
-  hasAlphaJob = installAlphaVideo(PZ, () => load("./vendor/mediabunny-1.62.0.cjs"),
+  hasAlphaJob = installAlphaVideo(PZ, loadBunny,
     callback => context.lifecycle.onDispose(callback));
   patch("createOptionsPage", (original) => function mp4OptionsPage() {
     const page = original.apply(this, arguments);
@@ -118,11 +122,23 @@ function install(context) {
     const format = extension.toUpperCase();
     const filename = (audioOnly ? "audio." : "video.") + extension;
     const controls = PZ.ui.controls.legacy;
-    let cancelled = false, settled = false, job = null, timer = null;
+    let cancelled = false, settled = false, job = null, timer = null, finished = false, createdExports = 0;
+    // One release per render: Back can finish it before the job's own promise
+    // settles, and the finally block then finds the work already done.
+    function finishExport() {
+      if (finished) return;
+      finished = true;
+      activeJobs = Math.max(0, activeJobs - 1);
+      releaseEditor(createdExports);
+      settled = true;
+    }
     const page = this.export.createPage("Rendering " + format + "...", true, () => {
       if (!settled) { cancelled = true; job?.cancel(); }
       else owner.renderCleanUp();
       clearInterval(timer);
+      // Cancelling must restore the editor even when the job's own promise is
+      // stuck behind a stalled decode or muxer.
+      finishExport();
       return true;
     });
     page.appendChild(controls.generateDescription({
@@ -169,8 +185,9 @@ function install(context) {
         const showPreview = Boolean(preview && preview.element);
         let renderStartedAt = null;
         exporter = new PZ.export(owner.editor.sequence, owner.params);
-        job = audioOnly ? createAudioJob(scope, exporter, () => load("./vendor/mediabunny-1.62.0.cjs")) :
-          createJob(scope, PZ, exporter, () => load("./vendor/mediabunny-1.62.0.cjs"),
+        createdExports = 1;
+        job = audioOnly ? createAudioJob(scope, exporter, loadBunny) :
+          createJob(scope, PZ, exporter, loadBunny,
             showPreview ? {
               onFrame: (canvas) => {
                 // Estimate the remaining time from rendered frames, not from
@@ -203,39 +220,45 @@ function install(context) {
         if (cancelled) return;
         PZ.downloadBlob = blob;
         PZ.downloadFilename = filename;
-        settled = true;
         recordExport("recordExportComplete", {
           format: extension,
           durationMs: Math.round(performance.now() - started),
           bytes: blob && blob.size,
           filename,
         });
+        settled = true;
         owner.export.navigate(owner.createFinishedPage());
       } catch (error) {
         if (cancelled) return;
-        settled = true;
         recordExport("recordExportError", error, { format: extension, stage: "render" });
         // Native error pages interpolate HTML. Keep encoder messages as text.
         const failed = owner.export.createPage("Render error", true, () => { owner.renderCleanUp(); return true; });
         const description = controls.generateDescription({ content: "" });
         description.textContent = format + " export failed. " + (error?.message || "Try a smaller size or MKV/WebM.");
         failed.appendChild(description);
+        settled = true;
         owner.export.navigate(failed);
       } finally {
         clearInterval(timer);
         try { preview?.dispose(); } catch (_previewError) { /* The page is leaving. */ }
-        exporter?.unload();
-        activeJobs--;
-        // A cancelled job can finish after the user started another render.
-        // That render owns the editor now and returns it when it ends.
-        const generation = PZ.zoidium?.exportGeneration?.();
-        if (!activeJobs && (generation === undefined || generation === startedGeneration + (exporter ? 1 : 0))) {
-          owner.editor.enabled = true;
-          owner.editor.playback.enabled = true;
-        }
-        settled = true;
+        // unload() is idempotent, and cancel() already aborted the guard, so a
+        // double unload after a cancel releases the context exactly once.
+        try { exporter?.unload(); } catch (_unloadError) { /* The export is ending anyway. */ }
+        finishExport();
       }
     });
+    // The editor returns as soon as no export job is running. Back calls this
+    // immediately, so a job stuck behind a stalled decode cannot keep the
+    // editor locked; its own finish later finds the work already done.
+    function releaseEditor(createdExports) {
+      if (activeJobs > 0) return;
+      // A cancelled job can finish after the user started another render.
+      // That render owns the editor now and returns it when it ends.
+      const generation = PZ.zoidium?.exportGeneration?.();
+      if (generation !== undefined && generation !== startedGeneration + createdExports) return;
+      owner.editor.enabled = true;
+      owner.editor.playback.enabled = true;
+    }
     return page;
   });
   patch("createFinishedPage", (original) => function mp4FinishedPage() {
