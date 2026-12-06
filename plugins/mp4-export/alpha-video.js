@@ -47,15 +47,20 @@ async function renderAlphaVideo(scope, PZ, exporter, bunny, signal) {
   const probeAudioTrack = scope.ZoidiumVideoSeekPolicy?.probeAudioTrack;
   const check = () => { signal.throwIfAborted(); exporter.checkExportContext(); };
   let storage, output, mixer, audio, cancellation;
-  const cancel = () => {
+  const cancelOutput = () => {
+    if (output && output.state !== "finalized") {
+      cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {}));
+    }
+  };
+  const onAbort = () => {
     // The exporter's own guard stops a frame that is still preparing; without
     // it the frame loop waits forever after the progress page is gone.
     try { exporter.failExportFrame?.(new DOMException("Export cancelled.", "AbortError")); }
     catch (_error) { /* The export is ending anyway. */ }
-    if (output && output.state !== "finalized") cancellation ||= settleWithin(output.cancel().catch(() => {}));
+    cancelOutput();
   };
-  signal.addEventListener("abort", cancel, { once: true });
-  if (signal.aborted) cancel();
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
   try {
     check();
     if (!await bunny.canEncodeVideo("vp8", {
@@ -117,8 +122,8 @@ async function renderAlphaVideo(scope, PZ, exporter, bunny, signal) {
     if (!wroteAlpha) throw new Error(MISSING_ALPHA);
     return await storage.finish();
   } finally {
-    signal.removeEventListener("abort", cancel);
-    cancel();
+    signal.removeEventListener("abort", onAbort);
+    cancelOutput();
     await cancellation;
     const cleanups = [() => audio?.dispose(), () => mixer?.dispose(), () => storage?.dispose()];
     for (const dispose of cleanups) {
@@ -156,7 +161,7 @@ function installAlphaVideo(PZ, loadBunny, onDispose, scope = globalThis) {
         if (!provider.status) throw new Error(UNAVAILABLE);
         return await renderAlphaVideo(scope, PZ, exporter, loadBunny(), signal);
       } catch (error) {
-        if (signal?.reason?.name === "AbortError") return new Promise(() => {});
+        if (signal?.aborted && signal.reason?.name === "AbortError") return new Promise(() => {});
         try { exporter.failExportFrame?.(error); } catch (_error) { /* Keep the original error. */ }
         // The native error page interpolates its message as HTML.
         throw new Error(String(error?.message || error).replace(/[&<>]/g, char =>

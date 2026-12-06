@@ -239,3 +239,31 @@ test("the export decode timeout is configurable for a slow decoder", async () =>
     diagnostics.restore();
   }
 });
+
+test("a late-resolving getFrame after timeout does not rebind over the native fallback", async () => {
+  const clock = createClock(), dirty = [];
+  let resolveLateFrame;
+  const lateFrame = { frame: { displayWidth: 16, displayHeight: 16, close() {} } };
+  const { pool } = stalledPool();
+  pool.getFrame = () => new Promise((resolve) => { resolveLateFrame = resolve; });
+  const stream = streamModule.createVideoStream({
+    window: createHost(dirty), pool, exportDecodeTimeoutMs: 100,
+    now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  const diagnostics = captureDiagnostics();
+  try {
+    const schedule = makeSchedule({ sha256: "late-resolve" });
+    const pending = stream.decodeExportFrame(schedule, 0, { renderer: {}, skipParityCheck: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    clock.advance(150);
+    assert.deepEqual(await pending, { handled: false });
+    assert.equal(schedule.texture.image, schedule.el, "native element bound on fallback");
+
+    // Late resolution arrives after fallback: must not overwrite texture.image.
+    resolveLateFrame(lateFrame);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(schedule.texture.image, schedule.el, "late frame must not replace native fallback");
+  } finally {
+    diagnostics.restore();
+  }
+});

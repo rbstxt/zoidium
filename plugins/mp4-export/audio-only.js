@@ -38,7 +38,9 @@ function createAudioJob(scope, exporter, loadBunny) {
       if (controller.signal.aborted) return;
       controller.abort();
       // Nothing awaits an audio frame, but the output can still be mid-write.
-      if (output) cancellation ||= settleWithin(output.cancel().catch(() => {}));
+      if (output && output.state !== "finalized") {
+        cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {}));
+      }
     },
     async run() {
       let mixer, audio, storage;
@@ -83,7 +85,7 @@ function createAudioJob(scope, exporter, loadBunny) {
         const result = await storage.finish();
         return new Blob([result], { type: "audio/mp4" });
       } finally {
-        if (output && output.state !== "finalized") { cancellation ||= settleWithin(output.cancel().catch(() => {})); await cancellation; }
+        if (output && output.state !== "finalized") { cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {})); await cancellation; }
         for (const resource of [audio, mixer, storage]) try { await settleWithin(resource?.dispose()); } catch (error) { console.warn("[Zoidium] Audio export cleanup failed: " + error.message); }
       }
     },

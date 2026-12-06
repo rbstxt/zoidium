@@ -18,7 +18,11 @@ function settleWithin(work, ms) {
       if (timer !== null) clearTimeout(timer);
       fn(payload);
     };
-    if (limit <= 0) { finish(resolve); return; }
+    if (limit <= 0) {
+      Promise.resolve(work).then(() => {}, () => {});
+      finish(resolve);
+      return;
+    }
     timer = setTimeout(() => finish(resolve), limit);
     Promise.resolve(work).then(
       (value) => finish(resolve, value),

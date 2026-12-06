@@ -639,7 +639,11 @@ function createVideoStream(options = {}) {
       };
       const settle = (fn, payload) => { if (settled) return; settled = true; cleanup(); fn(payload); };
       const onAbort = () => settle(reject, signal?.reason || exportAbortError());
-      if (signal?.aborted) { onAbort(); return; }
+      if (signal?.aborted) {
+        Promise.resolve(value).then(() => {}, () => {});
+        onAbort();
+        return;
+      }
       signal?.addEventListener?.("abort", onAbort, { once: true });
       timer = startTimer(() => {
         guard.timedOut = true;

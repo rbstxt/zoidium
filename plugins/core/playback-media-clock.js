@@ -66,7 +66,9 @@
         return typeof nativeGet === "function" ? nativeGet.call(this) : this[STORED];
       },
       set(rate) {
-        nativeSet.call(this, clampPlaybackRate(rate));
+        const clamped = clampPlaybackRate(rate);
+        this[STORED] = clamped;
+        nativeSet.call(this, clamped);
       },
     };
     try {

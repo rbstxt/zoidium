@@ -241,3 +241,199 @@ test("the plugin reports no job in use after every page is closed", async () => 
     run.dispose();
   }
 });
+
+test("cancelling a render whose Output.cancel hangs still settles and runs cleanup", async () => {
+  const { PZ } = patchedExport();
+  const { createJob } = require("../plugins/mp4-export/render.js");
+  const exporter = patchedExporter(PZ);
+  let cancelCalls = 0;
+  const hangingCancelBunny = fakeBunny();
+  hangingCancelBunny.Output = class extends hangingCancelBunny.Output {
+    cancel() {
+      cancelCalls += 1;
+      return new Promise(() => {});
+    }
+  };
+  const job = createJob(recordingScope(), { av: { profiles } }, exporter, () => hangingCancelBunny);
+  const running = job.run();
+  for (let turn = 0; turn < 40; turn++) await new Promise((resolve) => setImmediate(resolve));
+  job.cancel();
+  await assert.rejects(running, (error) => error?.name === "AbortError",
+    "a hanging Output.cancel does not prevent the cancelled job from settling");
+  assert.equal(cancelCalls, 1, "Output.cancel was invoked once");
+});
+
+test("settleWithin with a zero limit still absorbs a rejecting promise", async () => {
+  const { settleWithin } = require("../plugins/mp4-export/cancel-settle.js");
+  let unhandled = null;
+  const onUnhandled = (reason) => { unhandled = reason; };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    await settleWithin(Promise.reject(new Error("late boom")), 0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(unhandled, null, "zero-limit settleWithin must not leak unhandled rejections");
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
+test("alpha export surfaces genuine errors instead of hanging and keeps exporter alive on success", async () => {
+  const { installAlphaVideo } = require("../plugins/mp4-export/alpha-video.js");
+  const { PZ } = patchedExport();
+  PZ.av = { profiles };
+  PZ.zoidium = { alphaFormat: () => "video" };
+  PZ.ui = { export: { device: { prototype: { render() { return "native"; } } } } };
+
+  let canEncode = false;
+  const alphaBunny = {
+    WebMOutputFormat: class { constructor() { this.mimeType = "video/webm"; } },
+    MkvOutputFormat: class { constructor() { this.mimeType = "video/x-matroska"; } },
+    NullTarget: class {},
+    BufferTarget: class { constructor() { this.buffer = new Uint8Array([1, 2, 3]).buffer; } },
+    StreamTarget: class { constructor(stream) { this.stream = stream; } },
+    CanvasSource: class {
+      constructor(_canvas, opts) { this.opts = opts; }
+      async add() { this.opts?.onEncodedPacket?.({ sideData: { alpha: new Uint8Array([1]) } }); }
+    },
+    Output: class {
+      constructor(options) { this.target = options.target; this.state = "pending"; }
+      addVideoTrack() {}
+      addAudioTrack() {}
+      async start() { this.state = "started"; }
+      async finalize() {
+        if (this.target?.stream?.getWriter) {
+          const writer = this.target.stream.getWriter();
+          await writer.write({ position: 0, data: new Uint8Array([1, 2, 3, 4]) });
+          await writer.close();
+        }
+        this.state = "finalized";
+      }
+      async cancel() { this.state = "canceled"; }
+    },
+    async canEncodeVideo() { return canEncode; },
+  };
+  const disposers = [];
+  const scope = {
+    VideoEncoder: supports(() => true),
+    VideoFrame: class {},
+    document: { createElement: () => ({ width: 32, height: 32, getContext: () => ({ fillRect() {} }) }) },
+    navigator: {},
+  };
+  installAlphaVideo(PZ, () => alphaBunny, (fn) => disposers.push(fn), scope);
+  try {
+    // 1. Genuine failure: canEncodeVideo returns false -> must reject, not hang.
+    const failing = patchedExporter(PZ);
+    failing.__zoidiumAlphaExport = true;
+    failing.params = { ...params, format: "webm_vp8_alpha" };
+    await assert.rejects(
+      PZ.ui.export.device.prototype.render(failing),
+      /VP8 alpha encoding is unavailable/,
+      "genuine alpha failure must reject with the error instead of hanging as an AbortError",
+    );
+    assert.notEqual(failing.exportPolicy.signal.reason?.name, "AbortError",
+      "finally must not poison signal.reason with AbortError on genuine errors");
+
+    // 2. Success: resolves to Blob and does NOT unload the exporter prematurely.
+    canEncode = true;
+    const succeeding = patchedExporter(PZ);
+    succeeding.__zoidiumAlphaExport = true;
+    succeeding.params = { ...params, format: "webm_vp8_alpha" };
+    succeeding.sequence.prepare = async () => {};
+    succeeding.renderVideoFrame = async () => {};
+    const blob = await PZ.ui.export.device.prototype.render(succeeding);
+    assert.ok(blob instanceof Blob, "alpha export resolves to a Blob on success");
+    assert.equal(succeeding.__zoidiumExportDisposed, undefined,
+      "successful alpha export must not unload the exporter in finally");
+  } finally {
+    for (const fn of disposers.splice(0).reverse()) fn();
+  }
+});
+
+test("starting export B right after cancelling a hanging export A keeps B locked", async () => {
+  const plugin = require("../plugins/mp4-export/mp4-export.js");
+  let generation = 0;
+  const disposers = [];
+  class Export {
+    constructor() { generation += 1; this.framesRendered = 0; this.totalFrames = 1; this.unloaded = 0; }
+    unload() { this.unloaded += 1; }
+  }
+  const control = () => ({ pz_update() {} });
+  const PZ = {
+    export: Export,
+    schedule: class {},
+    zoidium: { exportGeneration: () => generation },
+    ui: {
+      controls: { legacy: { generateDescription: control, generateProgressbar: control, generateValue: control } },
+      export: { device: { prototype: { createOptionsPage() {}, createProgressPage() {}, createFinishedPage() {} } } },
+    },
+  };
+  const deferreds = [];
+  const modules = {
+    "./render.js": {
+      createJob: () => {
+        let resolveJob, rejectJob;
+        const job = {
+          cancelled: false,
+          cancel() { this.cancelled = true; },
+          run: () => new Promise((resolve, reject) => { resolveJob = resolve; rejectJob = reject; }),
+          resolve: (value) => resolveJob(value),
+          reject: (error) => rejectJob(error),
+        };
+        deferreds.push(job);
+        return job;
+      },
+    },
+    "./audio-only.js": { ...require("../plugins/mp4-export/audio-only.js"), createAudioJob: () => deferreds[0] },
+  };
+  plugin.activate({
+    PZ,
+    apis: { modules: { createRequire: () => (file) => modules[file] || require("../plugins/mp4-export/" + file) } },
+    lifecycle: { onDispose(fn) { disposers.push(fn); } },
+    getAsset: () => "module.exports = {};",
+  });
+  try {
+    const backs = [];
+    const editor = { enabled: true, playback: { enabled: true }, sequence: hangingSequence() };
+    const owner = {
+      params: { format: "mp4_h264" },
+      editor,
+      export: {
+        createPage(_title, _hasBack, onBack) { backs.push(onBack); return { appendChild: (item) => item }; },
+        navigate() {},
+      },
+      createFinishedPage() {},
+      renderCleanUp() {},
+    };
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+    // Start export A, then cancel it while A's job promise is still unsettled.
+    PZ.ui.export.device.prototype.createProgressPage.call(owner);
+    await tick();
+    assert.equal(editor.enabled, false);
+    backs[0]();
+    await tick();
+    assert.equal(editor.enabled, true, "cancelling A releases the editor immediately");
+    assert.equal(plugin.isInUse(), false);
+
+    // Start export B before A's promise settles.
+    PZ.ui.export.device.prototype.createProgressPage.call(owner);
+    await tick();
+    assert.equal(editor.enabled, false, "B locks the editor");
+    assert.equal(plugin.isInUse(), true);
+
+    // A's late settlement must not unlock B or clear isInUse.
+    deferreds[0].reject(new DOMException("MP4 export cancelled.", "AbortError"));
+    await tick();
+    assert.equal(editor.enabled, false, "A's late settle must not unlock B's editor");
+    assert.equal(plugin.isInUse(), true, "A's late settle must not clear B's in-use flag");
+
+    // Cancelling B releases everything cleanly.
+    backs[1]();
+    await tick();
+    assert.equal(editor.enabled, true);
+    assert.equal(editor.playback.enabled, true);
+    assert.equal(plugin.isInUse(), false);
+  } finally {
+    for (const fn of disposers.splice(0).reverse()) fn();
+  }
+});

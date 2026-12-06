@@ -31,7 +31,9 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
       // so renderVideoFrame() stops waiting; the job's finally block stays the
       // single place that unloads the exporter.
       try { exporter.failExportFrame?.(cancelledError()); } catch (_error) { /* The export is ending anyway. */ }
-      if (output) cancellation ||= output.cancel().catch(() => {});
+      if (output && output.state !== "finalized") {
+        cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {}));
+      }
     },
     async run() {
       let storage = null, mixer = null, audio = null, video = null;
@@ -141,7 +143,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         // A cancel or a stalled muxer must not hold the caller: cleanup runs,
         // but a step that never answers stops blocking after a bounded wait.
         if (output && output.state !== "finalized") {
-          cancellation ||= settleWithin(output.cancel().catch(() => {}));
+          cancellation ||= settleWithin(Promise.resolve().then(() => output.cancel()).catch(() => {}));
           await cancellation;
         }
         // Cleanup failures must never replace the export result: a file that
