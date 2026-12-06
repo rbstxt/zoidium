@@ -398,7 +398,7 @@ function installActions(s, root, options = {}) {
 const PATH_CONTROL = "[data-zoidium-path-control], .zoidium-masks button, .mask-row-name, .mask-row-edit";
 const GRAPH = ".g2-editor, .g2-host";
 
-function installPathShortcuts({ paths, viewport, document, window, session, routeTool, suspendPen }) {
+function installPathShortcuts({ paths, viewport, document, window, session, routeTool, suspendPen, exitMask, maskActive }) {
   let composing = false;
   const within = (root, target) => !!target && root.contains(target);
   const isScope = target => within(viewport.el, target) || !!target?.closest?.(PATH_CONTROL);
@@ -414,9 +414,13 @@ function installPathShortcuts({ paths, viewport, document, window, session, rout
       case "select-pen": case "select-points": case "temporary-select": case "restore-tool":
         routeTool(result.tool);
         break;
+      case "exit-mask":
+        exitMask?.();
+        break;
       case "defer-to-layer":
         if (paths.controller.tool !== "select") paths.controller.setTool("select");
-        routeTool("select");
+        if (maskActive?.()) exitMask?.();
+        else routeTool("select");
         break;
       case "cancel-gesture":
         s?.pointer.cancel();
@@ -450,6 +454,7 @@ function installPathShortcuts({ paths, viewport, document, window, session, rout
     const result = paths.input.handleKeyDown(event, {
       ...options,
       activeHere: activeHere || !!s && !!controller.gesture,
+      maskEditing: !!maskActive?.(),
       selectedAnchors: s && activeHere ? [...s.selection].filter(key => !selectionPart(key).side).length : 0,
       locked: activeHere && host.isLocked(controller.activePathId),
     });

@@ -466,3 +466,46 @@ test("opening Shape+ keys and the timeline leaves an old project's serialized pa
   assert.equal(JSON.stringify(keyedLayer.toJSON()), keyed);
   assert.deepEqual(frames(clone(keyedLayer.contents[0])), [0, 15, 40]);
 });
+
+test("+ Add mask activates the new mask for drawing so the first canvas click appends", t => {
+  const h = fixture(t, { phase3: true, masks: [mask("a", [vertex([40, 44]), vertex([96, 44])])] });
+  const panel = row(h);
+  const add = panel.querySelectorAll("button").find(node => node.textContent === "+ Add mask");
+  assert.ok(add, "+ Add mask button");
+  press(h, add);
+  const created = h.snapshot().find(item => item.id === h.paths.controller.activePathId);
+  assert.ok(created, "the new mask is the active path");
+  assert.ok(h.paths.controller.drawing, "the new mask starts drawing");
+  assert.equal(h.paths.controller.drawing.pathId, created.id);
+  h.state().snap = false;
+  // Click away from the existing vertex: pen mode appends to the active mask.
+  h.pointer("pointerdown", [30, 120]);
+  h.pointer("pointerup", [30, 120]);
+  const masks = h.snapshot();
+  assert.equal(masks.length, 2, "the first click appends instead of adding a second mask");
+  assert.equal(masks.find(item => item.id === created.id).vertexIds.length, 2);
+  assert.equal(h.paths.controller.activePathId, created.id);
+});
+
+test("Masks rows stay unique per mask with valid per-row label wiring", t => {
+  const h = fixture(t, { phase3: true, masks: [
+    mask("a", [vertex([30, 50]), vertex([65, 50])]),
+    mask("b", [vertex([86, 72]), vertex([115, 72])]),
+  ] });
+  const panel = row(h);
+  const ids = panel.querySelectorAll(".mask-row-feather").map(input => input.id);
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, ids.length, "each per-mask control has a unique id");
+  for (const id of ids) assert.ok(id, "the ids are non-empty");
+  const labels = panel.querySelectorAll("label").filter(label => label.htmlFor);
+  for (const label of labels) {
+    const targets = panel.querySelectorAll("input").filter(input => input.id === label.htmlFor);
+    assert.equal(targets.length, 1, "label " + label.htmlFor + " targets one input");
+  }
+  // One row per mask; re-rendering replaces rows instead of stacking them.
+  const count = panel.querySelectorAll(".mask-row-view").length;
+  assert.equal(count, 2);
+  h.maskOverlay.update();
+  h.frame();
+  assert.equal(panel.querySelectorAll(".mask-row-view").length, 2);
+});

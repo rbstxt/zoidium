@@ -122,7 +122,7 @@
     return button;
   }
 
-  function labeledNumber(document, className, labelText, value, min, max, step, title, commit) {
+  function labeledNumber(document, className, labelText, value, min, max, step, title, commit, inputId) {
     const wrap = make(document, "span", className + "-wrap");
     wrap.style.cssText = "display:inline-flex;gap:4px;align-items:center";
     const label = make(document, "label", "", labelText);
@@ -136,7 +136,10 @@
     input.style.cssText = "width:56px;background:var(--zui-input-bg,#222);color:var(--zui-text,#ddd);border:1px solid var(--zui-border,#444);border-radius:3px;padding:1px 4px;font-size:11px";
     input.setAttribute("aria-label", title);
     input.title = title;
-    label.htmlFor = className;
+    if (inputId) {
+      input.id = inputId;
+      label.htmlFor = inputId;
+    } else label.htmlFor = className;
     input.addEventListener("change", event => {
       const raw = event?.target?.value ?? input.value;
       const next = Number(raw);
@@ -173,6 +176,7 @@
     root.style.cssText = "padding:3px 0 3px 8px;border-top:1px solid var(--zui-border,#333);border-left:2px solid transparent" +
       (selected ? ";border-left-color:var(--zui-accent,#58a6ff);background:rgba(88,166,255,.08)" : "");
     if (active) root.setAttribute("aria-current", "true");
+    if (id) root.setAttribute("data-mask-id", id);
     root.setAttribute("role", "group");
     root.setAttribute("aria-label", mask.name + (locked ? " (locked)" : ""));
 
@@ -290,7 +294,8 @@
     const feather = labeledNumber(document, "mask-row-feather", "Feather",
       mask.feather, LIMITS.featherMin, LIMITS.featherMax, 1,
       "Feather in pixels for " + mask.name + " (0 to 500)",
-      px => call(callbacks, "onFeatherChange", id, px));
+      px => call(callbacks, "onFeatherChange", id, px),
+      id ? "mask-" + id + "-feather" : undefined);
     feather.input.disabled = locked;
     body.appendChild(feather.wrap);
 
@@ -298,14 +303,16 @@
     const opacity = labeledNumber(document, "mask-row-opacity", "Opacity",
       opacityPct, LIMITS.opacityMin, LIMITS.opacityMax, 1,
       "Opacity percent for " + mask.name + " (0 to 100)",
-      pct => call(callbacks, "onOpacityChange", id, pct / 100));
+      pct => call(callbacks, "onOpacityChange", id, pct / 100),
+      id ? "mask-" + id + "-opacity" : undefined);
     opacity.input.disabled = locked;
     body.appendChild(opacity.wrap);
 
     const expansion = labeledNumber(document, "mask-row-expansion", "Expansion",
       mask.expansion, LIMITS.expansionMin, LIMITS.expansionMax, 1,
       "Expansion in layer pixels for " + mask.name + " (" + LIMITS.expansionMin + " to " + LIMITS.expansionMax + ")",
-      px => call(callbacks, "onExpansionChange", id, px));
+      px => call(callbacks, "onExpansionChange", id, px),
+      id ? "mask-" + id + "-expansion" : undefined);
     expansion.input.disabled = locked;
     body.appendChild(expansion.wrap);
 

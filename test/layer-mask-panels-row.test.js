@@ -3,7 +3,7 @@
 // control to the real mask model and history.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { makeDocument } = require("./fake-dom.js");
+const { FakeElement, makeDocument } = require("./fake-dom.js");
 const { validateMasks, createMask } = require("../plugins/shape-plus/mask-model.js");
 const panels = require("../plugins/shape-plus/mask-panels.js");
 
@@ -103,7 +103,7 @@ function makeSession(masks, opts = {}) {
       const item = createMask(id, "Mask", point);
       stored.push(item);
       validateMasks(stored);
-      return { id };
+      return item;
     },
   };
   session.s = s;
@@ -348,4 +348,176 @@ test("path activation refreshes the mask highlight without refreshing for vertex
   session.s.onPathSelection();
   assert.equal(calls, 1);
   assert.equal(previous, 4);
+});
+
+test("Add mask makes the new mask the drawing target so the next click appends", () => {
+  const session = makeSession([maskAm("m1", "Mask 1")]);
+  session.s.pathController = {
+    calls: [],
+    activate(host, id) { this.calls.push(["activate", id]); this.activePathId = id; },
+    startDrawing(options) { this.calls.push(["startDrawing", options.points]); this.drawing = options; },
+    activePathId: null,
+    drawing: null,
+  };
+  session.s.sharedPathHost = session.host;
+  session.host.hasPath = id => session.__test.stored().some(mask => mask.id === id);
+  const { container } = render(session);
+  container.querySelectorAll(".actionbutton").find(node => node.textContent === "+ Add mask").click();
+  const stored = session.__test.stored();
+  assert.equal(stored.length, 2);
+  const created = stored[1];
+  assert.deepEqual(session.s.pathController.calls[0], ["activate", created.id]);
+  assert.equal(session.s.pathController.calls[1][0], "startDrawing");
+  assert.deepEqual(session.s.pathController.calls[1][1], [[320, 180]]);
+  assert.equal(session.s.activeId, created.id);
+});
+
+test("installMaskPanels registers each mask session with the path registry", () => {
+  const { PZ } = require("./shape-plus-host.js");
+  const { createModel } = require("../plugins/shape-plus/model.js");
+  const { FIELD } = require("../plugins/shape-plus/mask-model.js");
+  const { createMaskHost } = require("../plugins/shape-plus/mask-host.js");
+  const previous = { window: globalThis.window, document: globalThis.document };
+  function Edit() {}
+  Edit.prototype.generateListItem = function (container) {
+    const li = container.ownerDocument.createElement("li");
+    container.appendChild(li);
+    return li;
+  };
+  Edit.prototype.unloadListItem = row => row.remove?.();
+  const nativeLayer = {
+    type: "scene", parent: null,
+    getAddress: () => [7],
+    tryGetParentOfType: () => ({ start: 0, offset: 0 }),
+    properties: { resolution: { get: () => [640, 360] } },
+  };
+  nativeLayer[FIELD] = [createMask("m1", "Mask 1", [10, 20])];
+  delete nativeLayer[FIELD][0].properties.name;
+  nativeLayer[FIELD][0].properties.name = "Mask 1";
+  const project = { addressLookup: () => nativeLayer, ui: { onChanged: null } };
+  const editor = { project, onProjectChanged: { watch() {}, unwatch() {} }, playback: { currentFrame: 0 } };
+  const { Content } = createModel(PZ);
+  PZ.clip = function Clip() {};
+  const PZ2 = Object.assign(Object.create(PZ), { ui: { edit: Edit } });
+  globalThis.window = { PZ: PZ2, CM: editor, requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
+  globalThis.document = { createElement: tag => new (require("./fake-dom.js").FakeElement)(tag) };
+  try {
+    const { createEditorPathRegistry } = require("../plugins/shape-plus/path-hosts.js");
+    editor.onProjectChanged = { watch() {}, unwatch() {} };
+    const paths = createEditorPathRegistry(editor, {});
+    const registered = [];
+    const register = paths.register;
+    paths.register = (kind, layer, state) => {
+      registered.push([kind, layer, state]);
+      return register(kind, layer, state);
+    };
+    const context = { ui: { notify() {}, openMenu() { return { close() {} }; } }, lifecycle: { onDispose() {} } };
+    const api = require("../plugins/shape-plus/mask-panels.js")
+      .installMaskPanels(context, Content, () => {}, null, paths);
+    assert.equal(registered.length, 0, "no registration before a session is requested");
+    const session = api.sessionFor(nativeLayer);
+    assert.equal(registered.length, 1, "requesting the session registers it");
+    assert.equal(registered[0][0], "mask");
+    assert.equal(registered[0][1], nativeLayer);
+    assert.equal(registered[0][2], session.s);
+    assert.ok(session.s.pathController, "the session has a path controller without the overlay");
+    assert.ok(session.s.sharedPathHost, "the session has a shared path host without the overlay");
+    paths.dispose();
+  } finally {
+    if (previous.window === undefined) delete globalThis.window;
+    else globalThis.window = previous.window;
+    if (previous.document === undefined) delete globalThis.document;
+    else globalThis.document = previous.document;
+  }
+});
+
+test("a live re-render keeps focus on number inputs and text caret under browser NodeList semantics", () => {
+  // Mirror real browser behavior: querySelectorAll returns a NodeList (iterable,
+  // no .find) and reading selectionStart/selectionEnd on type="number" throws
+  // InvalidStateError.
+  function makeNodeList(items) {
+    return {
+      length: items.length,
+      item: index => items[index] ?? null,
+      [Symbol.iterator]: () => items[Symbol.iterator](),
+    };
+  }
+  class BrowserElement extends FakeElement {
+    constructor(tag) {
+      super(tag);
+      this._selStart = null;
+      this._selEnd = null;
+    }
+    get selectionStart() {
+      if (this.type === "number") throw new Error("InvalidStateError: selectionStart not supported on number");
+      return this._selStart;
+    }
+    set selectionStart(value) { this._selStart = value; }
+    get selectionEnd() {
+      if (this.type === "number") throw new Error("InvalidStateError: selectionEnd not supported on number");
+      return this._selEnd;
+    }
+    set selectionEnd(value) { this._selEnd = value; }
+    focus() { this.ownerDocument.activeElement = this; }
+    setSelectionRange(start, end) {
+      if (this.type === "number") throw new Error("InvalidStateError: setSelectionRange not supported on number");
+      this._selStart = start;
+      this._selEnd = end;
+    }
+    querySelectorAll(selector) {
+      return makeNodeList(super.querySelectorAll(selector));
+    }
+  }
+  const document = makeDocument();
+  document.activeElement = document.body;
+  document.createElement = tag => {
+    const element = new BrowserElement(tag);
+    element.ownerDocument = document;
+    return element;
+  };
+  const session = makeSession([maskAm("m1", "Mask 1"), maskAm("m2", "Mask 2")]);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
+
+  // Number input (Feather): must not throw on selectionStart and must stay focused.
+  const feather = Array.from(container.querySelectorAll(".mask-row-feather"))[1];
+  assert.ok(feather && feather.id, "the feather control has an id");
+  assert.equal(feather.type, "number");
+  document.activeElement = feather;
+  panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
+  const rebuiltFeather = Array.from(container.querySelectorAll(".mask-row-feather"))[1];
+  assert.equal(rebuiltFeather === feather, false, "the row was rebuilt");
+  assert.equal(document.activeElement === rebuiltFeather, true, "the rebuilt number control is focused again");
+
+  // Text input (Name): focus and caret range must both survive live re-render.
+  const nameInput = Array.from(container.querySelectorAll(".mask-row-name-input"))[1];
+  assert.ok(nameInput, "the name input exists");
+  nameInput.selectionStart = 1;
+  nameInput.selectionEnd = 4;
+  document.activeElement = nameInput;
+  panels.renderMasksSection(document, container, session, {}, () => {}, () => {});
+  const rebuiltName = Array.from(container.querySelectorAll(".mask-row-name-input"))[1];
+  assert.equal(rebuiltName === nameInput, false, "the name row was rebuilt");
+  assert.equal(document.activeElement === rebuiltName, true, "the rebuilt name input is focused again");
+  assert.equal(rebuiltName.selectionStart, 1, "the caret start is restored");
+  assert.equal(rebuiltName.selectionEnd, 4, "the caret end is restored");
+});
+
+test("Add mask does not start drawing when pen entry is refused", () => {
+  const session = makeSession([maskAm("m1", "Mask 1")]);
+  session.s.pathController = {
+    calls: [],
+    activate(host, id) { this.calls.push(["activate", id]); this.activePathId = id; },
+    startDrawing(options) { this.calls.push(["startDrawing", options.points]); this.drawing = options; },
+    activePathId: null,
+    drawing: null,
+  };
+  session.s.sharedPathHost = session.host;
+  session.host.hasPath = id => session.__test.stored().some(mask => mask.id === id);
+  const document = makeDocument();
+  const container = document.createElement("div");
+  panels.renderMasksSection(document, container, session, {}, () => false, () => {});
+  container.querySelectorAll(".actionbutton").find(node => node.textContent === "+ Add mask").click();
+  assert.equal(session.s.pathController.calls.filter(([name]) => name === "startDrawing").length, 0);
 });

@@ -135,20 +135,37 @@ function install(context, Content, paths) {
   // transform widget); "pen" draws; "select" reshapes. M stays native.
   const MODES = ["off", "pen", "select"];
   let view = null, mode = "off", modeLayer = null, disposed = false;
+  // Leaving mask editing must stop the pen too: otherwise the next viewport
+  // selection change re-arms mask pen from the lingering controller tool.
+  function suspendPen() {
+    if (paths && paths.controller.tool === "pen") paths.controller.setTool("select");
+  }
   function setMode(next) {
     if (!MODES.includes(next)) throw Error(`Unknown mask mode ${next}`);
     if (next !== "off" && isPerspectiveView(viewport)) {
       context.ui.notify({ title: "Masks", message: PERSPECTIVE_EDIT_MESSAGE });
-      return;
+      return false;
     }
     if (next !== "off") modeLayer = maskClip(editor, viewport, PZ)?.layer || null;
     mode = next;
     if (mode !== "off" && paths && paths.controller.tool !== mode) paths.controller.setTool(mode);
-    if (mode === "off") { view?.dispose(); view = null; }
+    if (mode === "off") {
+      suspendPen();
+      view?.dispose();
+      view = null;
+    }
     else if (view?.state.pathHost.owns(modeLayer)) view.tool(mode);
     tick(false);
+    return true;
   }
-  const command = { title: "Mask pen (q)", key: "q", fn: () => setMode("pen") };
+  // The toolbar button is a toggle: it leaves mask editing when the overlay
+  // is already active instead of re-entering pen mode.
+  function toggle(event) {
+    if (mode !== "off") return setMode("off");
+    if (paths) return paths.shortcuts?.tool("q", { currentTarget: event?.currentTarget || button });
+    return setMode("pen");
+  }
+  const command = { title: "Mask pen (q)", key: "q", fn: () => toggle() };
   const button = document.createElement("button");
   button.title = "Mask pen (q)";
   button.setAttribute("aria-label", "Mask pen (q)");
@@ -158,8 +175,8 @@ function install(context, Content, paths) {
   button.append(image);
   if (paths) {
     button.setAttribute("data-zoidium-path-control", "");
-    command.fn = () => paths.shortcuts?.tool("q", { currentTarget: button });
-    button.onclick = event => paths.shortcuts?.tool("q", event);
+    command.fn = () => toggle();
+    button.onclick = toggle;
   } else button.onclick = toolbar.click.bind(toolbar);
   transform.after(button);
   if (!paths) toolbar.buttons.push(command);
@@ -229,7 +246,8 @@ function install(context, Content, paths) {
     if (index >= 0) toolbar.buttons.splice(index, 1);
     button.remove();
   });
-  return { sessionFor, setMode, update: () => tick(false), get state() { return view?.state; } };
+  return { sessionFor, setMode, update: () => tick(false), get state() { return view?.state; },
+    get active() { return mode !== "off"; } };
 }
 
 module.exports = { install, mountMaskOverlay, maskClip, maskableLayer };

@@ -255,7 +255,7 @@ function fixture(t, { contents, masks, perspective = false, phase3 = false, offs
   const runtime = installPathEditing(context, Layer, Content);
   if (phase3) {
     require("../../plugins/shape-plus/mask-panels.js").installMaskPanels(
-      context, Content, runtime.maskOverlay.setMode, runtime.transfer,
+      context, Content, runtime.maskOverlay.setMode, runtime.transfer, runtime.paths,
     );
     require("../../plugins/shape-plus/workflow.js").install(context, Layer, Content, runtime.transfer);
     require("../../plugins/shape-plus/mask-persist.js").installMaskPersistence(PZ, context.lifecycle.onDispose);

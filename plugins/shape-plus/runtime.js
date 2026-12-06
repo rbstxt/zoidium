@@ -60,8 +60,8 @@ function install(context) {
   require("./mask-persist.js").installMaskPersistence(PZ, own);
   const groupProperties = require("./group-property-ui.js").install(context, Layer, Content);
   require("./native-ui.js").install(PZ, Layer, Content, own, groupProperties);
-  const { maskOverlay, transfer } = installPathEditing(context, Layer, Content);
-  require("./mask-panels.js").installMaskPanels(context, Content, mode => maskOverlay.setMode(mode), transfer);
+  const { maskOverlay, transfer, paths } = installPathEditing(context, Layer, Content);
+  require("./mask-panels.js").installMaskPanels(context, Content, mode => maskOverlay.setMode(mode), transfer, paths);
   require("./mask-api.js").installMaskApi({ PZ, THREE, Content, onDispose: own });
   require("./convert-native.js").install(context, Layer);
   require("./workflow.js").install(context, Layer, Content, transfer);
@@ -248,6 +248,8 @@ function installPathEditing(context, Layer, Content) {
       return null;
     },
     routeTool, suspendPen,
+    maskActive: () => maskOverlay.active,
+    exitMask: () => maskOverlay.setMode("off"),
   });
   own(() => paths.shortcuts.dispose());
 
