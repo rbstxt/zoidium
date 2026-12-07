@@ -29,6 +29,25 @@ function defaultSourceData(data) {
   return normalized;
 }
 
+// Echo clones copy geometry and materials, so they also go stale when a source
+// finishes loading: a font builds the Text geometry or a map arrives, without
+// any edit to the authored data.
+function echoSourceSignature(sources) {
+  const parts = [];
+  const texture = (value) => { if (value?.isTexture) parts.push(value.uuid); };
+  for (const source of sources) {
+    objectSignature(source.threeObj, parts);
+    source.threeObj.traverse?.((node) => {
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!material) continue;
+        for (const value of Object.values(material)) texture(value);
+        for (const uniform of Object.values(material.uniforms || {})) texture(uniform?.value);
+      }
+    });
+  }
+  return parts.join("|");
+}
+
 function createRepeaterClass(PZ, THREE, mode, type) {
   const markDirty = (owner) => owner?.markRepeaterDirty?.();
   const propertyDefinitions = makeProperties(PZ, mode, markDirty);
@@ -130,9 +149,10 @@ function createRepeaterClass(PZ, THREE, mode, type) {
         numberValue(this.repeaterProperties.delay?.get?.(currentFrame), 0),
       );
       const echoKey = JSON.stringify([frame, this.objects, count, delay]);
-      if (!this._cloneDirty && this._echoKey === echoKey) return;
-      this.clearInstances();
       const sources = this.objects.filter((source) => source?.threeObj);
+      if (!this._cloneDirty && this._echoKey === echoKey &&
+        this._cloneSignature === echoSourceSignature(sources)) return;
+      this.clearInstances();
       const echoFrames = getEchoFrames(currentFrame, count, delay);
 
       // Group repeated/clamped times without sharing any cloned resources.
@@ -165,6 +185,8 @@ function createRepeaterClass(PZ, THREE, mode, type) {
 
       this._cloneDirty = false;
       this._echoKey = echoKey;
+      // Evaluating the echo times can rebuild a source, so record the result.
+      this._cloneSignature = echoSourceSignature(sources);
     }
 
     rebuildInstances(frame) {

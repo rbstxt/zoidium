@@ -26,14 +26,14 @@
       "id": "core",
       "name": "Zoidium Core",
       "author": "Zoidium",
-      "version": "187",
+      "version": "188",
       "visibility": "hidden",
       "alwaysEnabled": true,
       "tagline": "Built-in core extensions",
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
-      "manifest": "./plugins/core/manifest.json?v=187",
-      "bundle": "./plugins/core/bundle.json?v=187",
-      "integrity": "sha256-4CITRAXM9Xll64OQZCvFAK6Trp/S8Db+rWPH1jVRNJo="
+      "manifest": "./plugins/core/manifest.json?v=188",
+      "bundle": "./plugins/core/bundle.json?v=188",
+      "integrity": "sha256-TdIe47YDMNaSfaBT7wFglIrn/CLum5dWh6NqI4S2j8c="
     },
     {
       "id": "easing-plus",
@@ -212,7 +212,7 @@
       "category": "scene",
       "name": "Effector",
       "author": "Zoidium",
-      "version": "48",
+      "version": "49",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "3D effectors",
@@ -220,9 +220,9 @@
       "color": "#6c7fb5",
       "description": "Adds procedural repeaters plus Twist, Warp and Voronoi Fracture effectors to 3D Scene.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/scene-plus/manifest.json?v=48",
-      "bundle": "./plugins/scene-plus/bundle.json?v=48",
-      "integrity": "sha256-qlc67mp02kL2RnZLz2ZM9hhYMkafTSpyGEft/nQpXXA="
+      "manifest": "./plugins/scene-plus/manifest.json?v=49",
+      "bundle": "./plugins/scene-plus/bundle.json?v=49",
+      "integrity": "sha256-iOCNKFqfLEKgLhx2xs6huVmIJIJzDY+atdL+WLq+zcg="
     },
     {
       "id": "material-plus",

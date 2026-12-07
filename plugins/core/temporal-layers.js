@@ -443,7 +443,10 @@
         for (const child of layer.objects || []) visit(child);
       }
       if (layer.update.__zoidiumTemporalOuterUpdate) return;
-      const original = layer.update;
+      // A layer that inherits update keeps following its prototype. Plugins
+      // patch the prototype after the startup scene has already been drawn.
+      const own = Object.prototype.hasOwnProperty.call(layer, "update") ? layer.update : null;
+      const prototype = Object.getPrototypeOf(layer);
       const update = function temporalOuterLayerUpdate(frame) {
         delete this.__zoidiumTemporalEvaluationStamp;
         try {
@@ -454,6 +457,7 @@
         }
       };
       function evaluate(frame) {
+        const original = own || prototype.update;
         const context = state.contexts[state.contexts.length - 1];
         if (!context?.singleEvaluation || state.evaluatingLayers.has(this) ||
             state.restoringLayers.has(this)) return original.apply(this, arguments);

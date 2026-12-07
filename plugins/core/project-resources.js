@@ -148,9 +148,13 @@
   function wrapPrepare(object, project) {
     const original = object.prepare;
     if (typeof original !== "function" || wrapped.has(original)) return;
+    // An inherited prepare keeps following its prototype, so a plugin that
+    // patches the class later also reaches objects observed before it loaded.
+    const own = Object.prototype.hasOwnProperty.call(object, "prepare");
+    const prototype = Object.getPrototypeOf(object);
     const replacement = function () {
       const args = arguments;
-      return prepare(project, () => original.apply(this, args));
+      return prepare(project, () => (own ? original : prototype.prepare).apply(this, args));
     };
     wrapped.add(replacement);
     Object.defineProperty(object, "prepare", { configurable: true, writable: true, value: replacement });
