@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=188",
       "bundle": "./plugins/core/bundle.json?v=188",
-      "integrity": "sha256-TdIe47YDMNaSfaBT7wFglIrn/CLum5dWh6NqI4S2j8c="
+      "integrity": "sha256-KTwN0A5Vy7n0jAPdkpKfIECKFwP7iLiahukZyypDfHg="
     },
     {
       "id": "easing-plus",

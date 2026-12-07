@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "488f4462ff5a57a03b6a99d3389049e2be022401697c0cfb2c943e461885eb59",
+  "fingerprint": "0c67c21727418a4ce912249e93471bf5128f6a5f41ca8f62348945ace86bf9e3",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -72,7 +72,7 @@
       ]
     },
     "repeater": {
-      "version": "48",
+      "version": "49",
       "cases": [
         "Repeater",
         "Linear Repeater",
