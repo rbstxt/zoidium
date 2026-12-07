@@ -333,3 +333,120 @@ test("Echo Repeater refreshes when evaluated controls change at the same frame",
   echo.rebuildEchoInstances(20);
   assert.deepEqual(echo._instanceRoots.map(item => item.sourceFrame), [20, 18, 16]);
 });
+
+// A source that finishes loading gets a geometry, a map or a new child without
+// an authored edit. Echo clones copy those resources, so they go stale.
+function echoFixture({ count = 2, delay = 5, update } = {}) {
+  let nextId = 0;
+  class Node {
+    constructor() {
+      this.uuid = String(++nextId);
+      this.children = [];
+      this.position = { set() {}, copy() {} };
+      this.quaternion = { copy() {} };
+      this.rotation = { set() {}, copy() {} };
+      this.scale = { set() {}, copy() {} };
+    }
+    add(node) { this.children.push(node); }
+    remove(node) { this.children = this.children.filter(child => child !== node); }
+    traverse(callback) { callback(this); for (const child of this.children) child.traverse(callback); }
+    clone() {
+      const copy = new Node();
+      copy.geometry = this.geometry; copy.material = this.material;
+      for (const child of this.children) copy.add(child.clone());
+      return copy;
+    }
+  }
+  const PZ = { object3d: { group: class {} }, property: { type: { NUMBER: 0, VECTOR3: 2 } } };
+  const Echo = _test.createRepeaterClass(PZ, { Object3D: Node }, "echo", "echo");
+  const node = new Node();
+  node.geometry = newResource("geometry");
+  node.material = newMaterial();
+  // Saved sources serialize authored data only, as CM3 objects do; runtime
+  // geometry and textures never reach the echo key.
+  const source = { threeObj: node, authored: 1, update: update || (() => {}) };
+  source.toJSON = () => ({ authored: 1 });
+  const echo = Object.assign(Object.create(Echo.prototype), {
+    threeObj: new Node(), _instanceRoots: [], _cloneDirty: true, _cloneSignature: "",
+    objects: [source], properties: { eulerOrder: { get: () => "XYZ" } },
+    repeaterProperties: { count: { get: () => count }, delay: { get: () => delay } },
+  });
+  return { echo, node, source, cloneOf: (roots) => roots[0].clones[0].clone };
+}
+
+function newResource(uuid) {
+  return { uuid, clone() { const copy = newResource(this.uuid); return copy; }, dispose() {} };
+}
+
+function newMaterial(uuid = "material-1") {
+  const material = {
+    uuid,
+    map: null,
+    uniforms: { image: { value: null }, time: { value: 0 } },
+    clone() {
+      const copy = newMaterial(this.uuid);
+      copy.map = this.map;
+      copy.uniforms.image.value = this.uniforms.image.value;
+      copy.uniforms.time.value = this.uniforms.time.value;
+      return copy;
+    },
+    dispose() {},
+  };
+  return material;
+}
+
+test("Echo Repeater rebuilds when a source geometry arrives after loading", () => {
+  const { echo, node, cloneOf } = echoFixture();
+  echo.rebuildEchoInstances(20);
+  const first = echo._instanceRoots;
+  assert.equal(cloneOf(first).geometry.uuid, node.geometry.uuid);
+  echo.rebuildEchoInstances(20);
+  assert.equal(echo._instanceRoots, first, "an unchanged source reuses its clones");
+  // A font build or a late geometry upload completes without an authored edit.
+  node.geometry = newResource("geometry-loaded");
+  echo.rebuildEchoInstances(20);
+  assert.notEqual(echo._instanceRoots, first, "the loaded geometry reaches the clones");
+  assert.equal(cloneOf(echo._instanceRoots).geometry.uuid, "geometry-loaded");
+});
+
+test("Echo Repeater rebuilds when a texture arrives on an existing material", () => {
+  const { echo, node, cloneOf } = echoFixture();
+  echo.rebuildEchoInstances(20);
+  const first = echo._instanceRoots;
+  node.material.map = { isTexture: true, uuid: "texture-map" };
+  echo.rebuildEchoInstances(20);
+  assert.notEqual(echo._instanceRoots, first, "a plain map property reaches the clones");
+  assert.equal(cloneOf(echo._instanceRoots).material.map.uuid, "texture-map");
+});
+
+test("Echo Repeater rebuilds when a ShaderMaterial uniform receives a texture", () => {
+  const { echo, node, cloneOf } = echoFixture();
+  echo.rebuildEchoInstances(20);
+  const first = echo._instanceRoots;
+  node.material.uniforms.image.value = { isTexture: true, uuid: "texture-uniform" };
+  echo.rebuildEchoInstances(20);
+  assert.notEqual(echo._instanceRoots, first, "a uniform texture reaches the clones");
+  assert.equal(cloneOf(echo._instanceRoots).material.uniforms.image.value.uuid, "texture-uniform");
+});
+
+test("Echo Repeater rebuilds when a source child is added", () => {
+  const { echo, node, cloneOf } = echoFixture();
+  echo.rebuildEchoInstances(20);
+  const first = echo._instanceRoots;
+  node.add(new (node.constructor)());
+  echo.rebuildEchoInstances(20);
+  assert.notEqual(echo._instanceRoots, first, "a loaded child reaches the clones");
+  assert.equal(cloneOf(echo._instanceRoots).children.length, 1);
+});
+
+test("Echo Repeater reuses clones when echoing a frame rebuilds a source per frame", () => {
+  const { echo, node } = echoFixture({
+    update(frame) { node.geometry = newResource("geometry-" + frame); },
+  });
+  echo.rebuildEchoInstances(20);
+  const first = echo._instanceRoots;
+  assert.equal(node.geometry.uuid, "geometry-20", "the source is restored to the current frame");
+  echo.rebuildEchoInstances(20);
+  assert.equal(echo._instanceRoots, first, "an earlier echo time must not keep invalidating clones");
+  assert.equal(node.geometry.uuid, "geometry-20");
+});

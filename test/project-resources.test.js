@@ -285,3 +285,59 @@ test("retirement traverses objects with an isGeometry method", async () => {
   assert.equal(gpu.disposed, 1);
   assert.equal(warnings.length, 0);
 });
+
+// Plugins patch a class prototype after the editor already observed its
+// objects. The observed prepare must reach that patch, keep its receiver and
+// arguments, and keep retirement waiting for the promise it returns.
+test("an observed object follows a later prototype prepare patch", async () => {
+  const h = setup(), work = deferred(), gpu = geometry();
+  class Layer {
+    prepare(frame) { return Promise.resolve(frame); }
+  }
+  const object = new Layer();
+  object.gpu = gpu;
+  const old = h.project(object);
+  h.open(old);
+  const calls = [];
+  const inherited = Layer.prototype.prepare;
+  Layer.prototype.prepare = function (frame, context) {
+    calls.push({ receiver: this, args: [frame, context] });
+    return work.promise;
+  };
+  const token = {};
+  const pending = object.prepare(7, token);
+  assert.equal(calls.length, 1, "the patched prototype method runs");
+  assert.equal(calls[0].receiver, object, "the receiver is kept");
+  assert.deepEqual(calls[0].args, [7, token], "the arguments are kept");
+  h.open(h.project());
+  await h.tick();
+  assert.equal(gpu.disposed, 0, "the pending promise still holds retirement");
+  work.resolve();
+  await pending;
+  await h.tick();
+  assert.equal(gpu.disposed, 1);
+  Layer.prototype.prepare = inherited;
+});
+
+test("an observed object that owns prepare keeps calling its own method", async () => {
+  const h = setup(), gpu = geometry();
+  class Layer {
+    prepare() { throw new Error("the prototype must not run"); }
+  }
+  const object = new Layer();
+  object.gpu = gpu;
+  let own = 0;
+  object.prepare = function (frame) { own += 1; return Promise.resolve(frame); };
+  const old = h.project(object);
+  h.open(old);
+  let prototype = 0;
+  const inherited = Layer.prototype.prepare;
+  Layer.prototype.prepare = function (frame) { prototype += 1; return inherited.call(this, frame); };
+  await object.prepare(3);
+  Layer.prototype.prepare = inherited;
+  assert.equal(own, 1);
+  assert.equal(prototype, 0);
+  h.open(h.project());
+  await h.tick();
+  assert.equal(gpu.disposed, 1);
+});

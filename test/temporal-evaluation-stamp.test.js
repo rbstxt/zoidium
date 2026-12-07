@@ -41,7 +41,8 @@ function host(count = 1) {
   const compositor = new Compositor(); compositor._sequence = sequence;
   const viewport = { compositor, editor: { playback: { currentFrame: 12 } } };
   return { viewport, sequence, state: sandbox.ZOIDIUM_TEMPORAL, layer: sequence.videoTracks[0].layer,
-    sampler: sandbox.__zoidiumTemporalParts.sampler, updates: () => updates,
+    sampler: sandbox.__zoidiumTemporalParts.sampler,
+    layers: sandbox.__zoidiumTemporalParts.layers, updates: () => updates,
     afterDraw(fn) { afterDraw = fn; }, render(frame = 12) { sandbox.__zoidiumTemporalParts.sampler.renderPreparedPreview(viewport, {}, frame); } };
 }
 
@@ -111,4 +112,74 @@ test("an intervening scoped child evaluation invalidates earlier layer stamps", 
   });
   h.render();
   assert.equal(h.updates(), 5);
+});
+
+// Effector plugins patch PZ.layer.prototype after the startup scene was drawn.
+// installSingleEvaluation must call the method the prototype holds now, not the
+// one it inherited when the layer was wrapped.
+test("a layer wrapped by installSingleEvaluation follows a later prototype patch", () => {
+  const h = host();
+  const Layer = h.layer.constructor;
+  const calls = [];
+  const inherited = Layer.prototype.update;
+  Layer.prototype.update = function (frame) { calls.push(frame); inherited.call(this, frame); };
+  h.state.contexts.push({ singleEvaluation: false });
+  try { h.layers.installSingleEvaluation(h.state, h.sequence); } finally { h.state.contexts.pop(); }
+  assert.equal(h.layer.update.__zoidiumTemporalOuterUpdate, true);
+  // No evaluation context at all: the wrapper still calls the new method.
+  h.layer.update(2);
+  assert.deepEqual(calls, [2]);
+  // Unscoped: the wrapper calls whatever prototype.update holds.
+  h.layer.update(4);
+  assert.deepEqual(calls, [2, 4]);
+  assert.equal(h.layer.frame, 4);
+  // Scoped: the wrapper maps the frame and still reaches the new method.
+  h.state.contexts.push({ singleEvaluation: true });
+  try { h.layer.update(6); } finally { h.state.contexts.pop(); }
+  assert.deepEqual(calls, [2, 4, 6]);
+  assert.equal(h.layer.frame, 6);
+  // A prototype restored to a different function is followed as well.
+  const second = Layer.prototype.update;
+  Layer.prototype.update = function (frame) { calls.push(["restored", frame]); inherited.call(this, frame); };
+  h.layer.update(8);
+  assert.deepEqual(calls, [2, 4, 6, ["restored", 8]]);
+  assert.equal(h.layer.frame, 8);
+  Layer.prototype.update = second;
+});
+
+test("an own update keeps calling that own method after a prototype patch", () => {
+  const h = host();
+  const Layer = h.layer.constructor;
+  const calls = [];
+  const own = function (frame) { calls.push(["own", frame]); this.frame = frame; };
+  h.layer.update = own;
+  h.state.contexts.push({ singleEvaluation: false });
+  try { h.layers.installSingleEvaluation(h.state, h.sequence); } finally { h.state.contexts.pop(); }
+  const inherited = Layer.prototype.update;
+  Layer.prototype.update = function (frame) { calls.push(["prototype", frame]); inherited.call(this, frame); };
+  try {
+    h.layer.update(5);
+    h.state.contexts.push({ singleEvaluation: true });
+    try { h.layer.update(6); } finally { h.state.contexts.pop(); }
+  } finally { Layer.prototype.update = inherited; }
+  assert.deepEqual(calls, [["own", 5], ["own", 6]]);
+  assert.equal(h.layer.frame, 6);
+});
+
+test("repeated installs neither wrap the layer twice nor keep a stale method", () => {
+  const h = host();
+  const install = () => {
+    h.state.contexts.push({ singleEvaluation: false });
+    try { h.layers.installSingleEvaluation(h.state, h.sequence); } finally { h.state.contexts.pop(); }
+  };
+  install();
+  const wrapper = h.layer.update;
+  install();
+  assert.equal(h.layer.update, wrapper);
+  let calls = 0;
+  const Layer = h.layer.constructor, inherited = Layer.prototype.update;
+  Layer.prototype.update = function (frame) { calls += 1; inherited.call(this, frame); };
+  try { h.layer.update(9); } finally { Layer.prototype.update = inherited; }
+  assert.equal(calls, 1, "the prototype method runs once per update");
+  assert.equal(h.layer.frame, 9);
 });
