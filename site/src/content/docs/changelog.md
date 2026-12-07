@@ -429,6 +429,12 @@ each line describes one visible change.
 
 ### Fixed
 
+- Effectors now work in the 3D Scene that is already there when the editor
+  opens. Voronoi Fracture, Twist, Warp, Shear, Plain and Delay had no effect in
+  it until you deleted the scene and added a new one.
+- An object added to an Echo Repeater now appears as soon as it finishes
+  loading. Before, a Text stayed invisible until you changed a value or moved to
+  another frame.
 - **Letters** set to **Across texts** now applies a finite ExpressText+ field
   (Linear, Box, Sphere and the others) as one ramp across all the texts, in
   the container's space, so the effect follows the field guide drawn in the
