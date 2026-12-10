@@ -12,6 +12,10 @@ software. The bundled families and copyright notices are:
 - Fira Code — Copyright (c) 2014, The Fira Code Project Authors.
 - Paper Mono — Copyright 2025 The Paper-Mono.Git Project Authors. Original notice: [LICENSE-Paper-Mono-OFL.txt](./LICENSE-Paper-Mono-OFL.txt).
 - OpenMono — Copyright (c) 2015-2026, Renzhi Li (aka. Belleve Invis); Copyright (c) 2025, Ahmed Hatem; Copyright (c) 2026, Anomaly. Original notice: [LICENSE-OpenMono-OFL.txt](./LICENSE-OpenMono-OFL.txt).
+- Google Sans Code — Copyright 2025 The Google Sans Code Project Authors. Original notice: [LICENSE-Google-Sans-Code-OFL.txt](./LICENSE-Google-Sans-Code-OFL.txt).
+- Commit Mono — Copyright (c) 2023 Eigil Nikolajsen. Original notice: [LICENSE-Commit-Mono-OFL.txt](./LICENSE-Commit-Mono-OFL.txt).
+- Google Sans — Copyright 2025 The Google Sans Project Authors. Original notice: [LICENSE-Google-Sans-OFL.txt](./LICENSE-Google-Sans-OFL.txt).
+- Google Sans Flex — Copyright 2022 The Google Sans Flex Project Authors. Original notice: [LICENSE-Google-Sans-Flex-OFL.txt](./LICENSE-Google-Sans-Flex-OFL.txt).
 - Inter — Copyright (c) 2016 The Inter Project Authors. Original notice: [LICENSE-Inter-OFL.txt](./LICENSE-Inter-OFL.txt).
 - Source Sans 3 — Copyright 2010-2024 Adobe, with Reserved Font Name 'Source'. Original notice: [LICENSE-Source-Sans-3-OFL.txt](./LICENSE-Source-Sans-3-OFL.txt).
 - Atkinson Hyperlegible Next — Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors. Original notice: [LICENSE-Atkinson-Hyperlegible-Next-OFL.txt](./LICENSE-Atkinson-Hyperlegible-Next-OFL.txt).

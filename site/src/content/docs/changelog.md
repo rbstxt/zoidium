@@ -10,6 +10,10 @@ each line describes one visible change.
 
 ### Added
 
+- **Settings** › **Editor font** has four more fonts: **Google Sans Code** and
+  **Commit Mono**, monospaced fonts used for the editor interface and the code and
+  expression editors, and **Google Sans** and **Google Sans Flex**, which use Google
+  Sans Code in the code and expression editors.
 - **Settings** › **Editor font** has **OpenMono**, a monospaced font used for the
   editor interface and the code and expression editors.
 - Moving clips no longer overwrites other clips. Dropping clips where they would

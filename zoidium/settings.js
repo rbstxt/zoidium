@@ -77,6 +77,26 @@
       family: '"OpenMono", monospace',
     },
     {
+      value: "google-sans-code",
+      label: "Google Sans Code",
+      family: '"Google Sans Code", monospace',
+    },
+    {
+      value: "commit-mono",
+      label: "Commit Mono",
+      family: '"Commit Mono", monospace',
+    },
+    {
+      value: "google-sans",
+      label: "Google Sans",
+      family: '"Google Sans", sans-serif',
+    },
+    {
+      value: "google-sans-flex",
+      label: "Google Sans Flex",
+      family: '"Google Sans Flex", sans-serif',
+    },
+    {
       value: "inter",
       label: "Inter",
       family: '"Inter", sans-serif',
@@ -199,6 +219,7 @@
   function findCodeFont(value) {
     if (value === "geist") return '"Geist Mono", monospace';
     if (value === "ibm-plex-sans") return '"IBM Plex Mono", monospace';
+    if (value === "google-sans" || value === "google-sans-flex") return '"Google Sans Code", monospace';
     if (value === "inter" || value === "source-sans-3" || value === "atkinson-hyperlegible-next") {
       return FONT_OPTIONS[0].family;
     }
