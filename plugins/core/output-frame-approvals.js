@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "0c67c21727418a4ce912249e93471bf5128f6a5f41ca8f62348945ace86bf9e3",
+  "fingerprint": "e37d88b7e83acab0016e7911dfd7f4860695f44192bb4a25cc421fd5d394625e",
   "plugins": {
     "native-fx": {
       "version": "43",
