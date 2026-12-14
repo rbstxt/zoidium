@@ -144,6 +144,8 @@
       "./plugins/core/property-groups.js",
       "./plugins/core/property-groups-ui.js",
       "./plugins/core/property-groups-drag.js",
+      "./plugins/core/marker-groups.js",
+      "./plugins/core/marker-groups-ui.js",
       "./plugins/core/clipboard-assets.js"
     ],
     postInitScripts: [

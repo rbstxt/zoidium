@@ -34,6 +34,7 @@ PZ.ui.graph.prototype.snapFrame = function (absFrame, excludeEls) {
       var kf = keys[k].pz_object;
       if (!kf) continue;
       if (excluded && excluded.has(kf)) continue;
+      if (PZ.zoidium?.markerGroups?.isHidden(kf)) continue;
       var ax = kf.frame + off;
       var d = Math.abs(ax - f);
       if (d < bestD && d > 0) { best = ax; bestD = d; }

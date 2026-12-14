@@ -566,6 +566,16 @@
       "phase": "pre-init"
     },
     {
+      "id": "marker-groups",
+      "source": "./plugins/core/marker-groups.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "marker-groups-ui",
+      "source": "./plugins/core/marker-groups-ui.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "clipboard-assets",
       "source": "./plugins/core/clipboard-assets.js",
       "phase": "pre-init"
