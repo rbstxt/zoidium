@@ -61,3 +61,22 @@ test("a derived property undoes and redoes through the values its getter reports
   s.editor.history.undo(); assert.equal(source.get(24), before);
   s.editor.history.redo(); assert.equal(source.get(24), 50);
 });
+for (const animated of [false, true]) test(`resetting a clip's ${animated ? "animated " : ""}Time restores its keyframes on undo`, () => {
+  const s = setup(), clip = s.project.sequence.videoTracks[0].clips[0], time = clip.properties.time;
+  const rate = s.project.sequence.properties.rate.get();
+  time.keyframes.push(new s.PZ.keyframe(0.6, 18, 1), new s.PZ.keyframe(2, 40, 1));
+  if (animated) { time.animated = true; time.keyframes.push(new s.PZ.keyframe(3, 70, 2)); }
+  roundTrip(s, () => s.ops.resetAll([time]));
+  s.editor.history.undo();
+  s.editor.history.redo();
+  assert.equal(time.animated, false);
+  assert.deepEqual(Array.from(time.keyframes, key => [key.frame, key.value]), [[0, 0], [100, 100 / rate]]);
+});
+test("resetting a name that has a computed default restores the old name on undo", () => {
+  const s = setup(), effect = s.PZ.effect.create(1), list = s.project.sequence.videoTracks[0].clips[0].object.effects;
+  list.push(effect); effect.properties.load();
+  const name = s.PZ.property.create({ ...s.PZ.effect.propertyDefinitions.name }); effect.properties.add("label", name);
+  name.set("My effect");
+  roundTrip(s, () => s.ops.resetAll([name]));
+  assert.equal(name.get(), s.PZ.effect.getName(effect));
+});

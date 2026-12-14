@@ -26,6 +26,32 @@
     };
   }
 
+  // A default can be a function that writes the property itself, for example the
+  // two keyframes of a clip's Time. CM3's reset() ran it outside the history and
+  // on top of the old keyframes, so undo could not bring those back.
+  const reset = Properties?.prototype?.reset;
+  if (typeof reset === "function" && !reset.__zoidiumComputedDefaults) {
+    Properties.prototype.reset = function resetComputedDefault(property) {
+      const write = property?.objects ? null : property?.getDefaultValue?.();
+      if (typeof write !== "function") return reset.apply(this, arguments);
+      const address = property.getAddress();
+      if (!property.keyframes) {
+        const oldValue = Properties.getStoredValue(property, 0);
+        write(property);
+        this.setValue({ property: address, frame: 0, oldValue });
+        return;
+      }
+      const list = property.keyframes, current = list.splice(0, list.length);
+      let defaults;
+      try { write(property); }
+      finally { defaults = list.splice(0, list.length); list.push(...current); }
+      for (const { frame } of current.reverse()) this.deleteKeyframe({ property: address, frame });
+      if (property.animated) this.setAnimated({ property: address, animated: false });
+      for (const data of defaults) this.createKeyframe({ property: address, data });
+    };
+    Properties.prototype.reset.__zoidiumComputedDefaults = true;
+  }
+
   // Undo and redo run their commands inside an open operation. A command that
   // throws leaves it open, and then neither of them works again. Take the partial
   // step back and keep the entry for another try: the object it edits may still be

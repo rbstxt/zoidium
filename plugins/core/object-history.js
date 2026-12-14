@@ -65,6 +65,58 @@
   }
   keepDeletionGoing(PZ?.effect);
   keepDeletionGoing(PZ?.material);
+  // Effect and material files arrive after the object is created, and the object
+  // reads its settings later still. Until then the object has only defaults, so
+  // deleting, copying or saving it lost its settings. Give out the data that it
+  // is still going to read.
+  const unreadSettings = new WeakMap();
+  let servedUnread = false;
+  function keepUnreadSettings(type) {
+    const prototype = type?.prototype;
+    if (typeof prototype?.load !== "function" || prototype.load.__zoidiumKeepsSettings) return;
+    const { load, toJSON } = prototype;
+    prototype.load = function loadKeepingSettings(data) {
+      const list = this.properties;
+      unreadSettings.set(this, data);
+      const read = () => {
+        unreadSettings.delete(this);
+        if (list && Object.hasOwn(list, "load")) delete list.load;
+      };
+      // Not enumerable: a property list treats its own keys as properties.
+      if (typeof list?.load === "function") Object.defineProperty(list, "load", {
+        configurable: true, writable: true,
+        value() { read(); return this.load.apply(this, arguments); },
+      });
+      const loading = load.apply(this, arguments);
+      // After a failure the settings stay unread, and stay in the project.
+      if (typeof loading?.then === "function") loading.then(read, () => {});
+      else read();
+      return loading;
+    };
+    prototype.load.__zoidiumKeepsSettings = true;
+    function unreadFirst(toJSON) {
+      return function toJSONWithUnreadSettings() {
+        if (!unreadSettings.has(this)) return toJSON?.apply(this, arguments);
+        servedUnread = true;
+        let data = unreadSettings.get(this);
+        // Undo can pass a deleted object instead of its data.
+        if (typeof data?.toJSON === "function") data = data.toJSON();
+        return data && typeof data === "object" ? { ...data, type: this.type } : { type: this.type, properties: {} };
+      };
+    }
+    const inherited = unreadFirst(toJSON);
+    // The file of the type assigns its own toJSON() to each instance.
+    Object.defineProperty(prototype, "toJSON", {
+      configurable: true,
+      get() { return inherited; },
+      set(value) {
+        Object.defineProperty(this, "toJSON", { configurable: true, enumerable: true, writable: true,
+          value: this === prototype || typeof value !== "function" ? value : unreadFirst(value) });
+      },
+    });
+  }
+  keepUnreadSettings(PZ?.effect);
+  keepUnreadSettings(PZ?.material);
   const tracks = PZ?.ui?.timeline?.tracks?.prototype;
   if (tracks?.deleteClip && !tracks.deleteClip.__zoidiumReleasesRenderLists) {
     const deleteClip = tracks.deleteClip;
@@ -124,11 +176,13 @@
     // Native history retains the unloaded object, including CPU geometry and
     // plugin caches. Store the same data used to reopen a saved 3D object.
     // Capture before unload, since plugins can release their serializable state.
-    let data = null;
-    if (object instanceof PZ.object3d) {
-      // A type with no project JSON keeps native undo data, so Delete still works.
-      try { data = JSON.parse(JSON.stringify(object)); } catch { data = null; }
-    }
+    // A material resets some settings in unload(), so it needs the same.
+    let data = null, stored = null;
+    servedUnread = false;
+    // A type with no project JSON keeps native undo data, so Delete still works.
+    try { stored = JSON.parse(JSON.stringify(object)); } catch { stored = null; }
+    const typed = Type => typeof Type === "function" && object instanceof Type;
+    if (servedUnread || typed(PZ.object3d) || typed(PZ.material)) data = stored;
     const operation = this.editor.history.operation;
     const start = operation?.length || 0;
     const result = original.apply(this, arguments);
