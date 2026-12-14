@@ -381,6 +381,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "shadow-sampler-fallback",
+      "source": "./plugins/core/shadow-sampler-fallback.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "shader-program-cache",
       "source": "./plugins/core/shader-program-cache.js",
       "phase": "pre-init"

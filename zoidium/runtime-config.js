@@ -105,6 +105,7 @@
       "./plugins/core/timeline-cache-bar.js",
       "./plugins/core/paused-video-seek.js",
       "./plugins/core/project-resources.js",
+      "./plugins/core/shadow-sampler-fallback.js",
       "./plugins/core/shader-program-cache.js",
       "./plugins/core/timeline-clip-move.js",
       "./plugins/core/timeline-track-lock.js",
