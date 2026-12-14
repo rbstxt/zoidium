@@ -179,6 +179,23 @@ test("all eight catalogue entries are listed with donor names and backends", () 
   }
 });
 
+test("a legacy light loads when another plugin has wrapped its load()", () => {
+  const { PZ, Light } = setup();
+  PZ.trapcode.lights.install(PZ);
+  try {
+    const light = new Light(); light.type = 3;
+    const native = light.load;
+    let calls = 0;
+    light.load = function () { calls++; return native.apply(this, arguments); };
+    light.load({ objectType: 5, properties: { name: "Saved sky" } });
+    assert.equal(calls, 1);
+    assert.equal(light.type, "zoidium:trapcode-suite/hemisphere-light");
+    assert.equal(light.properties.name.get(), "Saved sky");
+  } finally {
+    PZ.trapcode.lights.uninstall();
+  }
+});
+
 test("donor-shaped IES and Portal JSON load with their parameters", () => {
   const { PZ, THREE, Light } = setup();
   PZ.trapcode.lights.install(PZ);

@@ -751,7 +751,9 @@
             if (id) {
                 Object.setPrototypeOf(this, lightClasses[id].prototype);
                 this.type = "zoidium:trapcode-suite/" + LIGHT_TYPES[id];
-                return this.load(data);
+                // Another plugin may have wrapped load() on this object, and its
+                // wrapper calls back here. Use the light class's own load().
+                return lightClasses[id].prototype.load.call(this, data);
             }
             return original.apply(this, arguments);
         };
