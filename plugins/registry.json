@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=189",
       "bundle": "./plugins/core/bundle.json?v=189",
-      "integrity": "sha256-OOhAIHKtqfLBclG+lN+9A8Vi1dmyhKHKAZgmVpIVQeY="
+      "integrity": "sha256-XoNxePwmwi48o4YC2cD5IBQzSbCER7etXlRWitR7FEc="
     },
     {
       "id": "easing-plus",
@@ -527,7 +527,7 @@
       "tagline": "H.264 MP4 video export",
       "description": "Export MP4 from the native Export panel with AAC or Opus audio. Requires WebCodecs encoder support.",
       "manifest": "./plugins/mp4-export/manifest.json?v=22",
-      "integrity": "sha256-owkKZdfkRC+EfN2stOZKHrx721IrMM7L56b+pPgN7Uo=",
+      "integrity": "sha256-txirLSHAHMmuPYUiS3T1UIilpq6VYtvUPcSySx9Usxw=",
       "bundle": "./plugins/mp4-export/bundle.json?v=22"
     },
     {
