@@ -43,3 +43,21 @@ test("native startEdit still creates one undoable key between existing keys", ()
   roundTrip(s, () => { s.ops.startEdit(p, 12); s.ops.setValue({ property: p.getAddress(), frame: 12, value: 20 }); });
   assert.equal(p.keyframes.length, 3);
 });
+test("a derived property undoes and redoes through the values its getter reports", () => {
+  const s = setup(), source = s.group.objects[0], derived = s.group.objects[1];
+  // The second property shows ten times the first one and stores nothing.
+  derived.zoidiumDerived = true;
+  derived.get = frame => source.get(frame) * 10;
+  derived.set = (value, frame) => source.set(value / 10, frame);
+  const edit = value => {
+    s.editor.history.startOperation();
+    const oldValue = derived.get(24);
+    derived.set(value, 24);
+    s.ops.setValue({ property: derived.getAddress(), frame: 24, oldValue });
+    s.editor.history.finishOperation();
+  };
+  const before = source.get(24);
+  edit(500);
+  s.editor.history.undo(); assert.equal(source.get(24), before);
+  s.editor.history.redo(); assert.equal(source.get(24), 50);
+});

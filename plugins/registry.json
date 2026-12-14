@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=189",
       "bundle": "./plugins/core/bundle.json?v=189",
-      "integrity": "sha256-gR9RBj8a6cc7pWfG/BlLny24RlzcW2kv8HeehOOoOq8="
+      "integrity": "sha256-OOhAIHKtqfLBclG+lN+9A8Vi1dmyhKHKAZgmVpIVQeY="
     },
     {
       "id": "easing-plus",
@@ -344,16 +344,16 @@
       "category": "scene",
       "name": "Camera+",
       "author": "DaviFX",
-      "version": "30",
+      "version": "31",
       "itemCount": 1,
       "format": "camera rig",
       "tagline": "Camera layers, 3D tracks and DOF",
       "color": "#3d7bc5",
       "description": "Adds a separate Camera+ object with depth of field, seeded vibrate and focus tools, Camera layers, and a 3D switch on video tracks that lets scenes and flat layers follow the shared camera. The default CM3 camera is left unchanged.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/camera-plus/manifest.json?v=30",
-      "bundle": "./plugins/camera-plus/bundle.json?v=30",
-      "integrity": "sha256-cSASynoIjUOZPkIHM/0kkkzICkblwH34eZizno7ypRA="
+      "manifest": "./plugins/camera-plus/manifest.json?v=31",
+      "bundle": "./plugins/camera-plus/bundle.json?v=31",
+      "integrity": "sha256-79OfeB7oM9AJLDnSfDY12X3e2jMvrAS/E/nyRCOZLmo="
     },
     {
       "id": "native-fx",

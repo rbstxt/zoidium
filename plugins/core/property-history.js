@@ -6,6 +6,9 @@
     // set() writes a stored key, while get() can interpolate or evaluate an
     // expression. History must retain the value that set() actually replaces.
     function getStoredValue(property, frame) {
+      // A derived property (for example a field of view computed from the focal
+      // length) keeps no value of its own. Its setter takes what get() returns.
+      if (property.zoidiumDerived) return JSON.parse(JSON.stringify(property.get(frame)));
       if (property.objects) return Array.from(property.objects, child => getStoredValue(child, frame));
       if (property.keyframes && typeof property.getClosestKeyframeIndex === "function") {
         return JSON.parse(JSON.stringify(property.keyframes[property.getClosestKeyframeIndex(frame)].value));

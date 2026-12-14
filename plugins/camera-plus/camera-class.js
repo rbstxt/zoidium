@@ -179,6 +179,7 @@ parts.camera = (function () {
         for (const key of Object.keys(readers)) {
           this.properties[key].get = readers[key];
           this.properties[key].hideAnimateToggle = true;
+          this.properties[key].zoidiumDerived = true;
         }
         const fovAxes = { fovH: 0, fovV: 1 };
         for (const key of Object.keys(fovAxes)) {
