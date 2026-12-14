@@ -68,7 +68,7 @@ A dash (`—`) means no declared minimum or maximum.
 
 ### Shared PBR+ and Node Material surface controls
 
-**Node Material** starts with these defaults, plus **Bump Strength** `1` and **Use node graph** **on**.
+**Node Material** starts with these defaults, plus **Bump Strength** `1` and **Use node graph** **on**. It also adds **Reflection brightness** (`0` to `2`, default `1`) for environment reflections and **Luminance brightness** (`0` to `4`, default `1`) for the Luminance output.
 
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ A dash (`—`) means no declared minimum or maximum.
 | **Emission strength** | Number | ≥ 0 | `1` | Strength of RGB Emission from the node graph. |
 | **Clearcoat**, **Clearcoat roughness** | Number | `0` to `1` | `0` | Clearcoat controls when **Reflection Layer** is off. |
 | **Reflectivity** | Number | `0` to `1` | `0.5` | Dielectric reflectivity. |
-| **Environment image** | Asset | `image/*` | None | Equirectangular reflection map (overrides scene environment independently of **Reflection**). Must use power-of-two dimensions up to 4096×2048; HDR and EXR are unsupported. |
+| **Environment image** | Asset | `image/*` | None | Equirectangular reflection map (overrides scene environment independently of **Reflection**). Resized to power-of-two dimensions up to 4096×2048; HDR and EXR are unsupported. |
 | **Environment intensity** | Number | ≥ 0 | `1` | Reflection map multiplier. |
 | **Environment rotation** | Number | — | `0` | Environment rotation in degrees. |
 | **Shadow side** | Choice | **Auto**, **Front**, **Back**, **Double** | **Auto** | Faces used to cast shadows (**Auto** uses **Back** on double-sided materials). |

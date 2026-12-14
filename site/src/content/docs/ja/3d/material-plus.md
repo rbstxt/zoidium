@@ -68,7 +68,7 @@ description: 補正済み UV を備えた PBR+、Node Material、Matcap、UV Cus
 
 ### PBR+ / Node Material 共通のサーフェスコントロール
 
-**Node Material** はこの初期値に加え、**Bump Strength** `1`、**Use node graph** **on** で始まります。
+**Node Material** はこの初期値に加え、**Bump Strength** `1`、**Use node graph** **on** で始まります。さらに環境反射用の **Reflection brightness** (`0` ～ `2`、初期値 `1`) と Luminance 出力用の **Luminance brightness** (`0` ～ `4`、初期値 `1`) があります。
 
 | コントロール | 型 | 範囲または選択肢 | 初期値 | 出力への影響 |
 | --- | --- | --- | --- | --- |
@@ -116,7 +116,7 @@ description: 補正済み UV を備えた PBR+、Node Material、Matcap、UV Cus
 | **Emission strength** | 数値 | ≥ 0 | `1` | ノードグラフ RGB Emission の強さ。 |
 | **Clearcoat**, **Clearcoat roughness** | 数値 | `0` ～ `1` | `0` | **Reflection Layer** がオフのときのクリアコート設定。 |
 | **Reflectivity** | 数値 | `0` ～ `1` | `0.5` | 非金属の反射率。 |
-| **Environment image** | アセット | `image/*` | なし | 正距円筒図法の環境反射画像 (**Reflection** とは独立してシーン環境を上書き)。最大 4096×2048 の 2 のべき乗サイズが必要で、HDR / EXR は非対応です。 |
+| **Environment image** | アセット | `image/*` | なし | 正距円筒図法の環境反射画像 (**Reflection** とは独立してシーン環境を上書き)。最大 4096×2048 の 2 のべき乗サイズへ変換されます。HDR / EXR は非対応です。 |
 | **Environment intensity** | 数値 | ≥ 0 | `1` | 環境画像の倍率。 |
 | **Environment rotation** | 数値 | — | `0` | 環境画像の回転 (度)。 |
 | **Shadow side** | 選択肢 | **Auto**, **Front**, **Back**, **Double** | **Auto** | 影生成に使う面 (**Auto** は両面マテリアルで **Back** を使用)。 |

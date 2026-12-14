@@ -53,7 +53,7 @@ Every effector section shares these controls (except **Delay**, which replaces t
 | --- | --- | --- | --- | --- |
 | **Enable** | Choice | **off**, **on** | **on** | Disables the section without deleting its rows. |
 | **Letters** | Text | Text | Empty | One-based letter numbers, scoped per text or across texts by the container's **Letters** setting. Empty selects all. Accepts numbers, ranges (`2-6`), `+` separators, and `kind-N` tokens. |
-| **Strength** | Number | `0` to `100` (**Random Strength** is unbounded) | `100` | Scales section effect from off to full. |
+| **Strength** | Number | `0` to `100` (**Random**, **Formula**, and **Spline** Strength is unbounded) | `100` | Scales section effect from off to full. |
 | **Delay** | Number | ≥ 0 | `0` | Per-letter time stagger in frames. |
 | **Delay order** | Choice | **Forward**, **Reverse**, **Center out**, **Random** | **Forward** | Order of the per-letter stagger. |
 | **Pivot** | Choice | **Character**, **Text** | **Character** | Present in **Shake**, **Plain**, and **Random**. Sets rotation and scale pivot. |
