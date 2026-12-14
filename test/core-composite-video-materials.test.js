@@ -7,6 +7,7 @@ const {
   collectVideoMaterials,
   compositeVideoMaterials,
   install,
+  installVideoMaterial,
 } = require("../plugins/core/composite-video-materials");
 
 function createPZ() {
@@ -93,4 +94,56 @@ test("collectVideoMaterials stops at the depth limit", () => {
 test("install declines when the composite class is unavailable", () => {
   assert.equal(install(null), false);
   assert.equal(install({ layer: {} }), false);
+});
+
+test("a Video material can be replaced, deleted and restored", () => {
+  // The same parent chain as CM3: material > list > object > list > layer > project.
+  class Node {
+    constructor(parent = null) { this.parent = parent; }
+    get parentObject() { return this.parent instanceof Node ? this.parent : this.parent.parentObject; }
+    tryGetParentOfType(type) {
+      if (!this.parent) return null;
+      return this.parentObject instanceof type ? this.parentObject : this.parentObject.tryGetParentOfType(type);
+    }
+  }
+  class Project extends Node { constructor() { super(); this.sequence = {}; } }
+  class Layer extends Node { constructor(parent) { super(parent); this.videoMaterials = []; } }
+  class Material extends Node {
+    load() {
+      // What the material file does: its own handler would read previous.parentLayer.
+      this.videoParentChanged = previous => previous.parentLayer.videoMaterials;
+      this.changed = this.videoParentChanged.bind(this);
+    }
+    move(list) { const previous = this.parent; this.parent = list; this.changed(previous); }
+  }
+  const analyzed = [];
+  const PZ = { object: Node, project: Project, layer: Layer, material: Material,
+    schedule: { analyzeSequence: sequence => analyzed.push(sequence) } };
+  assert.equal(installVideoMaterial(PZ), true);
+  assert.equal(installVideoMaterial(PZ), false, "installs once");
+  assert.equal(installVideoMaterial({}), false);
+
+  const list = owner => ({ get parentObject() { return owner; } });
+  const project = new Project(), layer = new Layer(project), other = new Layer(project);
+  const object = new Node(list(layer)), materials = list(object);
+  const material = new Material(materials);
+  material.load();
+  material.changed(undefined);
+  material.changed(undefined);
+  assert.deepEqual(layer.videoMaterials, [material], "registered once");
+  material.move(null);
+  assert.deepEqual(layer.videoMaterials, []);
+  material.move(materials);
+  assert.deepEqual(layer.videoMaterials, [material]);
+  material.move(list(new Node(list(other))));
+  assert.deepEqual([layer.videoMaterials.length, other.videoMaterials.length], [0, 1]);
+  material.move(materials);
+
+  // Deleting the object detaches the object only. The next material clears it.
+  object.parent = null;
+  const restored = new Material(list(new Node(list(layer))));
+  restored.load();
+  restored.changed(undefined);
+  assert.deepEqual(layer.videoMaterials, [restored]);
+  assert.ok(analyzed.length >= 6 && analyzed.every(sequence => sequence === project.sequence));
 });

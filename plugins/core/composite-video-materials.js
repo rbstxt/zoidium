@@ -59,8 +59,48 @@
     return true;
   }
 
+  // CM3 passes the previous parent to videoParentChanged. That is the object's
+  // material list, which has no parentLayer, and a removed material has no
+  // project either. Both reads throw, so a Video material could not be replaced,
+  // deleted or undone.
+  function videoParentChanged(PZ, material, previous) {
+    const layerOf = object => object?.tryGetParentOfType?.(PZ.layer) || null;
+    const owner = previous instanceof PZ.object ? previous : previous?.parentObject;
+    const before = layerOf(owner), after = material.parent ? layerOf(material) : null;
+    const known = before?.videoMaterials;
+    const index = Array.isArray(known) ? known.indexOf(material) : -1;
+    if (index >= 0) known.splice(index, 1);
+    const list = after?.videoMaterials;
+    if (Array.isArray(list) && !list.includes(material)) {
+      // Deleting an object keeps its materials attached to it, so they report
+      // no change here. Drop the ones that no longer belong to this layer.
+      for (let i = list.length - 1; i >= 0; i -= 1) if (layerOf(list[i]) !== after) list.splice(i, 1);
+      list.push(material);
+    }
+    const sequence = (after || before)?.tryGetParentOfType(PZ.project)?.sequence;
+    if (sequence) PZ.schedule.analyzeSequence(sequence);
+  }
+
+  function installVideoMaterial(PZ) {
+    const prototype = PZ?.material?.prototype;
+    if (!prototype || Object.getOwnPropertyDescriptor(prototype, "videoParentChanged")) return false;
+    // The material file assigns its own handler to each instance and binds it in
+    // load(). This setter puts the corrected one in its place.
+    Object.defineProperty(prototype, "videoParentChanged", {
+      configurable: true,
+      set() {
+        Object.defineProperty(this, "videoParentChanged", {
+          configurable: true, writable: true,
+          value(previous) { videoParentChanged(PZ, this, previous); },
+        });
+      },
+    });
+    return true;
+  }
+
   if (typeof module === "object" && module.exports) {
     module.exports = {
+      installVideoMaterial,
       PATCH_MARKER,
       collectVideoMaterials,
       compositeVideoMaterials,
@@ -70,4 +110,5 @@
   }
 
   install(global && global.PZ);
+  installVideoMaterial(global && global.PZ);
 })(typeof window !== "undefined" ? window : null);
