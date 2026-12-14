@@ -449,7 +449,8 @@ each line describes one visible change.
   as soon as one light casts shadows, every Directional, Spot and Point light uses
   a slot.
 - The preview no longer stops with an error when an effect such as Pixel Sort is
-  added before its shader file has arrived, for example on a slow connection.
+  added before its shader file has arrived, for example on a slow connection. Such an
+  effect can also be deleted or undone while it is still loading.
 - A tool window that was collapsed opens in full the next time you open it, and new
   tool windows open inside the editor when the editor is small.
 - If an Undo or Redo step fails, the project goes back to how it was before the step

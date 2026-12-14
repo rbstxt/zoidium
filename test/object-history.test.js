@@ -90,3 +90,31 @@ test("clip deletion releases private light state when the tracked viewport provi
   assert.equal(prototype.deleteClip.call(tracks), 42);
   assert.deepEqual(calls, ["delete", "states"]);
 });
+
+test("an effect or material that fails to unload can still be deleted", () => {
+  class Base { unload() { return "base"; } }
+  class Effect extends Base {}
+  class Material extends Base {}
+  const warnings = [], Edit = class { deleteObject() {} };
+  const PZ = { object3d: class {}, effect: Effect, material: Material, ui: { edit: Edit } };
+  const console = { warn: (...args) => warnings.push(args) };
+  vm.runInNewContext(source, { PZ, console });
+  vm.runInNewContext(source, { PZ, console });
+  for (const Type of [Effect, Material]) {
+    const object = new Type();
+    assert.equal(object.unload(), "base");
+    // The type's own file assigns the function before its pass exists.
+    object.unload = function (value) { this.pass.dispose(value); return "released"; };
+    assert.equal(object.unload(), undefined);
+    assert.match(warnings.pop()[0], /deleted before/);
+    const released = [];
+    object.pass = { dispose: value => released.push(value) };
+    assert.equal(object.unload(3), "released");
+    assert.deepEqual([released, warnings.length], [[3], 0]);
+    // A later wrapper keeps working as a normal property.
+    const inner = object.unload;
+    object.unload = function () { return "wrapped " + inner.call(this); };
+    assert.equal(object.unload(), "wrapped released");
+    assert.equal(new Type().unload(), "base");
+  }
+});

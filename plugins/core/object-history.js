@@ -40,6 +40,31 @@
     loadClipLinks.__zoidiumValidClipLinks = true;
     PZ.clipLinks = loadClipLinks;
   }
+  // Effect and material files assign unload() to each instance, and some of them
+  // expect the pass that their load() creates later. An error there stopped the
+  // deletion halfway, so an object that was still loading could not be deleted
+  // or undone, nor the clip that holds it.
+  function keepDeletionGoing(type) {
+    const prototype = type?.prototype;
+    if (!prototype || Object.getOwnPropertyDescriptor(prototype, "unload")?.set) return;
+    const inherited = prototype.unload;
+    Object.defineProperty(prototype, "unload", {
+      configurable: true,
+      get() { return inherited; },
+      set(unload) {
+        const value = this === prototype || typeof unload !== "function" ? unload : function unloadObject() {
+          try { return unload.apply(this, arguments); }
+          catch (error) {
+            console.warn("[Zoidium] An object was deleted before all of it could be released:", error);
+            return undefined;
+          }
+        };
+        Object.defineProperty(this, "unload", { configurable: true, enumerable: true, writable: true, value });
+      },
+    });
+  }
+  keepDeletionGoing(PZ?.effect);
+  keepDeletionGoing(PZ?.material);
   const tracks = PZ?.ui?.timeline?.tracks?.prototype;
   if (tracks?.deleteClip && !tracks.deleteClip.__zoidiumReleasesRenderLists) {
     const deleteClip = tracks.deleteClip;
