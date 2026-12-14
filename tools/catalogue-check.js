@@ -52,9 +52,10 @@ function writeReport(reportPath, report) {
   fs.writeFileSync(reportPath, JSON.stringify(report, null, 2) + "\n");
 }
 
-async function pauseDrawingIfNeeded(page) {
-  const pause = page.locator('[title="Pause drawing"]');
-  if (await pause.isVisible().catch(() => false)) await pause.click().catch(() => {});
+// The harness pauses drawing. Entries must be drawn, or shader errors stay hidden.
+async function resumeDrawing(page) {
+  const resume = page.locator('[title="Resume drawing"]');
+  if (await resume.isVisible()) await resume.click();
 }
 
 async function runCatalogue(options) {
@@ -79,6 +80,7 @@ async function runCatalogue(options) {
         globalThis.PZ?.zoidium?.getDebugPlugins?.().some(plugin =>
           plugin.id === id && plugin.enabled && plugin.phase === "enabled")),
       pluginIds, { timeout: 60_000 });
+      await resumeDrawing(page);
 
       for (const kind of selectedKinds(options.kind)) {
         let entries = await page.evaluate(listCatalogueEntries, { kind, filter: options.filter });
@@ -104,7 +106,7 @@ async function runCatalogue(options) {
             await page.reload();
             await page.waitForFunction(() => globalThis.CM?.mainViewport && globalThis.ZoidiumFrameCache);
             await page.waitForTimeout(1500);
-            await pauseDrawingIfNeeded(page);
+            await resumeDrawing(page);
             entries = await page.evaluate(listCatalogueEntries, { kind, filter: options.filter });
           }
           if (Date.now() - started > 30_000) {

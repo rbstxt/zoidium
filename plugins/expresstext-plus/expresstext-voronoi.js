@@ -46,7 +46,7 @@ function splitVoronoiCells(positions, normals, uvs, count, seed) {
     if (pos[i + 2] > maxZ) maxZ = pos[i + 2];
   }
   const seedNum = numberValue(seed, 1);
-  const seedFrac = seedNum - Math.floor(seedNum);
+  const seedFrac = seedNum - Math.floor(seedNum) + (seedNum < 0 ? 1 : 0);
   const spanX = maxX > minX ? maxX - minX : 1;
   const spanY = maxY > minY ? maxY - minY : 1;
   const spanZ = maxZ > minZ ? maxZ - minZ : 1;

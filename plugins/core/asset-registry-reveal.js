@@ -30,9 +30,10 @@
     let property = null;
     try { property = record.address ? editor.project.addressLookup(record.address) : null; } catch (_error) { return false; }
     // A stale snapshot must never reveal an unrelated object now at the address.
-    const target = record.property || record.owner || null;
-    if (record.property ? property !== record.property : (record.address && property !== target)) return false;
+    if (record.property && property !== record.property) return false;
     const chain = ancestors(property || record.owner);
+    // Plugin references and compositions name an owner; the address may be one of its properties.
+    if (record.address && record.owner && !chain.includes(record.owner)) return false;
     if (!chain.includes(editor.project) && !chain.includes(editor.project.sequence)) return false;
     const clip = record.clip || chain.find(node => global.PZ.clip && node instanceof global.PZ.clip);
     const clipEl = Array.from(doc.querySelectorAll(".clip")).find(el => el.pz_object === clip);

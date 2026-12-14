@@ -127,6 +127,13 @@ test("a stale composition usage cannot reveal an unrelated object at the reused 
   };
   assert.equal(f.api.reveal(usage), false);
   assert.equal(selectionCalls, 0);
+
+  // A plugin reference may give the address of a property inside its owner.
+  layer.parent = clip;
+  ownerRow.pz_object = layer;
+  f.project.addressLookup = () => ({ parent: layer });
+  f.api.reveal(usage);
+  assert.ok(selectionCalls > 0, "the owner of the addressed property is selected");
 });
 
 test("decode and duration statuses distinguish audio failures and ignore zero or negative durations", () => {
