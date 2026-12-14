@@ -132,7 +132,9 @@
   }
   function menuItems(view, marker) {
     const { editor } = view, property = markersOf(editor), items = [];
-    if (!property || editor.history.operation !== null) return items;
+    // A right press on a diamond starts a native drag operation, which ends
+    // before a menu item runs. The group edits check for an open operation.
+    if (!property) return items;
     const groups = api.groups(property);
     if (marker && property.keyframes.includes(marker)) {
       const markers = pickedMarkers({ timeline: view, property }, marker);

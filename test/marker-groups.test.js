@@ -157,7 +157,10 @@ test("the ruler and row menus assign the marker or the selected markers", { skip
   choose(right(view.timerule, 30), "New group");
   assert.deepEqual(names(t, [0, 30, 60]), [null, "Group 1", null]);
   for (const index of [0, 2]) view.keyframes.selectKeyframe(track().children[index]);
+  // The native key drag opens its history operation on the right press.
+  t.editor.history.startOperation();
   const menu = right(view.keyframes.container, 60);
+  t.editor.history.finishOperation();
   assert.equal(menu[0].title, "2 markers");
   choose(menu, "Group 1");
   assert.deepEqual(names(t, [0, 30, 60, 90]), ["Group 1", "Group 1", "Group 1", null]);
