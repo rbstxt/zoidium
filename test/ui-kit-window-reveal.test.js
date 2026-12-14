@@ -50,6 +50,16 @@ test("opening a window again shows it even after it was collapsed", () => {
   next.close();
 });
 
+test("a new window starts fully inside a small editor", () => {
+  const { api } = loadKit(1000, 720);
+  for (const placement of ["center", "left", "right"]) {
+    const win = api.openWindow({ id: "test:small-" + placement, title: "Small", placement, width: 1060, height: 600, minWidth: 760, minHeight: 420 });
+    assert.ok(parseFloat(win.element.style.left) >= 8, placement);
+    assert.ok(parseFloat(win.element.style.top) + parseFloat(win.element.style.height) <= 712, placement);
+    win.close();
+  }
+});
+
 test("reveal keeps a maximized window maximized", () => {
   const { api } = loadKit(1000, 600);
   const win = api.openWindow({ id: "test:max", title: "Max", width: 400, height: 300, maximizable: true });

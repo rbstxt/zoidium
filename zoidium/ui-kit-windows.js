@@ -227,8 +227,13 @@
       if (config[key] != null && Number.isFinite(Number(config[key]))) return Number(config[key]);
       return fallback;
     }
-    var x = pick("x", defaultX);
-    var y = pick("y", defaultY);
+    // The default position must not start outside a small editor window.
+    function inside(value, size, limit) {
+      var free = limit - WINDOW_MARGIN - Math.min(size, limit - WINDOW_MARGIN * 2);
+      return clampNumber(value, WINDOW_MARGIN, Math.max(WINDOW_MARGIN, free));
+    }
+    var x = pick("x", inside(defaultX, Math.max(width, minWidth), viewportWidth));
+    var y = pick("y", inside(defaultY, Math.max(height, minHeight), viewportHeight));
     // A window that was closed while collapsed would reopen as a bare title bar.
     var collapsed = false;
     var maximizable = config.maximizable != null ? Boolean(config.maximizable) : config.resizable !== false;
