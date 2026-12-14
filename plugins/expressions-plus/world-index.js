@@ -12,7 +12,7 @@ function createWorldIndex({ PZ, patch }) {
   const events = new WeakMap(), indexes = new WeakMap();
   let revision = 0;
   function observe(event) {
-    if (!event || !patch) return false;
+    if (!event || !patch || !PZ?.observable || !(event instanceof PZ.observable)) return false;
     if (!events.has(event)) {
       // A re-activated provider adopts the live root instead of chaining a
       // wrapper around a previous provider's stale delegation.
