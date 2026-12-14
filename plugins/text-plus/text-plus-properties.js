@@ -318,14 +318,9 @@ function createRandomScatterPropertyDefinitions(PZ) {
 }
 
 module.exports = {
-  vectorDefinition,
-  dynamicNumberDefinition,
   createPropertyCategory,
   getTextPlusProperties,
-  characterSelectionDefinition,
-  seedDefinition,
   createTransformPropertyDefinitions,
-  pivotDefinition,
   createGradientTransformPropertyDefinitions,
   createShakePropertyDefinitions,
   createRandomScatterPropertyDefinitions,

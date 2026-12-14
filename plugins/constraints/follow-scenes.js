@@ -41,4 +41,4 @@ function sceneFrame(entry, absolute, PZ) {
   return PZ.zoidium?.temporal?.mapLayerFrame?.(entry.scene, local)?.sourceFrame ?? local;
 }
 
-module.exports = { ancestor, sequenceScenes, outputFrame, sceneFrame };
+module.exports = { sequenceScenes, outputFrame, sceneFrame };

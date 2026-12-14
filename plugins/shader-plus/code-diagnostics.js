@@ -1,6 +1,6 @@
 "use strict";
 const { lint, declareUniform, checkShader } = require("./code-check.js");
-function installDiagnostics({ input, pane, body, node, global, context, effect, entries, aids, redraw, valid, status }) {
+function installDiagnostics({ input, pane, node, global, context, effect, entries, aids, redraw, valid, status }) {
   let timer, issues = [], hints = [], disposed = false;
   const panel = node("div", "zsp-code-diagnostics"); panel.hidden = true; panel.setAttribute("aria-label", "Shader checks");
   const overlay = node("pre", "zsp-code-errors", "", pane); overlay.setAttribute("aria-hidden", "true");
@@ -51,7 +51,6 @@ function installDiagnostics({ input, pane, body, node, global, context, effect, 
     schedule() {
       global.clearTimeout(timer); issues = []; hints = []; paint(); timer = global.setTimeout(check, 400);
     },
-    check,
     lines: () => new Set(issues.filter(i => i.severity !== "warning").map(i => i.line)),
     dispose() { disposed = true; global.clearTimeout(timer); input.removeEventListener("scroll", sync); panel.remove(); overlay.remove(); },
   };
