@@ -19,7 +19,7 @@
       const clip = await originalLoader.call(this, asset);
       if (!clip || !asset || !Number.isFinite(asset.length)) return clip;
 
-      clip.length = Math.floor(asset.length * getProjectFrameRate(this));
+      clip.length = Math.max(0, Math.floor(asset.length * getProjectFrameRate(this)));
       return clip;
     };
   }
