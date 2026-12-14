@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { WAV, wavHeader, wavSamples, createAudioJob } = require("../plugins/mp4-export/audio-only.js");
-const { addAudioOptions } = require("../plugins/mp4-export/audio-options.js");
+const { addFormatOptions } = require("../plugins/mp4-export/format-options.js");
 
 function buffer(left, right = left) { return { numberOfChannels: 2, getChannelData: i => i ? right : left }; }
 test("WAV header and interleaved signed samples", () => {
@@ -47,7 +47,7 @@ test("audio selector hides video rows and restores their prior display", () => {
   let videoSizeRequired = true;
   const owner = { params: {}, __zoidiumResolutionControls: { setVideoSizeRequired(value) { videoSizeRequired = value; } } };
   try {
-    const control = addAudioOptions({ querySelectorAll: () => rows }, select, owner);
+    const control = addFormatOptions({ querySelectorAll: () => rows }, select, owner);
     assert.equal(control.select(), true);
     assert.deepEqual(rows.map(row => row.style.display), ["none", "none", "none", "none", ""]);
     assert.equal(videoSizeRequired, false);

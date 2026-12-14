@@ -4,6 +4,7 @@
   const kinds = new Map([
     ["png", "image"], ["webp", "image"],
     ["webm_vp8_opus", "video"], ["mkv_vp8_opus", "video"],
+    ["gif", "gif"],
   ]);
 
   function alphaFormat(params) {
@@ -16,7 +17,7 @@
   }
 
   function formatReason(format, webp, video) {
-    if (format === "png" || format === "webp" && webp || kinds.get(format) === "video" && video?.status === true) {
+    if (format === "png" || format === "gif" || format === "webp" && webp || kinds.get(format) === "video" && video?.status === true) {
       return "";
     }
     if (format === "jpg") return "JPEG has no alpha channel.";

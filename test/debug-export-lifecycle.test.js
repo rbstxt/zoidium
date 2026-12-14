@@ -376,6 +376,14 @@ test("an MP4 finished page records no second export-complete", () => {
   assert.equal(records.filter((entry) => entry.type === "export-complete").length, 0);
 });
 
+test("formats of the MP4 Export plugin record no native render start", () => {
+  for (const [format, starts] of [["mp4_h264", 0], ["audio_wav", 0], ["audio_m4a", 0], ["gif", 0], ["mkv_vp8_opus", 1]]) {
+    const { records, DeviceExport } = installDeviceWorld({ params: { format } });
+    new DeviceExport().createProgressPage();
+    assert.equal(records.filter((entry) => entry.type === "export-start").length, starts, format);
+  }
+});
+
 test("a native render failure records the real error message and causes", async () => {
   const failure = new TypeError("Failed to fetch");
   failure.cause = new Error("encoder ran out of memory");

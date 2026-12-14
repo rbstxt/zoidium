@@ -12,7 +12,8 @@ function install(context) {
   const { createJob } = load("./render.js");
   const { installAlphaVideo } = load("./alpha-video.js");
   const { WAV, isAudio, createAudioJob } = load("./audio-only.js");
-  const { addAudioOptions } = load("./audio-options.js");
+  const { addFormatOptions } = load("./format-options.js");
+  const { isGif, createGifJob } = load("./gif-export.js");
   const { createMediabunnyLoader } = load("./mediabunny-shared.js");
   // One module per page: playback, this export, and the motion blur preview
   // all use the same instance.
@@ -24,6 +25,12 @@ function install(context) {
   const records = new WeakMap();
   const collected = new FinalizationRegistry(ref => owned.delete(ref));
   const qualityHint = "MP4 quality uses the Bitrate setting. Quality presets apply to MKV/WebM.";
+  const handles = params => isMp4(params) || isAudio(params) || isGif(params);
+  function fileOf(params) {
+    const extension = isGif(params) ? "gif" : !isAudio(params) ? "mp4" : params.format === WAV ? "wav" : "m4a";
+    return { extension, format: extension.toUpperCase(),
+      filename: (isAudio(params) ? "audio." : isGif(params) ? "animation." : "video.") + extension };
+  }
   function patch(key, wrap) {
     const original = prototype[key];
     const replacement = wrap(original);
@@ -47,15 +54,15 @@ function install(context) {
       const record = page && records.get(page);
       if (!record) continue;
       records.delete(page);
-      const { select, change, wrapped, option, owner, params, restoreQuality, audioOptions } = record;
+      const { select, change, wrapped, option, owner, params, restoreQuality, formatOptions } = record;
       if (select.onchange === wrapped) select.onchange = change;
       const currentPage = owner.params === params;
-      if (currentPage && (isMp4(params) || isAudio(params))) {
+      if (currentPage && handles(params)) {
         params.format = owner.DEVICE_FORMATS[0];
         select.selectedIndex = 0;
       }
       option.remove();
-      audioOptions.dispose();
+      formatOptions.dispose();
       restoreQuality();
       if (currentPage) page.__zoidiumRefreshAlphaOption?.();
     }
@@ -77,7 +84,7 @@ function install(context) {
     const index = select.options.length;
     select.appendChild(option);
     const owner = this;
-    const audioOptions = addAudioOptions(page, select, owner);
+    const formatOptions = addFormatOptions(page, select, owner);
     const change = select.onchange;
     const quality = Array.from(page.querySelectorAll("select")).find(
       (element) => element.options.length === 5 && /^very low/.test(element.options[0].text),
@@ -92,22 +99,22 @@ function install(context) {
     }
     const wrapped = function mp4FormatChange(event) {
       let result;
-      if (audioOptions.select()) {
+      if (formatOptions.select()) {
         restoreQuality();
       } else if (select.selectedIndex === index) {
         owner.params.format = MP4_FORMAT;
-        audioOptions.update();
+        formatOptions.update();
         if (quality) { quality.disabled = true; quality.title = qualityHint; }
       } else {
         restoreQuality();
         result = change?.call(this, event);
-        audioOptions.update();
+        formatOptions.update();
       }
       // The alpha change listener may have read the previous format.
       page.__zoidiumRefreshAlphaOption?.();
       return result;
     };
-    records.set(page, { select, change, wrapped, option, owner, params: owner.params, restoreQuality, audioOptions });
+    records.set(page, { select, change, wrapped, option, owner, params: owner.params, restoreQuality, formatOptions });
     const ref = new WeakRef(page);
     owned.add(ref);
     collected.register(page, ref, ref);
@@ -115,12 +122,10 @@ function install(context) {
     return page;
   });
   patch("createProgressPage", (original) => function mp4ProgressPage() {
-    if (!isMp4(this.params) && !isAudio(this.params)) return original.apply(this, arguments);
+    if (!handles(this.params)) return original.apply(this, arguments);
     const owner = this;
-    const audioOnly = isAudio(this.params);
-    const extension = audioOnly ? (this.params.format === WAV ? "wav" : "m4a") : "mp4";
-    const format = extension.toUpperCase();
-    const filename = (audioOnly ? "audio." : "video.") + extension;
+    const audioOnly = isAudio(this.params), gif = isGif(this.params);
+    const { extension, format, filename } = fileOf(this.params);
     const controls = PZ.ui.controls.legacy;
     let cancelled = false, settled = false, job = null, timer = null, finished = false, createdExports = 0;
     // One release per render: Back can finish it before the job's own promise
@@ -142,7 +147,8 @@ function install(context) {
       return true;
     });
     page.appendChild(controls.generateDescription({
-      content: audioOnly ? "Your audio is being rendered." : "Your MP4 is being rendered. Audio uses AAC when available, otherwise Opus. Opus in MP4 requires a compatible player.",
+      content: audioOnly ? "Your audio is being rendered." :
+        gif ? "Your GIF is being rendered. A GIF has no audio." : "Your MP4 is being rendered. Audio uses AAC when available, otherwise Opus. Opus in MP4 requires a compatible player.",
     }));
     this.editor.enabled = false;
     this.editor.playback.enabled = false;
@@ -186,16 +192,16 @@ function install(context) {
         let renderStartedAt = null;
         exporter = new PZ.export(owner.editor.sequence, owner.params);
         createdExports = 1;
+        const hooks = showPreview ? {
+          onFrame: (canvas) => {
+            // Estimate the remaining time from rendered frames, not from
+            // capability probing and writer setup.
+            renderStartedAt ??= performance.now();
+            preview.update(canvas);
+          },
+        } : null;
         job = audioOnly ? createAudioJob(scope, exporter, loadBunny) :
-          createJob(scope, PZ, exporter, loadBunny,
-            showPreview ? {
-              onFrame: (canvas) => {
-                // Estimate the remaining time from rendered frames, not from
-                // capability probing and writer setup.
-                renderStartedAt ??= performance.now();
-                preview.update(canvas);
-              },
-            } : null);
+          gif ? createGifJob(scope, exporter, hooks) : createJob(scope, PZ, exporter, loadBunny, hooks);
         const progress = page.appendChild(controls.generateProgressbar({
           get() { return exporter.framesRendered / exporter.totalFrames * 100; },
         }, owner));
@@ -265,14 +271,12 @@ function install(context) {
     return page;
   });
   patch("createFinishedPage", (original) => function mp4FinishedPage() {
-    if (!isMp4(this.params) && !isAudio(this.params)) return original.apply(this, arguments);
-    const audioOnly = isAudio(this.params);
-    const format = audioOnly ? (this.params.format === WAV ? "WAV" : "M4A") : "MP4";
-    const filename = audioOnly ? "audio." + format.toLowerCase() : "video.mp4";
+    if (!handles(this.params)) return original.apply(this, arguments);
+    const { format, filename } = fileOf(this.params);
     const page = this.export.createPage("Render complete", true, () => { this.renderCleanUp(); return true; });
     const controls = PZ.ui.controls.legacy;
     page.appendChild(controls.generateDescription({ content: "Your " + format + " is finished. Click below to download." }));
-    const button = controls.generateButton({ title: audioOnly ? "Download your audio" : "Download your video", clickfn() {} }, this);
+    const button = controls.generateButton({ title: isGif(this.params) ? "Download your GIF" : isAudio(this.params) ? "Download your audio" : "Download your video", clickfn() {} }, this);
     const manager = scope.ZoidiumDownloads;
     if (!manager) throw new Error("The download adapter is unavailable. Reload the editor and try again.");
     const artifact = manager.capture(PZ.downloadBlob, filename);

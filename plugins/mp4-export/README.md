@@ -61,9 +61,25 @@ audio fallback worker terminates on cancel. Temporary files are removed on
 success, cancel and failure. Existing MKV/WebM methods receive their original
 receiver and arguments, and never enter this pipeline.
 
+## Animated GIF
+
+`gif-export.js` renders the same frames as MP4 and reads them from a 2D canvas.
+`gif-encode.js` has no browser dependency. Each frame gets its own palette of up
+to 255 colors: the exact colors when they fit, otherwise a variance split of the
+histogram with an 8x8 ordered pattern whose size follows the palette error. The
+pattern is fixed to the picture, so still areas do not flicker.
+
+An opaque GIF stores the rectangle that changed and marks unchanged pixels
+inside it as transparent. An equal frame only extends the delay of the previous
+one. A transparent GIF stores whole pictures and clears each before the next.
+Delays are whole hundredths of a second, rounded from the frame boundaries, so
+the total duration does not drift. Rates above 50 fps skip frames, because
+players replace a delay below 2/100 s. Finished frames move to Blob parts of
+about 16 MB during the export.
+
 ## Progress preview
 
-While an MP4 export runs, the progress page shows the last finished frame and a
+While an MP4 or GIF export runs, the progress page shows the last finished frame and a
 line with the percent, the frame count, the elapsed time and the estimated
 remaining time. The preview copies the canvas the export just rendered and is
 about to encode into a separate canvas of at most 480 pixels wide. It never

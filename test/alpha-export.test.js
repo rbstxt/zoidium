@@ -39,7 +39,7 @@ function optionsFixture(format, video, webp = true) {
 test("only PNG, encodable WebP and supported VP8 containers offer the checkbox", async () => {
   const formats = [
     ["png", true], ["webp", true], ["jpg", false], ["mp4_h264", false],
-    ["mkv_vp8_opus", true], ["webm_vp8_opus", true], ["wav", false],
+    ["mkv_vp8_opus", true], ["webm_vp8_opus", true], ["gif", true], ["wav", false],
   ];
   for (const [format, expected] of formats) {
     const fixture = optionsFixture(format, { status: true });

@@ -10,6 +10,9 @@ each line describes one visible change.
 
 ### Added
 
+- **Export** › **Device** can write an animated GIF (**.gif (animated, no audio)**), with
+  your size and frame rate and an optional transparent background. Only the changed
+  area of each frame is stored.
 - **Settings** › **Editor font** has four more fonts: **Google Sans Code** and
   **Commit Mono**, monospaced fonts used for the editor interface and the code and
   expression editors, and **Google Sans** and **Google Sans Flex**, which use Google
@@ -451,6 +454,9 @@ each line describes one visible change.
   tool windows open inside the editor when the editor is small.
 - If an Undo or Redo step fails, the project goes back to how it was before the step
   and the other steps stay usable. Before, the history could be left half applied.
+- An object with a **Video** material can be given another material or deleted, and
+  Undo works. Before, each of these stopped halfway with an error.
+- The **True datamosh** setting is hidden for formats it cannot process, such as MP4.
 - Redo of a Camera+ **Field of view** change restores the value you had set.
 - **Cast shadows** is disabled on Area and Portal lights, which cannot cast shadows.
   It had no effect and could cause shader warnings.

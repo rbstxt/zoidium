@@ -285,7 +285,7 @@
 
   function exportFormatForParams(params) {
     // Native device formats read like "webm_vp8_opus" or start with "mkv";
-    // the MP4 plugin records its own richer lifecycle events.
+    // the MP4 Export plugin records its own richer lifecycle events.
     var format = String((params && params.format) || "");
     if (format === "mp4_h264") return "mp4";
     if (/^mkv/i.test(format)) return "mkv";
@@ -315,7 +315,7 @@
         // creation is the render-completion record for native exports. The
         // MP4 plugin records its own completion and never reaches this hook,
         // but the skip keeps the pairing exact if wrapping order changes.
-        if (!isMp4Instance(this)) {
+        if (!isPluginExport(this)) {
           var started = renderStartTimes.has(this) ? renderStartTimes.get(this) : null;
           renderStartTimes.delete(this);
           recordExportComplete(globalObject, {
@@ -344,9 +344,9 @@
     }
   }
 
-  function isMp4Instance(instance) {
+  function isPluginExport(instance) {
     try {
-      return Boolean(instance && instance.params && instance.params.format === "mp4_h264");
+      return /^(mp4_h264|audio_wav|audio_m4a|gif)$/.test(instance.params.format);
     } catch (_error) {
       return false;
     }
@@ -366,7 +366,7 @@
       var wrappedProgress = function createProgressPageWithExportStart() {
         try {
           var params = (this && this.params) || {};
-          if (!isMp4Instance(this)) {
+          if (!isPluginExport(this)) {
             try {
               renderStartTimes.set(this, Date.now());
             } catch (_ignored) {
@@ -432,7 +432,7 @@
           // A failure stashed by the render wrapper carries the real message
           // and cause chain. Without one, CM3 passes the page its own text
           // (for example an empty output), which is recorded as given.
-          if (!isMp4Instance(this)) {
+          if (!isPluginExport(this)) {
             var failure = null;
             if (renderFailures.has(this)) {
               failure = renderFailures.get(this);

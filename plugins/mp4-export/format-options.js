@@ -1,8 +1,17 @@
 "use strict";
 const { WAV, M4A, isAudio } = require("./audio-only.js");
+const { isMp4 } = require("./export-math.js");
+const { GIF, isGif } = require("./gif-export.js");
 
-function addAudioOptions(page, select, owner) {
-  const options = [[WAV, ".wav (16-bit PCM)"], [M4A, ".m4a (AAC)"]].map(([format, label]) => {
+const AUDIO_HIDDEN = /^(Resolution|Output size \(px\)|Aspect ratio|Aspect ratio mode|Frame rate|Bitrate|Quality|True datamosh( .*)?)$/i;
+const GIF_HIDDEN = /^(Bitrate|Quality|True datamosh( .*)?)$/i;
+// The datamosh pass, and the note below it, apply to MKV and WebM files only.
+const MP4_HIDDEN = /^True datamosh( .*)?$/i;
+
+function addFormatOptions(page, select, owner) {
+  const options = [
+    [WAV, ".wav (16-bit PCM)"], [M4A, ".m4a (AAC)"], [GIF, ".gif (animated, no audio)"],
+  ].map(([format, label]) => {
     const option = document.createElement("option");
     option.text = label; option.value = String(select.options.length); select.appendChild(option);
     return { format, option };
@@ -14,10 +23,12 @@ function addAudioOptions(page, select, owner) {
     restore();
     const audioOnly = isAudio(owner.params);
     resolution?.setVideoSizeRequired?.(!audioOnly);
-    if (!audioOnly) return;
+    const hiddenRows = audioOnly ? AUDIO_HIDDEN : isGif(owner.params) ? GIF_HIDDEN :
+      isMp4(owner.params) ? MP4_HIDDEN : null;
+    if (!hiddenRows) return;
     for (const row of page.querySelectorAll(".proprow")) {
       const label = (row.querySelector("span")?.textContent || "").trim();
-      if (/^(Resolution|Output size \(px\)|Aspect ratio|Aspect ratio mode|Frame rate|Bitrate|Quality|True datamosh)$/i.test(label)) {
+      if (hiddenRows.test(label)) {
         hidden.set(row, row.style.display); row.style.display = "none";
       }
     }
@@ -36,4 +47,4 @@ function addAudioOptions(page, select, owner) {
     },
   };
 }
-module.exports = { addAudioOptions };
+module.exports = { addFormatOptions };

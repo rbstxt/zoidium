@@ -15,7 +15,7 @@ test("MP4 deactivation restores connected options pages and native controls", ()
     const first = new Device(), second = new Device();
     const firstPage = first.createOptionsPage(), secondPage = second.createOptionsPage();
     assert.equal(firstPage.isConnected, true);
-    assert.equal(firstPage.format.options.length, 4);
+    assert.equal(firstPage.format.options.length, 5);
     firstPage.format.selectedIndex = 1;
     firstPage.format.onchange();
     assert.equal(first.params.format, MP4_FORMAT);
@@ -172,6 +172,7 @@ function progressHarness() {
   }) };
   const modules = {
     "./render.js": { createJob: () => job },
+    "./gif-export.js": { ...require("../plugins/mp4-export/gif-export.js"), createGifJob: () => job },
     "./audio-only.js": { ...require("../plugins/mp4-export/audio-only.js"), createAudioJob: () => job },
   };
   activate({
@@ -196,7 +197,7 @@ function progressHarness() {
     dispose: () => { for (const fn of disposers.splice(0)) fn(); } };
 }
 
-test("WAV, M4A and MP4 telemetry records the format at start, completion and failure", async () => {
+test("WAV, M4A, GIF and MP4 telemetry records the format at start, completion and failure", async () => {
   const original = global.ZOIDIUM_DEBUG_LOG;
   const events = [];
   global.ZOIDIUM_DEBUG_LOG = {
@@ -206,7 +207,7 @@ test("WAV, M4A and MP4 telemetry records the format at start, completion and fai
   };
   const run = progressHarness();
   try {
-    for (const [format, extension, name] of [[WAV, "wav", "audio"], [M4A, "m4a", "audio"], [MP4_FORMAT, "mp4", "video"]]) {
+    for (const [format, extension, name] of [[WAV, "wav", "audio"], [M4A, "m4a", "audio"], ["gif", "gif", "animation"], [MP4_FORMAT, "mp4", "video"]]) {
       run.owner.params.format = format;
       run.start();
       await run.settled();
