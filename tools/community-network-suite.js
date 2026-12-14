@@ -15,6 +15,7 @@ const { runtimeSource } = require("./community-runtime-source");
 const { pack } = require("./pack-community-plugin");
 const V = require("../zoidium/community-protocol");
 const B = require("../zoidium/community-bootstrap");
+const { acquireLock, releaseLock } = require("./browser-lock");
 // Optional: serialize browser runs with other local tools through a lock directory.
 const lock = process.env.ZOIDIUM_BROWSER_LOCK || "";
 const report = { started: new Date().toISOString(), cases: [], assertions: [] };
@@ -24,12 +25,6 @@ function checkZeroNetwork(counts, label) {
 }
 function networkCounts(fixture) {
   return { requests: fixture.requests.length, tcp: fixture.connections.length, udp: fixture.datagrams.length };
-}
-async function acquire() {
-  for (;;) {
-    try { fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, "owner"), process.pid + " community-network\n"); return; }
-    catch (error) { if (error.code !== "EEXIST") throw error; console.log("Waiting for shared browser lock"); await new Promise(resolve => setTimeout(resolve, 60000)); }
-  }
 }
 async function controls(page, fixture) {
   await page.evaluate(async target => {
@@ -192,7 +187,7 @@ async function main() {
   const netlog = path.join(folder, "netlog.json");
   let browser, fixture, locked = false;
   try {
-    if (lock) { await acquire(); locked = true; }
+    if (lock) { await acquireLock(lock, "community-network"); locked = true; }
     fixture = await startFixture();
     browser = await chromium.launch({ headless: true, args: ["--log-net-log=" + netlog, "--net-log-capture-mode=Default"] });
     report.chromium = browser.version();
@@ -236,7 +231,7 @@ async function main() {
   } finally {
     if (browser) await browser.close();
     if (fixture) await fixture.close();
-    if (locked) require("./browser-lock").releaseLock(lock);
+    if (locked) releaseLock(lock);
     report.finished = new Date().toISOString();
     const output = process.env.ZOIDIUM_COMMUNITY_NETWORK_REPORT;
     if (output) {

@@ -13,23 +13,18 @@ const { pack } = require("./pack-community-plugin");
 const manifest = require("../examples/community-filter/manifest.json");
 const { desktopBoundaries } = require("./community-desktop-boundaries");
 const { selectPreviewQuality } = require("./select-preview-quality");
+const { acquireLock, releaseLock } = require("./browser-lock");
 const lock = process.env.ZOIDIUM_BROWSER_LOCK;
 const output = process.env.ZOIDIUM_COMMUNITY_DESKTOP_REPORT;
 const report = { started: new Date().toISOString(), assertions: [] };
 function check(value, name) { assert.ok(value, name); report.assertions.push(name); }
-async function acquire() {
-  for (;;) {
-    try { fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, "owner"), process.pid + " community-desktop\n"); return; }
-    catch (error) { if (error.code !== "EEXIST") throw error; console.log("Waiting for shared browser lock"); await new Promise(resolve => setTimeout(resolve, 30000)); }
-  }
-}
 async function main() {
   const folder = fs.mkdtempSync(path.join(output ? path.dirname(path.resolve(output)) : os.tmpdir(), "desktop-acceptance-"));
   const profile = path.join(folder, "profile"), netlog = path.join(folder, "netlog.json");
   let application, stage, sink, locked = false;
   const requests = [], connections = [];
   try {
-    if (lock) { await acquire(); locked = true; }
+    if (lock) { await acquireLock(lock, "community-desktop", { delay: 30000 }); locked = true; }
     const executablePath = process.env.ZOIDIUM_COMMUNITY_DESKTOP_EXECUTABLE;
     if (!executablePath) {
       stage = path.join(folder, "stage"); await prepareRuntimeStage({ destinationRoot: stage, includeDesktopFiles: true });
@@ -180,7 +175,7 @@ async function main() {
   } finally {
     if (application) await application.close();
     if (sink) { sink.closeAllConnections(); await new Promise(resolve => sink.close(resolve)); }
-    if (locked) require("./browser-lock").releaseLock(lock);
+    if (locked) releaseLock(lock);
     report.finished = new Date().toISOString();
     if (output) fs.writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
     fs.rmSync(folder, { recursive: true, force: true });

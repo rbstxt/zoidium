@@ -9,23 +9,9 @@ const { execFileSync } = require("node:child_process");
 const handler = require("serve-handler");
 const { chromium } = require("playwright");
 const { prepareRuntimeStage } = require("./runtime-resources");
-const { releaseLock } = require("./browser-lock");
+const { acquireLock, releaseLock } = require("./browser-lock");
 const approvals = require("./preview-cache-approvals");
 const { fixtures, compareFixture } = require("./preview-cache-oracle-fixtures");
-
-async function acquire(lock) {
-  for (;;) {
-    try {
-      fs.mkdirSync(lock);
-      fs.writeFileSync(path.join(lock, "owner"), process.pid + " preview-cache-oracle\n");
-      return;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      console.log("Waiting for shared browser lock");
-      await new Promise(resolve => setTimeout(resolve, 60000));
-    }
-  }
-}
 
 const { selectPreviewQuality } = require("./select-preview-quality");
 
@@ -36,7 +22,7 @@ async function run(options, test) {
   const assertTemporalKeyMemo = process.env.ZOIDIUM_DEBUG_ASSERT_TEMPORAL_KEY_MEMO === "1";
   let runtime, server, browser, locked = false;
   try {
-    if (lock) { await acquire(lock); locked = true; }
+    if (lock) { await acquireLock(lock, "preview-cache-oracle"); locked = true; }
     if (options.oracle) execFileSync(process.execPath, [path.join(approvals.root, "tools/build-plugin-bundles.js"), "--check"], { stdio: "inherit" });
     runtime = await prepareRuntimeStage();
     options.onStage?.(runtime.root);
