@@ -187,3 +187,52 @@ test("a rebuilt row never writes to another property or another project", () => 
   stale.controls.editFinish.call(stale.input, stale.property);
   assert.deepEqual(stale.calls, [], "a finished edit is not replayed");
 });
+
+function historyFixture() {
+  const { PZ } = setup();
+  const editor = { project: { ui: { onChanged: { update() {} } } }, onProjectChanged: { watch() {} } };
+  const history = new PZ.ui.history(editor);
+  history.projectChanged();
+  const state = { a: 0, b: 0, broken: 0 };
+  const set = command => {
+    if (command.key === "b" && state.broken > 0) { state.broken -= 1; throw new Error("still loading"); }
+    history.pushCommand(set, { key: command.key, value: state[command.key] });
+    state[command.key] = command.value;
+  };
+  const edit = values => {
+    history.startOperation();
+    for (const [key, value] of Object.entries(values)) set({ key, value });
+    history.finishOperation();
+  };
+  return { history, state, edit };
+}
+
+test("an undo that throws is rolled back and works on the next try", () => {
+  const { history, state, edit } = historyFixture();
+  edit({ b: 1, a: 1 });
+  state.broken = 1;
+  history.undo();
+  assert.equal(history.operation, null);
+  assert.deepEqual([state.a, state.b], [1, 1], "no half-finished step stays");
+  assert.equal(history.undoStack.length, 1);
+  assert.equal(history.redoStack.length, 0);
+  history.undo();
+  assert.deepEqual([state.a, state.b], [0, 0]);
+  state.broken = 1;
+  history.redo();
+  assert.deepEqual([state.a, state.b], [0, 0]);
+  history.redo();
+  assert.deepEqual([state.a, state.b], [1, 1]);
+});
+
+test("an undo that always throws does not block the steps before it", () => {
+  const { history, state, edit } = historyFixture();
+  edit({ a: 5 });
+  edit({ b: 1 });
+  state.broken = 2;
+  history.undo();
+  history.undo();
+  assert.equal(history.undoStack.length, 1, "the failing entry is dropped after two tries");
+  history.undo();
+  assert.equal(state.a, 0);
+});

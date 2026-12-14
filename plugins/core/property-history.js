@@ -23,6 +23,42 @@
     };
   }
 
+  // Undo and redo run their commands inside an open operation. A command that
+  // throws leaves it open, and then neither of them works again. Take the partial
+  // step back and keep the entry for another try: the object it edits may still be
+  // loading. An entry that fails twice is dropped, so it cannot block older steps.
+  const History = global.PZ?.ui?.history;
+  const failedOnce = new WeakSet();
+  function recoverHistory(history, stack, entry, method, error) {
+    const partial = history.operation || [];
+    history.operation = [];
+    try { for (let index = partial.length - 1; index >= 0; index--) partial[index].execute(); }
+    catch (_rollbackError) { /* The original failure is the one to report. */ }
+    history.operation = null;
+    if (!failedOnce.has(entry)) {
+      failedOnce.add(entry);
+      stack.push(entry);
+    }
+    console.error(`[Zoidium] ${method} failed:`, error);
+  }
+  for (const [method, stackName] of [["undo", "undoStack"], ["redo", "redoStack"]]) {
+    const original = History?.prototype?.[method];
+    if (typeof original !== "function" || original.__zoidiumGuarded) continue;
+    const guarded = function guardedHistoryStep() {
+      const stack = this[stackName];
+      if (!stack?.length || this.operation !== null) return original.apply(this, arguments);
+      const entry = stack.pop();
+      stack.push(entry);
+      try { return original.apply(this, arguments); }
+      catch (error) {
+        recoverHistory(this, stack, entry, method, error);
+        return undefined;
+      }
+    };
+    guarded.__zoidiumGuarded = true;
+    History.prototype[method] = guarded;
+  }
+
   // A property edit ends in editFinish, which writes the value and then closes
   // the history operation. If the write throws, that close never runs and the
   // open operation swallows every later edit, so undo and redo stop working.
