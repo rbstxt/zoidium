@@ -173,6 +173,7 @@
             }
             if (!result.ok) { skipped.push({ id: item.id, name: item.name, reason: result.reason, error: result.error }); continue; }
             if (result.skipped?.length) skipped.push({ id: item.id, name: item.name, reason: "closed-composition" });
+            if (item.usages.length && !result.replaced) continue;
             entry.merged.push({ id: item.id, name: item.name });
             // Replace already removes a project file it left unused.
             if (result.removed) removed.push({ id: item.id, name: item.name, size: item.size || 0 });

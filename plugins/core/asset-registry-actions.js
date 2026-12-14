@@ -2,7 +2,7 @@
   "use strict";
   const parts = global.ZoidiumAssetRegistryParts;
   parts.createActions = function ({ PZ, snapshot, refresh, adapters, usageRecords, decoder }) {
-    const reloaders = new Map(), pending = new WeakMap(), adapterStates = new WeakMap();
+    const reloaders = new Map(), pending = new Map(), adapterStates = new WeakMap();
     let alive = true;
     function lookup(id) { refresh(); return snapshot().items.find(item => item.id === id); }
     function references(item) { return (item.usages || []).map(usage => usageRecords.get(usage)).filter(Boolean); }
@@ -48,7 +48,7 @@
     function reload(id) {
       const item = lookup(id);
       if (!item || !capabilities(item).reload) return Promise.resolve({ ok: false, status: item?.status || "unknown", error: "This item cannot be reloaded." });
-      const key = item.asset || item;
+      const key = item.asset || item.id;
       if (pending.has(key)) return pending.get(key);
       const operation = recover(item).catch(error => {
         state(item.asset, "failed", error?.message || String(error), item.id);
@@ -78,7 +78,7 @@
       if (item.asset?.file) return { blob: item.asset.file, filename: item.asset.filename || item.asset.file.name || item.name };
       const text = embeddedText(item);
       if (typeof text === "string") return { blob: new global.Blob([text], { type: item.mime || "text/plain" }),
-        filename: /\.ies$/i.test(item.name) ? item.name : item.name + ".ies" };
+        filename: item.kind === "ies" && !/\.ies$/i.test(item.name) ? item.name + ".ies" : item.name };
       if (!item.asset?.url) return null;
       if (item.source === "plugin" && /^data:/i.test(item.asset.url)) {
         try {

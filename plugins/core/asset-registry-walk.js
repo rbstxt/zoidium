@@ -59,7 +59,10 @@
           // Precomp exposes its current rendered children through the native
           // composite objects list. Their authored uses belong to stored comps.
           if (node.type === 2 && node.compId && child === node.objects) continue;
-          walk(child, path, owner, clip);
+          // Plugin property categories added to children carry their own name.
+          const category = PZ.propertyList && child instanceof PZ.propertyList &&
+            typeof child._zoidiumCategoryName === "string" ? child._zoidiumCategoryName : "";
+          walk(child, category ? path.concat(category) : path, owner, clip);
         }
       }
     }

@@ -55,6 +55,7 @@
       return "file";
     }
     function inspect(asset, hint) {
+      const kind = kindOf(asset, hint);
       const source = asset?.source === (PZ.asset?.source?.PRESET ?? 3)
         ? (/^data:/.test(asset.url || "") ? "plugin" : "preset") : "file";
       const local = asset && (asset.source === (PZ.asset?.source?.FILE ?? 1) || asset.source === (PZ.asset?.source?.ARCHIVE ?? 2));
@@ -89,7 +90,7 @@
       }
       if (Number.isFinite(asset?.length) && asset.length > 0) { info.duration = asset.length; ready = true; }
       const decode = global.ZoidiumVideoDecodeStatus?.get?.(asset);
-      if (decode === "failed") failure = "This browser cannot decode the video.";
+      if (decode === "failed") failure = "This browser cannot decode the " + (kind === "audio" ? "audio" : "video") + ".";
       if (decode === "loading") pending = true;
       if (decode === "ready") ready = true;
       if (!missing) {
@@ -99,7 +100,7 @@
       if (!missing && asset?.zoidiumRecovery?.status) {
         if (asset.zoidiumRecovery.status !== "ready" || status === "unknown") { status = asset.zoidiumRecovery.status; error = asset.zoidiumRecovery.error; }
       }
-      return { kind: kindOf(asset, hint), source, status, error, info };
+      return { kind, source, status, error, info };
     }
     return { inspect, dispose() {
       alive = false; cleanups.forEach(fn => fn()); cleanups.clear();

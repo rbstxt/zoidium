@@ -27,10 +27,11 @@
     if (!record || record.composition || !record.revealable || !editor?.project) return false;
     const doc = global.document;
     if (!doc) return false;
-    let property;
-    try { property = record.address && editor.project.addressLookup(record.address); } catch (_error) { return false; }
+    let property = null;
+    try { property = record.address ? editor.project.addressLookup(record.address) : null; } catch (_error) { return false; }
     // A stale snapshot must never reveal an unrelated object now at the address.
-    if (record.property && property !== record.property) return false;
+    const target = record.property || record.owner || null;
+    if (record.property ? property !== record.property : (record.address && property !== target)) return false;
     const chain = ancestors(property || record.owner);
     if (!chain.includes(editor.project) && !chain.includes(editor.project.sequence)) return false;
     const clip = record.clip || chain.find(node => global.PZ.clip && node instanceof global.PZ.clip);
