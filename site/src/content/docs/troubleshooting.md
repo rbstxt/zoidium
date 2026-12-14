@@ -85,6 +85,12 @@ See [Preview and cache](/docs/workflow/preview-and-cache/) for the full heavy-pr
 2. Under **Debug information**, click **Download debug log**. The log records the decoder fallback event.
 3. Review the log, then attach the log and the project to your bug report.
 
+## "Preview stopped" appears
+
+**Cause:** A layer, effect or plugin raised an error while the frame was drawn.
+
+**Fix:** Undo your last change. Zoidium draws again after each edit, so the preview returns as soon as the cause is gone. If it stays stopped, save the project, reload the editor, and attach the debug log to a bug report.
+
 ## Attach the debug log to a bug report
 
 **Cause:** A bug report without environment details is hard to reproduce.

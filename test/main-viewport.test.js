@@ -146,7 +146,7 @@ test("render exceptions cancel the scheduled frame and report once without loopi
   assert.deepEqual(cancelled, [0]);
   assert.equal(errors.length, 1);
   assert.equal(notices.length, 1);
-  assert.match(notices[0].message, /Save your project/);
+  assert.match(notices[0].message, /Undo your last change.*save your project/);
   new context.PZ.ui.viewport().render();
   assert.equal(errors.length, 2);
   assert.equal(notices.length, 1, "one session notice across failed viewports");
@@ -205,6 +205,51 @@ test("a render error while the project loads is drawn again instead of stopping 
   assert.equal(stuck.enabled, false);
   assert.equal(errors.length, 2);
   assert.deepEqual(cancelled, [7, 7]);
+});
+
+test("a stopped preview draws again after an edit that removes the cause", () => {
+  const errors = [], timers = [];
+  let listener = null, unwatched = 0, broken = "bad effect", rendered = 0;
+  class Viewport {
+    constructor(editor) { Object.assign(this, { editor, enabled: true, widget2d: {}, widget3d: {}, renderer: {}, compositor: {} }); }
+    render() { this.animFrameReq = 1; if (broken) throw broken; rendered += 1; }
+  }
+  const context = {
+    PZ: { ui: { viewport: Viewport } },
+    ZoidiumEditSignals: { subscribe(fn) { listener = fn; return { unwatch() { listener = null; unwatched += 1; } }; } },
+    cancelAnimationFrame() {}, clearTimeout() {},
+    setTimeout: fn => timers.push(fn),
+    console: { error: (...args) => errors.push(args[1]) },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(projectRoot, "plugins/core/main-viewport.js"), "utf8"), context);
+  const viewport = new context.PZ.ui.viewport({});
+  const flush = () => { for (const fn of timers.splice(0)) fn(); };
+  viewport.render();
+  assert.equal(viewport.enabled, false);
+
+  timers.length = 0;
+  listener("pointermove");
+  assert.equal(timers.length, 0, "only finished edits count");
+  listener("history.finishOperation");
+  listener("history.finishOperation");
+  assert.equal(timers.length, 1);
+  flush();
+  assert.equal(viewport.enabled, true);
+  viewport.render();
+  assert.equal(viewport.enabled, false, "the cause is still there");
+  assert.equal(errors.length, 1, "the same error is reported once");
+
+  broken = null;
+  listener("history.finishOperation");
+  flush();
+  viewport.render();
+  assert.deepEqual([viewport.enabled, rendered, unwatched, listener], [true, 1, 1, null]);
+
+  broken = "another error";
+  viewport.render();
+  assert.equal(errors.length, 2);
+  viewport.unload();
+  assert.equal(listener, null);
 });
 
 test("project replacement clears retired render lists and viewport unload removes its watcher", () => {

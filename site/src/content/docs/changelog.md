@@ -451,6 +451,9 @@ each line describes one visible change.
 - The preview no longer stops with an error when an effect such as Pixel Sort is
   added before its shader file has arrived, for example on a slow connection. Such an
   effect can also be deleted or undone while it is still loading.
+- When a rendering error stops the preview, it draws again after your next edit, for
+  example an Undo of the change that caused it. Before, it stayed stopped until you
+  reloaded the editor.
 - A tool window that was collapsed opens in full the next time you open it, and new
   tool windows open inside the editor when the editor is small.
 - If an Undo or Redo step fails, the project goes back to how it was before the step

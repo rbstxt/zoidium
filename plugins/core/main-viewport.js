@@ -57,6 +57,7 @@
       // Preview prefetch and clip deletion also release render state. Program
       // variants are reusable across those, so only a new project clears them.
       this.__zoidiumProjectChanged = () => {
+        this.__zoidiumRetryRender?.();
         this.__zoidiumShaderPrograms?.clear();
         this.__zoidiumReleaseRenderState();
       };
@@ -64,7 +65,11 @@
     }
 
     render(...args) {
-      if (this.__zoidiumRenderFailed) return;
+      if (this.__zoidiumRenderFailed) {
+        if (!this.enabled) return;
+        // Drawing was switched on again, so try once more.
+        this.__zoidiumRenderFailed = false;
+      }
       // CM3 schedules another frame even when WebGL initialization failed.
       // Stop that loop instead of throwing on missing widgets every frame.
       if (!this.widget2d || !this.widget3d || !this.renderer || !this.compositor) {
@@ -76,6 +81,7 @@
         const result = super.render(...args);
         this.__zoidiumRenderDeferred = false;
         this.__zoidiumDeferredSince = null;
+        if (this.__zoidiumRetryRender) this.__zoidiumStopRetry();
         return result;
       } catch (error) {
         // Some native effects read their pass before its shader file arrives.
@@ -94,15 +100,43 @@
         this.enabled = false;
         if (this.animFrameReq != null) cancelAnimationFrame(this.animFrameReq);
         this.animFrameReq = null;
+        this.__zoidiumRetryOnEdit();
+        const message = String(error?.stack || error);
+        if (message === this.__zoidiumRenderError) return;
+        this.__zoidiumRenderError = message;
         console.error("[Zoidium] Preview rendering stopped after an error", error);
         if (!renderErrorNotified) {
           renderErrorNotified = true;
           globalThis.ZoidiumUI?.notify?.({
             title: "Preview stopped",
-            message: "A rendering error stopped the preview. Save your project, then reload the editor. See the debug log for details.",
+            message: "A rendering error stopped the preview. Undo your last change or edit the project to draw again. If it stays stopped, save your project and reload the editor. See the debug log for details.",
           });
         }
       }
+    }
+
+    // The change that follows a failure, often an Undo, can remove its cause.
+    // Draw again after each edit instead of staying stopped until a reload.
+    __zoidiumRetryOnEdit() {
+      if (this.__zoidiumRetryRender) return;
+      let timer = null;
+      this.__zoidiumRetryRender = () => {
+        if (timer !== null) return;
+        // Let the edit finish first.
+        timer = setTimeout(() => {
+          timer = null;
+          if (this.__zoidiumRenderFailed && !this.enabled) this.enabled = true;
+        }, 0);
+      };
+      const edits = globalThis.ZoidiumEditSignals?.subscribe?.(reason => {
+        if (reason === "history.finishOperation" || reason === "plugin-state-change") this.__zoidiumRetryRender?.();
+      });
+      this.__zoidiumStopRetry = () => {
+        clearTimeout(timer);
+        edits?.unwatch();
+        this.__zoidiumRetryRender = this.__zoidiumStopRetry = null;
+        this.__zoidiumRenderError = null;
+      };
     }
 
     resize(...args) {
@@ -115,6 +149,7 @@
     // never kept alive or handed to a plugin window as its preview.
     unload(...args) {
       globalThis.ZoidiumFrameCache?.release(this);
+      this.__zoidiumStopRetry?.();
       this.__zoidiumShaderPrograms?.dispose();
       this.editor?.onProjectChanged?.unwatch?.(this.__zoidiumProjectChanged);
       const index = instances.indexOf(this);
