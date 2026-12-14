@@ -341,3 +341,20 @@ test("an observed object that owns prepare keeps calling its own method", async 
   await h.tick();
   assert.equal(gpu.disposed, 1);
 });
+
+test("a project counts as loading until every pending object has settled", async () => {
+  const h = setup(), first = deferred(), second = deferred();
+  const effect = { loading: first.promise };
+  const project = h.project({ children: [effect] });
+  assert.equal(h.api.isLoading(null), false);
+  await h.tick();
+  assert.equal(h.api.isLoading(project), true);
+  project.children.push({ loading: second.promise });
+  assert.equal(h.api.isLoading(project), true);
+  first.resolve();
+  await h.tick();
+  assert.equal(h.api.isLoading(project), true);
+  second.reject(new Error("missing file"));
+  await h.tick();
+  assert.equal(h.api.isLoading(project), false, "a failed load is settled too");
+});

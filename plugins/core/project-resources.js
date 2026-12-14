@@ -175,6 +175,14 @@
     observePromise(project, project._zoidiumPluginActivationPending, true);
   }
 
+  // True while anything in the project is still loading. A promise seen here
+  // for the first time counts as loading until its settlement is known.
+  function isLoading(project) {
+    if (!project) return false;
+    observeGraph(project);
+    return stateFor(project).pending > 0;
+  }
+
   function retire(project) {
     if (!project) return;
     const state = stateFor(project);
@@ -242,5 +250,5 @@
     observeGraph(this);
     return result;
   };
-  PZ.zoidium.projectResources = { prepare, observeGraph, observeEditor, retire };
+  PZ.zoidium.projectResources = { prepare, observeGraph, observeEditor, isLoading, retire };
 })(typeof window !== "undefined" ? window : globalThis);

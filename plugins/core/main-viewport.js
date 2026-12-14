@@ -17,6 +17,7 @@
   var Original = PZ.ui.viewport;
   var instances = [];
   var renderErrorNotified = false;
+  var LOADING_RETRY_MS = 30000;
 
   // Subclassing keeps `instanceof PZ.ui.viewport` (now this class) true and
   // preserves the prototype chain; upstream never `.call`s the constructor
@@ -72,8 +73,21 @@
         return;
       }
       try {
-        return super.render(...args);
+        const result = super.render(...args);
+        this.__zoidiumRenderDeferred = false;
+        this.__zoidiumDeferredSince = null;
+        return result;
       } catch (error) {
+        // Some native effects read their pass before its shader file arrives.
+        // Keep the scheduled frame and draw again while the project loads.
+        if (PZ.zoidium?.projectResources?.isLoading?.(this.editor?.project)) {
+          const now = Date.now();
+          this.__zoidiumDeferredSince ??= now;
+          if (now - this.__zoidiumDeferredSince < LOADING_RETRY_MS) {
+            this.__zoidiumRenderDeferred = true;
+            return;
+          }
+        }
         // Upstream schedules the next frame before drawing. A plugin error
         // must not turn into an exception and CPU work on every frame.
         this.__zoidiumRenderFailed = true;

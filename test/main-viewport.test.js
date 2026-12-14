@@ -152,6 +152,61 @@ test("render exceptions cancel the scheduled frame and report once without loopi
   assert.equal(notices.length, 1, "one session notice across failed viewports");
 });
 
+test("a render error while the project loads is drawn again instead of stopping the preview", () => {
+  const cancelled = [];
+  const errors = [];
+  let now = 0;
+  let loading = true;
+  let broken = true;
+  let rendered = 0;
+  class Viewport {
+    constructor(editor) { Object.assign(this, { editor, enabled: true, widget2d: {}, widget3d: {}, renderer: {}, compositor: {} }); }
+    render() { this.animFrameReq = 7; if (broken) throw new Error("pass is not ready"); rendered += 1; }
+  }
+  const project = {};
+  const context = {
+    PZ: {
+      ui: { viewport: Viewport },
+      zoidium: { projectResources: { observeEditor() {}, isLoading: (value) => value === project && loading } },
+    },
+    Date: { now: () => now },
+    cancelAnimationFrame: (id) => cancelled.push(id),
+    console: { error: (...args) => errors.push(args) },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(projectRoot, "plugins/core/main-viewport.js"), "utf8"), context);
+
+  const viewport = new context.PZ.ui.viewport({ project });
+  viewport.render();
+  assert.equal(viewport.__zoidiumRenderDeferred, true);
+  assert.equal(viewport.enabled, true);
+  assert.equal(viewport.animFrameReq, 7, "the next frame stays scheduled");
+  broken = false;
+  viewport.render();
+  assert.equal(rendered, 1);
+  assert.equal(viewport.__zoidiumRenderDeferred, false);
+  assert.equal(errors.length, 0);
+
+  // A later error that has nothing to do with loading still stops the loop.
+  broken = true;
+  loading = false;
+  viewport.render();
+  assert.equal(viewport.enabled, false);
+  assert.equal(errors.length, 1);
+
+  // A load that never ends cannot keep a broken preview busy for good.
+  loading = true;
+  const stuck = new context.PZ.ui.viewport({ project });
+  stuck.render();
+  now = 29999;
+  stuck.render();
+  assert.equal(stuck.enabled, true);
+  now = 30000;
+  stuck.render();
+  assert.equal(stuck.enabled, false);
+  assert.equal(errors.length, 2);
+  assert.deepEqual(cancelled, [7, 7]);
+});
+
 test("project replacement clears retired render lists and viewport unload removes its watcher", () => {
   const watchers = new Set();
   let cleared = 0;

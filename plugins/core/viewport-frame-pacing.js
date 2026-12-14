@@ -392,7 +392,8 @@
       viewport.renderMode ||
       viewport.__zoidiumImmediateOutput ||
       viewport.__zoidiumLivePreviewGrid ||
-      viewport.__zoidiumRenderFailed
+      viewport.__zoidiumRenderFailed ||
+      viewport.__zoidiumRenderDeferred
     ) {
       state.dirty = true;
       state.lastRenderedFrame = null;
@@ -478,7 +479,7 @@
           const beforeGlobalEpoch = globalInvalidationEpoch;
           const beforeEditEpoch = global.ZoidiumEditSignals ? global.ZoidiumEditSignals.epoch : undefined;
           const result = originalRender.apply(viewport, arguments);
-          if (!viewport.__zoidiumRenderFailed) {
+          if (!viewport.__zoidiumRenderFailed && !viewport.__zoidiumRenderDeferred) {
             stats.renders += 1;
           }
           recordRenderedState(viewport, state, frame, beforeDirtyVersion, beforeGlobalEpoch, beforeEditEpoch);
