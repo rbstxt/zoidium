@@ -266,7 +266,7 @@ function runSplitTextIntoLetters(textObject, deps) {
   if (!Array.isArray(parentAddress)) {
     throw new Error("Split into letters needs the text inside the project hierarchy.");
   }
-  const originalName = readRow(properties, "name", frame, "Text") || "Text";
+  const originalName = readRow(properties, "name", frame, "Text") ?? "Text";
   const propertiesJSON = JSON.parse(JSON.stringify(properties));
   let materialJSON = null;
   try {

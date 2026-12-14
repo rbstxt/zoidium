@@ -460,3 +460,20 @@ test("split button offers on 3D Text and notifies on error", () => {
     h.close();
   }
 });
+
+test("split keeps a cleared source name instead of replacing it with the default", () => {
+  const h = splitFixture();
+  try {
+    const original = h.text("AB");
+    original.type = 1;
+    original.properties.name.set("");
+    const { group } = T.runSplitTextIntoLetters(original, {
+      PZ: h.PZ,
+      edit: h.edit,
+      frame: 0,
+    });
+    assert.equal(group.properties.name.get(0), " letters");
+  } finally {
+    h.close();
+  }
+});
