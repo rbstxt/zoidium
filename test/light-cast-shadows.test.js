@@ -358,3 +358,13 @@ test("string option values survive save and restore cast shadows", () => {
   light.properties[KEY].set("1"); assert.equal(light.threeObj.castShadow, true);
   assert.equal(saved(light)[KEY], "1");
 });
+
+test("a rectangle light never requests a shadow map", () => {
+  const { PZ } = native();
+  const light = newLight(PZ, { objectType: 2 });
+  light.threeObj = { isRectAreaLight: true, castShadow: false };
+  light.properties[KEY].set(0);
+  light.properties[KEY].set(1);
+  assert.equal(light.threeObj.castShadow, false);
+  assert.equal(light.properties[KEY].get(), 1, "the saved choice stays");
+});

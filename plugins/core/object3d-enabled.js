@@ -61,6 +61,12 @@
   function applyCastShadows(object, on) {
     const light = object && object.threeObj;
     if (!light) return;
+    // r91 has no shadow for a rectangle light. A request would only enable the
+    // shadow shader for every other object and log a warning in each frame.
+    if (light.isRectAreaLight) {
+      light.castShadow = false;
+      return;
+    }
     if (light.areaSamples && light.areaSamples.length) {
       for (let i = 0; i < light.areaSamples.length; i++) light.areaSamples[i].castShadow = false;
     }
@@ -85,7 +91,12 @@
     box.type = "checkbox";
     box.className = "pz-inputbox";
     box.setAttribute("aria-label", property.definition.name || "Cast shadows");
-    box.checked = Number(property.get()) === 1;
+    const rectangle = Boolean(property.parentObject?.threeObj?.isRectAreaLight);
+    if (rectangle) {
+      box.disabled = true;
+      box.title = "Area and Portal lights do not cast shadows. Add a Spot light for shadows.";
+    }
+    box.checked = !rectangle && Number(property.get()) === 1;
     box.onchange = function () {
       const value = box.checked ? 1 : 0;
       if (value === Number(property.get())) return;
@@ -100,7 +111,7 @@
     };
     // CM3 binds this to the row's property and calls it before every refresh.
     row.pz_update = function () {
-      const value = Number(property.get()) === 1;
+      const value = !rectangle && Number(property.get()) === 1;
       if (doc.activeElement !== box) box.checked = value;
     };
     row.appendChild(box);

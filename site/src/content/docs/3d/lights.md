@@ -46,7 +46,7 @@ Spot, Point, and Directional lights default **Position** to `[0, 100, 100]` and 
 
 - **IES profiles:** **Photometric IES Light** imports local LM-63 Type C `.ies` files with `TILT=NONE` to shape angular intensity. Unsupported files leave the previous profile unchanged.
 - **Area and Portal lights:** Use rectangular emitters; they do not provide path-traced indirect lighting.
-- **Shadows:** **Cast shadows** defaults to **on** for Spot, Point, Infinite, and Sun lights, and **off** for Area, Portal, and IES lights. On Area and Portal lights, shadows cast from the rectangle's center sample.
+- **Shadows:** **Cast shadows** defaults to **on** for Spot, Point, Infinite, and Sun lights, and **off** for Area, Portal, and IES lights. Area and Portal lights do not cast shadows, so their switch is disabled; add a Spot light where you need one. On a GPU without linear filtering for float textures they use sampled spot lights instead, and the switch works.
 
 ## Control reference
 

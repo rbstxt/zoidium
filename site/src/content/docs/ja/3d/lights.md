@@ -46,7 +46,7 @@ Spot、Point、Directional の初期 **Position** は `[0, 100, 100]` で、**Ca
 
 - **IES プロファイル:** **Photometric IES Light** は `TILT=NONE` の LM-63 Type C 形式ローカル `.ies` ファイルに対応し、角度別の配光強度を変えます。非対応ファイルは以前のプロファイルを維持します。
 - **Area / Portal ライト:** 矩形エミッターを使用します (パストレーシングによる間接光は計算しません)。
-- **影:** **Cast shadows** の初期値は Spot / Point / Infinite / Sun で **on**、Area / Portal / IES で **off** です。Area と Portal では矩形の中央サンプルから影を落とします。
+- **影:** **Cast shadows** の初期値は Spot / Point / Infinite / Sun で **on**、Area / Portal / IES で **off** です。Area と Portal は影を落とさないため、スイッチは無効になります。影が必要な場所には Spot ライトを足してください。浮動小数点テクスチャの線形フィルタリングに対応しない GPU では、代わりに複数のスポットライトで描画するため、スイッチを使えます。
 
 ## コントロールリファレンス
 
