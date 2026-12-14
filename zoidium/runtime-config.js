@@ -135,6 +135,7 @@
       "./plugins/core/font-picker-list.js",
       "./plugins/core/font-picker.js",
       "./plugins/core/tree-drop-target.js",
+      "./plugins/core/clip-keyframe-shift.js",
       "./plugins/core/object-history.js",
       "./plugins/core/camera-resources.js",
       "./plugins/core/light-resources.js",

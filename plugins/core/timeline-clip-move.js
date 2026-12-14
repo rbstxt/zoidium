@@ -97,7 +97,7 @@
       // before it, including the other dropped clips on this track.
       const remainder = {
         type, newTrackIdx: trackIndex, newIdx: insertionIndex(track.clips, null, end),
-        start: end, length: neighbourEnd - end, offset: end - neighbour.start,
+        start: end, length: neighbourEnd - end, offset: neighbour.start - end,
         data: neighbour,
       };
       tracks.createClip(remainder);
@@ -145,7 +145,7 @@
       }
       tracks.moveClip({
         type: move.type, oldTrackIdx: move.destTrackIndex, oldIdx: next,
-        start: end, length: followingEnd - end, offset: end - following.start,
+        start: end, length: followingEnd - end, offset: following.start - end,
       });
       break;
     }

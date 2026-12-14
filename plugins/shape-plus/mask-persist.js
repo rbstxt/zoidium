@@ -26,12 +26,15 @@ function installMaskClipTrim(PZ, onDispose) {
     const clip = this.timeline.sequence.videoTracks[oldTrackIdx]?.clips[oldIdx];
     const layer = clip?.object;
     const current = layer?.[FIELD];
-    if (!current?.length || start - clip.start !== -offset)
-      return moveClip.apply(this, arguments);
+    if (!current?.length) return moveClip.apply(this, arguments);
+    // Cutting a clip creates the second part with its final position, and then
+    // moves only its keyframes. Undo moves them back in the same way.
+    const cut = start === clip.start && length === clip.length;
+    if (!cut && start - clip.start !== -offset) return moveClip.apply(this, arguments);
 
     // A start trim keeps the end fixed, or adjusts both source times if both
     // handles move. A whole-clip proxy can carry an offset without either.
-    if (length - clip.length !== offset && !(Number.isFinite(timeStart) && Number.isFinite(timeEnd)))
+    if (!cut && length - clip.length !== offset && !(Number.isFinite(timeStart) && Number.isFinite(timeEnd)))
       return moveClip.apply(this, arguments);
 
     // CM3 routes each trim proxy and its inverse through moveClip. Shift

@@ -441,6 +441,11 @@ each line describes one visible change.
 
 ### Fixed
 
+- Splitting a clip keeps the animation of its effects, materials and masks in the
+  second part. Before, their keyframes started again after the cut, and each Redo
+  moved them further away.
+- Stretching a clip over the start of the next one trims that clip without changing
+  what it shows. Before, its keyframes and video time moved the wrong way.
 - Choosing an image on a Texture node in the Node Editor now puts it in the node.
   Before, the image was added to Assets but the node stayed on **(none)**.
 - 3D objects no longer disappear in scenes with many lights. When lights and

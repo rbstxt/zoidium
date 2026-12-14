@@ -521,6 +521,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "clip-keyframe-shift",
+      "source": "./plugins/core/clip-keyframe-shift.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "object-history",
       "source": "./plugins/core/object-history.js",
       "phase": "pre-init"

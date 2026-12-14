@@ -33,7 +33,7 @@
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
       "manifest": "./plugins/core/manifest.json?v=189",
       "bundle": "./plugins/core/bundle.json?v=189",
-      "integrity": "sha256-XoNxePwmwi48o4YC2cD5IBQzSbCER7etXlRWitR7FEc="
+      "integrity": "sha256-vht2SEeWt2JfWS4AE5VqorshH9foSgi1Kqd6RQOb0C8="
     },
     {
       "id": "easing-plus",
@@ -478,14 +478,14 @@
       "id": "shape-plus",
       "name": "Shape+",
       "author": "Zoidium",
-      "version": "52",
+      "version": "53",
       "tagline": "Animated vector layers",
       "description": "Animated vector layers, procedural contents, pen masks for Scene and Adjustment layers, SVG import and native preview path editing.",
       "category": "scene",
       "defaultEnabled": true,
-      "manifest": "./plugins/shape-plus/manifest.json?v=52",
-      "bundle": "./plugins/shape-plus/bundle.json?v=52",
-      "integrity": "sha256-Zl8XE7KNjsjwAR6Tnlag2A7DktYQ1q9fXPd9DU0bwwQ="
+      "manifest": "./plugins/shape-plus/manifest.json?v=53",
+      "bundle": "./plugins/shape-plus/bundle.json?v=53",
+      "integrity": "sha256-K3usWURs2MQLGEkB/KoUO3GW/JYZt1fTueQJkOO/2Fg="
     },
     {
       "id": "constraints",

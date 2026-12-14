@@ -231,3 +231,12 @@ test("CM3 commits multiple trim proxies through moveClip and replays them togeth
   assert.deepEqual(read(), trimmed);
   cleanups.reverse().forEach(fn => fn());
 });
+
+test("cutting a clip moves the mask keys of the second part, and undo moves them back", () => {
+  const { tracks, layer, before } = trimFixture();
+  // The new part already has its final start and length.
+  const undo = tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: 12, length: 78, offset: -20, timeStart: 1 });
+  assert.deepEqual(layer[FIELD][0].properties.path.keyframes.map(key => key.frame), [-20, 20]);
+  tracks.moveClip({ ...undo, start: 12, length: 78 });
+  assert.deepEqual(layer[FIELD], before);
+});
