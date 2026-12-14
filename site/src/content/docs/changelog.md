@@ -294,6 +294,11 @@ each line describes one visible change.
 
 ### Changed
 
+- The last page of an MP4 export shows the measured video bitrate next to the one you
+  set. Simple frames need fewer bits, so a lower number there is normal. It replaces
+  the low-bitrate warning.
+- Character Material has a **Bevel material** option: **Front** (default) continues the
+  cap material over the bevel, and **Side** uses the side material.
 - The Player+ quality menu explains **Adaptive**: it lowers quality only while
   playback runs slower than real time, and **Lowest** is the limit.
 - Video playback and preview rendering skip redundant frames when the project
@@ -433,6 +438,31 @@ each line describes one visible change.
 
 ### Fixed
 
+- Choosing an image on a Texture node in the Node Editor now puts it in the node.
+  Before, the image was added to Assets but the node stayed on **(none)**.
+- 3D objects no longer disappear in scenes with many lights. When lights and
+  textures need more texture slots than the GPU has, the objects are drawn without
+  received shadows and a notice says so. To get the shadows back, use fewer lights:
+  as soon as one light casts shadows, every Directional, Spot and Point light uses
+  a slot.
+- The preview no longer stops with an error when an effect such as Pixel Sort is
+  added before its shader file has arrived, for example on a slow connection.
+- A tool window that was collapsed opens in full the next time you open it, and new
+  tool windows open inside the editor when the editor is small.
+- If an Undo or Redo step fails, the project goes back to how it was before the step
+  and the other steps stay usable. Before, the history could be left half applied.
+- Redo of a Camera+ **Field of view** change restores the value you had set.
+- **Cast shadows** is disabled on Area and Portal lights, which cannot cast shadows.
+  It had no effect and could cause shader warnings.
+- A 3D-tracked Video or Image layer is no longer cut off diagonally when the camera
+  is tilted or far away, and it follows the camera in every rotation order.
+- A Material+ texture on a 3D Text keeps its scale and position when the text moves
+  into a Text+ container.
+- MP4 export no longer freezes when a source video stops decoding, and **Back** gives
+  the editor back at once when you cancel.
+- Escape, V or a second click on the **Mask pen** button leaves mask editing. **Add
+  mask** starts drawing in the new mask, and the Masks list no longer shows
+  duplicate rows or loses focus while you type.
 - Effectors now work in the 3D Scene that is already there when the editor
   opens. Voronoi Fracture, Twist, Warp, Shear, Plain and Delay had no effect in
   it until you deleted the scene and added a new one.
