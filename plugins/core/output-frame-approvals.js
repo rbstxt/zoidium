@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "e37d88b7e83acab0016e7911dfd7f4860695f44192bb4a25cc421fd5d394625e",
+  "fingerprint": "3a29d76bf1d1f4d7e32898e18aaa5d9890f7f6eb3b7947e2815ed7007e0098a6",
   "plugins": {
     "native-fx": {
       "version": "43",
@@ -99,7 +99,7 @@
       ]
     },
     "trapcode-suite": {
-      "version": "55",
+      "version": "56",
       "cases": [
         "Particular",
         "Default burst",
@@ -151,7 +151,7 @@
       ]
     },
     "camera-plus": {
-      "version": "30",
+      "version": "31",
       "cases": [
         "scene-camera-animation",
         "shared-camera-animation",
@@ -196,7 +196,7 @@
       ]
     },
     "material-plus": {
-      "version": "45",
+      "version": "46",
       "cases": [
         "render-pbr-image",
         "render-uv-custom",
@@ -222,7 +222,7 @@
       ]
     },
     "shape-plus": {
-      "version": "52",
+      "version": "53",
       "cases": [
         "render-vector-shape",
         "render-scene-mask",
@@ -260,7 +260,7 @@
       ]
     },
     "precomp-plus": {
-      "version": "26",
+      "version": "27",
       "cases": [
         "render-nested-clip-offset",
         "render-deferred-composition-image",
