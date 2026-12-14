@@ -475,6 +475,27 @@ test("switching compositions and back to Main records undo steps", () => {
   assert.equal(env.engine.activeName(env.editor), null);
 });
 
+test("a composition clip keeps its comp time when its start moves", () => {
+  const env = createEnvironment();
+  addCompMedia(env, "X", "X", [{ type: 0, clips: [clipJSON(0, 30, "P"), clipJSON(30, 30, "Q")] }]);
+  const clip = addClip(env, 0, { start: 100, length: 60, compId: "X", offset: 5 }), layer = clip.object;
+  const compTime = (frame) => { renderAt(env, frame); return layer.compTime; };
+  assert.equal(compTime(130), 35);
+
+  // A start trim of 20 frames moves clip-local data by -20.
+  layer.zoidiumMoveFrames(-20, 1);
+  assert.equal(layer.objects.length, 0, "render copies do not move with the clip");
+  clip.start = 120; clip.length = 40;
+  assert.equal(compTime(130), 35);
+  assert.equal(layer.objects.length, 1);
+  assert.equal(JSON.parse(JSON.stringify(layer)).offset, 25);
+
+  layer.zoidiumMoveFrames(20, 1);
+  clip.start = 100; clip.length = 60;
+  assert.equal(compTime(130), 35);
+  assert.equal(JSON.parse(JSON.stringify(layer)).offset, 5);
+});
+
 test("nested clips render at comp time = clip-local time + offset, in any order", () => {
   const env = createEnvironment();
   const data = [{ type: 0, clips: [clipJSON(0, 30, "P"), clipJSON(30, 30, "Q")] }];

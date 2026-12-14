@@ -616,6 +616,14 @@ Object.assign(CompLayer, {
     await PZ.layer.prototype.prepare.call(this, e, t);
   },
 
+  // Called before CM3 moves the keyframes of the clip. The composition must
+  // show the same comp frame at the same timeline frame. The render copies
+  // have their own clips: drop them, the next update fills the list again.
+  zoidiumMoveFrames(offset) {
+    this.offset -= offset;
+    this.objects.length = 0;
+  },
+
   unload() {
     (this.nested || []).forEach(function (track) {
       Array.from(track.clips).forEach(function (clip) { clip.unload(); });

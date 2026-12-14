@@ -70,3 +70,14 @@ test("text choice setters use the clip-relative frame when native controls omit 
   }
  } finally {if(old===undefined)delete global.window;else global.window=old;}
 });
+
+test("font axes that are not live properties yet move with the clip",()=>{
+ const {Content}=createModel(PZ),axis=()=>({animated:true,keyframes:[{frame:0,value:100,tween:1},{frame:40,value:900,tween:1}]});
+ for(const kind of ["text","textAnimator"]){
+  const node=new Content(kind),frames=()=>{const saved=clone(node);return [saved.properties.axis_wght,saved.axisStore.axis_wdth].map(p=>p.keyframes.map(k=>k.frame));};
+  node.load({properties:{axis_wght:axis(),name:"Axes"},axisStore:{axis_wdth:axis(),enabled_axis_wdth:1}});
+  node.zoidiumMoveFrames(-20,1);assert.deepEqual(frames(),[[-20,20],[-20,20]]);
+  node.zoidiumMoveFrames(20,1);assert.deepEqual(frames(),[[0,40],[0,40]]);
+  node.zoidiumMoveFrames(0,2);assert.deepEqual(frames(),[[0,80],[0,80]]);
+ }
+});

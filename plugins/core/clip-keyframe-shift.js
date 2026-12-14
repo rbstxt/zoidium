@@ -15,6 +15,31 @@
     for (const child of Object.values(value)) eachKeyframe(child, change);
   }
 
+  // Runs a native clip move that also moves keyframes. CM3 asks the clip for its
+  // keyframes once for the offset and once for the scale, before it rebuilds the
+  // schedule. A Text or preset shape layer lists the properties of its shape
+  // under its own properties too, so CM3 moved those keyframes twice. Objects
+  // that keep frame numbers outside dynamic properties have a
+  // `zoidiumMoveFrames(offset, scale)` method.
+  function moveKeyframesOnce(clip, offset, scale, move) {
+    const { forEachItemOfType } = clip || {};
+    if (typeof forEachItemOfType !== "function") return move();
+    let moved = false;
+    clip.forEachItemOfType = function forEachItemOnce(type, visit) {
+      if (!moved) {
+        moved = true;
+        this.object?.traverse?.(node => node.zoidiumMoveFrames?.(offset, scale));
+      }
+      const seen = new Set();
+      forEachItemOfType.call(this, type, item => {
+        if (seen.has(item)) return;
+        seen.add(item);
+        visit(item);
+      });
+    };
+    try { return move(); } finally { delete clip.forEachItemOfType; }
+  }
+
   function install(PZ) {
     const prototype = PZ?.ui?.timeline?.tracks?.prototype;
     if (typeof prototype?.createClip !== "function" || typeof prototype.moveClip !== "function"
@@ -44,13 +69,13 @@
 
     prototype.moveClip = function moveClipWithUnreadData(params) {
       // The native function changes the sign of these for the inverse command.
-      const { offset, scale } = params;
-      const result = moveClip.apply(this, arguments);
-      if (unread.size && (offset || scale)) {
-        const sequence = this.timeline.sequence;
-        const clip = (params.type === 0 ? sequence.videoTracks : sequence.audioTracks)[params.newTrackIdx]?.clips[params.newIdx];
-        eachKeyframe(unread.get(clip), key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); });
-      }
+      const { offset, scale } = params, sequence = this.timeline.sequence;
+      const tracks = params.type === 0 ? sequence.videoTracks : sequence.audioTracks;
+      if (!offset && !scale) return moveClip.apply(this, arguments);
+      const result = moveKeyframesOnce(tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
+        () => moveClip.apply(this, arguments));
+      eachKeyframe(unread.get(tracks[params.newTrackIdx]?.clips[params.newIdx]),
+        key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); });
       return result;
     };
 

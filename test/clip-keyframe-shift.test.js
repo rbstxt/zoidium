@@ -9,6 +9,7 @@ const key = (frame, value = 0) => ({ frame, value });
 function fixture() {
   class Clip {
     constructor(data) { Object.assign(this, { link: null }, data); }
+    forEachItemOfType(type, visit) { for (const part of Object.values(this.object)) visit(part); }
     toJSON() { return { start: this.start, length: this.length, link: this.link?.key ?? null, object: this.object }; }
   }
   class Tracks {
@@ -23,11 +24,13 @@ function fixture() {
       this.timeline.sequence.videoTracks[params.newTrackIdx].clips.splice(params.newIdx, 0, clip);
     }
     moveClip(params) {
+      if (this.refuse) return;
       params.newTrackIdx ??= params.oldTrackIdx; params.newIdx ??= params.oldIdx;
       this.moves.push({ ...params });
       const clip = this.timeline.sequence.videoTracks[params.newTrackIdx].clips[params.newIdx];
-      if (params.offset) { eachKeyframe(clip.object, k => { k.frame += params.offset; }); params.offset = -params.offset; }
-      if (params.scale) { eachKeyframe(clip.object, k => { k.frame *= params.scale; }); params.scale = 1 / params.scale; }
+      const each = change => clip.forEachItemOfType(Object, list => list.keyframes.forEach(change));
+      if (params.offset) { each(k => { k.frame += params.offset; }); params.offset = -params.offset; }
+      if (params.scale) { each(k => { k.frame *= params.scale; }); params.scale = 1 / params.scale; }
     }
     moveClipProxies(moves) { for (const move of moves) this.moveClip(move); }
   }
@@ -81,4 +84,24 @@ test("a clip trimmed by its neighbour moves its keyframes back, not forward", ()
   assert.equal(Object.hasOwn(tracks, "moveClip"), false);
   tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, offset: 20 });
   assert.equal(tracks.moves.at(-1).offset, 20, "other moves keep their offset");
+});
+
+test("keyframes listed under two objects move once, and other frame data moves with them", () => {
+  const { tracks, clips, source } = fixture();
+  const shared = { keyframes: [key(0), key(40)] }, calls = [];
+  // A Text layer reaches the properties of its shape in two ways.
+  Object.getPrototypeOf(source).forEachItemOfType = (type, visit) => { visit(shared); visit(shared); };
+  source.object = { traverse(visit) { visit(this); }, zoidiumMoveFrames(...args) { calls.push([...args, frames(shared)]); } };
+
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, offset: -10 });
+  assert.deepEqual(frames(shared), [-10, 30]);
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, offset: 10, scale: 2 });
+  assert.deepEqual(frames(shared), [0, 80]);
+  assert.deepEqual(calls, [[-10, 1, [0, 40]], [10, 2, [-10, 30]]], "once for each move, before the keyframes");
+  assert.equal(Object.hasOwn(clips[0], "forEachItemOfType"), false);
+
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: 30 });
+  tracks.refuse = true;
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, offset: -10 });
+  assert.equal(calls.length, 2, "a plain move or a refused move leaves the data alone");
 });

@@ -118,6 +118,13 @@ function createModel(PZ, textService) {
       if (this.kind === "path") Object.assign(result, { vertexIds: this.vertexIds, vertexModes: this.vertexModes });
       return result;
     }
+    // Variable font axes become live properties only after the font has loaded,
+    // and axes that the current font lacks wait in hiddenAxes. Move both.
+    zoidiumMoveFrames(offset, scale) {
+      for (const store of [this.extra.properties, this.hiddenAxes]) for (const key of Object.keys(store || {})) {
+        for (const frame of store[key]?.keyframes || []) frame.frame = (frame.frame + offset) * scale;
+      }
+    }
     evaluate(frame, rate = 30) {
       if (this.kind === "text") this.textFrame = frame;
       const properties = {};
