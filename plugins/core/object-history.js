@@ -136,6 +136,33 @@
     wrapped.__zoidiumReleasesRenderLists = true;
     tracks.deleteClip = wrapped;
   }
+  // Undo of a stretched clip divides each keyframe frame by the scale again, and
+  // the rounding can leave 7.000000000000001 for 7. No edit finds that keyframe
+  // on its frame afterwards. Keep the frames themselves with the inverse command.
+  if (tracks?.moveClip && !tracks.moveClip.__zoidiumExactFrames) {
+    const moveClip = tracks.moveClip;
+    tracks.moveClip = function moveClipWithExactFrames(params) {
+      const { frames, scale } = params;
+      if (scale === undefined || scale === 1) return moveClip.apply(this, arguments);
+      const sequence = this.timeline.sequence, operation = this.timeline.editor.history.operation;
+      const clip = (params.type === 0 ? sequence.videoTracks : sequence.audioTracks)[params.oldTrackIdx].clips[params.oldIdx];
+      const keys = [];
+      clip.forEachItemOfType(PZ.property.dynamic.keyframes, property => {
+        for (const key of property.keyframes) keys.push([property, key]);
+      });
+      const before = keys.map(([, key]) => key.frame);
+      const result = moveClip.apply(this, arguments);
+      if (frames?.length === keys.length) keys.forEach(([property, key], index) => {
+        if (key.frame === frames[index]) return;
+        key.frame = frames[index];
+        property.onKeyframeMoved.update(null, key);
+      });
+      const inverse = operation?.[operation.length - 1]?.params;
+      if (inverse) inverse.frames = before;
+      return result;
+    };
+    tracks.moveClip.__zoidiumExactFrames = true;
+  }
   const prototype = PZ?.ui?.edit?.prototype;
   if (!prototype?.deleteObject || prototype.__zoidiumObjectHistoryRepair) return;
   const assetList = PZ.assetList?.prototype, editor = PZ.ui.editor?.prototype;
