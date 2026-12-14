@@ -42,6 +42,7 @@
     "build:community-interpreter": "node tools/build-community-interpreter.js",
     "test:community-network": "node tools/community-network-suite.js",
     "test:preview-cache": "node tools/preview-cache-oracle.js",
+    "test:catalogue": "node tools/catalogue-check.js",
     "check:preview-cache-approvals": "node tools/preview-cache-approvals.js",
     "test:community-desktop": "node tools/community-desktop-suite.js"
   },

@@ -115,6 +115,31 @@ runtime stage and `pnpm run web` disable preview caching for every project. A st
 also disables caching. Settings shows the reason. Rerun the oracle before you
 merge. Without `defer`, verification still fails for a stale receipt.
 
+## Catalogue check
+
+The catalogue check adds every catalogue item to a small project in the real
+editor. It edits each property, then checks undo, redo, delete, add again, save,
+and reopen. Run it before a release that changes `plugins/` or `zoidium/`:
+
+```bash
+pnpm run test:catalogue
+```
+
+The default run uses every kind and edits values near each property's default.
+Use these options to narrow the run:
+
+- `--kind=effect|object3d|material|layer|all` selects the catalogue kind. The default is `all`.
+- `--filter=<regexp>` matches the entry name and type without regard to case.
+- `--mode=near|min|max` selects values near the default, at the minimum, or at the maximum. The default is `near`.
+- `--report=<file>` writes the JSON report to this file.
+
+The command exits with code 1 when the report has findings. It does not run in
+`pnpm run verify`. It uses one Chromium instance and honors
+`ZOIDIUM_BROWSER_LOCK` in the same way as `test:preview-cache`. Entries that
+need an external media file are reported as skipped and do not fail the run.
+Known harmless browser warnings are listed in
+`tools/catalogue-check-report.js`. Errors are never allowlisted.
+
 ## Before opening a pull request
 
 Run `pnpm run verify`. If the change affects runtime staging and network access
