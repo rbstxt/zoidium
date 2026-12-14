@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { readTiming, target } = require("../plugins/core/video-seek-policy");
+const { withinCpuBudget } = require("./cpu-budget.cjs");
 
 // Box builders mirror test/video-seek-policy.test.js so both suites describe
 // the same fixtures. Keep them in sync when the shared builders change.
@@ -317,7 +318,7 @@ test("every CFR and WebM fixture keeps its timing object and target results", ()
   }
 });
 
-test("a 200,000-sample table parses in under 50 ms", t => {
+test("a 200,000-sample table parses in under 50 ms", () => {
   const count = 200000, timescale = 15360;
   const entries = Buffer.alloc(8 + count * 8);
   entries.writeUInt32BE(count, 4);
@@ -326,18 +327,7 @@ test("a 200,000-sample table parses in under 50 ms", t => {
     entries.writeUInt32BE(512 + (i % 2), 12 + i * 8);
   }
   const file = mp4File({ traks: [videoTrak({ timescale, sttsBox: mp4box("stts", entries) })] });
-  // Other test files run in parallel, so report the fastest of three parses of
-  // the same buffer and keep the threshold on the parse itself.
-  const samples = [];
-  let timing = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const started = process.hrtime.bigint();
-    timing = readTiming(file);
-    samples.push(Number(process.hrtime.bigint() - started) / 1e6);
-  }
-  const fastest = Math.min(...samples);
-  t.diagnostic(`200,000-sample table parsed in ${fastest.toFixed(1)} ms (runs: ${samples.map(value => value.toFixed(1)).join(", ")} ms)`);
+  const timing = withinCpuBudget(() => readTiming(file), 50, "table parse");
   assert.ok(timing && timing.pts, "the table is built");
   assert.equal(timing.pts.length, count);
-  assert.ok(fastest < 50, `parsed in ${fastest.toFixed(1)} ms`);
 });
