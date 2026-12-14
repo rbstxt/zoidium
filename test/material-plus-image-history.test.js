@@ -25,7 +25,8 @@ test("image node undo and redo keep the currently selected node's image", async 
     h.context.document.createElement = () => ({ ...element(), getContext: () => ({ drawImage() {} }) });
     h.context.document.getElementById = () => ({});
     h.context.ui.controls = { note: () => ({ element: element() }) };
-    h.context.ui.properties = () => ({ element: element(), refresh() {}, dispose() {} });
+    let refreshes = 0;
+    h.context.ui.properties = () => ({ element: element(), refresh() { refreshes += 1; }, dispose() {} });
     let options;
     h.context.window.ZoidiumUI = { nodeEditor(value) { options = value; return { element: element(), setGraph() {}, destroy() {} }; } };
     h.context.window.requestAnimationFrame = () => 0;
@@ -38,10 +39,14 @@ test("image node undo and redo keep the currently selected node's image", async 
     graph.set(JSON.stringify(model));
     h.editors[0].open(material);
     options.onSelect(["a"]); await Promise.resolve();
+    const before = refreshes;
     editor.history.startOperation();
     image.set("new-a");
+    assert.equal(refreshes, before, "the open edit keeps its input row");
     new native.ui.properties(editor).setValue({ property: image.getAddress(), frame: 0, oldValue: "old-a" });
     editor.history.finishOperation();
+    await Promise.resolve();
+    assert.equal(refreshes, before + 1, "the row is rebuilt once after the edit");
     options.onSelect(["b"]); await Promise.resolve();
     editor.history.undo();
     let result = nodes.parse(graph.get());

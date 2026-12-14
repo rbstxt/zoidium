@@ -29,6 +29,8 @@
   // Guard both editFinish and Input.prototype.dragEnd so inputs bound before
   // installation also discard the leaked operation and restore the body cursor.
   let lastEditHistory = null;
+  // { row, property, controls } of the edit between editStart and editFinish.
+  let openEdit = null;
   function historyForControl(element) {
     return element?.parentElement?.closest?.("ul")?.pz_controls?.editor?.history || lastEditHistory;
   }
@@ -44,11 +46,31 @@
     }
   }
 
+  // A property's change handler can rebuild the panel that holds the input. The
+  // detached row no longer leads to its panel, so CM3's editFinish throws and the
+  // edit would be discarded. Close it with the panel remembered by editStart.
+  function finishDetachedEdit(element, property, unchanged) {
+    const row = element?.parentElement, edit = openEdit;
+    if (!edit || !row || edit.row !== row || edit.property !== property) return false;
+    if (row.closest?.("ul")?.pz_controls) return false;
+    const { editor, propertyOps } = edit.controls;
+    if (!editor?.history?.operation || !propertyOps) return false;
+    if (property.parentProject !== editor.project) return false;
+    const frame = row.pz_frame, oldValue = row.pz_oldValue;
+    delete row.pz_frame; delete row.pz_oldValue; delete row.pz_normalized;
+    propertyOps.setValue({ property: property.getAddress(), frame, oldValue });
+    if (unchanged) editor.history.discardOperation();
+    else editor.history.finishOperation();
+    return true;
+  }
+
   const Controls = global.PZ?.ui?.controls;
   if (Controls && typeof Controls.editStart === "function" && !Controls.editStart.__zoidiumGuarded) {
     const editStart = Controls.editStart;
     const guardedStart = function guardedEditStart(property, noLink) {
-      lastEditHistory = this?.parentElement?.closest?.("ul")?.pz_controls?.editor?.history || null;
+      const controls = this?.parentElement?.closest?.("ul")?.pz_controls || null;
+      lastEditHistory = controls?.editor?.history || null;
+      openEdit = controls ? { row: this.parentElement, property, controls } : null;
       return editStart.call(this, property, noLink);
     };
     guardedStart.__zoidiumGuarded = true;
@@ -58,7 +80,8 @@
     const editFinish = Controls.editFinish;
     const guarded = function guardedEditFinish(property, unchanged) {
       try {
-        const result = editFinish.call(this, property, unchanged);
+        const result = finishDetachedEdit(this, property, unchanged)
+          ? undefined : editFinish.call(this, property, unchanged);
         lastEditHistory = null;
         return result;
       } catch (error) {
@@ -66,6 +89,8 @@
         // User-facing text stays English; this is a recovery diagnostic.
         console.error("[Zoidium] Property edit failed:", error);
         return undefined;
+      } finally {
+        openEdit = null;
       }
     };
     guarded.__zoidiumGuarded = true;

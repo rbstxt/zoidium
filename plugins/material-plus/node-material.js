@@ -523,13 +523,23 @@ function activate(context) {
           strip.replaceChildren(caption, canvas, assetView.element);
         });
       } });
-      let assetView = null;
+      let assetView = null, assetRefreshPending = false;
+      // Choosing or clearing the image changes the graph while the field's own
+      // edit is still open. Rebuilding its row then would lose the edit.
+      const refreshAssetView = () => {
+        if (assetRefreshPending) return;
+        assetRefreshPending = true;
+        Promise.resolve().then(() => {
+          assetRefreshPending = false;
+          if (!editorDisposed) assetView?.refresh();
+        });
+      };
       const syncGraph = () => {
         editor.setGraph(editorGraph(material));
         const node = nodes.parse(material.properties.graph.get()).nodes.find(n => n.id === material._selectedImageNode);
         if (node && ["image", "texture"].includes(node.type)) {
           material.properties.nodeImage.value = node.params.asset || null;
-          assetView?.refresh();
+          refreshAssetView();
         }
       };
       material.properties.graph.onChanged.watch(syncGraph);

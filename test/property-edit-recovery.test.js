@@ -128,3 +128,62 @@ test("an input bound before installation still discards history and clears curso
   assert.equal(discarded, 1);
   assert.equal(context.document.body.style.cursor, "", "the move cursor is cleared");
 });
+
+// A change handler may rebuild the panel while the edit is open. The row that
+// CM3 bound is then detached, and closest("ul") no longer finds the panel.
+function detachable({ project = {}, propertyProject = project } = {}) {
+  const context = setup(), calls = [];
+  const history = {
+    operation: null,
+    startOperation() { this.operation = []; calls.push(["start"]); },
+    discardOperation() { this.operation = null; calls.push(["discard"]); },
+    finishOperation() { this.operation = null; calls.push(["finish"]); },
+  };
+  const controls = {
+    editor: { history, project, playback: { currentFrame: 7 } },
+    propertyOps: { startEdit() {}, setValue(command) { calls.push(["set", command.frame, command.oldValue]); } },
+  };
+  const row = { attached: true, closest() { return this.attached ? { pz_controls: controls } : null; } };
+  const property = { frameOffset: 2, definition: {}, get: () => "old", getAddress: () => [1], parentProject: propertyProject };
+  return { controls: context.PZ.ui.controls, input: { parentElement: row }, row, property, history, calls, editor: controls.editor };
+}
+
+test("an edit whose row is rebuilt by its own change handler is still recorded", () => {
+  const f = detachable();
+  f.controls.editStart.call(f.input, f.property);
+  f.row.attached = false;
+  f.controls.editFinish.call(f.input, f.property);
+  assert.deepEqual(f.calls, [["start"], ["set", 5, "old"], ["finish"]]);
+  assert.equal(f.history.operation, null);
+  assert.equal("pz_oldValue" in f.row, false);
+});
+
+test("a cancelled edit on a rebuilt row discards its operation", () => {
+  const f = detachable();
+  f.controls.editStart.call(f.input, f.property);
+  f.row.attached = false;
+  f.controls.editFinish.call(f.input, f.property, true);
+  assert.deepEqual(f.calls, [["start"], ["set", 5, "old"], ["discard"]]);
+});
+
+test("a rebuilt row never writes to another property or another project", () => {
+  const replaced = detachable({ propertyProject: { other: true } });
+  replaced.controls.editStart.call(replaced.input, replaced.property);
+  replaced.row.attached = false;
+  replaced.controls.editFinish.call(replaced.input, replaced.property);
+  assert.deepEqual(replaced.calls, [["start"], ["discard"]]);
+
+  const other = detachable();
+  other.controls.editStart.call(other.input, other.property);
+  other.row.attached = false;
+  other.controls.editFinish.call(other.input, { ...other.property });
+  assert.deepEqual(other.calls, [["start"], ["discard"]]);
+
+  const stale = detachable();
+  stale.controls.editStart.call(stale.input, stale.property);
+  stale.controls.editFinish.call(stale.input, stale.property);
+  stale.calls.length = 0;
+  stale.row.attached = false;
+  stale.controls.editFinish.call(stale.input, stale.property);
+  assert.deepEqual(stale.calls, [], "a finished edit is not replayed");
+});
