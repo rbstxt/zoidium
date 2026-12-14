@@ -70,7 +70,8 @@ function mainTracks(project, session) {
 
 function mainLength(project, session) {
   if (session.activeId === null) return project.sequence.length;
-  return (session.mainJSON && session.mainJSON.length) || 1;
+  const length = session.mainJSON && session.mainJSON.length;
+  return Number.isFinite(length) ? length : 1;
 }
 
 // Keep the source document's key order when live serialization adds no fields.
