@@ -39,10 +39,9 @@ function isZero3(value) {
 // particle size: colors are parsed from "rgba(...)", interpolated linearly
 // between stops, and the scalar comes from the premultiplied red channel.
 function parseRgbaColor(text) {
-  const parts = String(text || "")
-    .split("(")[1]
-    .split(")")[0]
-    .split(",");
+  const source = String(text == null ? "" : text);
+  const inside = source.includes("(") ? source.split("(")[1] : "";
+  const parts = String(inside).split(")")[0].split(",");
   const number = (value, fallback) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;

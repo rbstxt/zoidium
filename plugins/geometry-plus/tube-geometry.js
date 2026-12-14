@@ -5,7 +5,7 @@
 // as its first argument; otherwise they depend only on the value helpers
 // and the spline vector math.
 
-const { numberValue } = require("./geometry-helpers.js");
+const { integerValue, numberValue } = require("./geometry-helpers.js");
 const {
   cross3,
   isZero3,
@@ -15,7 +15,7 @@ const {
 function createLatheProfileGeometry(THREE, profile, radialSegments) {
   const geometry = new THREE.Geometry();
   const rings = [];
-  const segmentCount = Math.max(3, radialSegments);
+  const segmentCount = integerValue(radialSegments, 8, 3);
 
   for (const entry of profile) {
     const radius = Math.max(0, numberValue(entry.radius, 0));
@@ -95,7 +95,7 @@ function createHollowCylinderGeometry(THREE,
   capped
 ) {
   const geometry = new THREE.Geometry();
-  const segmentCount = Math.max(3, radialSegments);
+  const segmentCount = integerValue(radialSegments, 8, 3);
   const halfHeight = height / 2;
   const rings = [];
 
@@ -165,9 +165,9 @@ function createHelixGeometry(THREE,
   };
   return new THREE.TubeGeometry(
     curve,
-    pathSegments,
+    integerValue(pathSegments, 64, 1),
     tubeRadius,
-    radialSegments,
+    integerValue(radialSegments, 8, 3),
     false
   );
 }
@@ -176,7 +176,7 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
   const geometry = new THREE.Geometry();
   const ringCount = centerline.length;
   if (ringCount < 2) return geometry;
-  const segmentCount = Math.max(3, radialSegments);
+  const segmentCount = integerValue(radialSegments, 8, 3);
 
   const diffs = [];
   for (let i = 0; i < ringCount - 1; i++) {
@@ -210,14 +210,17 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
         normal[0] * tangent[0] +
         normal[1] * tangent[1] +
         normal[2] * tangent[2];
-      normal = normalize3(
-        [
-          normal[0] - tangent[0] * dot,
-          normal[1] - tangent[1] * dot,
-          normal[2] - tangent[2] * dot,
-        ],
-        normal
-      );
+      const projected = [
+        normal[0] - tangent[0] * dot,
+        normal[1] - tangent[1] * dot,
+        normal[2] - tangent[2] * dot,
+      ];
+      if (isZero3(projected)) {
+        const reference = Math.abs(tangent[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+        normal = normalize3(cross3(tangent, reference), [1, 0, 0]);
+      } else {
+        normal = normalize3(projected, normal);
+      }
     }
     normals.push(normal);
   }
@@ -228,7 +231,7 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
     const tangent = tangents[i];
     const up = normals[i];
     const binormal = cross3(up, tangent);
-    const radius = Math.max(radii[i], 1e-4);
+    const radius = Math.max(numberValue(radii && radii[i], 1e-4), 1e-4);
     const ring = [];
     for (let j = 0; j < segmentCount; j++) {
       const angle = (Math.PI * 2 * j) / segmentCount;
@@ -275,7 +278,7 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
     const tangent = tangents[ringIndex];
     const up = normals[ringIndex];
     const binormal = cross3(up, tangent);
-    const capRadius = Math.max(radii[ringIndex], 1e-4);
+    const capRadius = Math.max(numberValue(radii && radii[ringIndex], 1e-4), 1e-4);
     const steps = 6;
     let previousRing = baseRing;
     for (let step = 1; step <= steps; step++) {
