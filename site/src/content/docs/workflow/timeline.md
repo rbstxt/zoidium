@@ -51,6 +51,37 @@ You can enter any of these three formats, no matter which format the readout cur
 - **Range and validation:** A negative frame number jumps to frame `0`. If a timecode in `HH:MM:SS:FF` has a frame field at or above the sequence frame rate, Zoidium rejects it and leaves the playhead where it is. Unrecognized text also leaves the playhead where it is.
 - **Shortcuts and Undo:** Typing in the time field does not trigger timeline shortcuts. Seeking to a frame does not add an **Undo** step.
 
+## Group timeline markers
+
+Put related markers in a named, colored group to hide the markers that you do not need. For example, hide the beat markers while you work on scene changes.
+
+1. Add a marker: move the playhead to a frame and press **M**.
+2. Right-click the marker on the timeline ruler.
+3. Click **New group**. Zoidium creates **Group 1** and colors the marker.
+4. Right-click another marker and click **Group 1** to add that marker to the same group.
+
+You can also right-click a marker's diamond on the **Markers** keyframe row. If you select several diamonds first, the choice applies to all of them.
+
+### Rename, recolor, hide, or delete a group
+
+Open **Sequence** and find **Markers**. Each group has one line below the marker controls.
+
+- **Color:** Click the color box and choose a color.
+- **Name:** Type a new name and press **Enter**. Two groups cannot have the same name.
+- **Show or hide:** Click the eye button. You can also right-click the ruler and click the group under **Visible marker groups**.
+- **Delete:** Click the delete button. The markers stay on the timeline without a group.
+
+Each change is one **Undo** step.
+
+### How hidden markers behave
+
+- Hidden markers do not appear on the ruler or on the **Markers** keyframe row.
+- Clips and keyframes do not snap to hidden markers. The previous marker and next marker shortcuts (**Ctrl+Left Arrow** and **Ctrl+Right Arrow**) skip them.
+- If you press **M** on a frame that has a hidden marker, Zoidium keeps the marker and shows a notice.
+- A frame holds one marker. If you drag or paste a marker onto a frame that has a hidden marker, the new marker replaces the hidden one. **Undo** restores it.
+
+Groups are saved with the project. A group ends when you remove its last marker. CM3 without Zoidium opens the project and shows every marker, but it drops the groups when it saves.
+
 ## Solo and lock tracks
 
 Each timeline track has **Solo** and **Lock** switches next to its visibility switch. They apply to every clip on the track.

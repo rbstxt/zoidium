@@ -194,3 +194,15 @@ test("the Markers property row lists the groups and stops watching when it unloa
   panel.unloadListItem(row);
   assert.equal(t.markers.onKeyframeCreated.watchers.length, watching);
 });
+
+test("Graph Editor 2 keys do not snap to hidden markers", () => {
+  const graph = function () {};
+  const PZ = { ui: { graph }, zoidium: { markerGroups: { isHidden: marker => marker.zoidiumMarkerGroup?.hidden === true } } };
+  require("../plugins/graph-plus/interaction.js")({ PZ, currentFrame: () => 0 });
+  const marker = { frame: 60 };
+  const view = { options: { snap: true }, zoomX: 1, editor: {}, propGroups: () => [{ _keys: { children: [{ pz_object: marker }] } }] };
+  const snap = () => graph.prototype.snapFrame.call(view, 56);
+  assert.equal(snap(), 60);
+  marker.zoidiumMarkerGroup = { name: "Beats", color: "#112233", hidden: true };
+  assert.equal(snap(), 56);
+});
