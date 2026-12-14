@@ -13,7 +13,7 @@ description: Shader+ の型付きコントロール追加、折りたたみ・�
 
 - 種類メタデータのないネイティブ数値は、**Property settings** で **Minimum** / **Maximum** 付き **Slider** として表示されます (編集せず **Apply** を押すとそのまま保持)。他のネイティブ型は種類を選ぶまで **Native** と表示されます。
 - **Expressions+** 有効時は `uniform float zFps;` でシーケンスのフレームレートを取得できます (書き出し時の FPS 上書きでは変わりません)。
-- 各種類のエディターと保存形式は [プロパティの種類と形式](/docs/ja/development/shader-properties/)、コード例は [種類ごとの GLSL 例](/docs/ja/shaders/kind-examples/)、プラグイン互換要件は [保存プロジェクトの描画互換性](/docs/ja/development/project-compatibility/) を参照してください。
+- 各種類のエディターと保存形式は [プロパティの種類と形式](/docs/ja/development/shader-properties/)、コード例は [種類ごとの GLSL 例](/docs/ja/shaders/kind-examples/)、プラグイン互換要件は [保存プロジェクトの描画互換性](/docs/ja/development/project-compatibility/#shader-のプロパティ種類) を参照してください。
 
 ## プロパティをグループに整理する
 
@@ -61,8 +61,9 @@ description: Shader+ の型付きコントロール追加、折りたたみ・�
 
 **Rename when** は、uniform 名・保存値・キーフレーム・式・リンク・書き出し結果を一切変えずに、行の表示ラベルだけを条件付きで切り替えます。
 
-- **Visible when** と同じコントローラーピッカーと **Has value** 記法を使い、上から最初に一致したルールのラベルを採用します (一致なし、またはコントローラー欠落時は元のプロパティ名を表示)。**Move up**、**Move down**、**Remove** でルールを管理します。
-- 現在フレームの評価値に追従し、`zoidiumShader.renameWhen` として保存されます (古いビルドはこのキーを無視します)。
+- **Visible when** と同じコントローラーピッカーと **Has value** 記法を使い、表示ラベルを設定します。
+- 上から最初に一致したルールが優先されます。一致なし、またはコントローラーが欠落している場合は、元のプロパティ名を表示します。**Move up**、**Move down**、**Remove** でルールを管理します。
+- ルールは現在フレームの評価値に追従し、`zoidiumShader.renameWhen` として保存されます。古いビルドはこのキーを無視します。
 
 ## Toggle の表示形式
 
