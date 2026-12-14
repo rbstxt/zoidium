@@ -43,6 +43,28 @@ function videoBitrate(params, profiles) {
     (params.rate > 30 ? 1.5 : 1) * profile.bitrate * scale);
 }
 
+function formatRate(bits) {
+  if (!(bits > 0)) return "0 Mbps";
+  const unit = bits >= 1e6 ? [1e5, "Mbps"] : [1e2, "kbps"];
+  const value = Math.round(bits / unit[0]) / 10;
+  return (Number.isInteger(value) ? value : value.toFixed(1)) + " " + unit[1];
+}
+
+// H.264 encoders treat the bitrate as a mean target. Simple frames reach the
+// encoder's best quality with far fewer bits, and then a higher target changes
+// nothing. The finished page reports the measured average, so a low number does
+// not look like a setting that was ignored.
+const LOW_BITRATE_RATIO = 0.5;
+
+function describeVideoBitrate(stats) {
+  const bytes = Number(stats?.bytes), seconds = Number(stats?.seconds), target = Number(stats?.target);
+  if (!(bytes > 0) || !(seconds > 0) || !(target > 0)) return null;
+  const average = bytes * 8 / seconds;
+  const text = "Average video bitrate: " + formatRate(average) + " (target " + formatRate(target) + ").";
+  return average >= target * LOW_BITRATE_RATIO ? text :
+    text + " Simple or still frames need less data than the target, so a higher Bitrate setting may not change the quality.";
+}
+
 async function firstSupported(Encoder, configs) {
   if (!Encoder?.isConfigSupported) return null;
   for (const config of configs) {
@@ -84,6 +106,7 @@ async function chooseCodecs(scope, params, profiles, haveAudio) {
 }
 
 module.exports = {
+  describeVideoBitrate,
   MP4_FORMAT, SAMPLE_RATE, chooseCodecs, evenDimension, firstSupported,
   frameCount, frameTiming, isMemoryError, isMp4, projectFrame, videoBitrate,
 };

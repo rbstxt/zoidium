@@ -7,7 +7,7 @@ function install(context) {
   const PZ = context.PZ || globalThis.PZ;
   const scope = globalThis;
   const load = context.apis.modules.createRequire(context.getAsset, { root: "./plugins/mp4-export/" });
-  const { MP4_FORMAT, isMp4, frameCount } = load("./export-math.js");
+  const { MP4_FORMAT, describeVideoBitrate, isMp4, frameCount } = load("./export-math.js");
   const { createPreviewPanel } = load("./export-preview.js");
   const { createJob } = load("./render.js");
   const { installAlphaVideo } = load("./alpha-video.js");
@@ -227,7 +227,10 @@ function install(context) {
           filename,
         });
         settled = true;
-        owner.export.navigate(owner.createFinishedPage());
+        const finishedPage = owner.createFinishedPage();
+        const bitrate = describeVideoBitrate(job.videoStats);
+        if (bitrate) finishedPage.appendChild(controls.generateDescription({ content: bitrate }));
+        owner.export.navigate(finishedPage);
       } catch (error) {
         if (cancelled) return;
         recordExport("recordExportError", error, { format: extension, stage: "render" });

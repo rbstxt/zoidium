@@ -521,14 +521,14 @@
       "id": "mp4-export",
       "name": "MP4 Export",
       "author": "Zoidium",
-      "version": "21",
+      "version": "22",
       "category": "utilities",
       "defaultEnabled": true,
       "tagline": "H.264 MP4 video export",
       "description": "Export MP4 from the native Export panel with AAC or Opus audio. Requires WebCodecs encoder support.",
-      "manifest": "./plugins/mp4-export/manifest.json?v=21",
-      "integrity": "sha256-syieORIWBxLrGDL8bVqcJzBi+FPGjwwTsNjKCr5AddQ=",
-      "bundle": "./plugins/mp4-export/bundle.json?v=21"
+      "manifest": "./plugins/mp4-export/manifest.json?v=22",
+      "integrity": "sha256-owkKZdfkRC+EfN2stOZKHrx721IrMM7L56b+pPgN7Uo=",
+      "bundle": "./plugins/mp4-export/bundle.json?v=22"
     },
     {
       "id": "smart-motion-blur-lite",

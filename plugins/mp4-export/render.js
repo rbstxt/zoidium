@@ -16,6 +16,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
   let cancelled = false;
   let output = null;
   let cancellation = null;
+  let videoStats = null;
   const onFrame = hooks && typeof hooks.onFrame === "function" ? hooks.onFrame : null;
   const controller = new AbortController();
   function check() {
@@ -23,6 +24,8 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
     if (cancelled) throw new DOMException("MP4 export cancelled.", "AbortError");
   }
   return {
+    // Encoded video only, without audio and container data.
+    get videoStats() { return videoStats; },
     cancel() {
       if (cancelled) return;
       cancelled = true;
@@ -53,10 +56,6 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         const bunny = loadBunny();
         storage = await createStorage(scope, bunny, {
           signal: controller.signal,
-          // The finished-size check needs the encoder target and the duration.
-          videoBitrate: codecs.video.bitrate,
-          duration: count / params.rate,
-          hasAudio: Boolean(codecs.audio),
         });
         check();
         output = new bunny.Output({
@@ -67,13 +66,17 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         });
         const canvas = exporter.renderer.domElement;
         const tagger = createPacketTagger((message) => console.warn(message));
+        videoStats = { bytes: 0, seconds: count / params.rate, target: codecs.video.bitrate };
         video = createVideoSource(scope, bunny, {
           canvas,
           codec: codecs.video.codec,
           width: codecs.video.width,
           height: codecs.video.height,
           bitrate: codecs.video.bitrate,
-          onEncodedPacket: tagger.handle,
+          onEncodedPacket(packet, meta) {
+            tagger.handle(packet, meta);
+            videoStats.bytes += packet?.byteLength || 0;
+          },
           // A lost context must be caught after the last draw and before the
           // encoder accepts the frame.
           beforeSubmit: () => exporter.checkExportContext?.("before encoder submission"),
