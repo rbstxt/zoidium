@@ -144,6 +144,34 @@ test("IES replacement can use an embedded target from a closed composition witho
   f.api.dispose();
 });
 
+test("empty image layers hide their composite quad until an image is bound", () => {
+  const file = fs.readFileSync(require.resolve("../plugins/core/asset-replacement-consumers.js"), "utf8");
+  const assets = { list: { art: { key: "art", references: 1 } }, load(key) { const asset = this.list[key]; asset.references++; return asset; }, unload(wrapper) { wrapper.asset.references--; } };
+  class Image { constructor(asset) { this.asset = asset; } getTexture() { return { dispose() {} }; } }
+  class Layer {
+    constructor() { this.image = null; this.composite = { quad: { visible: true } }; }
+    load() { this.imageProperties = { image: this.prop }; this.prop.definition.changed.call(this.prop); const value = this.prop.value; if (value) { this.image = new Image(assets.load(value)); this.texture = this.image.getTexture(); } }
+    update() { return "updated"; }
+  }
+  Layer.propertyDefinitions = { image: {} };
+  const PZ = { asset: { image: Image }, layer: { image: Layer } };
+  const sandbox = { ZoidiumAssetRegistryParts: {}, PZ }; vm.runInNewContext(file, sandbox);
+  const dispose = sandbox.ZoidiumAssetRegistryParts.patchReplacementConsumers(PZ);
+  const layer = new Layer(); layer.parentProject = { assets };
+  layer.prop = { value: null, parentObject: layer, definition: Layer.propertyDefinitions.image };
+  layer.load();
+  assert.equal(layer.image, null);
+  assert.equal(layer.composite.quad.visible, false, "a layer without an image skips the composite draw");
+  assert.equal(layer.update(0), "updated");
+  layer.prop.value = "art"; Layer.propertyDefinitions.image.changed.call(layer.prop);
+  assert.equal(layer.composite.quad.visible, true, "a layer with an image renders its quad");
+  layer.prop.value = null; Layer.propertyDefinitions.image.changed.call(layer.prop);
+  assert.equal(layer.composite.quad.visible, false, "clearing the image hides the quad again");
+  layer.image = new Image(assets.load("art"));
+  layer.update(0);
+  assert.equal(layer.composite.quad.visible, true, "update keeps visibility in sync with the bound image");
+  dispose();
+});
 test("consumer patches balance native clip/image loads on edits and undo and restore owned patches on dispose", () => {
   const file = fs.readFileSync(require.resolve("../plugins/core/asset-replacement-consumers.js"), "utf8");
   const assets = { list: { old: { key: "old", references: 1 }, next: { key: "next", references: 1 } }, load(key) { const asset = this.list[key]; asset.references++; return asset; }, unload(wrapper) { wrapper.asset.references--; } };

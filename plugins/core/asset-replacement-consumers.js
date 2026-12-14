@@ -25,11 +25,26 @@
       }
       return value;
     });
+    // An image layer without an image has a zero-size resolution, so its quad
+    // has a zero scale and every draw warns when three inverts its singular
+    // normal matrix. Hide the quad until an image exists; image layers keep
+    // rendering unchanged.
+    function syncImageVisibility(layer) {
+      const quad = layer?.composite?.quad;
+      if (quad) quad.visible = Boolean(layer.image);
+    }
     // Image layers only bind their image in load(). Add the same binding to
     // property changes, while leaving the initial native load alone.
     patch(PZ.layer?.image?.prototype, "load", original => function () {
       loading.add(this);
-      try { return original.apply(this, arguments); } finally { loading.delete(this); }
+      try { return original.apply(this, arguments); } finally {
+        loading.delete(this);
+        syncImageVisibility(this);
+      }
+    });
+    patch(PZ.layer?.image?.prototype, "update", original => function () {
+      syncImageVisibility(this);
+      return original?.apply(this, arguments);
     });
     patch(PZ.layer?.image?.propertyDefinitions?.image, "changed", original => function () {
       if (!alive) return original?.apply(this, arguments);
@@ -41,6 +56,7 @@
       layer.image = this.value ? new PZ.asset.image(assets.load(this.value)) : null;
       layer.texture = layer.image?.getTexture() || null;
       if (layer.texture) layer.texture.premultiplyAlpha = true;
+      syncImageVisibility(layer);
       return value;
     });
     return () => { alive = false; patches.reverse().forEach(restore => restore()); };
