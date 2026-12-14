@@ -872,7 +872,7 @@ function openSetup(effect) {
   const id = windowIdFor(effect);
   if (state.ui.getWindow(id)) {
     const existing = state.ui.getWindow(id);
-    existing.focus();
+    existing.reveal();
     return existing;
   }
   const session = createSession(effect);

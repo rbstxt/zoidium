@@ -266,6 +266,7 @@ function createUi() {
         isMaximized() {
           return this.maximized;
         },
+        reveal() { this.focus(); },
         focus() {
           this.focusCount += 1;
         },

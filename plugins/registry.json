@@ -119,16 +119,16 @@
       "category": "utilities",
       "name": "Precomp+",
       "author": "DaviFX",
-      "version": "26",
+      "version": "27",
       "itemCount": 1,
       "format": "workflow",
       "tagline": "Pre-compose and nested compositions",
       "color": "#4f9db6",
       "description": "Pre-compose selected video clips into compositions, manage them in a Compositions window, and render them nested in Main.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/precomp-plus/manifest.json?v=26",
-      "bundle": "./plugins/precomp-plus/bundle.json?v=26",
-      "integrity": "sha256-YSln6f8HqDuXbiLBYd4VDnJBQb3U9GA+GoPEFTpUMOY="
+      "manifest": "./plugins/precomp-plus/manifest.json?v=27",
+      "bundle": "./plugins/precomp-plus/bundle.json?v=27",
+      "integrity": "sha256-XbFp10rgVDwhicmpfwPIcPHbOZjoXCYm3Tha/3sJkiI="
     },
     {
       "id": "gif-support",
@@ -296,16 +296,16 @@
       "category": "scene",
       "name": "Rowbyte & Red Giant Suite",
       "author": "DaviFX",
-      "version": "55",
+      "version": "56",
       "itemCount": 14,
       "format": "3D objects",
       "tagline": "Particular, Form, Plexus and C4D lights",
       "color": "#c9a13b",
       "description": "Trapcode Particular, Form and Plexus 3D objects with floating designer windows, deterministic simulation and audio analysis, plus C4D-style lights.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/trapcode-suite/manifest.json?v=55",
-      "bundle": "./plugins/trapcode-suite/bundle.json?v=55",
-      "integrity": "sha256-yKbh46y/+PUDWXOWrxlZ0weSUl+0gmFq66hAnkpDPec="
+      "manifest": "./plugins/trapcode-suite/manifest.json?v=56",
+      "bundle": "./plugins/trapcode-suite/bundle.json?v=56",
+      "integrity": "sha256-Un8QhG9llJMiB/ZXduLiSglVQgcGX4AB6TWHE2+yHBs="
     },
     {
       "id": "optical-flares",
@@ -446,16 +446,16 @@
       "category": "adjustment",
       "name": "Magic Looks",
       "author": "DaviFX",
-      "version": "26",
+      "version": "27",
       "itemCount": 29,
       "format": "setup",
       "tagline": "Looks-style color grading",
       "color": "#f7941d",
       "description": "Magic Bullet Looks-style color grading: 29 color, light and lens tools in a reorderable chain with look presets and a floating setup window.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/magic-looks/manifest.json?v=26",
-      "bundle": "./plugins/magic-looks/bundle.json?v=26",
-      "integrity": "sha256-YKbZPgtls86C0TvKbMp6G4muR7JDUyf09upq3sO5jeE="
+      "manifest": "./plugins/magic-looks/manifest.json?v=27",
+      "bundle": "./plugins/magic-looks/bundle.json?v=27",
+      "integrity": "sha256-2t9YuwWclusluqKnO6m3+c6hR/seTYp3sUJ9VIFcfq0="
     },
     {
       "id": "layer-input",

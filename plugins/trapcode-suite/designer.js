@@ -550,7 +550,7 @@ var PZ = PZ || {};
         var id = windowIdFor(root);
         var existing = typeof ui.getWindow === "function" ? ui.getWindow(id) : null;
         if (existing && existing.isOpen()) {
-            existing.focus();
+            existing.reveal();
             if (sessions[id]) sessions[id].sync();
             return existing;
         }

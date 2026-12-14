@@ -125,7 +125,7 @@ function openPrecomposeDialog() {
   if (!session) return null;
   const existing = session.context.ui.getWindow("precompose");
   if (existing) {
-    existing.focus();
+    existing.reveal();
     return existing;
   }
   const kit = session.kit;
@@ -202,7 +202,7 @@ function openCompsWindow() {
   if (!session) return null;
   const existing = session.context.ui.getWindow("compositions");
   if (existing) {
-    existing.focus();
+    existing.reveal();
     return existing;
   }
   const kit = session.kit;

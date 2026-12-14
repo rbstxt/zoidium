@@ -27,7 +27,7 @@ function fakeElement(tag) {
     _text: "",
     appendChild(child) { el.children.push(child); return child; },
     remove() { el.removed = true; },
-    focus() {},
+    focus() {}, reveal() {},
     contains(target) { return target === el || el.children.indexOf(target) >= 0; },
     classList: {
       add(name) { classes.add(name); },
@@ -157,7 +157,7 @@ function createHarness() {
         body: fakeElement("div"),
         isOpen() { return this.open; },
         setSubtitle(value) { this.subtitle = value; },
-        focus() {},
+        focus() {}, reveal() {},
         close() {
           if (!this.open) return;
           this.open = false;

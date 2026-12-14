@@ -34,6 +34,22 @@ test("reveal expands a collapsed window and fits it fully inside the editor", ()
   win.close();
 });
 
+test("opening a window again shows it even after it was collapsed", () => {
+  const { context, api } = loadKit(1280, 720), stored = new Map();
+  context.localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, String(value)) };
+  const options = { id: "test:again", persistKey: "again", title: "Again", width: 600, height: 400 };
+  const win = api.openWindow(options);
+  win.setCollapsed(true);
+  assert.equal(api.openWindow(options), win, "the same window");
+  assert.equal(win.element.classList.contains("collapsed"), false);
+  win.setCollapsed(true);
+  win.close();
+  const next = api.openWindow(options);
+  assert.notEqual(next, win);
+  assert.equal(next.element.classList.contains("collapsed"), false, "a closed window does not reopen as a title bar");
+  next.close();
+});
+
 test("reveal keeps a maximized window maximized", () => {
   const { api } = loadKit(1000, 600);
   const win = api.openWindow({ id: "test:max", title: "Max", width: 400, height: 300, maximizable: true });

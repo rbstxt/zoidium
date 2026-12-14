@@ -195,7 +195,9 @@
     var id = String(config.id || ("window-" + Date.now() + "-" + Math.random().toString(36).slice(2)));
     var existing = openWindows.get(id);
     if (existing) {
-      existing.focus();
+      // Opening a window again must show it, even when it is collapsed or
+      // mostly outside the editor.
+      existing.reveal();
       return existing;
     }
 
@@ -227,7 +229,8 @@
     }
     var x = pick("x", defaultX);
     var y = pick("y", defaultY);
-    var collapsed = Boolean(saved && saved.collapsed);
+    // A window that was closed while collapsed would reopen as a bare title bar.
+    var collapsed = false;
     var maximizable = config.maximizable != null ? Boolean(config.maximizable) : config.resizable !== false;
     var maximized = maximizable && Boolean(saved && saved.maximized);
     var customChrome = config.chrome === "custom";
@@ -586,7 +589,6 @@
     layer.appendChild(root);
     if (maximized) root.classList.add("maximized");
     win._clamp();
-    if (collapsed) root.classList.add("collapsed");
     if (config.footer) win.setFooter(config.footer);
     if (typeof config.onClose === "function") win.onClose(config.onClose);
     win.focus();
