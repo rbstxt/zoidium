@@ -85,7 +85,7 @@ function triangulate(contours, rule = "nonzero", groups) {
     if (error.message !== "Shape+ polygon edge budget exceeded") throw error;
     // Retry only fills the original guard rejected. Existing arrangements keep
     // their slab levels, triangle order, arithmetic and work-budget charges.
-    return require("./fill-overflow.js").triangulate(contours, rule, sweep);
+    return require("./fill-overflow.js").triangulate(contours, rule, sweep, groups);
   }
 }
 module.exports = { triangulate };

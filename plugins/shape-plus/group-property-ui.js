@@ -133,12 +133,13 @@ function install(context, Layer, Content) {
       const property = row.pz_object;
       if (!property || property.parent !== records) continue;
       const metadata = property.definition.zoidiumShapeGroup;
+      const own = headings.get(row);
       if (heading?.textContent !== metadata.group) {
         if (heading) heading.hidden = !shown;
         heading = null;
         shown = false;
         if (metadata.group) {
-          heading = headings.get(row);
+          heading = own;
           if (!heading) {
             heading = doc.createElement("li");
             heading.className = "shape-plus-group-heading";
@@ -146,9 +147,13 @@ function install(context, Layer, Content) {
             heading.textContent = metadata.group;
             row.before(heading);
             headings.set(row, heading);
+          } else {
+            heading.textContent = metadata.group;
+            if (heading.nextElementSibling !== row) row.before(heading);
           }
         }
       }
+      if (own && own !== heading) own.hidden = true;
       const when = metadata.visibleWhen;
       conditional ||= !!when;
       const controller = when && Object.hasOwn(records, when.property) ? records[when.property] : null;
@@ -162,7 +167,11 @@ function install(context, Layer, Content) {
     if (show) show.hidden = !conditional;
   }
 
-  return { decorate, update, unload(row) { if (active?.row === row) close(); } };
+  return { decorate, update, unload(row) {
+    if (active?.row === row) close();
+    const heading = headings.get(row);
+    if (heading) { heading.remove(); headings.delete(row); }
+  } };
 }
 
 module.exports = { install };

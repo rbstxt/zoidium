@@ -34,9 +34,11 @@ this.update = function (e) {
     var props = this.properties;
     var uniforms = this.pzUniforms;
     var rate = 30;
-    if (this.parentProject && this.parentProject.sequence && this.parentProject.sequence.properties.rate) {
-        rate = this.parentProject.sequence.properties.rate.get() || 30;
-    }
+    try {
+        if (this.parentProject && this.parentProject.sequence && this.parentProject.sequence.properties && this.parentProject.sequence.properties.rate) {
+            rate = this.parentProject.sequence.properties.rate.get() || 30;
+        }
+    } catch (_error) { /* Detached materials use the default frame rate. */ }
     var time = (e || 0) / rate;
     this.pzTime = time;
     if (!this.pzBaking && this.pzBakeKey !== this.graphBakeKey(time)) {
