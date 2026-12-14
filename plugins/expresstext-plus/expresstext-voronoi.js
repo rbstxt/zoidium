@@ -46,7 +46,7 @@ function splitVoronoiCells(positions, normals, uvs, count, seed) {
     if (pos[i + 2] > maxZ) maxZ = pos[i + 2];
   }
   const seedNum = numberValue(seed, 1);
-  const seedFrac = seedNum - Math.floor(seedNum) + (seedNum < 0 ? 1 : 0);
+  const seedFrac = seedNum - Math.floor(seedNum);
   const spanX = maxX > minX ? maxX - minX : 1;
   const spanY = maxY > minY ? maxY - minY : 1;
   const spanZ = maxZ > minZ ? maxZ - minZ : 1;
@@ -79,6 +79,8 @@ function splitVoronoiCells(positions, normals, uvs, count, seed) {
   }
   const nor = normals && typeof normals.length === "number" ? normals : [];
   const uv = uvs && typeof uvs.length === "number" ? uvs : [];
+  const hasNormals = nor.length >= triCount * 9;
+  const hasUvs = uv.length >= triCount * 6;
   const out = [];
   for (const cell of cells) {
     if (!cell.tris.length) continue;
@@ -90,11 +92,11 @@ function splitVoronoiCells(positions, normals, uvs, count, seed) {
     let ccz = 0;
     for (const t of cell.tris) {
       for (let k = 0; k < 9; k += 1) position.push(pos[t * 9 + k]);
-      for (let k = 0; k < 9; k += 1) {
-        if (nor.length > t * 9 + k) normal.push(nor[t * 9 + k]);
+      if (hasNormals) {
+        for (let k = 0; k < 9; k += 1) normal.push(nor[t * 9 + k]);
       }
-      for (let k = 0; k < 6; k += 1) {
-        if (uv.length > t * 6 + k) uvOut.push(uv[t * 6 + k]);
+      if (hasUvs) {
+        for (let k = 0; k < 6; k += 1) uvOut.push(uv[t * 6 + k]);
       }
       ccx += (pos[t * 9] + pos[t * 9 + 3] + pos[t * 9 + 6]) / 3;
       ccy += (pos[t * 9 + 1] + pos[t * 9 + 4] + pos[t * 9 + 7]) / 3;
@@ -117,8 +119,8 @@ function voronoiChunkPose(chunkCenter, letterCenter, explode, spin, signs) {
   const len = Math.hypot(dx, dy, dz);
   const dir = len > 1e-9 ? [dx / len, dy / len, dz / len] : [0, 1, 0];
   const ex = numberValue(explode, 0);
-  const sp = Array.isArray(spin) ? spin : [0, 0, 0];
-  const sg = Array.isArray(signs) ? signs : [1, 1, 1];
+  const sp = vector3(spin, [0, 0, 0]);
+  const sg = vector3(signs, [1, 1, 1]);
   return {
     offset: [dir[0] * ex, dir[1] * ex, dir[2] * ex],
     rotation: [sp[0] * sg[0], sp[1] * sg[1], sp[2] * sg[2]],

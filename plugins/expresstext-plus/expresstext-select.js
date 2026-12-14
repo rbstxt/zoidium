@@ -79,7 +79,7 @@ function resolveSelection(value, count, plainLists) {
     }
     addTokenSelection(picked, token, total);
   }
-  return picked;
+  return new Set(Array.from(picked).sort((a, b) => a - b));
 }
 
 function parseLetterSelection(value, count) {

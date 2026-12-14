@@ -209,11 +209,13 @@ function runSplitTextIntoLetters(textObject, deps) {
   if (!edit || !history || typeof edit.createObject !== "function") {
     throw new Error("Split into letters needs the editor history.");
   }
-  const frame =
-    (deps && Number.isFinite(deps.frame) && deps.frame) ||
-    (Number.isFinite(edit.editor.playback && edit.editor.playback.currentFrame) &&
-      edit.editor.playback.currentFrame) ||
-    0;
+  const explicitFrame =
+    deps && Number.isFinite(deps.frame) ? deps.frame : null;
+  const playbackFrame =
+    edit.editor.playback && Number.isFinite(edit.editor.playback.currentFrame)
+      ? edit.editor.playback.currentFrame
+      : null;
+  const frame = explicitFrame ?? playbackFrame ?? 0;
   const THREE = (deps && deps.THREE) || state.THREE;
   if (!THREE) throw new Error("Split into letters needs THREE.");
   const properties = textObject.properties || {};

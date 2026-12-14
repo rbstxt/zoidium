@@ -141,7 +141,7 @@ function customSections(container) {
 
 function stackLayersFor(container, layers) {
   const out = customSections(container);
-  for (const layer of expressStackOf(layers)) out.push(layer);
+  for (const layer of expressStackOf(layers || [])) out.push(layer);
   return out;
 }
 
