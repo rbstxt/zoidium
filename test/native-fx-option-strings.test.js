@@ -7,7 +7,7 @@ const test = require("node:test");
 function temporal(file) {
   let spec;
   const source = fs.readFileSync(path.join(__dirname, "../plugins/native-fx/effects", file), "utf8");
-  new Function("PZ", "ZoidiumPluginApis", source)(
+  new Function("PZ", "ZoidiumPluginApis", source).call({},
     { property: { type: { OPTION: 1, NUMBER: 2 } } },
     { defineTemporal(value) { spec = value; } },
   );
