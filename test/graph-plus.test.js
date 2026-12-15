@@ -445,11 +445,12 @@ test("open graph panels rebuild on enable and disable", () => {
   assert.deepEqual(plain(seen[0]._left.selection), ["prop-a", "prop-b"]);
   assert.equal(touchedForeign, false);
 
-  // A failing constructor keeps the old panel and never throws.
+  // A failing constructor keeps the old panel usable and never throws.
   function BrokenCtor() {
     throw new Error("nope");
   }
   const oldPanel2 = new OrigFake();
+  oldPanel2.enabled = true;
   const win2 = {
     panel: oldPanel2,
     editor,
@@ -457,6 +458,17 @@ test("open graph panels rebuild on enable and disable", () => {
   };
   assert.equal(rebuildOpenPanels([win2], OrigFake, BrokenCtor), 0);
   assert.equal(win2.panel, oldPanel2);
+  assert.equal(oldPanel2.enabled, true, "a failed replacement re-enables the kept panel");
+  const oldPanel3 = new OrigFake();
+  oldPanel3.enabled = true;
+  const win3 = {
+    panel: oldPanel3,
+    editor,
+    setPanel: () => { throw new Error("mount failed"); },
+  };
+  assert.equal(rebuildOpenPanels([win3], OrigFake, NewFake), 0);
+  assert.equal(win3.panel, oldPanel3);
+  assert.equal(oldPanel3.enabled, true, "a failed mount re-enables the kept panel");
 });
 
 // --- theme CSS ---------------------------------------------------------------

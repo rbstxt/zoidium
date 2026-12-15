@@ -75,6 +75,8 @@ const GraphPlus = (() => {
         old = null;
       }
       if (!old || !(old instanceof fromCtor)) continue;
+      let wasEnabled = false;
+      try { wasEnabled = old.enabled; } catch (_enabledError) { wasEnabled = false; }
       try {
         try {
           old.enabled = false;
@@ -121,6 +123,9 @@ const GraphPlus = (() => {
         }
         rebuilt += 1;
       } catch (error) {
+        try { old.enabled = wasEnabled; } catch (_restoreEnabledError) {
+          // A detached panel keeps its last enabled state.
+        }
         logError("Could not rebuild the open graph panel.", error);
       }
     }
