@@ -41,8 +41,9 @@
 
   // The data of an object that has not read it yet. An object without a clock
   // ignores the value. A property with an expression keeps its own value.
-  function moveUnreadClocks(value, offset) {
-    if (!value || typeof value !== "object") return;
+  function moveUnreadClocks(value, offset, seen = new Set()) {
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
     if (value.expression) {
       const next = (value[OFFSET] || 0) - offset;
       if (next) value[OFFSET] = next;
@@ -53,7 +54,7 @@
       if (next) value.properties[OFFSET] = next;
       else delete value.properties[OFFSET];
     }
-    for (const child of Object.values(value)) moveUnreadClocks(child, offset);
+    for (const child of Object.values(value)) moveUnreadClocks(child, offset, seen);
   }
 
   function installClockData(PZ) {
@@ -142,12 +143,13 @@
     };
   }
 
-  function eachKeyframe(value, change) {
-    if (!value || typeof value !== "object") return;
+  function eachKeyframe(value, change, seen = new Set()) {
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
     if (Array.isArray(value.keyframes)) {
       for (const key of value.keyframes) if (typeof key?.frame === "number") change(key);
     }
-    for (const child of Object.values(value)) eachKeyframe(child, change);
+    for (const child of Object.values(value)) eachKeyframe(child, change, seen);
   }
 
   // Runs a native clip move that also moves keyframes. CM3 asks the clip for its
@@ -218,16 +220,18 @@
       const { offset, scale } = params, sequence = this.timeline.sequence;
       const tracks = params.type === 0 ? sequence.videoTracks : sequence.audioTracks;
       if (!offset && !scale) return moveClip.apply(this, arguments);
-      const result = moveKeyframesOnce(PZ, tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
-        () => moveClip.apply(this, arguments));
-      const clip = tracks[params.newTrackIdx]?.clips[params.newIdx];
-      const data = unread.get(clip);
-      const change = key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); };
-      eachKeyframe(data, change);
+      const clip = tracks[params.oldTrackIdx]?.clips[params.oldIdx];
+      const result = moveKeyframesOnce(PZ, clip, offset || 0, scale || 1, () => moveClip.apply(this, arguments));
+      const data = [unread.get(clip)];
+      // An object in a Repeater or a Text+ object reads a copy of the clip data,
+      // and effects/materials can still hold unread settings while loading.
+      const settings = PZ.zoidium?.unreadSettings;
+      if (settings) clip?.object?.traverse?.(node => {
+        const own = settings(node);
+        if (typeof own?.toJSON !== "function") data.push(own);
+      });
+      eachKeyframe(data, key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); });
       if (offset) moveUnreadClocks(data, offset);
-      // Effects and materials read their own copy of the data, which can be later
-      // than this tick: Undo and Redo can follow each other at any speed.
-      clip?.object?.traverse?.(node => node.zoidiumEachUnreadKeyframe?.(change));
       return result;
     };
 

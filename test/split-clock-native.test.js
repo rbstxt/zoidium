@@ -137,3 +137,32 @@ test("the native camera shake, Shake and Static keep their time after a cut", as
     assert.deepEqual(whole(7), (await make(undefined))(7));
   }
 });
+
+test("an object that still loads from its own copy of the data moves with the clip", async () => {
+  const { c, PZ, layer, tracks, editor } = setup();
+  vm.runInContext(read("plugins/core/object-history.js"), c);
+  let arrive;
+  PZ.effect.fnList.late = new Promise(resolve => { arrive = resolve; });
+  const effect = PZ.effect.create("late");
+  layer.effects.push(effect);
+  const keyframes = [{ frame: 0, value: 0, tween: 1 }, { frame: 80, value: 1, tween: 1 }];
+  const loading = effect.load({ type: "late", properties: { amount: { animated: true, expression: "frame", keyframes } } });
+  const move = data => {
+    editor.history.startOperation(); tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, ...data }); editor.history.finishOperation();
+  };
+  const frames = () => JSON.parse(text(effect)).properties.amount.keyframes.map(key => key.frame);
+  move({ start: START + 20, length: 80, offset: -20 });
+  assert.deepEqual(frames(), [-20, 60]);
+  editor.history.undo();
+  assert.deepEqual(frames(), [0, 80]);
+  editor.history.redo();
+  arrive(function () {
+    this.properties.addAll({ amount: { dynamic: true, name: "Amount", type: PZ.property.type.NUMBER, value: 0 } });
+    this.load = async data => { this.properties.load(data.properties); };
+    this.toJSON = () => ({ type: this.type, properties: this.properties });
+    this.resize = () => {};
+  });
+  await loading;
+  assert.ok(frames().includes(-20) && frames().includes(60));
+  assert.equal(effect.properties.amount.zoidiumClockOffset, 20);
+});

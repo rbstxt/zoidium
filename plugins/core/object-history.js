@@ -159,6 +159,8 @@
   keepUnreadSettings(PZ?.material);
   // Tells undo and redo that a step can fail because an object has no properties yet.
   if (PZ?.ui?.history?.prototype) PZ.ui.history.prototype.zoidiumIsLoading = () => Array.from(loadingObjects).some(inProject);
+  // A clip move also has to move the keyframes in that data.
+  if (PZ) (PZ.zoidium = PZ.zoidium || {}).unreadSettings = object => unreadSettings.get(object);
   const tracks = PZ?.ui?.timeline?.tracks?.prototype;
   if (tracks?.deleteClip && !tracks.deleteClip.__zoidiumReleasesRenderLists) {
     const deleteClip = tracks.deleteClip;
