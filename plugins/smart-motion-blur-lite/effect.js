@@ -52,7 +52,9 @@ function removeLegacyResolutionPatch(){
 function createRuntime(){
   const material=new THREE.ShaderMaterial({vertexShader:"varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:effect._zoidiumGetAsset("text",root+"shaders/reconstruct.glsl"),uniforms:{tCurrent:uniform(null),tFlow:uniform(null),uvScale:v2(),resolution:v2(),levelSize:v2(),strength:uniform(.5)},blending:THREE.NoBlending,premultipliedAlpha:true,depthTest:false,depthWrite:false});
   const analysisCopy=ZoidiumPluginApis.gl.createCopyPass(THREE);analysisCopy.material.blending=THREE.NoBlending;
-  return {reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlases:null,analysisStorages:null,texture:null,current:null,previous:null,cache:null};
+  const runtime={reconstruct:new THREE.ShaderPass(material),analysisCopy,analysisTargets:null,analysisAtlases:null,analysisStorages:null,texture:null,current:null,previous:null,cache:null};
+  runtime.gpuOwner={isZoidiumGpuOwner:true,dispose(){clearTargets(runtime);}};
+  return runtime;
 }
 function clearTargets(runtime){for(const atlas of runtime.analysisAtlases?.values()||[])atlas.dispose();runtime.analysisAtlases=null;runtime.analysisStorages=null;for(const target of runtime.analysisTargets||[])target.dispose();runtime.analysisTargets=null;runtime.texture?.dispose();runtime.texture=null;runtime.cache=null;runtime.inputToken=null;runtime.current=runtime.previous=null;}
 function equal(a,b){if(!a||!b||a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true;}

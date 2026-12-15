@@ -147,6 +147,20 @@ function create(effect, THREE, tools, getAsset, makeStage) {
       const instance = effect.looksInstances.order.find(item => item.id === id);
       return instance ? ensureStage(instance) : undefined;
     },
+    // Core releases a replaced project through this owner, without an unload.
+    // Everything here is uploaded again if the project returns.
+    gpuOwner: {
+      isZoidiumGpuOwner: true,
+      dispose() {
+        for (const pass of passes.values()) {
+          releasePass(pass);
+          for (const [name, uniform] of Object.entries(pass.uniforms)) {
+            if (/^(u_|uCurvesLUT|uSCurveLUT)/.test(name) && uniform.value?.isTexture) uniform.value.dispose();
+          }
+        }
+        for (const target of targets) target.dispose();
+      },
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

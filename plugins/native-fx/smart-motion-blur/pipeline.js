@@ -275,6 +275,7 @@ function create(THREE, api, getAsset) {
   return {
     render,
     diagnostics,
+    gpuOwner: gl.gpuOwner,
     dispose: () => {
       gl.dispose();
       signature = null;

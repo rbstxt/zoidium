@@ -68,6 +68,6 @@ function create(THREE, api, getAsset) {
       }
     });
   }
-  return { render, reduceBatch, diagnostics, dispose() { gl.dispose(); signature = null; } };
+  return { render, reduceBatch, diagnostics, gpuOwner: gl.gpuOwner, dispose() { gl.dispose(); signature = null; } };
 }
 module.exports = { create };

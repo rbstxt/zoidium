@@ -131,6 +131,15 @@ function create(THREE, api, getAsset) {
     for (const pass of passes) api.disposePass(pass);
     passes.length = 0;
   }
+  // A replaced project is not unloaded. Core releases its memory through this
+  // owner; the next draw uploads everything again if the project returns.
+  const gpuOwner = {
+    isZoidiumGpuOwner: true,
+    dispose() {
+      for (const target of targets) api.disposeTarget(target);
+      for (const pass of passes) api.disposePass(pass);
+    },
+  };
   return {
     pass,
     target,
@@ -140,6 +149,7 @@ function create(THREE, api, getAsset) {
     THREE,
     clearTargets,
     dispose,
+    gpuOwner,
     get packed() {
       return packed;
     },

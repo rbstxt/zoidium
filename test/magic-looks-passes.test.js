@@ -142,3 +142,19 @@ test("disabled editor access creates only the selected stage without preparing, 
   h.pipeline.dispose();
   assert.equal(h.pipeline.editorStage("i2"), undefined);
 });
+test("a replaced project frees the passes, targets and lookup textures of a chain", () => {
+  const h = harness(), lut = { isTexture: true, disposals: 0, dispose() { this.disposals++; } };
+  h.pipeline.editorStage("i3").pass.uniforms.uCurvesLUT = { value: lut };
+  h.pipeline.update(0);
+  h.pipeline.render({}, { width: 64, height: 64 }, { width: 64, height: 64 });
+  const draws = h.draws.length, made = h.targets.length;
+  assert.ok(made > 0);
+  assert.equal(h.pipeline.gpuOwner.isZoidiumGpuOwner, true);
+  h.pipeline.gpuOwner.dispose();
+  assert.equal(h.materialDisposals(), h.materials());
+  assert.ok(h.targets.every(target => target.disposals === 1));
+  assert.equal(lut.disposals, 1);
+  h.pipeline.update(0);
+  h.pipeline.render({}, { width: 64, height: 64 }, { width: 64, height: 64 });
+  assert.equal(h.draws.length, draws * 2, "the chain still draws if the project returns");
+});

@@ -139,6 +139,9 @@ function create(effect,THREE,PZ,root) {
       const spread=size=>Boolean(size)&&!size.exact&&result.level===size.level&&result.width===size.width&&result.height===size.height;
       return spread(plan)||spread(retry)?result.field:null;},
     invalidate(){generation++;result=null;},
+    // Core releases a replaced project through this owner, without an unload.
+    // The worker and the atlas start again if the project returns.
+    gpuOwner:{isZoidiumGpuOwner:true,dispose(){generation++;result=null;worker?.dispose();worker=null;atlas?.dispose();atlas=null;ZoidiumPluginApis.gl.disposePass(pass);}},
     dispose(){disposed=true;generation++;result=null;worker?.dispose();atlas?.dispose();ZoidiumPluginApis.gl.disposePass(pass);},
   };
 }
