@@ -248,6 +248,10 @@ var PZ = PZ || {};
             if (!e || !e.properties || !e.properties.base || e.properties.base.baseSizeMode === undefined) {
                 this.properties.base.baseSizeMode.set(e ? 1 : 0);
             }
+            T.upgradeFlatCurves(this.properties.particle, e && (e.properties && e.properties.particle || {}), {
+                sizeOverEnabled: "sizeCurve",
+                opacityOverEnabled: "opacityCurve",
+            });
             if (!this.material) this.rebuildMaterial();
             var parentForm = this.form || this.formObject;
             if (this.threeObj && parentForm && parentForm.threeObj) {

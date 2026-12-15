@@ -150,16 +150,38 @@ var PZ = PZ || {};
         };
     };
 
+    // Curve values are the alpha of each stop.
+    function curveStops(end) {
+        return [
+            { position: 0, color: "rgba(255,255,255,1)" },
+            { position: 1, color: "rgba(255,255,255," + end + ")" },
+        ];
+    }
+
+    // The default fades from 1 to 0, so turning a curve on shows a change.
     T.curveProperty = function (name) {
         return {
             dynamic: true,
             name: name,
             type: PZ.property.type.CURVE,
-            value: [
-                { position: 0, color: "rgba(255,255,255,1)" },
-                { position: 1, color: "rgba(255,255,255,1)" },
-            ],
+            value: curveStops(0),
         };
+    };
+
+    // Older projects hold a flat curve at 1 as the default. `pairs` maps the key
+    // of each on/off option to the key of its curve. Call this after the list
+    // loaded `saved`. A curve in use keeps its saved look. A flat curve that is
+    // off is not visible yet, so it takes the current default.
+    T.upgradeFlatCurves = function (list, saved, pairs) {
+        if (!saved) return;
+        Object.keys(pairs).forEach(function (key) {
+            var curve = list[pairs[key]];
+            if (list[key].get(0)) {
+                if (saved[pairs[key]] === undefined) curve.set(curveStops(1), 0);
+            } else if (!curve.animated && T.signature(curve.get(0)) === T.signature(curveStops(1))) {
+                curve.set(curveStops(0), 0);
+            }
+        });
     };
 
     T.gradientProperty = function (name, value) {

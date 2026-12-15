@@ -733,6 +733,13 @@ var PZ = PZ || {};
         load(e, parent) {
             this.particular = parent || this.particular;
             this.properties.load(e && e.properties);
+            T.upgradeFlatCurves(this.properties.particle, e && (e.properties && e.properties.particle || {}), {
+                sizeOverLifeEnabled: "sizeOverLife",
+                opacityOverLifeEnabled: "opacityOverLife",
+            });
+            T.upgradeFlatCurves(this.properties.displace, e && (e.properties && e.properties.displace || {}), {
+                disperseStrengthOver: "disperseStrengthCurve",
+            });
             if (!this.material) this.rebuildMaterial();
             this.redrawTexture();
             this._count = -1;
