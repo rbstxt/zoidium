@@ -61,6 +61,72 @@ function currentProjects(editor) {
   return projects;
 }
 
+function filterDetachedCommands(commands, addresses) {
+  return commands.filter((command) => {
+    const property = command?.params?.property;
+    if (!Array.isArray(property)) return true;
+    return !addresses.has(JSON.stringify(property));
+  });
+}
+
+// Undo and redo entries point at property addresses. Disabling the plugin
+// removes its rows, so drop those entries instead of leaving undo or redo
+// stuck on an address that no longer exists.
+function forgetDetachedHistory(editor, projects, PZ, store) {
+  const history = editor?.history;
+  if (!history) return;
+  const addresses = new Set();
+  const keys = [store.KEYS.id, ...store.ROW_KEYS];
+  for (const project of projects) {
+    if (!project || typeof project.forEachItemOfType !== "function") continue;
+    try {
+      project.forEachItemOfType(PZ.object3d, (object) => {
+        if (!store.isAttached(object)) return;
+        const properties = object?.properties;
+        for (const key of keys) {
+          const property = properties?.[key];
+          if (!property || typeof property.getAddress !== "function") continue;
+          try {
+            const address = property.getAddress();
+            if (Array.isArray(address)) addresses.add(JSON.stringify(address));
+          } catch (_error) {
+            // A detached property has no address to forget.
+          }
+        }
+      });
+    } catch (_error) {
+      // A half-loaded project keeps its history.
+    }
+  }
+  if (addresses.size === 0) return;
+  if (Array.isArray(history.operation)) {
+    history.operation.splice(0, history.operation.length,
+      ...filterDetachedCommands(history.operation, addresses));
+  }
+  for (const stackName of ["undoStack", "redoStack"]) {
+    const stack = history[stackName];
+    if (!stack || !Array.isArray(stack.stack) || typeof stack.push !== "function" || typeof stack.clear !== "function") continue;
+    const capacity = stack.stack.length;
+    if (!capacity) continue;
+    const entries = [];
+    for (let i = 0; i < stack.length; i += 1) {
+      const index = (stack.idx - stack.length + i + capacity) % capacity;
+      entries.push(stack.stack[index]);
+    }
+    const kept = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry)) {
+        kept.push(entry);
+        continue;
+      }
+      const commands = filterDetachedCommands(entry, addresses);
+      if (commands.length) kept.push(commands);
+    }
+    stack.clear();
+    for (const entry of kept) stack.push(entry);
+  }
+}
+
 function install(context, teardown) {
   const PZ = context.PZ || globalThis.PZ;
   const win = context.window || globalThis;
@@ -222,7 +288,11 @@ function install(context, teardown) {
       console.warn("[Zoidium] Constraints: could not prepare the open project", error);
     }
   }
-  teardown.push(() => store.detachAll(currentProjects(editor())));
+  teardown.push(() => {
+    const projects = currentProjects(editor());
+    forgetDetachedHistory(editor(), projects, PZ, store);
+    store.detachAll(projects);
+  });
 
   return {
     isInUse() {
