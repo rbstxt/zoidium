@@ -76,7 +76,7 @@ test("plugins sidebar page uses theme tokens except status colors", () => {
 });
 
 test("player-plus toolbar style uses theme tokens", () => {
-  assertThemed("plugins/player-plus/player-plus.js");
+  assertThemed("plugins/player-plus/player-plus-style.js");
 });
 
 test("looks canvas widgets resolve chrome through getComputedStyle at draw time", () => {

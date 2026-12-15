@@ -1,7 +1,6 @@
 "use strict";
 
 const PlayerPlus = (() => {
-  const STYLE_ID = "zoidium-player-plus-style";
   const QUALITY_STORAGE_KEY = "zoidium.player-plus.quality";
   const QUALITY_OPTIONS = [
     { value: 1, label: "Full quality" },
@@ -53,6 +52,10 @@ const PlayerPlus = (() => {
     originalResize: null,
     patchedResize: null,
   };
+
+  const directRequire = typeof require === "function" ? require : null;
+  const directLayout = directRequire ? directRequire("./toolbar-layout.js") : null;
+  let layout = directLayout ? directLayout.createToolbarLayout(state) : null;
 
   // Other plugins may retain our wrapper after an out-of-order disable.
   // Each installation owns its callback and cannot become active again.
@@ -111,201 +114,6 @@ const PlayerPlus = (() => {
 
   function storeExact(value) {
     state.previewQuality.writeExact(state.window?.localStorage, value);
-  }
-
-  function installStyle(gridStyle, gridButtonClass) {
-    const existing = state.document.getElementById(STYLE_ID);
-    if (existing) {
-      state.style = existing;
-      return;
-    }
-    const style = state.document.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = `
-      .zoidium-player-plus-toolbar {
-        display: flex !important;
-        align-items: center;
-        gap: 2px;
-        overflow-x: hidden;
-        padding: 5px !important;
-        position: absolute !important;
-      }
-
-      .zoidium-player-plus-toolbar > * {
-        flex-shrink: 0;
-      }
-
-      .zoidium-player-plus-toolbar > button {
-        box-sizing: border-box;
-        margin: 0 !important;
-        padding: 0 !important;
-        width: 29px;
-      }
-
-      .zoidium-player-plus-toolbar.is-player-plus-compressed {
-        gap: 0;
-        padding: 0 !important;
-      }
-
-      .zoidium-player-plus-toolbar.is-player-plus-compressed > span {
-        width: 0 !important;
-      }
-
-      .zoidium-player-plus-toolbar > span {
-        width: var(--zoidium-player-plus-space, 8px) !important;
-      }
-
-      .zoidium-player-plus-pause,
-      .zoidium-player-plus-render-once,
-      .${gridButtonClass} {
-        background: transparent !important;
-        border: 2px solid transparent !important;
-        box-sizing: border-box;
-        cursor: pointer;
-        height: 29px !important;
-        left: 5px;
-        margin: 0 !important;
-        padding: 0 !important;
-        position: static !important;
-        top: 5px;
-        width: 30px;
-      }
-
-      .zoidium-player-plus-pause {
-        left: 5px;
-      }
-
-      .zoidium-player-plus-render-once {
-        left: 40px;
-      }
-
-      .zoidium-player-plus-pause:focus,
-      .zoidium-player-plus-render-once:focus,
-      .${gridButtonClass}:focus {
-        border-color: var(--zui-accent) !important;
-        outline: 0;
-      }
-
-      .zoidium-player-plus-render-once {
-        height: 26px !important;
-        width: 27px;
-        top: 6px;
-      }
-
-      .zoidium-player-plus-pause svg,
-      .zoidium-player-plus-render-once svg {
-        fill: var(--zui-text-muted);
-        height: 25px;
-        pointer-events: none;
-        width: 25px;
-      }
-
-      .zoidium-player-plus-render-once svg {
-        height: 23px;
-        width: 23px;
-      }
-
-      .zoidium-player-plus-pause.is-paused svg {
-        fill: var(--zui-value);
-      }
-
-      .zoidium-player-plus-speed,
-      .zoidium-player-plus-quality {
-        background-color: var(--zui-bg-input);
-        border: 1px solid var(--zui-border);
-        border-radius: 0;
-        box-sizing: border-box;
-        color: var(--zui-value);
-        cursor: pointer;
-        font-family: var(--zui-font);
-        font-size: var(--zui-font-size-small);
-        height: 27px;
-        line-height: 25px;
-        min-width: 58px;
-        padding: 0 4px;
-        position: static;
-        order: 2;
-        right: 5px;
-        text-align: left;
-        top: 6px;
-        z-index: 2;
-      }
-
-      .zoidium-player-plus-toolbar > .zoidium-player-plus-quality {
-        width: auto;
-        padding: 0 6px !important;
-        white-space: nowrap;
-      }
-      .zoidium-player-plus-speed {
-        order: 1;
-        min-width: 82px;
-        width: 82px;
-      }
-
-      .zoidium-player-plus-speed:focus-visible,
-      .zoidium-player-plus-quality:focus-visible {
-        border-color: var(--zui-accent);
-        outline: 0;
-      }
-
-      .zoidium-player-plus-speed option,
-      .zoidium-player-plus-quality option {
-        background-color: var(--zui-bg-input);
-        color: var(--zui-text);
-      }
-      .zoidium-player-plus-toolbar > .zoidium-player-plus-overflow {
-        width: 29px;
-        height: 27px;
-        order: 3;
-        background: var(--zui-bg-input);
-        border: 1px solid var(--zui-border);
-        color: var(--zui-value);
-        cursor: pointer;
-      }
-      .zoidium-player-plus-overflow[hidden] { display: none !important; }
-      .zoidium-player-plus-overflow-menu > * { position: static !important; margin: 2px !important; }
-      .zoidium-player-plus-popup {
-        z-index: 10000;
-        background: var(--zui-bg-input);
-        border: 1px solid var(--zui-border);
-        color: var(--zui-text);
-        font: var(--zui-font-size-small) var(--zui-font);
-        padding: 4px;
-        min-width: 130px;
-      }
-      .zoidium-player-plus-popup[hidden] { display: none; }
-      .zoidium-player-plus-popup > button, .zoidium-player-plus-popup > label {
-        display: flex;
-        align-items: center;
-        width: 100%;
-        box-sizing: border-box;
-        gap: 6px;
-        padding: 4px;
-        background: transparent;
-        border: 0;
-        color: inherit;
-        text-align: left;
-        font: inherit;
-      }
-      .zoidium-player-plus-popup > label[hidden] { display: none; }
-      .zoidium-player-plus-popup > button:hover, .zoidium-player-plus-popup > button:focus {
-        background: var(--zui-accent);
-      }
-      .zoidium-player-plus-hint {
-        box-sizing: border-box;
-        width: 100%;
-        max-width: 130px;
-        padding: 0 4px 4px 22px;
-        color: var(--zui-text-muted, #999);
-        font-size: var(--zui-font-size-small);
-        line-height: 1.35;
-        white-space: normal;
-        overflow-wrap: break-word;
-      }
-      ${gridStyle}
-    `;
-    state.document.head.appendChild(style);
-    state.style = style;
   }
 
   function findPlaybackToolbar() {
@@ -576,7 +384,7 @@ const PlayerPlus = (() => {
     button.setAttribute("aria-label", button.title);
     if (state.pauseIcon && state.PZ?.ui?.switchIcon) {
       state.PZ.ui.switchIcon(state.pauseIcon, state.paused ? "play" : "pause");
-      // CSS var() in an inline style follows the editor theme (see installStyle).
+      // CSS var() in an inline style follows the editor theme (see player-plus-style.js).
       state.pauseIcon.style.fill = state.paused ? "var(--zui-value)" : "var(--zui-text-muted)";
     }
   }
@@ -701,85 +509,6 @@ const PlayerPlus = (() => {
     updateSpeedSelect();
   }
 
-  // CM3 centers its toolbar as text, which keeps play in the middle. The
-  // flex layout keeps narrow toolbars scrollable, so the native separators on
-  // each side of the transport buttons take the free space instead.
-  // Widths for the separators before and after the transport buttons. The
-  // measurements include the separators' current widths, which are removed
-  // first. Without enough room, play moves as close to the center as fits.
-  // Offset and client sizes are rounded to whole pixels while the controls
-  // lay out at fractional widths, so filling the measured room exactly can
-  // overflow by a fraction and show a scrollbar. One pixel stays free.
-  function playSpaces({ width, right, before, after, playLeft, playWidth, padding = 5, base = 8, spare = 1 }) {
-    const extraBefore = before - base, extraAfter = after - base;
-    const slack = Math.max(0, Math.floor(width - padding - spare - (right - extraBefore - extraAfter)));
-    const center = playLeft - extraBefore + playWidth / 2;
-    // Whole pixels only: offsetLeft and offsetWidth are rounded, so a
-    // fractional separator measures differently on the next pass and the
-    // buttons shiver between two positions.
-    const shift = Math.min(slack, Math.max(0, Math.round(width / 2 - center)));
-    return [base + shift, base + slack - shift];
-  }
-
-  function centerPlayButton() {
-    state.layoutFrame = 0;
-    const toolbar = state.toolbar, Node = state.window?.Node;
-    if (!toolbar?.isConnected || !Node) return;
-    if (state.overflow?.layout()) { scheduleCentering(); return; }
-    const children = Array.from(toolbar.children);
-    const play = children.find(el => el.tagName === "BUTTON" && el.title === "play (space)");
-    if (!play) return;
-    const spans = children.filter(el => el.tagName === "SPAN");
-    const before = spans.filter(el => el.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-    const after = spans.find(el => play.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-    if (!before || !after) return;
-    let right = 0;
-    for (const el of children) if (el.offsetParent) right = Math.max(right, el.offsetLeft + el.offsetWidth);
-    const widths = playSpaces({ width: toolbar.clientWidth, right, before: before.offsetWidth, after: after.offsetWidth,
-      playLeft: play.offsetLeft, playWidth: play.offsetWidth });
-    for (const [span, width] of [[before, widths[0]], [after, widths[1]]]) {
-      // Keep the current width unless it is at least a pixel off, so rounding
-      // in the next measurement can never start a back-and-forth.
-      const current = parseFloat(span.style.getPropertyValue("--zoidium-player-plus-space"));
-      if (Number.isFinite(current) && Math.abs(current - width) < 1) continue;
-      span.dataset.zoidiumPlayerPlusSpace = "true";
-      span.style.setProperty("--zoidium-player-plus-space", width + "px");
-    }
-  }
-
-  function scheduleCentering() {
-    if (!state.layoutFrame && state.window) state.layoutFrame = state.window.requestAnimationFrame(centerPlayButton);
-  }
-
-  function watchToolbarLayout(toolbar) {
-    unwatchToolbarLayout();
-    const win = state.window;
-    if (!win?.MutationObserver || !win.Node) return;
-    if (win.ResizeObserver) {
-      const resize = new win.ResizeObserver(scheduleCentering);
-      resize.observe(toolbar);
-      state.layoutObservers.push(resize);
-    }
-    // Other plugins add, hide, and show toolbar buttons after Player+.
-    // Our own separator widths are style changes too; reacting to them would
-    // re-measure the layout we just set.
-    const mutations = new win.MutationObserver((records) => {
-      if (records.every(record => record.type === "attributes" && record.attributeName === "style" &&
-        record.target?.dataset?.zoidiumPlayerPlusSpace === "true")) return;
-      scheduleCentering();
-    });
-    mutations.observe(toolbar, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
-    state.layoutObservers.push(mutations);
-    scheduleCentering();
-  }
-
-  function unwatchToolbarLayout() {
-    for (const observer of state.layoutObservers) observer.disconnect();
-    state.layoutObservers = [];
-    if (state.layoutFrame) state.window?.cancelAnimationFrame(state.layoutFrame);
-    state.layoutFrame = 0;
-  }
-
   function installControls(toolbar) {
     if (!toolbar) return;
     state.overflow?.dispose();
@@ -803,7 +532,7 @@ const PlayerPlus = (() => {
       state.speedSelect, state.qualitySelect, state.pauseButton,
     ].filter(Boolean));
     applyQualityToAllViewports();
-    watchToolbarLayout(toolbar);
+    layout.watchToolbarLayout(toolbar);
   }
 
   function watchForToolbar() {
@@ -823,7 +552,7 @@ const PlayerPlus = (() => {
   }
 
   function removeControls() {
-    unwatchToolbarLayout();
+    layout.unwatchToolbarLayout();
     state.overflow?.dispose();
     state.overflow = null;
     if (state.toolbar) {
@@ -862,6 +591,8 @@ const PlayerPlus = (() => {
       const gridModule = load ? load("./transparency-grid.js") : require("./transparency-grid.js");
       const meterModule = load ? load("./fps-meter.js") : require("./fps-meter.js");
       state.previewQuality = load ? load("./preview-quality.js") : require("./preview-quality.js");
+      const styleModule = load ? load("./player-plus-style.js") : require("./player-plus-style.js");
+      const layoutModule = load ? load("./toolbar-layout.js") : require("./toolbar-layout.js");
       state.meter = meterModule.createMeter(state.window);
       state.grid = gridModule.createTransparencyGrid(state.window);
       state.gridDraw = state.grid.draw;
@@ -877,7 +608,8 @@ const PlayerPlus = (() => {
       state.effectiveQuality = state.quality;
       state.speedChanged = () => { updateSpeedSelect(); if (!state.editor?.playback?.speed) { resetAdaptive(); state.meter?.hide(); } };
       state.editor?.playback?.onSpeedChanged?.watch(state.speedChanged);
-      installStyle(gridModule.style, gridModule.BUTTON_CLASS);
+      layout = layoutModule.createToolbarLayout(state);
+      styleModule.installStyle(state, gridModule.style, gridModule.BUTTON_CLASS);
       installViewportPatches();
       watchForToolbar();
       // The initial project may finish sizing the viewport just after activation.
@@ -938,6 +670,11 @@ const PlayerPlus = (() => {
     state.previewQuality = null;
     state.adaptiveSettings = null;
     state.timingViewport = null;
+  }
+
+
+  function playSpaces(options) {
+    return (layout || directLayout).playSpaces(options);
   }
 
   return { activate, deactivate, playSpaces };

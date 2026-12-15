@@ -36,6 +36,16 @@
       "id": "fps-meter",
       "type": "text",
       "source": "./plugins/player-plus/fps-meter.js?v=26"
+    },
+    {
+      "id": "player-plus-style",
+      "type": "text",
+      "source": "./plugins/player-plus/player-plus-style.js?v=26"
+    },
+    {
+      "id": "toolbar-layout",
+      "type": "text",
+      "source": "./plugins/player-plus/toolbar-layout.js?v=26"
     }
   ]
 }
