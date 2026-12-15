@@ -359,3 +359,57 @@ test("an aborted choice signal resolves null", async () => {
   controller.abort();
   assert.equal(await promise, null);
 });
+
+test("confirm removes its abort listener when the dialog settles", async () => {
+  const { api, document } = loadKit();
+  const listeners = [];
+  const signal = {
+    aborted: false,
+    addEventListener(type, listener) { if (type === "abort") listeners.push(listener); },
+    removeEventListener(type, listener) {
+      if (type !== "abort") return;
+      const index = listeners.indexOf(listener);
+      if (index >= 0) listeners.splice(index, 1);
+    },
+  };
+  const promise = api.confirm({ message: "Continue?", signal });
+  assert.equal(listeners.length, 1);
+  footerButtons(confirmWindow(document))[1].click();
+  assert.equal(await promise, true);
+  assert.equal(listeners.length, 0);
+});
+
+test("choose removes its abort listener when a choice is made", async () => {
+  const { api, document } = loadKit();
+  const listeners = [];
+  const signal = {
+    aborted: false,
+    addEventListener(type, listener) { if (type === "abort") listeners.push(listener); },
+    removeEventListener(type, listener) {
+      if (type !== "abort") return;
+      const index = listeners.indexOf(listener);
+      if (index >= 0) listeners.splice(index, 1);
+    },
+  };
+  const promise = api.choose({ message: "Pick.", choices: [{ id: "a", label: "A" }], signal });
+  assert.equal(listeners.length, 1);
+  footerButtons(confirmWindow(document))[0].click();
+  assert.equal(await promise, "a");
+  assert.equal(listeners.length, 0);
+});
+
+test("a throwing confirm callback still closes the dialog and settles the promise", async () => {
+  const { api, document } = loadKit();
+  const promise = api.confirm({
+    message: "Continue?",
+    onConfirm() { throw new Error("callback failed"); },
+  });
+  const win = confirmWindow(document);
+  assert.throws(() => footerButtons(win)[1].click(), /callback failed/);
+  const outcome = await Promise.race([
+    promise,
+    new Promise(resolve => setTimeout(() => resolve("pending"), 20)),
+  ]);
+  assert.equal(outcome, true);
+  assert.equal(win.removed, true);
+});

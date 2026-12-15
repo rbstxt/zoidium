@@ -53,14 +53,21 @@
     var danger = Boolean(config.danger);
     var settled = false;
     var win = null;
+    var abortHandler = null;
     var resolvePromise = function () {};
     var promise = new Promise(function (resolve) { resolvePromise = resolve; });
     function done(value) {
       if (settled) return;
       settled = true;
-      call(value ? config.onConfirm : config.onCancel, value);
-      resolvePromise(value);
-      if (win) win.close();
+      if (abortHandler && signal && typeof signal.removeEventListener === "function") {
+        signal.removeEventListener("abort", abortHandler);
+      }
+      try {
+        call(value ? config.onConfirm : config.onCancel, value);
+      } finally {
+        resolvePromise(value);
+        if (win) win.close();
+      }
     }
     confirmCounter += 1;
     var signal = config.signal;
@@ -69,7 +76,8 @@
       return promise;
     }
     if (signal && typeof signal.addEventListener === "function") {
-      signal.addEventListener("abort", function () { done(false); }, { once: true });
+      abortHandler = function () { done(false); };
+      signal.addEventListener("abort", abortHandler, { once: true });
     }
     win = openWindow({
       id: "confirm-" + confirmCounter + "-" + Date.now().toString(36),
@@ -175,11 +183,15 @@
     });
     var settled = false;
     var win = null;
+    var abortHandler = null;
     var resolvePromise = function () {};
     var promise = new Promise(function (resolve) { resolvePromise = resolve; });
     function done(value) {
       if (settled) return;
       settled = true;
+      if (abortHandler && signal && typeof signal.removeEventListener === "function") {
+        signal.removeEventListener("abort", abortHandler);
+      }
       resolvePromise(value);
       if (win) win.close();
     }
@@ -190,7 +202,8 @@
       return promise;
     }
     if (signal && typeof signal.addEventListener === "function") {
-      signal.addEventListener("abort", function () { done(null); }, { once: true });
+      abortHandler = function () { done(null); };
+      signal.addEventListener("abort", abortHandler, { once: true });
     }
     win = openWindow({
       id: "choose-" + confirmCounter + "-" + Date.now().toString(36),
