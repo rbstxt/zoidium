@@ -132,11 +132,14 @@
   }
 
   // [r, g, b] in [0, 1] -> "#rrggbb".
-  // Exact semantics of plugins/openzoid-legacy/effect-windows.js.
+  // Semantics of plugins/openzoid-legacy/effect-windows.js, except that a
+  // channel that is not a number writes 00 instead of the text "NaN", which
+  // a color input rejects.
   function rgbToHex(rgb) {
     if (!Array.isArray(rgb) || rgb.length < 3) return "#ffffff";
     return "#" + rgb.slice(0, 3).map(function (channel) {
       var n = Math.max(0, Math.min(255, Math.round(Number(channel) * 255)));
+      if (!Number.isFinite(n)) n = 0;
       return (n < 16 ? "0" : "") + n.toString(16);
     }).join("");
   }
