@@ -55,6 +55,7 @@ function createGifJob(scope, exporter, hooks) {
           if (onFrame) {
             try { onFrame(canvas); } catch (_previewError) { /* Never interrupt the export. */ }
           }
+          if (cancelled) throw cancelledError();
           if (transparent) context.clearRect(0, 0, copy.width, copy.height);
           context.drawImage(canvas, 0, 0);
           exporter.checkExportContext?.("before GIF encoding");
@@ -70,12 +71,12 @@ function createGifJob(scope, exporter, hooks) {
         collect(encoder.finish(), true);
         return new Blob(parts, { type: "image/gif" });
       } catch (error) {
-        const failure = cancelled ? cancelledError() : error;
-        try { exporter.failExportFrame?.(failure); } catch (_cleanupError) { /* Preserve the export failure. */ }
-        if (!cancelled && isMemoryError(error)) {
+        if (cancelled) throw cancelledError();
+        try { exporter.failExportFrame?.(error); } catch (_cleanupError) { /* Preserve the export failure. */ }
+        if (isMemoryError(error)) {
           throw new Error("The GIF ran out of memory. Reduce the output size, the frame rate or the length and try again.");
         }
-        throw failure;
+        throw error;
       } finally {
         copy.width = copy.height = 0;
       }

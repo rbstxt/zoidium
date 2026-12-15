@@ -115,6 +115,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
           if (onFrame) {
             try { onFrame(canvas); } catch (_previewError) { /* Never interrupt the export. */ }
           }
+          if (cancelled) throw cancelledError();
           const timing = frameTiming(index, params.rate);
           await video.add(timing.timestamp / 1000000, timing.duration / 1000000, canvas);
           exporter.__zoidiumPendingFrame = null;
@@ -133,9 +134,8 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         check();
         return await storage.finish();
       } catch (error) {
-        const failure = cancelled ? cancelledError() : error;
-        try { exporter.failExportFrame?.(failure); } catch (_cleanupError) { /* Preserve the export failure. */ }
-        if (cancelled) throw failure;
+        if (cancelled) throw cancelledError();
+        try { exporter.failExportFrame?.(error); } catch (_cleanupError) { /* Preserve the export failure. */ }
         if (isMemoryError(error)) {
           throw new Error("MP4 ran out of memory or temporary storage. Reduce the output size or close other projects and try again.");
         }

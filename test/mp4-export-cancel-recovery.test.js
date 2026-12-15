@@ -126,10 +126,59 @@ test("a cancel that lands before the exporter exists still settles the job", asy
   const { PZ } = patchedExport();
   const { createJob } = require("../plugins/mp4-export/render.js");
   const exporter = patchedExporter(PZ);
+  let failures = 0;
+  const fail = exporter.failExportFrame;
+  exporter.failExportFrame = function failExportFrame(error) {
+    failures += 1;
+    return fail.call(this, error);
+  };
   const job = createJob(recordingScope(), { av: { profiles } }, exporter, () => fakeBunny());
   job.cancel();
   job.cancel();
   await assert.rejects(job.run(), (error) => error?.name === "AbortError");
+  assert.equal(failures, 1, "cancel reports one failure");
+});
+
+test("cancel inside the frame preview stops before submitting the frame and reports once", async () => {
+  let job, submissions = 0;
+  const exporter = {
+    params: { width: 64, height: 36, rate: 30, quality: 2, bitrateScale: 1, start: 0, length: 1 },
+    sequence: { audioSchedules: [], properties: { rate: { get: () => 30 } } },
+    renderer: { domElement: { width: 64, height: 36 } },
+    framesRendered: 0, frame: 0, failed: 0, stopped: false,
+    async renderVideoFrame() {
+      this.__zoidiumPendingFrame = { index: this.framesRendered, frame: this.frame };
+      this.framesRendered += 1;
+    },
+    checkExportContext() {
+      if (this.stopped) throw new DOMException("MP4 export cancelled.", "AbortError");
+    },
+    failExportFrame() {
+      this.failed += 1;
+      this.stopped = true;
+      if (this.__zoidiumPendingFrame) {
+        this.framesRendered = this.__zoidiumPendingFrame.index;
+        this.frame = this.__zoidiumPendingFrame.frame;
+        this.__zoidiumPendingFrame = null;
+      }
+    },
+  };
+  const bunny = fakeBunny();
+  bunny.CanvasSource = class {
+    constructor() {}
+    async add() { submissions += 1; }
+  };
+  const scope = {
+    VideoEncoder: supports(() => true),
+    navigator: {},
+    performance,
+  };
+  const { createJob } = require("../plugins/mp4-export/render.js");
+  job = createJob(scope, { av: { profiles } }, exporter, () => bunny, { onFrame: () => job.cancel() });
+  await assert.rejects(job.run(), (error) => error?.name === "AbortError");
+  assert.equal(exporter.failed, 1, "cancel reports one failure");
+  assert.equal(submissions, 0, "the cancelled frame is not submitted");
+  assert.equal(exporter.framesRendered, 0, "the cancelled frame does not count");
 });
 
 test("unloading twice after a cancel does not double-release the export", async () => {

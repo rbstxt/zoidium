@@ -175,7 +175,45 @@ test("cancel ends the job with an abort and hands the failure to the exporter", 
   job = createGifJob(scope, exporter, null);
   await assert.rejects(job.run(), { name: "AbortError" });
   assert.equal(frames.length, 2);
-  assert.ok(exporter.failed.includes("AbortError"));
+  assert.deepEqual(exporter.failed, ["AbortError"]);
+});
+
+test("cancel inside the frame preview stops before encoding and reports one abort", async () => {
+  let job, draws = 0;
+  const canvas = { width: 4, height: 2 };
+  const copy = { width: 0, height: 0, getContext: () => ({
+    clearRect() {}, drawImage() { draws += 1; },
+    getImageData: () => ({ data: picture(4, 2, () => [1, 2, 3, 255]) }),
+  }) };
+  const scope = { document: { createElement: () => copy } };
+  const exporter = {
+    params: { format: GIF, start: 0, length: 3, rate: 30 },
+    renderer: { domElement: canvas },
+    sequence: { properties: { rate: { get: () => 30 } } },
+    framesRendered: 0, totalFrames: 0, failed: [], stopped: false,
+    async renderVideoFrame() {
+      this.__zoidiumPendingFrame = { index: this.framesRendered, frame: this.frame };
+      this.framesRendered += 1;
+    },
+    checkExportContext() {
+      if (this.stopped) throw new DOMException("GIF export cancelled.", "AbortError");
+    },
+    failExportFrame(error) {
+      this.failed.push(error.name);
+      this.stopped = true;
+      if (this.__zoidiumPendingFrame) {
+        this.framesRendered = this.__zoidiumPendingFrame.index;
+        this.frame = this.__zoidiumPendingFrame.frame;
+        this.__zoidiumPendingFrame = null;
+      }
+    },
+  };
+  job = createGifJob(scope, exporter, { onFrame: () => job.cancel() });
+  await assert.rejects(job.run(), { name: "AbortError" });
+  assert.deepEqual(exporter.failed, ["AbortError"], "cancel reports one failure");
+  assert.equal(draws, 0, "the cancelled frame is not encoded");
+  assert.equal(exporter.framesRendered, 0, "the cancelled frame does not count");
+  assert.deepEqual([copy.width, copy.height], [0, 0], "the temporary canvas is released");
 });
 
 test("the GIF format keeps size and frame rate and hides the video bitrate", () => {
