@@ -77,6 +77,13 @@
         if (shouldStartEnabled(state.plugin)) await enablePlugin(state, false);
       }
       try {
+        // Local plugins start after every first-party plugin and before
+        // projects ask for their plugins.
+        await manager.mountLocalPlugins?.(panel, registry);
+      } catch (error) {
+        console.error("[Zoidium] local plugins are unavailable:", error);
+      }
+      try {
         window.ZoidiumCommunityEffectHost?.installGuards();
         if (window.localStorage?.getItem("zoidium.community-preview") === "1") {
           manager.mountCommunityPanel?.(panel, registry);

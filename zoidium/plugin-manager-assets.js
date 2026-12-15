@@ -391,7 +391,10 @@
 
   function loadPluginPackageForState(state) {
     if (!state.packagePromise) {
-      state.packagePromise = loadPluginPackage(state.plugin).catch((error) => {
+      // Local plugins come from the user's own stored file, so the shipped
+      // registry has no digest for them.
+      const loading = state.local ? state.local.loadPackage() : loadPluginPackage(state.plugin);
+      state.packagePromise = loading.catch((error) => {
         state.packagePromise = null;
         manager.reportFailureOnce("package:" + state.plugin.id + ":" + state.plugin.integrity, "load bundle for " + state.plugin.id, error);
         throw error;

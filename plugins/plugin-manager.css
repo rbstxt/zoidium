@@ -424,3 +424,63 @@
 .zoidium-community-hash {
   overflow-wrap: anywhere;
 }
+
+/* ---- Developer Mode: plugins loaded from this device ---- */
+
+.zoidium-local-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.zp-detail-content > .zoidium-plugin-credits + .zoidium-local-actions {
+  margin-top: 8px;
+}
+
+.zoidium-local-button {
+  background-color: var(--zui-bg-input);
+  border: 1px solid var(--zui-hover);
+  border-radius: 3px;
+  color: var(--zui-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--zui-font-size-small);
+  padding: 4px 8px;
+}
+
+.zoidium-local-button:hover:not(:disabled) {
+  background-color: var(--zui-hover);
+}
+
+.zoidium-local-button:focus-visible {
+  outline: 2px solid var(--zui-value);
+  outline-offset: 1px;
+}
+
+.zoidium-local-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.zoidium-local-status {
+  line-height: 1.4;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.zoidium-local-status:empty {
+  display: none;
+}
+
+.zoidium-local-note {
+  border-bottom: 1px solid var(--zui-border-soft);
+  color: var(--zui-text-muted);
+  font-size: var(--zui-font-size-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  padding: 5px calc(8px + var(--zoidium-scrollbar-width)) 5px 8px;
+}
+
+.zoidium-local-note[hidden] {
+  display: none;
+}

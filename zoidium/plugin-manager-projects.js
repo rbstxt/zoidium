@@ -66,9 +66,12 @@
       const state = pluginStates.get(requested.id);
       if (!state) {
         const versionSuffix = requested.version ? ` v${requested.version}` : "";
+        const cause = manager.localPlugins?.isStopped(requested.id)
+          ? "which is a local plugin that is stopped. Local plugins run only with Developer Mode on and outside safe mode."
+          : "which is not installed in this Zoidium.";
         ZoidiumUI.notify({
           title: "Plugin missing.",
-          message: `This project requires the plugin "${requested.name}"${versionSuffix}, which is not installed in this Zoidium.`,
+          message: `This project requires the plugin "${requested.name}"${versionSuffix}, ${cause}`,
         });
         continue;
       }

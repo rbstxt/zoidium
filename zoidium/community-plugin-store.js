@@ -27,7 +27,9 @@
   function hashes(record) { return [...new Set([record.selected, record.previous, record.pending].filter(Boolean))]; }
   function claims(manifest) { return [manifest.id, ...manifest.effects.map(e => e.id)]; }
   function earlySafeMode(location = root.location) {
-    return root.ZoidiumDesktopCommunity?.safeMode === true || root.ZOIDIUM_COMMUNITY_SAFE_MODE === true || new URLSearchParams(location?.search || "").get("communitySafeMode") === "1";
+    const query = new URLSearchParams(location?.search || "");
+    return root.ZoidiumDesktopCommunity?.safeMode === true || root.ZOIDIUM_COMMUNITY_SAFE_MODE === true ||
+      query.get("communitySafeMode") === "1" || query.get("zoidium-safe-mode") === "1";
   }
   function previewEnabled() {
     try { return root.localStorage?.getItem("zoidium.community-preview") === "1"; } catch (_) { return false; }

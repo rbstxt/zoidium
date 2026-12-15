@@ -35,6 +35,8 @@
   }
 
   function isPersistedEnabled(pluginId) {
+    const local = manager.pluginStates.get(pluginId)?.local;
+    if (local) return local.isEnabled();
     try {
       return localStorage.getItem(storageKey(pluginId)) === "true";
     } catch (_error) {
@@ -87,6 +89,12 @@
   }
 
   function persistEnabled(pluginId, enabled) {
+    // Local plugins keep the choice next to their stored file.
+    const local = manager.pluginStates.get(pluginId)?.local;
+    if (local) {
+      local.persist(enabled);
+      return;
+    }
     try {
       localStorage.setItem(storageKey(pluginId), String(enabled));
     } catch (_error) {

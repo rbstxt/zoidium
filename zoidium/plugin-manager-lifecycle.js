@@ -510,6 +510,7 @@
       version: String(state.plugin.version || ""),
       author: state.plugin.author || "",
       kind: state.manifest?.kind || state.plugin.kind || null,
+      ...(state.local ? { local: state.local.format } : {}),
       visibility: state.plugin.visibility || state.manifest?.visibility || "visible",
       hidden: (state.plugin.visibility || state.manifest?.visibility) === "hidden" || !state.card,
       enabled: pluginIsEnabled(state),

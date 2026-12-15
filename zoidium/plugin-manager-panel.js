@@ -59,8 +59,9 @@
       } catch (error) {
         await unregisterPlugin(state.plugin.id);
         // Hidden core plugins are never persisted; avoid writing a
-        // disabled flag that shouldStartEnabled must ignore anyway.
-        if (state.plugin.visibility !== "hidden" && state.plugin.alwaysEnabled !== true) {
+        // disabled flag that shouldStartEnabled must ignore anyway. A local
+        // plugin keeps the user's choice, so a fixed file starts again.
+        if (state.plugin.visibility !== "hidden" && state.plugin.alwaysEnabled !== true && !state.local) {
           persistEnabled(state.plugin.id, false);
         }
         rememberPluginError(state, "enable", error);
@@ -224,7 +225,8 @@
         </label>`;
   }
 
-  function createPluginCard(plugin) {
+  // onToggle replaces the default switch handler (used by local plugins).
+  function createPluginCard(plugin, onToggle) {
     const card = document.createElement("div");
     card.className = "zoidium-plugin-entry";
     card.dataset.pluginId = plugin.id;
@@ -299,7 +301,8 @@
       onLockedSwitchPointerDown(state);
     });
     state.toggle.addEventListener("change", () => {
-      if (state.toggle.checked) enablePlugin(state, true);
+      if (onToggle) onToggle(state.toggle.checked);
+      else if (state.toggle.checked) enablePlugin(state, true);
       else disablePlugin(state, true);
     });
     return card;
