@@ -204,8 +204,10 @@ function shapePath(tag, a) {
       y = n("y"),
       w = n("width"),
       h = n("height"),
+      // A missing radius takes the other one as given, before either is
+      // limited to half the width or height (SVG 2 rect auto radius).
       rx = Math.min(w / 2, n("rx", n("ry"))),
-      ry = Math.min(h / 2, n("ry", rx));
+      ry = Math.min(h / 2, n("ry", n("rx")));
     if (w < 0 || h < 0 || rx < 0 || ry < 0)
       throw Error("Invalid SVG rectangle");
     if (!rx || !ry) return `M${x} ${y} h${w} v${h} h${-w} Z`;
