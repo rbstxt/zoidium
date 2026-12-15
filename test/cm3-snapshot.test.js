@@ -238,6 +238,24 @@ test("snapshot CLI accepts the package runner argument separator", async (t) => 
   t.mock.method(runtime, "inspectResourceCache", async () => ({ valid: false, reason: "fixture cache is missing" }));
   await assert.rejects(snapshot.main(["export", "--", "--output=/unused-snapshot-target"]), /Cannot export CM3 cache: fixture cache is missing/);
   assert.equal(runtime.parseCliArgs(["--", "--setup"]).setup, true);
+  for (const args of [["--info="], ["export", "--output="], ["restore", "--from="], ["info", "--from="]]) {
+    await assert.rejects(snapshot.main(args), /requires a value/, args.join(" "));
+  }
+});
+test("corrupt snapshot metadata and header records are rejected cleanly", async (t) => {
+  const f = await fixture(t), bytes = await fs.readFile(f.file);
+  const replaceMetadata = (content) => rewrite(bytes, (header, payload) => {
+    const first = header.entries[0];
+    assert.equal(first.path, runtime.cacheMetadataName);
+    const rest = payload.subarray(first.bytes);
+    first.bytes = content.length; first.sha256 = digest(content);
+    return Buffer.concat([content, rest]);
+  });
+  for (const content of [Buffer.from("null"), Buffer.from("[]"), Buffer.from('{"resources":[null]}')]) {
+    assert.throws(() => snapshot.decodeSnapshot(replaceMetadata(content)), /Invalid CM3 snapshot metadata/);
+  }
+  assert.throws(() => snapshot.decodeSnapshot(rewrite(bytes, (header) => { header.entries[0] = null; })), /Invalid CM3 snapshot entry/);
+  assert.throws(() => snapshot.decodeSnapshot(rewrite(bytes, (header) => { header.snapshot = {}; })), /Invalid CM3 snapshot metadata/);
 });
 
 test("R2 failures name the S3 error code and trim pasted credentials", async () => {

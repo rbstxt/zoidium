@@ -230,6 +230,7 @@ function decodeSnapshot(compressed) {
   const files = new Map();
   let offset = end + 1;
   for (const entry of header.entries) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid CM3 snapshot entry");
     const name = validatePath(entry.path);
     if (files.has(name) || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !/^[a-f0-9]{64}$/.test(entry.sha256) || entry.bytes > bytes.length - offset) throw new Error("Invalid snapshot entry size, hash, or duplicate path");
     const contents = bytes.subarray(offset, offset + entry.bytes);
@@ -240,7 +241,13 @@ function decodeSnapshot(compressed) {
   if (offset !== bytes.length) throw new Error("Unexpected trailing CM3 snapshot bytes");
   if (!cachePaths.every((name) => files.has(name))) throw new Error("Snapshot cache files are missing");
   const metadata = JSON.parse(files.get(runtime.cacheMetadataName));
-  if (!Array.isArray(metadata.resources) || header.cacheSchemaVersion !== metadata.schemaVersion || header.sourcePageUrl !== metadata.sourcePageUrl || header.videoEditorSourcePageUrl !== metadata.profiles?.videoeditor?.sourcePageUrl) throw new Error("Snapshot header does not match cache metadata");
+  const profiles = metadata && metadata.profiles;
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata) || !Array.isArray(metadata.resources) ||
+      metadata.resources.some((resource) => !resource || typeof resource !== "object" || Array.isArray(resource)) ||
+      !profiles || typeof profiles !== "object" || Array.isArray(profiles) ||
+      ["clipmaker", "videoeditor"].some((layout) => !profiles[layout] || typeof profiles[layout] !== "object" ||
+        Array.isArray(profiles[layout]) || typeof profiles[layout].entryScript !== "string")) throw new Error("Invalid CM3 snapshot metadata");
+  if (header.cacheSchemaVersion !== metadata.schemaVersion || header.sourcePageUrl !== metadata.sourcePageUrl || header.videoEditorSourcePageUrl !== metadata.profiles?.videoeditor?.sourcePageUrl) throw new Error("Snapshot header does not match cache metadata");
   const allowed = new Set([...cachePaths, ...rawPaths, ...metadata.resources.map((resource) => resource.sourcePath)]);
   for (const name of files.keys()) if (!allowed.has(name)) throw new Error(`Snapshot contains an undeclared cache file: ${name}`);
   for (const resource of metadata.resources) {
@@ -253,8 +260,13 @@ function decodeSnapshot(compressed) {
     const raw = files.get(rawPaths[index]);
     if (raw && (raw.length !== metadata.profiles?.[layout]?.page?.bytes || hash(raw) !== metadata.profiles?.[layout]?.page?.sha256)) throw new Error(`Snapshot raw ${layout} page does not match metadata`);
   }
-  const record = header.snapshot && typeof header.snapshot === "object" ? header.snapshot : null;
-  return { header, metadata, files, snapshot: record };
+  const candidate = header.snapshot;
+  if (candidate !== undefined && candidate !== null &&
+      (typeof candidate !== "object" || Array.isArray(candidate) || typeof candidate.contentSha256 !== "string" ||
+       !candidate.entryScripts || typeof candidate.entryScripts !== "object" || Array.isArray(candidate.entryScripts) ||
+       typeof candidate.entryScripts.clipmaker !== "string" || typeof candidate.entryScripts.videoeditor !== "string" ||
+       !Number.isSafeInteger(candidate.resourceCount) || !Number.isSafeInteger(candidate.totalBytes))) throw new Error("Invalid CM3 snapshot metadata");
+  return { header, metadata, files, snapshot: candidate ?? null };
 }
 
 async function exportSnapshot({ output, cacheRoot = runtime.defaultResourceCacheRoot, sourcePageUrl = runtime.defaultSourcePage, videoEditorSourcePageUrl = runtime.defaultVideoEditorSourcePage, allowInsecureSource = false, ...options }) {
@@ -358,14 +370,19 @@ Private R2 credentials: ZOIDIUM_R2_ACCOUNT_ID, ZOIDIUM_R2_ACCESS_KEY_ID, ZOIDIUM
 HTTPS bearer token: ZOIDIUM_CM3_SNAPSHOT_TOKEN. See docs/cm3-resources.md.`);
     return;
   }
+  const value = (argument, prefix) => {
+    const parsed = argument.slice(prefix.length);
+    if (!parsed) throw new Error(`${prefix.slice(0, -1)} requires a value`);
+    return parsed;
+  };
   if (args.length === 1 && args[0].startsWith("--info=")) {
-    await printSnapshotInfo(args[0].slice(7));
+    await printSnapshotInfo(value(args[0], "--info="));
     return;
   }
   if (args.length !== 2) throw new Error("Specify export --output=<target>, restore --from=<source>, or --info=<source>; see --help");
-  if (args[0] === "export" && args[1].startsWith("--output=")) await exportSnapshot({ output: args[1].slice(9) });
-  else if (args[0] === "restore" && args[1].startsWith("--from=")) await restoreSnapshot({ from: args[1].slice(7) });
-  else if (args[0] === "info" && args[1].startsWith("--from=")) await printSnapshotInfo(args[1].slice(7));
+  if (args[0] === "export" && args[1].startsWith("--output=")) await exportSnapshot({ output: value(args[1], "--output=") });
+  else if (args[0] === "restore" && args[1].startsWith("--from=")) await restoreSnapshot({ from: value(args[1], "--from=") });
+  else if (args[0] === "info" && args[1].startsWith("--from=")) await printSnapshotInfo(value(args[1], "--from="));
   else throw new Error("Unknown snapshot command; see --help");
   console.log("[Zoidium] CM3 snapshot operation completed");
 }
