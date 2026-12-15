@@ -29,6 +29,25 @@ test("removing one Path property does not dispose shared coverage", () => {
   assert.equal(effect.pass.uniforms.BCoverage.value, shared);
 });
 
+test("each Path property reports its own missing source", () => {
+  const { installPathSampling } = require("../plugins/shader-plus/path-sample.js");
+  class Texture { constructor(data) { this.image = { data }; } dispose() {} }
+  class Shader { propertyRemoved() {} unload() {} }
+  const PZ = { effect: { shader: Shader }, zoidium: { layerMask: { parseReference: () => null } } }, stages = [], reports = [];
+  installPathSampling({ PZ, THREE: { DataTexture: Texture }, patch(holder, key, wrap) { holder[key] = wrap(holder[key]); },
+    pipeline: { register(stage) { stages.push(stage); return () => {}; } }, onDispose() {}, editor: () => null,
+    report(effect, message) { reports.push([effect.label, message]); } });
+  const make = label => {
+    const effect = new Shader();
+    effect.label = label; effect.parentProject = {}; effect.pass = { uniforms: {} }; effect.fixPropertyName = name => name;
+    effect.customProperties = [{ definition: KINDS.path.create(), get: () => "null", properties: { name: { get: () => "Path" } } }];
+    return effect;
+  };
+  const first = make("first"), second = make("second");
+  for (let frame = 0; frame < 2; frame++) for (const effect of [first, second]) stages[0].beforeUpdate.call(effect, frame);
+  assert.deepEqual(reports, [["first", "Choose a mask or Shape+ path for Path"], ["second", "Choose a mask or Shape+ path for Path"]]);
+});
+
 test("mask API releases private CPU coverage but keeps cached GPU coverage", () => {
   const filename = require.resolve("../plugins/shape-plus/mask-api.js"), Module = require("node:module");
   const localRequire = Module.createRequire(filename), shared = { disposed: false, dispose() { this.disposed = true; } };

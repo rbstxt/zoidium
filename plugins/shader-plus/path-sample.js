@@ -18,7 +18,9 @@ function propertiesOf(effect) {
 
 function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, report }) {
   const entries = new WeakMap(), live = new Set();
-  const warned = new Set();
+  // Messages already shown, per Path property. Each effect shows its own
+  // error, so one property's warning never silences another's.
+  let warned = new WeakMap();
   function layerMask() {
     return (PZ && PZ.zoidium && PZ.zoidium.layerMask) || null;
   }
@@ -87,9 +89,10 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
     }
   }
   function warn(effect, property, message) {
-    const key = property + ": " + message;
-    if (!warned.has(key)) {
-      warned.add(key);
+    let shown = warned.get(property);
+    if (!shown) warned.set(property, shown = new Set());
+    if (!shown.has(message)) {
+      shown.add(message);
       report(effect, message);
     }
   }
@@ -254,7 +257,7 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
   });
   onDispose(() => {
     for (const property of Array.from(live)) dispose(property);
-    warned.clear();
+    warned = new WeakMap();
   });
   return { refresh, propertiesOf };
 }
