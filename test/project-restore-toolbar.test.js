@@ -303,6 +303,7 @@ function loadToolbarHarness() {
     "zoidium/project-restore-store.js",
     "zoidium/project-restore-snapshots.js",
     "zoidium/project-restore-toasts.js",
+    "zoidium/project-restore-actions.js",
     "zoidium/project-restore.js",
   ]) {
     vm.runInContext(readSource(relative), sandbox, { filename: relative });
