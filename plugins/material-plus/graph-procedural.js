@@ -19,7 +19,9 @@ function distance(x, y, metric, exponent) {
 // Five-by-five cell neighborhood covers F2 and edge candidates in 2D.
 // Cell hashes and random offsets are precomputed once, never per pixel.
 function voronoi(size, inputs, p, time) {
-    const scale = Math.max(.01, p.scale), randomness = Math.max(0, Math.min(1, p.randomness));
+    // A linked Scale is not clamped by the graph parser; it sizes the cell
+    // table below, so keep it within the parameter's own range.
+    const scale = Math.min(64, Math.max(.01, p.scale)), randomness = Math.max(0, Math.min(1, p.randomness));
     const offsetX = (p.speedX || 0) * (time || 0), offsetY = (p.speedY || 0) * (time || 0);
     const originX = Math.floor(offsetX) - 2, originY = Math.floor(offsetY) - 2;
     const width = Math.ceil(scale) + 6, count = width * width;
@@ -117,7 +119,9 @@ module.exports = function (b, { number, option, color, port, type }) {
                     for (let c = 0; c < 3; c++) out[i + c] = (output === "mortar" ? Number(mortar) : mortar ? mc[c] : c1[c] + (c2[c] - c1[c]) * t) * 255;
                 } else if (id === "magic") {
                     let a = Math.sin(u + v), c = Math.cos(u - v), d = Math.sin(-u + v);
-                    for (let k = 0; k < p.depth; k++) { a = Math.sin((a + c + d) * p.distortion); c = Math.cos((-a + c - d) * p.distortion); d = Math.sin((-a - c + d) * p.distortion); }
+                    // A linked Depth is not clamped by the graph parser; it runs per pixel.
+                    const depth = Math.min(10, p.depth);
+                    for (let k = 0; k < depth; k++) { a = Math.sin((a + c + d) * p.distortion); c = Math.cos((-a + c - d) * p.distortion); d = Math.sin((-a - c + d) * p.distortion); }
                     out[i] = (a * .5 + .5) * 255; out[i + 1] = (c * .5 + .5) * 255; out[i + 2] = (d * .5 + .5) * 255;
                 } else {
                     for (let c = 0; c < 3; c++) out[i + c] = hash(Math.floor(u), Math.floor(v), p.seed + (output === "color" ? c * 137 : 0)) * 255;

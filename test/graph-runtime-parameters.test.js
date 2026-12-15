@@ -139,3 +139,14 @@ test("uniform spectral links evaluate once and preserve byte quantization", () =
     assert.deepEqual(Uint8ClampedArray.from(rt.evaluate(gr, 8, 0, {}).color), expected, type);
   }
 });
+test("a linked Magic Depth or Voronoi Scale past its range evaluates at the range limit", () => {
+  const drive = (type, key, value) => {
+    const f = rt.createNode("float", "f"), n = rt.createNode(type, "n"); f.params.value = value;
+    return rt.evaluate(graph([f, n], [link("f", "n", key)]), 4, 0, {}, "n");
+  };
+  const stored = (type, key, value) => { const n = rt.createNode(type, "n"); n.params[key] = value; return rt.evaluate(graph([n], []), 4, 0, {}, "n"); };
+  // Depth runs a loop per pixel and Scale sizes the cell table, so an
+  // unbounded linked value could stall the bake or exhaust memory.
+  assert.deepEqual(drive("magic", "depth", 5000), stored("magic", "depth", 10));
+  assert.deepEqual(drive("voronoi", "scale", 1e9), stored("voronoi", "scale", 64));
+});
