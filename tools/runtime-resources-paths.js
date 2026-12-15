@@ -335,9 +335,13 @@ function isProtectedResourcePath(sourcePath) {
     // Unparseable paths fail closed as protected.
     return true;
   }
-  return protectedResourcePrefixes.some(
-    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
-  );
+  // macOS and Windows stages sit on case-insensitive filesystems, where
+  // "Plugins/x.js" or "INDEX.HTML" would replace the Zoidium-owned file.
+  const folded = normalized.toLowerCase();
+  return protectedResourcePrefixes.some((prefix) => {
+    const owned = prefix.toLowerCase();
+    return folded === owned || folded.startsWith(`${owned}/`);
+  });
 }
 
 function assertFetchedResourcePath(sourcePath) {
