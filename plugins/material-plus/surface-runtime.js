@@ -35,8 +35,10 @@ this.update = function (e) {
     var uniforms = this.pzUniforms;
     var rate = 30;
     try {
-        if (this.parentProject && this.parentProject.sequence && this.parentProject.sequence.properties && this.parentProject.sequence.properties.rate) {
-            rate = this.parentProject.sequence.properties.rate.get() || 30;
+        // This getter walks up to the project on every read.
+        var project = this.parentProject;
+        if (project && project.sequence && project.sequence.properties && project.sequence.properties.rate) {
+            rate = project.sequence.properties.rate.get() || 30;
         }
     } catch (_error) { /* Detached materials use the default frame rate. */ }
     var time = (e || 0) / rate;

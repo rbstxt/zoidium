@@ -289,3 +289,19 @@ test("Node Material restores numeric blending and side from string options", asy
     assert.equal(saved.properties.blending, "3"); assert.equal(saved.properties.side, "2");
   } finally { m.unload(); for (const dispose of h.dispose.reverse()) dispose(); }
 });
+
+test("a material update reads its project once per lookup and uses its frame rate", async () => {
+  const h = harness(); NodeMaterial.activate(h.context); Pbr.activate(h.context);
+  let m;
+  try {
+    m = h.material("pbrplus"); (await h.PZ.material.fnList.pbrplus).call(m); m.load();
+    await m.prepare(0);
+    let reads = 0;
+    const project = { ...m.parentProject, sequence: { properties: { rate: { get: () => 60 } } } };
+    Object.defineProperty(m, "parentProject", { configurable: true, get() { reads += 1; return project; } });
+    m._surfaceUpdate(30);
+    assert.equal(m.pzTime, .5);
+    // One lookup for the graph bake and one for the surface parameters.
+    assert.equal(reads, 2);
+  } finally { m?.unload(); for (const dispose of h.dispose.reverse()) dispose(); }
+});
