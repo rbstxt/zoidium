@@ -70,10 +70,14 @@ function beginHandle(s, start, point) {
     target: h.item.id,
     move(e) {
       if (Math.hypot(...sub(point(e), start)) < 2 && !s.gesture.active) return;
+      // The view can lose its mapping mid-drag (perspective view, a zero
+      // layer scale); skip that move, like the path drags do.
+      const at = local(point(e));
+      if (!at) return;
       if (!s.gesture.active && !s.gesture.begin()) return;
       s.setValue(
         h.item.properties[h.key],
-        add(h.point, sub(local(point(e)), origin)),
+        add(h.point, sub(at, origin)),
         frame,
       );
     },
