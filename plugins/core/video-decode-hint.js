@@ -182,6 +182,38 @@ function createImportFile(typed, original, onUnsupported) {
   };
 }
 
+// Adding an Image layer opens its own file picker, and CM3 then waits only for
+// the image to load. Try the file first: one that the browser cannot decode
+// gives a warning, adds no asset, and leaves the list open for another choice.
+function createImportImageLayer(original, decodes, onFailure) {
+  return function importReadableImage() {
+    const editor = this.editor;
+    const picker = Object.create(editor, { showFilePicker: { value(onPicked, ...options) {
+      editor.showFilePicker(async (event) => {
+        const files = Array.from(event.currentTarget.files || []);
+        if (!files.length) return;
+        if (await decodes(files[0])) onPicked({ currentTarget: { files } });
+        else onFailure(files[0]);
+      }, ...options);
+    } } });
+    return original.call(Object.create(this, { editor: { value: picker } }));
+  };
+}
+
+function canDecodeImage(host, file) {
+  return new Promise((resolve) => {
+    const image = new host.Image(), url = host.URL.createObjectURL(file);
+    const finish = (readable) => {
+      image.onload = image.onerror = null;
+      host.URL.revokeObjectURL(url);
+      resolve(readable);
+    };
+    image.onload = () => finish(image.width > 0 && image.height > 0);
+    image.onerror = () => finish(false);
+    image.src = url;
+  });
+}
+
 function isAudioAsset(asset) {
   return Boolean(asset && asset.file && typeof asset.file.type === "string" &&
     asset.file.type.indexOf("audio/") === 0);
@@ -344,6 +376,7 @@ module.exports = {
   createLoadAudio,
   createLoadImage,
   createImportFile,
+  createImportImageLayer,
   isAudioAsset,
   createLoadVideoWithDecodeHint,
   activate(context) {
@@ -403,6 +436,17 @@ module.exports = {
     const importFile = createImportFile(file => host.ZoidiumAssetRegistryParts?.typedMediaFile?.(file) || file,
       originalImportFile, file => notify(buildFileWarning(file.name)));
     if (typeof originalImportFile === "function") prototype.importFile = importFile;
+    const edit = context.PZ.ui.edit;
+    const originalImageLayer = edit && edit.importImage;
+    const imageLayer = createImportImageLayer(originalImageLayer, file => canDecodeImage(host, file),
+      file => notify(buildImageWarning(file.name)));
+    // The list of layer types holds its own reference to the native function.
+    const replaceImageLayer = (from, to) => {
+      if (typeof from !== "function" || edit.importImage !== from) return;
+      edit.importImage = to;
+      for (const entry of context.PZ.ui.objectTypes?.get(context.PZ.layer) || []) if (entry.data === from) entry.data = to;
+    };
+    replaceImageLayer(originalImageLayer, imageLayer);
     const assetList = context.PZ.assetList && context.PZ.assetList.prototype;
     const originalCreate = assetList && assetList.createFromFile;
     const createFromFile = async function createFromFileWithProbe(type, file) {
@@ -425,6 +469,7 @@ module.exports = {
       if (prototype.loadImage === loadImage) prototype.loadImage = originalLoadImage;
       if (prototype.importImage === importImage) prototype.importImage = originalImportImage;
       if (prototype.importFile === importFile) prototype.importFile = originalImportFile;
+      if (originalImageLayer) replaceImageLayer(imageLayer, originalImageLayer);
       if (assetList && assetList.createFromFile === createFromFile) assetList.createFromFile = originalCreate;
       if (host.ZoidiumVideoDecodeStatus === statusApi) {
         if (previousStatus) host.ZoidiumVideoDecodeStatus = previousStatus;
