@@ -47,7 +47,7 @@ Reconnect problem files before exporting or saving a new project archive.
 **Missing** means the project does not have the file's bytes. **Failed** means the resource failed to load. **Problems** shows every missing item plus every failed item that has at least one use.
 
 To jump to a reference, open the item's usage list or choose **Reveal in Timeline**.
-Uses inside closed Precomp+ compositions report their composition name and cannot be edited until you open that composition in **Compositions**.
+Reveal selects the first editable use. If the use is inside a closed Precomp+ composition, the notice reports the composition name and the use cannot be edited until you open that composition in **Compositions**. If the use is no longer valid, Reveal selects nothing and shows a notice.
 
 ### Locate, replace, or reload a file
 
@@ -104,11 +104,11 @@ Commands enable only when they apply to the selected item. Uses inside closed co
 | Command | Result |
 | --- | --- |
 | **Import…** | Adds files as project items. Footage also appears in the Media panel. |
-| **Reveal in Timeline** | Selects an editable use in the open timeline. |
+| **Reveal in Timeline** | Selects the first editable use in the open timeline. |
 | **Reload** | Retries the existing resource without picking a replacement. |
 | **Locate…** | Reattaches an original missing file (or enters replacement after confirmation). |
 | **Replace…** | Replaces editable uses with another file of the same kind. |
-| **Download** | Downloads the item's available bytes as a standalone file. |
+| **Download** | Downloads the item's available bytes as a standalone file. Text items keep their saved file name. Only IES profiles add `.ies` when their name does not end with it. |
 | **Delete** | Removes an unused file, or asks to confirm deleting its clips and property uses. |
 | **Open Composition** | Opens a composition's source timeline. |
 | **Rename** | Renames a composition or folder. |
@@ -122,7 +122,7 @@ Composition rows use composition commands. Reload and Download do not apply to c
 | --- | --- |
 | **New Folder** | Creates an organizational folder. |
 | **Remove Unused Items** | Removes unreferenced imported files without asking for confirmation. Undo restores them. |
-| **Consolidate All Footage** | Merges imported files that have identical bytes. |
+| **Consolidate All Footage** | Merges imported files that have identical bytes. Uses inside closed compositions are reported as skipped and stay unchanged. A duplicate used only in closed compositions is not consolidated. |
 | **Collect Files…** | Downloads a ZIP matching the Assets folder structure plus a report of missing files. Does not repair missing bytes or replace a `.pz` archive. |
 | **Resolve Fonts…** | Replaces used missing or failed fonts with a built-in font or font file. |
 
