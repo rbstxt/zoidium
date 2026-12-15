@@ -87,6 +87,13 @@ test("small OBJ text parses through the minimal vertex reader", () => {
   assert.equal(geometry.parseGeometryText(null), null);
 });
 
+test("malformed OBJ vertex lines are dropped instead of becoming NaN", () => {
+  const geometry = geometryLib();
+  const text = "v 0 0 0\nv 1 oops 3\nv 4 5\nv 6 7 8\nv nan 1 1\n";
+  assert.deepEqual(geometry.parseGeometryText(text), [0, 0, 0, 6, 7, 8]);
+  assert.equal(geometry.parseGeometryText("v a b c\nv 1 x 2\n"), null, "no usable vertex falls back to a primitive");
+});
+
 test("source text beyond the byte cap is rejected before parsing", () => {
   const geometry = geometryLib();
   const big = "#".repeat(geometry.MAX_GEOMETRY_TEXT_BYTES + 1);

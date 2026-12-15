@@ -45,6 +45,19 @@ var PZ = PZ || {};
     function overVertexLimit(count) {
         return count > MAX_GEOMETRY_VERTICES;
     }
+
+    // Keeps whole xyz triples whose three numbers are finite. A malformed
+    // `v` line (a missing or non-numeric coordinate) parses to NaN, and one
+    // such vertex would turn its sampled Plexus points into NaN. Returns
+    // null when no vertex survives, so the caller falls back to a primitive.
+    function finiteTriples(values) {
+        var out = [];
+        for (var i = 0; i + 2 < values.length; i += 3) {
+            var x = Number(values[i]), y = Number(values[i + 1]), z = Number(values[i + 2]);
+            if (isFinite(x) && isFinite(y) && isFinite(z)) out.push(x, y, z);
+        }
+        return out.length >= 3 ? out : null;
+    }
     // Requests the vertices of an OBJ (or JSON BufferGeometry) asset.
     // Resolves to a flat xyz array or null.
     function loadMeshVertices(project, value) {
@@ -70,7 +83,7 @@ var PZ = PZ || {};
                     return rejectGeometry("the decoded mesh has " +
                         Math.floor(position.array.length / 3) + " vertices (limit " + MAX_GEOMETRY_VERTICES + ")");
                 }
-                return Array.prototype.slice.call(position.array);
+                return finiteTriples(position.array);
             });
         };
         var readText = null;
@@ -128,7 +141,7 @@ var PZ = PZ || {};
                         return rejectGeometry("the geometry has " + jsonCount +
                             " vertices (limit " + MAX_GEOMETRY_VERTICES + ")");
                     }
-                    return Array.prototype.slice.call(parsed);
+                    return finiteTriples(parsed);
                 }
             } catch (err) { /* not a geometry */ }
             return null;
@@ -156,7 +169,8 @@ var PZ = PZ || {};
                         return rejectGeometry("the OBJ mesh has " + objCount +
                             " vertices (limit " + MAX_GEOMETRY_VERTICES + ")");
                     }
-                    return collected;
+                    var finiteCollected = finiteTriples(collected);
+                    if (finiteCollected) return finiteCollected;
                 }
             }
         } catch (err) { /* fall through to the minimal parser */ }
@@ -178,7 +192,7 @@ var PZ = PZ || {};
                     return rejectGeometry("the OBJ mesh has " + vCount +
                         " vertices (limit " + MAX_GEOMETRY_VERTICES + ")");
                 }
-                return verts;
+                return finiteTriples(verts);
             }
         } catch (err) { /* no vertices */ }
         return null;
