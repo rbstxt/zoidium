@@ -56,9 +56,37 @@ async function decodeWithWorker(scope, context, file, signal) {
   });
 }
 
+// Web Audio has no cancel token for decodeAudioData and a file read cannot be
+// interrupted, so stop waiting when the export is cancelled and let the late
+// result settle into an ignored handler.
+function abortable(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    Promise.resolve(promise).catch(() => {});
+    return Promise.reject(signal.reason);
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      fn(value);
+    };
+    const onAbort = () => finish(reject, signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve(promise).then(
+      (value) => finish(resolve, value),
+      (error) => finish(reject, error),
+    );
+  });
+}
+
 async function decodeAudio(scope, context, file, signal) {
   try {
-    const buffer = await context.decodeAudioData(await file.arrayBuffer());
+    if (signal?.aborted) throw signal.reason;
+    const bytes = await abortable(file.arrayBuffer(), signal);
+    const buffer = await abortable(context.decodeAudioData(bytes), signal);
     signal?.throwIfAborted();
     return buffer;
   } catch (error) {

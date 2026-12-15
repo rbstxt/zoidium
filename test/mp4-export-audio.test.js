@@ -86,6 +86,45 @@ test("native libav fallback decodes both channels and terminates its private wor
   assert.equal(terminated, 1);
 });
 
+test("cancelling a Web Audio decode rejects without waiting for the decoder", async () => {
+  const controller = new AbortController();
+  let rejectDecode;
+  const context = {
+    decodeAudioData() {
+      return new Promise((_resolve, reject) => { rejectDecode = reject; });
+    },
+  };
+  const pending = decodeAudio({}, context, {
+    async arrayBuffer() { return new ArrayBuffer(8); },
+  }, controller.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort();
+  const outcome = await Promise.race([
+    pending.then(() => "resolved", (error) => error?.name),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), 100)),
+  ]);
+  assert.equal(outcome, "AbortError");
+  rejectDecode(new Error("context closed"));
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test("cancelling while reading the audio file rejects without waiting for the read", async () => {
+  const controller = new AbortController();
+  let rejectRead;
+  const pending = decodeAudio({}, { decodeAudioData() { throw new Error("must not decode"); } }, {
+    arrayBuffer() { return new Promise((_resolve, reject) => { rejectRead = reject; }); },
+  }, controller.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort();
+  const outcome = await Promise.race([
+    pending.then(() => "resolved", (error) => error?.name),
+    new Promise((resolve) => setTimeout(() => resolve("pending"), 100)),
+  ]);
+  assert.equal(outcome, "AbortError");
+  rejectRead(new Error("file removed"));
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
 test("worker decoding stops on cancel and releases listeners", async () => {
   const controller = new AbortController();
   let terminated = 0;
