@@ -11,6 +11,7 @@ const debugLogSources = (() => {
   // unchanged.
   const parts = [
     "zoidium/debug-journal.js",
+    "zoidium/debug-crash-analysis.js",
     "zoidium/debug-crash.js",
     "zoidium/debug-log.js",
   ];

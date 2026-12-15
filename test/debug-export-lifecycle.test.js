@@ -142,7 +142,7 @@ function loadDebugLog(options = {}) {
   };
   context.window = context;
   vm.createContext(context);
-  for (const relative of ["zoidium/debug-journal.js", "zoidium/debug-crash.js", "zoidium/debug-log.js"]) {
+  for (const relative of ["zoidium/debug-journal.js", "zoidium/debug-crash-analysis.js", "zoidium/debug-crash.js", "zoidium/debug-log.js"]) {
     vm.runInContext(readSource(relative), context, { filename: relative });
   }
   return { api: context.ZOIDIUM_DEBUG_LOG, context, runTimers: timers.run };

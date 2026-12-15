@@ -19,6 +19,7 @@ function debugLogSources() {
   // the single entry file. The assertions below are unchanged either way.
   const candidates = [
     "zoidium/debug-journal.js",
+    "zoidium/debug-crash-analysis.js",
     "zoidium/debug-crash.js",
     "zoidium/debug-log.js",
   ];
