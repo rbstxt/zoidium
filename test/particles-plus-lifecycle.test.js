@@ -116,3 +116,91 @@ test("picker reflects an undone sprite selection", () => {
   assert.equal(picker.select.selectedIndex, -1);
   env.plugin.deactivate();
 });
+
+
+test("a failed sprite asset creation leaves no open property edit", () => {
+  const env = setup();
+  const project = env.project();
+  const property = project.particles[0].properties.texture;
+  property.definition = env.Particle.propertyDefinitions.texture;
+  property.set = function (value) { this.value = value; };
+  const history = {
+    operation: null,
+    startOperation() { this.operation = []; },
+    finishOperation() { this.operation = null; },
+    discardOperation() { this.operation = null; },
+  };
+  env.controls.editStart = function () { history.startOperation(); };
+  env.controls.editFinish = function (_property, discard) {
+    if (discard) history.discardOperation();
+    else history.finishOperation();
+  };
+  project.assets = {
+    createFromPreset() { throw new Error("asset creation failed"); },
+  };
+  env.activation.PZ.asset = { type: { IMAGE: 0 } };
+  env.plugin.activate(env.activation);
+  const [container] = env.controls.generateTextureInput(property);
+  const picker = env.pickers.at(-1);
+  picker.select.selectedIndex = property.definition.items.indexOf("square");
+  assert.throws(() => picker.select.onchange(), /asset creation failed/);
+  assert.equal(history.operation, null, "the failed pick must not leave an open history operation");
+  env.plugin.deactivate();
+});
+
+test("a detached texture property ignores a picker change", () => {
+  const env = setup();
+  const project = env.project();
+  const property = project.particles[0].properties.texture;
+  property.definition = env.Particle.propertyDefinitions.texture;
+  property.set = function (value) { this.value = value; };
+  env.controls.editStart = function () { throw new Error("a detached property must not start an edit"); };
+  env.activation.PZ.asset = { type: { IMAGE: 0 } };
+  env.plugin.activate(env.activation);
+  const [container] = env.controls.generateTextureInput(property);
+  const picker = env.pickers.at(-1);
+  picker.select.selectedIndex = property.definition.items.indexOf("square");
+  Object.defineProperty(property, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("detached property"); },
+  });
+  assert.doesNotThrow(() => picker.select.onchange());
+  env.plugin.deactivate();
+});
+
+test("a texture file picker detaching while it reads does not reject", async () => {
+  const env = setup();
+  const project = env.project();
+  const property = project.particles[0].properties.texture;
+  property.definition = env.Particle.propertyDefinitions.texture;
+  property.set = function (value) { this.value = value; };
+  let fileControl = null;
+  let resolveRead = null;
+  env.controls.generateTextureInput = function () {
+    const select = { onchange() {} };
+    const container = { pz_update() {}, querySelector: () => select };
+    fileControl = {
+      onchange() {
+        return new Promise((resolve) => {
+          resolveRead = () => { property.value = "/assets/textures/custom.png"; resolve(); };
+        });
+      },
+    };
+    const fileInput = {
+      querySelector: (selector) => (selector === 'input[type="file"]' ? fileControl : null),
+    };
+    return [container, fileInput];
+  };
+  env.plugin.activate(env.activation);
+  const [container] = env.controls.generateTextureInput(property);
+  assert.ok(fileControl);
+  const pending = fileControl.onchange.call(fileControl);
+  Object.defineProperty(property, "parentObject", {
+    configurable: true,
+    get() { throw new TypeError("detached property"); },
+  });
+  resolveRead();
+  await assert.doesNotReject(pending);
+  assert.ok(container);
+  env.plugin.deactivate();
+});

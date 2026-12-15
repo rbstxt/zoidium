@@ -46,6 +46,15 @@ const ParticlesPlus = (() => {
     }
   }
 
+  function getOwner(value) {
+    // The owning object link can be cut while an async picker is still open.
+    try {
+      return value?.parentObject || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
   function getTextureProperty(particle) {
     return particle?.properties?.texture || null;
   }
@@ -160,7 +169,7 @@ const ParticlesPlus = (() => {
       if (!particles.has(particle) || getProject(particle) !== project) untrackParticle(particle);
     }
     for (const property of state.watchedProperties.keys()) {
-      if (!particles.has(property.parentObject) || getProject(property) !== project) unwatchProperty(property);
+      if (!particles.has(getOwner(property)) || getProject(property) !== project) unwatchProperty(property);
     }
     restorePickers((patch) => getProject(patch.property) !== project);
   }
@@ -175,7 +184,7 @@ const ParticlesPlus = (() => {
       const result = typeof state.originalTextureChanged === 'function'
         ? state.originalTextureChanged.apply(this, arguments)
         : undefined;
-      syncParticle(this.parentObject);
+      syncParticle(getOwner(this));
       return result;
     };
     state.textureDefinition.changed = state.patchedTextureChanged;
@@ -242,19 +251,37 @@ const ParticlesPlus = (() => {
           this.selectedIndex = selectedIndex;
           return result;
         }
-        const project = property.parentProject;
+        const project = getProject(property);
         if (!project) return undefined;
-        state.PZ.ui.controls.editStart.call(this, property);
+        // Native CM3 creates the asset before it starts the property edit, so
+        // a failed asset creation never leaves an open history operation.
         const asset = project.assets.createFromPreset(
           state.PZ.asset.type.IMAGE,
           state.dataUrls.get(sprite),
         );
         lastPluginSprite = sprite;
         lastPluginValue = asset.key;
-        property._zoidiumParticlesPlusSprite = sprite;
-        property.set(asset.key);
-        state.PZ.ui.controls.editFinish.call(this, property);
-        trackParticle(property.parentObject, sprite);
+        let started = false;
+        try {
+          state.PZ.ui.controls.editStart.call(this, property);
+          started = true;
+          property._zoidiumParticlesPlusSprite = sprite;
+          property.set(asset.key);
+          state.PZ.ui.controls.editFinish.call(this, property);
+        } catch (error) {
+          if (started) {
+            try {
+              state.PZ.ui.controls.editFinish.call(this, property, true);
+            } catch (_cleanupError) {
+              // The property edit is already closed or could not be undone.
+            }
+          }
+          delete property._zoidiumParticlesPlusSprite;
+          lastPluginSprite = null;
+          lastPluginValue = null;
+          throw error;
+        }
+        trackParticle(getOwner(property), sprite);
         if (typeof container.pz_update === 'function') container.pz_update();
         selectPluginSprite(sprite);
         return undefined;
@@ -286,7 +313,7 @@ const ParticlesPlus = (() => {
             lastPluginSprite = null;
             lastPluginValue = null;
             delete property._zoidiumParticlesPlusSprite;
-            syncParticle(property.parentObject);
+            syncParticle(getOwner(property));
           }
         };
         fileControl.onchange = patchedFileOnchange;
