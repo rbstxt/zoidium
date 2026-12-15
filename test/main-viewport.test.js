@@ -332,3 +332,65 @@ test("a layer that cannot be drawn does not stay in the compositor", () => {
   compositor.compositeScene();
   assert.equal(compositor.scene.children.length, 0);
 });
+
+function contextHost() {
+  const canvas = new EventTarget(), listeners = new Set(), scheduled = [], removed = [];
+  const add = canvas.addEventListener.bind(canvas), remove = canvas.removeEventListener.bind(canvas);
+  canvas.addEventListener = (type, run) => { listeners.add(type); add(type, run); };
+  canvas.removeEventListener = (type, run) => { listeners.delete(type); remove(type, run); };
+  const gl = {
+    lost: false,
+    isContextLost() { return this.lost; },
+    createTexture() { return { lost: this.lost }; },
+    deleteTexture(texture) { removed.push(texture); },
+  };
+  for (const kind of ["Buffer", "Framebuffer", "Renderbuffer", "Program", "Shader"]) {
+    gl["create" + kind] = gl.createTexture; gl["delete" + kind] = gl.deleteTexture;
+  }
+  let rendered = 0;
+  class Viewport {
+    constructor() {
+      Object.assign(this, { enabled: true, widget2d: {}, widget3d: {}, compositor: {}, _renderFn() {},
+        renderer: { context: gl, domElement: canvas } });
+    }
+    render() { rendered += 1; }
+    unload() {}
+  }
+  const context = { PZ: { ui: { viewport: Viewport } }, requestAnimationFrame: run => scheduled.push(run), cancelAnimationFrame() {} };
+  vm.runInNewContext(fs.readFileSync(path.join(projectRoot, "plugins/core/main-viewport.js"), "utf8"), context);
+  return { gl, listeners, removed, scheduled, viewport: new context.PZ.ui.viewport(),
+    get rendered() { return rendered; },
+    lose() { gl.lost = true; canvas.dispatchEvent(new Event("webglcontextlost")); },
+    restore() { gl.lost = false; canvas.dispatchEvent(new Event("webglcontextrestored")); } };
+}
+
+test("a lost graphics context pauses drawing until it is restored", () => {
+  const h = contextHost();
+  h.viewport.render();
+  assert.equal(h.rendered, 1);
+  h.lose(); h.viewport.render();
+  assert.equal(h.rendered, 1);
+  assert.equal(h.viewport.enabled, true);
+  assert.deepEqual(h.scheduled, [h.viewport._renderFn], "the loop waits for the restored context");
+  h.restore(); h.viewport.render();
+  assert.equal(h.rendered, 2);
+  h.viewport.unload();
+  assert.equal(h.listeners.size, 0);
+});
+
+test("a restored graphics context never deletes the objects of the lost one", () => {
+  const h = contextHost(), { gl, removed } = h;
+  for (const kind of ["Texture", "Buffer", "Framebuffer", "Renderbuffer", "Program", "Shader"]) {
+    removed.length = 0; gl.lost = false;
+    const first = gl["create" + kind](), other = gl["create" + kind]();
+    if (kind === "Texture") { gl.deleteTexture(other); assert.deepEqual(removed, [other], "no change before a loss"); removed.length = 0; }
+    h.lose(); const during = gl["create" + kind](); h.restore();
+    const second = gl["create" + kind]();
+    for (const object of [first, during, second, null]) gl["delete" + kind](object);
+    assert.deepEqual(removed, [second], kind);
+    h.lose(); h.restore();
+    const third = gl["create" + kind]();
+    gl["delete" + kind](second); gl["delete" + kind](third);
+    assert.deepEqual(removed, [second, third], kind + " after another loss");
+  }
+});

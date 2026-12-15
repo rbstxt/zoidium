@@ -28,6 +28,36 @@
   var renderErrorNotified = false;
   var LOADING_RETRY_MS = 30000;
 
+  // r91 builds new caches when a lost context is restored, but the dispose
+  // listeners of the old ones stay on every texture, target and geometry. A
+  // later dispose() then deletes a handle of the lost context, which is an
+  // error in the restored one. From the first loss on, delete only what the
+  // current context created.
+  const GL_OBJECTS = ["Texture", "Buffer", "Framebuffer", "Renderbuffer", "Program", "Shader"];
+  function watchContext(renderer) {
+    const gl = renderer?.context, canvas = renderer?.domElement;
+    if (!gl?.isContextLost || !canvas?.addEventListener) return null;
+    let current = null;
+    function lost() {
+      const installed = current !== null;
+      current = new WeakSet();
+      if (installed) return;
+      for (const kind of GL_OBJECTS) {
+        const create = gl["create" + kind], remove = gl["delete" + kind];
+        gl["create" + kind] = function () {
+          const object = create.apply(this, arguments);
+          if (object && !this.isContextLost()) current.add(object);
+          return object;
+        };
+        gl["delete" + kind] = function (object) {
+          if (object && current.has(object)) remove.call(this, object);
+        };
+      }
+    }
+    canvas.addEventListener("webglcontextlost", lost);
+    return () => canvas.removeEventListener("webglcontextlost", lost);
+  }
+
   // Subclassing keeps `instanceof PZ.ui.viewport` (now this class) true and
   // preserves the prototype chain; upstream never `.call`s the constructor
   // and never checks statics, both verified against the staged runtime.
@@ -52,6 +82,7 @@
         }
       }
       this.__zoidiumShaderPrograms = globalThis.ZoidiumShaderPrograms?.install(renderer, globalThis.THREE?.REVISION);
+      this.__zoidiumUnwatchContext = watchContext(renderer);
       this.__zoidiumReleaseRenderState = () => {
         if (pairs.size) {
           for (const [sceneId, cameraId] of pairs.values()) {
@@ -86,6 +117,12 @@
       if (!this.widget2d || !this.widget3d || !this.renderer || !this.compositor) {
         this.enabled = false;
         if (this.animFrameReq) cancelAnimationFrame(this.animFrameReq);
+        return;
+      }
+      // Nothing can be drawn until the browser restores the context, and an
+      // effect must not keep what it reads back from a lost one.
+      if (this.renderer.context?.isContextLost?.()) {
+        this.animFrameReq = requestAnimationFrame(this._renderFn);
         return;
       }
       try {
@@ -162,6 +199,7 @@
     unload(...args) {
       globalThis.ZoidiumFrameCache?.release(this);
       this.__zoidiumStopRetry?.();
+      this.__zoidiumUnwatchContext?.();
       this.__zoidiumShaderPrograms?.dispose();
       this.editor?.onProjectChanged?.unwatch?.(this.__zoidiumProjectChanged);
       const index = instances.indexOf(this);
