@@ -209,3 +209,62 @@ test("Graph Editor 2 keys do not snap to hidden markers", () => {
   marker.zoidiumMarkerGroup = { name: "Beats", color: "#112233", hidden: true };
   assert.equal(snap(), 56);
 });
+
+test("the keyboard context menu uses the marker at the playhead or the selected markers", { skip }, () => {
+  const t = setup(), { view, track } = t.timeline();
+  const key = (pointerType = "") => { view.el.dispatch("contextmenu", { pointerType }); return t.menus.pop(); };
+  t.editor.playback.currentFrame = 45;
+  assert.equal(key(), undefined);
+  t.editor.playback.currentFrame = 30;
+  assert.equal(key("mouse"), undefined, "a mouse click beside the ruler keeps the native behavior");
+  key().find(item => item.label === "New group").action();
+  assert.deepEqual(names(t, [0, 30]), [null, "Group 1"]);
+  t.editor.playback.currentFrame = 45;
+  view.keyframes.selectKeyframe(track().children[2]); view.keyframes.selectKeyframe(track().children[3]);
+  key().find(item => item.label === "Group 1").action();
+  assert.deepEqual(names(t, [60, 90]), ["Group 1", "Group 1"]);
+});
+
+test("the group list keeps the keyboard focus on the control that was used", { skip }, () => {
+  const t = setup(), { PZ, doc, editor } = t;
+  const panel = { editor, options: { showPropertyControls: true, childFilter: () => true }, item_drag: { addElts() {} },
+    generateItemCommands() {}, selection: [], __proto__: PZ.ui.edit.prototype };
+  const parent = doc.createElement("ul"); parent.pz_paddingLevel = 0;
+  t.assign([30], "Beats"); t.assign([60], "Scenes");
+  const list = panel.generateListItem(parent, t.markers).querySelector(".zmg-list");
+  const focused = () => Array.from(list.children, line => line.children.indexOf(doc.activeElement));
+  list.children[1].children[2].focus(); list.children[1].children[2].onclick();
+  assert.deepEqual(focused(), [-1, 2]);
+  list.children[1].children[3].focus(); list.children[1].children[3].onclick();
+  assert.deepEqual(focused(), [3], "the last line takes the focus of a deleted line");
+});
+
+test("a composition switch shows the markers and groups of the open timeline", { skip }, () => {
+  const t = setup(), { PZ, editor } = t, { view, labels, row } = t.timeline();
+  t.project.project.sequence.clipLinks = new PZ.clipLinks(t.project.project.sequence);
+  editor.windows = []; editor.panel = view;
+  const engine = require("./precomp-fixtures.js").loadEngine(PZ); engine.install();
+  t.assign([30, 60], "Beats", "#112233"); t.update("Beats", { hidden: true });
+  const main = t.json();
+  let refreshed = 0; t.api.changed(t.markers).watch(() => refreshed++);
+  const comp = engine.newEmptyComp(editor, "Nested");
+  assert.equal(comp.ok, true, comp.message);
+  engine.openComp(editor, null);
+  const open = id => assert.equal(engine.openComp(editor, id).ok, true);
+  // Precomp+ starts a composition with a copy of the open sequence properties.
+  open(comp.id);
+  assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
+  assert.ok(view.markers.every(label => t.markers.keyframes.includes(label.pz_marker)), "the ruler follows the open keys");
+  assert.ok(refreshed > 0, "the group list in the properties panel refreshes too");
+  t.add(15); t.update("Beats", { hidden: false }); t.assign([15], "Nested beats");
+  assert.deepEqual([labels(), row()], [[0, 15, 30, 60, 90], [0, 15, 30, 60, 90]]);
+  open(null);
+  assert.equal(t.json(), main);
+  assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
+  editor.history.undo();
+  assert.deepEqual([labels(), row()], [[0, 15, 30, 60, 90], [0, 15, 30, 60, 90]]);
+  assert.deepEqual(Array.from(t.api.groups(t.markers), group => group.name), ["Nested beats", "Beats"]);
+  editor.history.redo();
+  assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
+  assert.equal(t.json(), main);
+});

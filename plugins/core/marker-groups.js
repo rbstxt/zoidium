@@ -35,7 +35,8 @@
     }
     const find = (property, name) => groups(property).find(value => value.name === name);
 
-    // Fires after a group edit, its undo, or its redo.
+    // Fires after a group edit, its undo, or its redo, and after Precomp+
+    // replaces the marker keys.
     function changed(property) {
       let observable = changes.get(property);
       if (!observable) changes.set(property, observable = new PZ.observable());

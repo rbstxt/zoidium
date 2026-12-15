@@ -69,6 +69,10 @@ function refreshTimeline(editor) {
       console.error("[Precomp+] timeline refresh failed:", error);
     }
   }
+  // The loader replaces the marker keys without a key event. Draw the markers
+  // and marker groups of the timeline that is open now.
+  const markers = editor.project.sequence.properties?.markers;
+  if (markers) PZ.zoidium?.markerGroups?.changed(markers).update();
   try {
     editor.project.ui.onChanged.update();
   } catch (error) {

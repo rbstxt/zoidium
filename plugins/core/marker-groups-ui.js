@@ -6,14 +6,14 @@
   if (!api || !timeline || !rows || !edit || !toolbar) return;
   const css = `
     .zmg-list { white-space:normal; margin-top:2px; }
-    .zmg-row { display:flex; align-items:center; gap:5px; width:200px; min-height:27px; }
+    .zmg-row { display:flex; align-items:center; gap:4px; width:158px; min-height:27px; }
     .zmg-row input[type=color] { flex:none; width:22px; height:20px; padding:0; border:1px solid var(--zui-border); background:none; }
     .zmg-row input[type=text] { flex:1; min-width:0; }
     .zmg-row[data-hidden=true] input[type=text] { color:var(--zui-text-muted); }
     .zmg-row .actionbutton { flex:none; width:20px; height:20px; }
     .zmg-row .actionbutton > * { width:16px; height:16px; fill:var(--zui-text); pointer-events:none; }
     .zmg-row[data-hidden=true] .zmg-visible > * { fill:var(--zui-text-faint); }
-    .zmg-hint { width:200px; color:var(--zui-text-muted); font-size:var(--zui-font-size-small); }
+    .zmg-hint { width:158px; color:var(--zui-text-muted); font-size:var(--zui-font-size-small); }
   `;
   function ensureStyle(doc) {
     if (doc.getElementById("zoidium-marker-groups-style")) return;
@@ -56,6 +56,9 @@
   function refreshRow(panel, property) {
     for (const track of Array.from(panel.container.getElementsByClassName("kftrack"))) {
       if (track.pz_object !== property) continue;
+      for (const element of Array.from(track.children)) {
+        if (element.pz_object && !property.keyframes.includes(element.pz_object)) panel.removeKeyframe(track, element.pz_object);
+      }
       for (const marker of property.keyframes) {
         const element = elementOf(track, marker);
         if (api.isHidden(marker)) panel.removeKeyframe(track, marker);
@@ -177,12 +180,29 @@
     event.preventDefault(); event.stopPropagation();
     global.ZoidiumUI.openMenu({ x: event.clientX, y: event.clientY, ...options });
   }
+  // The keyboard context menu has no pointer position. Use the marker at the
+  // playhead, or the selected markers.
+  function keyboardMenu(view, event) {
+    if (event.pointerType !== "") return;
+    const property = markersOf(view.editor);
+    if (!property) return;
+    const at = property.getKeyframe(view.editor.playback.currentFrame - property.frameOffset);
+    const selected = Array.from(view.keyframes.container.querySelectorAll(".kfobject.selected"))
+      .find(element => element.parentElement.pz_object === property)?.pz_object;
+    const marker = at && !api.isHidden(at) ? at : selected, items = menuItems(view, marker);
+    if (!items.length) return;
+    const rect = view.timerule.getBoundingClientRect();
+    const x = marker ? view.frameToPx(marker.frame) - view.scrollBar.scrollLeft : 0;
+    showMenu(event, { owner: view.timerule, focusReturn: event.target, items,
+      x: rect.left + Math.max(0, Math.min(x, rect.width)), y: rect.bottom });
+  }
   wrap(timeline, "create", original => function () {
     const result = original.apply(this, arguments);
     this.timerule.addEventListener("contextmenu", event => {
       const items = menuItems(this, labelAt(this, event.clientX));
       if (items.length) showMenu(event, { owner: this.timerule, focusReturn: this.el, items });
     });
+    this.el.addEventListener("contextmenu", event => keyboardMenu(this, event));
     return result;
   });
   wrap(rows, "create", original => function () {
@@ -220,6 +240,9 @@
   }
   function renderList(view, row, property, el) {
     const doc = row.ownerDocument, groups = api.groups(property), { editor } = view;
+    // A keyboard user stays on the control that made the change.
+    const line = Array.from(el.children).findIndex(child => child.contains(doc.activeElement));
+    const control = line < 0 ? -1 : Array.from(el.children[line].children).indexOf(doc.activeElement);
     el.replaceChildren();
     for (const group of groups) {
       const line = doc.createElement("div"), color = doc.createElement("input"), name = doc.createElement("input");
@@ -253,6 +276,7 @@
       hint.textContent = "Right-click a marker on the timeline to group it."; el.append(hint);
     }
     if (el.parentElement !== row.children[1]) row.children[1].append(el);
+    if (control >= 0) el.children[Math.min(line, groups.length - 1)]?.children[control]?.focus({ preventScroll: true });
   }
   wrap(edit, "generateListItem", original => function (parent, object) {
     const row = original.apply(this, arguments);

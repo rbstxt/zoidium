@@ -25,6 +25,7 @@ function fakeDocument() {
     appendChild(child) { child.remove(); return super.appendChild(child); }
     insertBefore(child, before) { child.remove(); return super.insertBefore(child, before); }
     append(...nodes) { for (const node of nodes) this.appendChild(node); }
+    focus() { doc.activeElement = this; }
     setAttributeNS(namespace, key, value) { this.setAttribute(key, value); }
     get nextElementSibling() { const all = this.parentElement?.children || []; return all[all.indexOf(this) + 1] || null; }
     get innerText() { return this._text; }

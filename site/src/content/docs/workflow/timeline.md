@@ -62,6 +62,8 @@ Put related markers in a named, colored group to hide the markers that you do no
 
 You can also right-click a marker's diamond on the **Markers** keyframe row. If you select several diamonds first, the choice applies to all of them.
 
+To open the same menu from the keyboard, move the focus to the timeline and press the context menu key or **Shift+F10**. The menu applies to the marker at the playhead. If the playhead is not on a marker, the menu applies to the selected diamonds.
+
 ### Rename, recolor, hide, or delete a group
 
 Open **Sequence** and find **Markers**. Each group has one line below the marker controls.
