@@ -13,6 +13,7 @@ const test = require("node:test");
 const projectRoot = path.resolve(__dirname, "..");
 const suiteDir = path.join(projectRoot, "plugins/trapcode-suite");
 const { expandSuiteFiles } = require("./trapcode-env");
+const { sample } = require("./helpers/full-tests.js");
 const FPS = 30;
 
 function interpolate(keys, frame) {
@@ -269,8 +270,13 @@ test("checkpoint reuse matches cold integration at sub-step and checkpoint bound
   // Quarter-frame steps at 30 fps are 1/120 s, which straddles the 1/60 s sub-step grid.
   const times = [];
   for (let f = 0; f <= 120; f += 0.25) times.push(f);
+  // The warm system takes every step. A cold run per step is slow, so compare
+  // each 13th step, which meets every quarter, and one run of adjacent steps.
+  // Particles are born all the time, so each frame holds every checkpoint age.
+  const compared = new Set(sample(times, (f, step) => step % 13 === 0 || (f >= 60 && f <= 62)));
   for (const f of times) {
     const hot = snapshot(warm.simulateFrame(f));
+    if (!compared.has(f)) continue;
     const cold = busySystem(PZ);
     assert.deepStrictEqual(snapshot(cold.simulateFrame(f)), hot, `frame ${f}`);
   }

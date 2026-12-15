@@ -286,11 +286,8 @@ function oracle() {
   const start = source.indexOf("function capContours(");
   const end = source.indexOf("\nfunction pieceColor(", start);
   const module = { exports: {} };
-  vm.runInNewContext(source.slice(0, start) + legacyCapContours + source.slice(end), {
-    module, ZoidiumPluginApis: global.ZoidiumPluginApis,
-    Float32Array, Float64Array, Uint16Array, Uint32Array, Uint8Array,
-    require: id => require("../plugins/scene-plus/" + id.replace("./", "")),
-  });
+  vm.compileFunction(source.slice(0, start) + legacyCapContours + source.slice(end), ["module", "require"])(
+    module, id => require("../plugins/scene-plus/" + id.replace("./", "")));
   return module.exports;
 }
 

@@ -41,11 +41,8 @@ function legacyFracture() {
   const start = source.indexOf("function cutLoops(");
   const end = source.indexOf("\nfunction pointInTriangle2", start);
   const module = { exports: {} };
-  vm.runInNewContext(source.slice(0, start) + legacyWelding + source.slice(end), {
-    module, ZoidiumPluginApis: global.ZoidiumPluginApis,
-    Float32Array, Float64Array, Uint16Array, Uint32Array, Uint8Array,
-    require: id => require("../plugins/scene-plus/" + id.replace("./", "")),
-  });
+  vm.compileFunction(source.slice(0, start) + legacyWelding + source.slice(end), ["module", "require"])(
+    module, id => require("../plugins/scene-plus/" + id.replace("./", "")));
   return module.exports;
 }
 

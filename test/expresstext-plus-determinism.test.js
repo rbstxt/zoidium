@@ -7,6 +7,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { T, props, keyedProps } = require("./expresstext-plus-helpers.js");
+const { sample } = require("./helpers/full-tests.js");
 
 const LIST = { order: [0, 1, 2, 3, 4, 5], total: 6 };
 const BASES = [
@@ -165,7 +166,10 @@ for (const mode of [0, 1, 2]) {
   test(`frame 90 matches after any evaluation order with delay mode ${mode}`, () => {
     const stack = [animatedPlain(), animatedNoise(), animatedTurbulence(), timeFormula(), delayLayer(mode), echoRepeater()];
     const direct = snapshot(stack, 90);
-    for (let frame = 0; frame <= 120; frame += 1) snapshot(stack, frame);
+    // Play every frame next to frame 90, and every seventh frame elsewhere.
+    const played = sample(Array.from({ length: 121 }, (_, frame) => frame),
+      frame => frame % 7 === 0 || Math.abs(frame - 90) <= 3);
+    for (const frame of played) snapshot(stack, frame);
     assert.deepEqual(snapshot(stack, 90), direct, "sequential scrub preserves frame 90");
     snapshot(stack, 120);
     snapshot(stack, 30);
