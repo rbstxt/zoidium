@@ -4,10 +4,10 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { createActions } = require("../plugins/asset-manager/assets-actions.js");
 
-function setup(precomp = null) {
+function setup(precomp = null, overrides = {}) {
   const calls = [], notices = [];
   const registry = { capabilities: () => ({ reload: true, locate: true, exportFile: true }),
-    reload() {}, locate() {}, replace() {}, exportFile() {}, removeUnused() {}, removeItems() {} };
+    reload() {}, locate() {}, replace() {}, exportFile() {}, removeUnused() {}, removeItems() {}, ...overrides };
   const editor = {};
   const actions = createActions({
     document: {}, registry: () => registry, notify: (detail) => notices.push(detail), confirm: async () => true,
@@ -48,4 +48,15 @@ test("composition items open, rename, duplicate and delete through Precomp+", ()
   const used = actions.list({ ...item, usages: [{ revealable: true }] });
   assert.deepEqual(ids(used, true), ["open", "reveal", "rename", "duplicate", "delete"]);
   assert.equal(used.find((command) => command.id === "delete").enabled, false, "Precomp+ refuses to delete a used composition");
+});
+
+test("Consolidate All Footage reports skipped closed-composition uses even when zero duplicates merge", async () => {
+  const { actions, notices } = setup(null, {
+    consolidate: async () => ({ ok: true, consolidated: 0, groups: [], skipped: [{ id: "dup", compId: "c1" }] }),
+  });
+  await actions.consolidateCommand().run();
+  assert.deepEqual(notices, [{
+    title: "0 duplicates consolidated",
+    message: "1 duplicate use stays in closed compositions.",
+  }]);
 });

@@ -255,7 +255,9 @@ function createActions(session) {
             ? (result.groups || []).slice(0, 3).map((group) => group.merged.map((entry) => entry.name).join(", ") +
                 " → " + group.keep.name).join("; ") + ". Undo restores them." +
               (skipped.length ? " " + model.plural(skipped.length, "use stays", "uses stay") + " in closed compositions." : "")
-            : "No items share the same file.",
+            : (skipped.length
+              ? model.plural(skipped.length, "duplicate use stays", "duplicate uses stay") + " in closed compositions."
+              : "No items share the same file."),
         });
       }),
     };
