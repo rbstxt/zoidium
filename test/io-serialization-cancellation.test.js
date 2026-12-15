@@ -218,3 +218,74 @@ test("Cancel of a running native encoder also cancels queued requests and releas
   assert.deepEqual(results.map((result) => result.state), ["pending", "pending"]);
   assert.equal(io.state().running, null);
 });
+
+// Models PZ.export: Back unloads it, and a frame that fails unloads it too.
+function imageExport() {
+  return { unloads: 0, unload() { this.unloads += 1; } };
+}
+
+test("Cancel of an image that never settles lets the next image, render and save run", { timeout: 2000 }, async () => {
+  const io = createIoSerializer({});
+  const started = [];
+  const image = io.wrapImageEncode((exporter) => {
+    started.push(exporter);
+    // CM3's encoder never hears back from a frame whose export was unloaded.
+    return started.length === 1 ? new Promise(() => {}) : new Blob(["image"]);
+  });
+  const cancelled = imageExport();
+  const first = watchResult(image(cancelled));
+  await flush();
+  assert.equal(started.length, 1);
+  const save = io.wrapTar(() => archiveBlob())();
+  cancelled.unload();
+  assert.equal(cancelled.unloads, 1);
+  assert.equal((await save).size, 3);
+  assert.equal((await image(imageExport())).size, 5);
+  assert.equal((await io.wrapEncode(videoBlob)()).size, 5);
+  assert.equal(first.state, "pending", "the closed page gets no result");
+});
+
+test("Cancel of a waiting image prevents its render", { timeout: 2000 }, async () => {
+  const io = createIoSerializer({});
+  const archive = deferred();
+  const save = io.wrapTar(() => archive.promise)();
+  let renders = 0;
+  const exporter = imageExport();
+  const result = watchResult(io.wrapImageEncode(() => { renders += 1; return new Blob(["image"]); })(exporter));
+  await flush();
+  exporter.unload();
+  archive.resolve(archiveBlob());
+  await save;
+  await flush();
+  await flush();
+  assert.equal(renders, 0);
+  assert.equal(result.state, "pending");
+  assert.equal(io.state().running, null);
+});
+
+test("an image file that is ready after Cancel does not reach the closed page", { timeout: 2000 }, async () => {
+  const io = createIoSerializer({});
+  const file = deferred();
+  const exporter = imageExport();
+  const result = watchResult(io.wrapImageEncode(() => file.promise)(exporter));
+  await flush();
+  exporter.unload();
+  file.resolve(new Blob(["image"]));
+  await flush();
+  await flush();
+  assert.equal(result.state, "pending");
+  assert.equal(io.state().running, null);
+});
+
+test("a failed image frame still reports its error after it unloads the export", { timeout: 2000 }, async () => {
+  const io = createIoSerializer({});
+  const exporter = imageExport();
+  const image = io.wrapImageEncode(async (target) => {
+    await null;
+    target.unload();
+    await null;
+    throw new Error("Video decode failed.");
+  });
+  await assert.rejects(image(exporter), /Video decode failed/);
+  assert.equal(io.state().running, null);
+});

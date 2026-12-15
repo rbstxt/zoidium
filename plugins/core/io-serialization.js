@@ -644,9 +644,29 @@
       const wrapped = function zoidiumSerializedImageEncode() {
         const receiver = this;
         const args = Array.prototype.slice.call(arguments);
+        const exporter = args[0];
+        let unloaded = false;
+        let running = null;
+        // Back unloads the export, and its pending frame then never settles.
+        // Give up the queue slot, or every later export and project save
+        // waits for this image. A failed frame also unloads the export, so
+        // let its error arrive first.
+        if (exporter && typeof exporter.unload === "function") {
+          const unload = exporter.unload;
+          exporter.unload = function () {
+            unloaded = true;
+            setTimeout(() => running && running.cancel(), 0);
+            return unload.apply(this, arguments);
+          };
+        }
         return enqueue(
           "image",
-          () => original.apply(receiver, args),
+          async function (holder) {
+            if (unloaded) return CANCELLED;
+            running = holder;
+            const blob = await original.apply(receiver, args);
+            return unloaded ? CANCELLED : blob;
+          },
           { crossTab: false },
         );
       };
