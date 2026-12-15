@@ -26,6 +26,8 @@ function loadParts(PZ) {
         return {
             data: require("./optflares-window-data.js")(),
             thumbs: require("./optflares-thumbs.js")(PZ),
+            createStack: require("./optflares-window-stack.js"),
+            createBrowser: require("./optflares-window-browser.js"),
         };
     }
     throw new Error("Optical Flares window needs its bundled sources.");
@@ -50,14 +52,7 @@ module.exports = function installWindow(PZ) {
 
         var pending = new Map();
         var selected = 0;
-        var addType = 0;
         var suspended = 0;
-        var checker = winData.loadPreviewBg() === "checker";
-        var favs = winData.loadFavs();
-        var browserTab = "flare";
-        var lensMode = "basic";
-        var presetCategory = "Cinematic";
-        var presetFavOnly = false;
 
         var stackScope = new winData.Scope();
         var elementScope = new winData.Scope();
@@ -65,6 +60,40 @@ module.exports = function installWindow(PZ) {
         var staticScope = new winData.Scope();
         var view = {};
         var customView = null;
+
+        var stack = parts.createStack({
+            root: root, edit: edit, editContext: editContext, group: group,
+            renderStack: renderStack, PZ: PZ, winData: winData, Element: Element,
+            ops: ops, types: types, record: record,
+            getSelected: function () { return selected; },
+            setSelected: function (value) { selected = value; },
+            getSuspended: function () { return suspended; },
+            setSuspended: function (value) { suspended = value; },
+        });
+        var browser = parts.createBrowser({
+            PZ: PZ, ctl: ctl, winData: winData, thumbs: thumbs, root: root,
+            view: view, types: types, typeOptions: typeOptions,
+            makeElement: makeElement, makeButton: makeButton,
+            read: read, safeType: safeType, selectedElement: stack.selectedElement,
+            applyPreset: stack.applyPreset, applyRecords: stack.applyRecords,
+            addElementOfType: stack.addElementOfType,
+            addCustomElement: stack.addCustomElement,
+            duplicateElement: stack.duplicateElement, removeElement: stack.removeElement,
+            moveElement: stack.moveElement, resetAll: stack.resetAll,
+            renderStack: renderStack,
+        });
+        var selectedElement = stack.selectedElement;
+        var moveTo = stack.moveTo;
+        var mutate = stack.mutate;
+        var removeElement = stack.removeElement;
+        var resetGroup = stack.resetGroup;
+        var resetSelectedElement = stack.resetSelectedElement;
+        var changeType = stack.changeType;
+        var checkerClass = browser.checkerClass;
+        var refreshElementsTab = browser.refreshElementsTab;
+        var browserSection = browser.browserSection;
+        var elementsSection = browser.elementsSection;
+        var resetRow = browser.resetRow;
 
         function frameOf(prop) {
             var frame = editor.playback ? Math.round(editor.playback.currentFrame) : 0;
@@ -282,159 +311,6 @@ module.exports = function installWindow(PZ) {
             });
         }
 
-        /* ---------------- stack operations ---------------- */
-
-        function insertAt(index, data) {
-            edit.createObject.call(editContext, {
-                newParentAddress: root.stack.getAddress(),
-                newIdx: index,
-                baseType: root.stack.type,
-                subType: data.type,
-                data: data,
-            });
-        }
-
-        function removeAt(index) {
-            edit.deleteObject.call(editContext, {
-                oldParentAddress: root.stack.getAddress(),
-                oldIdx: index,
-            });
-        }
-
-        function moveTo(from, to) {
-            var address = root.stack.getAddress();
-            edit.moveObject.call(editContext, {
-                oldParentAddress: address,
-                oldIdx: from,
-                newParentAddress: address,
-                newIdx: to,
-            });
-        }
-
-        // Runs one or more stack edits as a single undo step, then refreshes
-        // the window once.
-        function mutate(fn) {
-            suspended += 1;
-            try {
-                group(fn);
-            } finally {
-                suspended -= 1;
-            }
-            renderStack();
-        }
-
-        function selectedElement() {
-            return selected >= 0 && selected < root.stack.length ? root.stack[selected] : null;
-        }
-
-        function addElement() {
-            addElementOfType(addType);
-        }
-
-        function addElementOfType(type) {
-            mutate(function () {
-                insertAt(root.stack.length, winData.copy(Element.create(type)));
-                selected = root.stack.length - 1;
-            });
-        }
-
-        function addCustomElement(slot) {
-            mutate(function () {
-                var data = winData.copy(Element.create(0));
-                if (data.properties && data.properties.lensTexture) {
-                    data.properties.lensTexture.textureImage = slot + 7;
-                }
-                insertAt(root.stack.length, data);
-                selected = root.stack.length - 1;
-            });
-        }
-
-        function duplicateElement() {
-            var element = selectedElement();
-            if (!element) return;
-            mutate(function () {
-                insertAt(selected + 1, winData.copy(element));
-                selected += 1;
-            });
-        }
-
-        function removeElement() {
-            if (!selectedElement()) return;
-            mutate(function () {
-                removeAt(selected);
-                selected = Math.max(0, Math.min(selected, root.stack.length - 1));
-            });
-        }
-
-        function moveElement(delta) {
-            var target = selected + delta;
-            if (!selectedElement() || target < 0 || target >= root.stack.length) return;
-            mutate(function () {
-                moveTo(selected, target);
-                selected = target;
-            });
-        }
-
-        function applyRecords(records) {
-            mutate(function () {
-                for (var i = root.stack.length - 1; i >= 0; i--) removeAt(i);
-                records.forEach(function (data, index) {
-                    insertAt(index, data);
-                });
-                selected = 0;
-            });
-        }
-
-        function applyPreset(key) {
-            applyRecords(PZ.opticalflares.presetData(key));
-        }
-
-        // Restores the default stack and every root property group in one
-        // undo step.
-        function resetAll() {
-            mutate(function () {
-                ops.resetAll(root.properties.flareSetup);
-                ops.resetAll(root.properties.positioning);
-                ops.resetAll(root.properties.motionBlur);
-                ops.resetAll(root.properties.global);
-                for (var i = root.stack.length - 1; i >= 0; i--) removeAt(i);
-                PZ.opticalflares.presetData("default").forEach(function (data, index) {
-                    insertAt(index, data);
-                });
-                selected = 0;
-            });
-        }
-
-        function resetGroup(list) {
-            if (!list) return;
-            group(function () { ops.resetAll(list); });
-            renderStack();
-        }
-
-        function resetSelectedElement() {
-            var element = selectedElement();
-            if (!element) return;
-            group(function () {
-                ops.resetAll(element.properties.element);
-                ops.resetAll(element.properties.globalParams);
-                ops.resetAll(element.properties.matteBox);
-                ops.resetAll(element.properties.lensTexture);
-            });
-            renderStack();
-        }
-
-        function changeType(element, index) {
-            var old = element.type;
-            if (old === index) return;
-            var nameProp = element.properties.name;
-            var oldName = nameProp.get();
-            var typeProp = element.properties.element.elementType;
-            group(function () {
-                record(typeProp, index, old);
-                if (oldName === types[old].name) record(nameProp, types[index].name, oldName);
-            });
-        }
-
         /* ---------------- rendering ---------------- */
 
         function typeOptions() {
@@ -448,12 +324,6 @@ module.exports = function installWindow(PZ) {
         function subtitleFor(name) {
             var text = String(name || "");
             return text === winData.TITLE ? "" : text;
-        }
-
-        function checkerClass(canvas) {
-            if (!canvas || !canvas.classList) return;
-            if (typeof canvas.classList.toggle !== "function") return;
-            canvas.classList.toggle("of-checker", checker);
         }
 
         function paintThumb(canvas, element) {
@@ -650,243 +520,6 @@ module.exports = function installWindow(PZ) {
             renderItems();
             renderSelected();
             refreshElementsTab();
-        }
-
-        /* ---------------- browser ---------------- */
-
-        function makeTile(name, type, tint, onClick) {
-            var tile = makeElement("div", "of-tile");
-            tile.title = name;
-            var canvas = makeElement("canvas");
-            canvas.width = 160;
-            canvas.height = 56;
-            checkerClass(canvas);
-            thumbs.drawThumb(canvas, type, tint);
-            tile.appendChild(canvas);
-            var row = makeElement("div", "of-tile-row");
-            row.appendChild(makeElement("span", "of-tile-name", name));
-            tile.appendChild(row);
-            tile.onclick = function () { onClick(); };
-            return tile;
-        }
-
-        function browserGrid() {
-            var grid = makeElement("div", "of-grid");
-            return grid;
-        }
-
-        function renderFlareTab(panel) {
-            if (!panel) return;
-            panel.textContent = "";
-            var grid = browserGrid();
-            PZ.opticalflares.PRESETS.forEach(function (preset) {
-                var thumbType = preset.key === "sparkle" ? 7 : preset.key === "scifi" ? 9
-                    : preset.key === "anamorphic" ? 3 : 0;
-                grid.appendChild(makeTile(preset.name, thumbType, [1, 1, 1], function () {
-                    applyPreset(preset.key);
-                }));
-            });
-            panel.appendChild(grid);
-            panel.appendChild(ctl.buttonRow([{
-                title: "Reset All",
-                hint: "Restores the default stack and every flare setting. Undo restores the previous state.",
-                onClick: resetAll,
-            }]).element);
-            view.panels.flare = panel;
-        }
-
-        function selectedElementType() {
-            var element = selectedElement();
-            return element ? safeType(element) : -1;
-        }
-
-        function renderElementsTab() {
-            var panel = view.panels.elements;
-            if (!panel) return;
-            panel.textContent = "";
-            var sub = makeElement("div", "of-sub");
-            var basicButton = makeButton("Basic", "of-mini" + (lensMode === "basic" ? " on" : ""), "Show the element types", function () {
-                lensMode = "basic";
-                renderElementsTab();
-            });
-            var customButton = makeButton("Custom", "of-mini" + (lensMode === "custom" ? " on" : ""), "Show the custom layers", function () {
-                lensMode = "custom";
-                renderElementsTab();
-            });
-            sub.appendChild(basicButton);
-            sub.appendChild(customButton);
-            panel.appendChild(sub);
-            var grid = browserGrid();
-            if (lensMode === "basic") {
-                var activeType = selectedElementType();
-                types.forEach(function (type, index) {
-                    var tile = makeTile(type.name, index, type.color, function () {
-                        addElementOfType(index);
-                    });
-                    if (index === activeType && tile.classList) tile.classList.add("active");
-                    grid.appendChild(tile);
-                });
-            } else {
-                var layers = root.properties.positioning.customLayers;
-                ["layer1", "layer2", "layer3"].forEach(function (key, slot) {
-                    var layer = layers && layers[key];
-                    var asset = layer ? read(layer) : null;
-                    var tile = makeTile(
-                        asset ? "Custom Layer " + (slot + 1) : "Custom " + (slot + 1) + " (empty)",
-                        0,
-                        [1, 1, 1],
-                        function () {
-                            if (!asset) return;
-                            addCustomElement(slot);
-                        }
-                    );
-                    grid.appendChild(tile);
-                });
-                var hint = makeElement("div", "of-hint",
-                    "Assign Custom Layers in the Custom Layers section, then use them as a Lens Texture.");
-                panel.appendChild(grid);
-                panel.appendChild(hint);
-                return;
-            }
-            panel.appendChild(grid);
-        }
-
-        function refreshElementsTab() {
-            if (view.panels && view.panels.elements) renderElementsTab();
-        }
-
-        function renderPresetsTab(panel) {
-            if (!panel) return;
-            panel.textContent = "";
-            var category = ctl.select({
-                label: "Presets",
-                value: presetCategory,
-                options: ["Cinematic", "Rainbow (8)", "Gold (8)"].map(function (name) {
-                    return { value: name.replace(/ \(8\)$/, ""), label: name };
-                }),
-                onChange: function (v) {
-                    presetCategory = v;
-                    renderPresetsTab(view.panels.presets);
-                },
-            });
-            panel.appendChild(category.element);
-            var favOnly = ctl.checkbox({
-                label: "Favorites only",
-                value: presetFavOnly,
-                onChange: function (v) {
-                    presetFavOnly = Boolean(v);
-                    renderPresetsTab(view.panels.presets);
-                },
-            });
-            panel.appendChild(favOnly.element);
-            var grid = browserGrid();
-            var names = thumbs.variantNames(presetCategory);
-            var shown = 0;
-            names.forEach(function (name, idx) {
-                var favKey = presetCategory + ":" + name;
-                if (presetFavOnly && !favs[favKey]) return;
-                shown += 1;
-                var tile = makeTile((favs[favKey] ? "* " : "") + name,
-                    thumbs.variantThumbType(presetCategory, idx), thumbs.variantTint(presetCategory, idx), function () {
-                        applyRecords(thumbs.variantRecords(presetCategory, idx));
-                    });
-                var row = tile.children && tile.children[tile.children.length - 1];
-                var favButton = makeButton(favs[favKey] ? "Unfav" : "Fav",
-                    "of-mini" + (favs[favKey] ? " on" : ""), "Toggle favorite", function () {
-                        if (favs[favKey]) delete favs[favKey];
-                        else favs[favKey] = true;
-                        winData.saveFavs(favs);
-                        renderPresetsTab(view.panels.presets);
-                    });
-                if (row) row.appendChild(favButton);
-                else tile.appendChild(favButton);
-                grid.appendChild(tile);
-            });
-            panel.appendChild(grid);
-            var count = presetCategory === "Cinematic" ? "8 cinematic presets - Afterglow to Flash In The Darkness"
-                : presetCategory === "Rainbow" ? "8 rainbow flares presets"
-                : "8 gold flares presets";
-            panel.appendChild(makeElement("div", "of-section-label",
-                shown === names.length ? count : shown + " of " + names.length + " favorites"));
-            view.panels.presets = panel;
-        }
-
-        function browserSection(section) {
-            var bgRow = makeElement("div", "of-sub");
-            var bgSelect = ctl.select({
-                label: "Preview bg",
-                value: checker ? "checker" : "black",
-                options: [
-                    { value: "black", label: "Black" },
-                    { value: "checker", label: "Checker" },
-                ],
-                onChange: function (v) {
-                    checker = v === "checker";
-                    winData.savePreviewBg(checker ? "checker" : "black");
-                    renderStack();
-                    if (view.panels.flare) renderFlareTab(view.panels.flare);
-                    refreshElementsTab();
-                    if (view.panels.presets) renderPresetsTab(view.panels.presets);
-                },
-            });
-            bgRow.appendChild(bgSelect.element);
-            section.body.appendChild(bgRow);
-            view.panels = {};
-            section.body.appendChild(ctl.tabs({
-                value: browserTab,
-                tabs: [
-                    {
-                        id: "flare",
-                        title: "Flare",
-                        render: function (panel) { renderFlareTab(panel); },
-                    },
-                    {
-                        id: "elements",
-                        title: "Elements",
-                        render: function (panel) {
-                            view.panels.elements = panel;
-                            renderElementsTab();
-                        },
-                    },
-                    {
-                        id: "presets",
-                        title: "Presets",
-                        render: function (panel) { renderPresetsTab(panel); },
-                    },
-                ],
-                onChange: function (id) { browserTab = id; },
-            }).element);
-        }
-
-        function elementsSection(section) {
-            var addSelect = ctl.select({
-                label: "Add type",
-                value: String(addType),
-                options: typeOptions(),
-                onChange: function (v) { addType = Number(v); },
-            });
-            view.stackList = makeElement("div", "of-stack");
-            view.emptyNote = makeElement("div", "of-hint", "No elements. Add one or apply a preset.");
-            section.body.appendChild(addSelect.element);
-            section.body.appendChild(view.stackList);
-            section.body.appendChild(view.emptyNote);
-            section.body.appendChild(ctl.buttonRow([
-                { title: "Add", variant: "primary", onClick: addElement },
-                { title: "Duplicate", onClick: duplicateElement },
-                { title: "Remove", variant: "danger", onClick: removeElement },
-            ]).element);
-            section.body.appendChild(ctl.buttonRow([
-                { title: "Move Up", onClick: function () { moveElement(-1); } },
-                { title: "Move Down", onClick: function () { moveElement(1); } },
-            ]).element);
-        }
-
-        function resetRow(section, title, hint, onReset) {
-            section.body.appendChild(ctl.buttonRow([{
-                title: title,
-                hint: hint,
-                onClick: onReset,
-            }]).element);
         }
 
         if (!winData.windowIds.has(root)) winData.windowIds.set(root, ++winData.windowSerial);

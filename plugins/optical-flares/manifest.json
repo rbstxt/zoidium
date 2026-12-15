@@ -95,6 +95,16 @@
       "source": "./plugins/optical-flares/optflares-window.js?v=23"
     },
     {
+      "id": "optical-flares-window-stack",
+      "type": "text",
+      "source": "./plugins/optical-flares/optflares-window-stack.js?v=23"
+    },
+    {
+      "id": "optical-flares-window-browser",
+      "type": "text",
+      "source": "./plugins/optical-flares/optflares-window-browser.js?v=23"
+    },
+    {
       "id": "optical-flares-world",
       "type": "text",
       "source": "./plugins/optical-flares/optflares-world.js?v=23"
