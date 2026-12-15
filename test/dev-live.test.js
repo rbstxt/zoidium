@@ -250,6 +250,33 @@ test("live bundles see source edits without a restart", async (t) => {
   assert.ok(!after.includes("__demo = 1"), "expected the old bytes to be gone");
 });
 
+test("live bundles rebuild again when a source changes while a build runs", async (t) => {
+  const root = makeTempRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  writeDemoPlugin(root);
+  const real = require("../tools/build-plugin-bundles");
+  let editDuringBuild = true;
+  const builder = {
+    projectRoot: root,
+    async buildAllInMemory(buildRoot) {
+      const built = await real.buildAllInMemory(buildRoot);
+      if (editDuringBuild) {
+        editDuringBuild = false;
+        // The edit lands after the builder read the old source.
+        const file = writeFile(root, "plugins/demo/demo.js", "globalThis.__demo = 22;\n");
+        const later = new Date(Date.now() + 5000);
+        fs.utimesSync(file, later, later);
+      }
+      return built;
+    },
+  };
+  const bundles = createLiveBundles({ root, builder, onLog: () => {} });
+  const first = await bundles.getFile("plugins/demo/bundle.json");
+  assert.ok(first && first.includes("__demo = 1"), "the first build saw the old source");
+  const next = await bundles.getFile("plugins/demo/bundle.json");
+  assert.ok(next && next.includes("__demo = 22"), "the edit made during the build is picked up by the next request");
+});
+
 test("live bundles see added manifest modules and keep serving on failure", async (t) => {
   const root = makeTempRoot();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

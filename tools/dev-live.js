@@ -355,8 +355,11 @@ function createLiveBundles(options = {}) {
     rebuildPromise = (async () => {
       const started = Date.now();
       try {
+        // Take the signature before building: an edit made while the build
+        // runs then differs from it, so the next request rebuilds again.
+        const before = await withFsRetry(() => computeSignature());
         const built = await withFsRetry(() => builder.buildAllInMemory(root));
-        signature = computeSignature();
+        signature = before;
         state = { files: built.files, registry: built.registry, error: null, builtAt: Date.now(), builtCount: built.files.size };
         onLog(`live bundles rebuilt (${built.files.size} files in ${Date.now() - started}ms)`);
       } catch (error) {
