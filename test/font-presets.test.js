@@ -126,13 +126,28 @@ function flattenCommandsToPolygons(commands, yNegated, scale) {
   }).filter(polygon => polygon.length > 2);
 }
 
+// Start of the smallest rotation of a cyclic sequence, in linear time.
+function leastRotation(values) {
+  const n = values.length;
+  let i = 0, j = 1, k = 0;
+  while (i < n && j < n && k < n) {
+    const a = values[(i + k) % n], b = values[(j + k) % n];
+    if (a === b) { k += 1; continue; }
+    if (a > b) i += k + 1; else j += k + 1;
+    if (i === j) j += 1;
+    k = 0;
+  }
+  return Math.min(i, j);
+}
+
+// One key for every start point and both directions of a contour.
 function polygonKey(polygon) {
   const rounded = polygon.map(([x, y]) => `${Math.round(x / 0.02)},${Math.round(y / 0.02)}`);
-  const rotations = [];
-  for (let s = 0; s < rounded.length; s += 1) rotations.push(rounded.slice(s).concat(rounded.slice(0, s)));
-  const reversed = rounded.slice().reverse();
-  for (let s = 0; s < reversed.length; s += 1) rotations.push(reversed.slice(s).concat(reversed.slice(0, s)));
-  return rotations.map(points => points.join("|")).sort()[0];
+  const keys = [rounded, rounded.slice().reverse()].map(points => {
+    const start = leastRotation(points);
+    return points.slice(start).concat(points.slice(0, start)).join("|");
+  });
+  return keys[0] < keys[1] ? keys[0] : keys[1];
 }
 
 function polygonsEqual(left, right) {
@@ -155,10 +170,16 @@ function selfCrossArea(polygon) {
   const quad = (a, b, c, d) => Math.abs(a[0] * b[1] + b[0] * c[1] + c[0] * d[1] + d[0] * a[1]
     - b[0] * a[1] - c[0] * b[1] - d[0] * c[1] - a[0] * d[1]) / 2;
   let worst = 0;
-  for (let i = 0; i < polygon.length; i += 1) {
-    const a = polygon[i], b = polygon[(i + 1) % polygon.length];
-    for (let j = i + 1; j < polygon.length; j += 1) {
+  // Segments that cross share an x range, so a sweep over x finds every pair.
+  const ends = polygon.map((p, i) => {
+    const q = polygon[(i + 1) % polygon.length];
+    return { i, min: Math.min(p[0], q[0]), max: Math.max(p[0], q[0]) };
+  }).sort((left, right) => left.min - right.min);
+  for (let s = 0; s < ends.length; s += 1) {
+    for (let r = s + 1; r < ends.length && ends[r].min <= ends[s].max; r += 1) {
+      const i = Math.min(ends[s].i, ends[r].i), j = Math.max(ends[s].i, ends[r].i);
       if (j === (i + 1) % polygon.length || i === (j + 1) % polygon.length) continue;
+      const a = polygon[i], b = polygon[(i + 1) % polygon.length];
       const c = polygon[j], d = polygon[(j + 1) % polygon.length];
       if (same(a, c) || same(a, d) || same(b, c) || same(b, d)) continue;
       const abc = cross(a, b, c), abd = cross(a, b, d), cda = cross(c, d, a), cdb = cross(c, d, b);
