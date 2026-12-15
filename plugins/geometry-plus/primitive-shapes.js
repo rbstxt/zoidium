@@ -111,7 +111,8 @@ function createPrimitiveClasses(scope) {
       const cornerSegments = integerValue(
         this.properties.cornerSegments.get(frame),
         6,
-        1
+        1,
+        32
       );
       const bevelLimit = Math.min(width, height, depth) / 2;
       const bevel = Math.min(
@@ -121,7 +122,8 @@ function createPrimitiveClasses(scope) {
       const bevelSegments = integerValue(
         this.properties.bevelSegments.get(frame),
         2,
-        0
+        0,
+        8
       );
       const halfWidth = width / 2;
       const halfHeight = height / 2;
@@ -231,10 +233,7 @@ function createPrimitiveClasses(scope) {
     generateGeometry(frame) {
       const shape = integerValue(this.properties.shape.get(frame), 0, 0);
       const radius = Math.max(0.1, numberValue(this.properties.radius.get(frame), 12));
-      const detail = Math.min(
-        5,
-        integerValue(this.properties.detail.get(frame), 0, 0)
-      );
+      const detail = integerValue(this.properties.detail.get(frame), 0, 0, 5);
       const constructors = [
         THREE.TetrahedronGeometry,
         THREE.OctahedronGeometry,
@@ -318,7 +317,7 @@ function createPrimitiveClasses(scope) {
         numberValue(this.properties.bottomRadius.get(frame), 16)
       );
       const height = Math.max(0.1, numberValue(this.properties.height.get(frame), 32));
-      const segments = integerValue(this.properties.segments.get(frame), 24, 3);
+      const segments = integerValue(this.properties.segments.get(frame), 24, 3, 64);
       const openEnded = integerValue(this.properties.endCaps.get(frame), 0, 0) !== 0;
       const geometry = new THREE.CylinderGeometry(
         topRadius,
@@ -389,11 +388,12 @@ function createPrimitiveClasses(scope) {
     generateGeometry(frame) {
       const radius = Math.max(0.1, numberValue(this.properties.radius.get(frame), 8));
       const height = Math.max(0.1, numberValue(this.properties.height.get(frame), 32));
-      const capSegments = integerValue(this.properties.segments.get(frame), 8, 2);
+      const capSegments = integerValue(this.properties.segments.get(frame), 8, 2, 32);
       const radialSegments = integerValue(
         this.properties.radialSegments.get(frame),
         16,
-        3
+        3,
+        64
       );
       const halfStraight = Math.max(0, height / 2 - radius);
       const profile = [{ radius: 0, y: -halfStraight - radius }];
@@ -494,7 +494,8 @@ function createPrimitiveClasses(scope) {
       const radialSegments = integerValue(
         this.properties.radialSegments.get(frame),
         24,
-        3
+        3,
+        64
       );
       const capped = integerValue(this.properties.endCaps.get(frame), 0, 0) === 0;
       const geometry = createHollowCylinderGeometry(
@@ -591,7 +592,7 @@ function createPrimitiveClasses(scope) {
     }
 
     generateGeometry(frame) {
-      const teeth = integerValue(this.properties.teeth.get(frame), 12, 3);
+      const teeth = integerValue(this.properties.teeth.get(frame), 12, 3, 64);
       const outerRadius = Math.max(
         0.1,
         numberValue(this.properties.outerRadius.get(frame), 16)
@@ -635,7 +636,8 @@ function createPrimitiveClasses(scope) {
       const bevelSegments = integerValue(
         this.properties.bevelSegments.get(frame),
         2,
-        0
+        0,
+        8
       );
       const bevel = Math.min(
         Math.max(0, numberValue(this.properties.bevelSize.get(frame), 0.3)),
@@ -732,7 +734,7 @@ function createPrimitiveClasses(scope) {
     generateGeometry(frame) {
       const radius = Math.max(0.1, numberValue(this.properties.radius.get(frame), 14));
       const height = Math.max(0.1, numberValue(this.properties.height.get(frame), 32));
-      const turns = Math.max(0.25, numberValue(this.properties.turns.get(frame), 3));
+      const turns = Math.min(32, Math.max(0.25, numberValue(this.properties.turns.get(frame), 3)));
       const tubeRadius = Math.max(
         0.05,
         numberValue(this.properties.tubeRadius.get(frame), 2)
@@ -740,12 +742,14 @@ function createPrimitiveClasses(scope) {
       const pathSegments = integerValue(
         this.properties.pathSegments.get(frame),
         64,
-        8
+        8,
+        256
       );
       const radialSegments = integerValue(
         this.properties.radialSegments.get(frame),
         8,
-        3
+        3,
+        32
       );
       const geometry = createHelixGeometry(
         radius,

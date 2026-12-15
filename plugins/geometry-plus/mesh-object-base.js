@@ -5,7 +5,7 @@
 // (transform properties, material ownership, geometry refresh) that every
 // Geometry+ shape extends.
 
-const { integerValue, markGeometryDirty } = require("./geometry-helpers.js");
+const { integerValue, markGeometryDirty, vectorValue } = require("./geometry-helpers.js");
 
 function numericProperty(PZ, definition) {
   return PZ.property.create({
@@ -99,15 +99,30 @@ function createMeshObjectBase(PZ, THREE) {
     }
 
     unload() {
-      if (this.threeObj && this.threeObj.geometry) {
-        this.threeObj.geometry.dispose();
-        this.threeObj.geometry = null;
+      let failure = null;
+      try {
+        if (this.threeObj && this.threeObj.geometry) {
+          try {
+            this.threeObj.geometry.dispose();
+          } finally {
+            this.threeObj.geometry = null;
+          }
+        }
+      } catch (error) {
+        failure = error;
       }
       // The released mesh must be rebuildable: a later update (for example
       // after an undo restores the layer) has to generate geometry again.
       this.geometryNeedsUpdate = true;
       this._geometrySignature = undefined;
-      if (this.material) this.material.unload();
+      if (this.material) {
+        try {
+          this.material.unload();
+        } catch (error) {
+          if (!failure) failure = error;
+        }
+      }
+      if (failure) throw failure;
     }
 
     update(frame) {
@@ -122,13 +137,14 @@ function createMeshObjectBase(PZ, THREE) {
         this._geometrySignature = geometrySignature;
         this.geometryNeedsUpdate = false;
       }
-      const position = this.properties.position.get(currentFrame);
-      const rotation = this.properties.rotation.get(currentFrame);
-      const scale = this.properties.scale.get(currentFrame);
+      const position = vectorValue(this.properties.position.get(currentFrame), [0, 0, 0]);
+      const rotation = vectorValue(this.properties.rotation.get(currentFrame), [0, 0, 0]);
+      const scale = vectorValue(this.properties.scale.get(currentFrame), [1, 1, 1]);
       this.threeObj.position.set(position[0], position[1], position[2]);
       this.threeObj.rotation.set(rotation[0], rotation[1], rotation[2]);
       this.threeObj.scale.set(scale[0], scale[1], scale[2]);
-      this.threeObj.rotation.order = this.properties.eulerOrder.get(currentFrame);
+      const order = this.properties.eulerOrder.get(currentFrame);
+      this.threeObj.rotation.order = typeof order === "string" ? order : "XYZ";
       if (this.material) this.material.update(currentFrame);
     }
 

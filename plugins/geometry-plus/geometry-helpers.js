@@ -4,9 +4,15 @@
 // and dependency-free; every other Geometry+ file builds on these.
 
 const markGeometryDirty = function () {
-  if (this.parentObject) {
-    this.parentObject.geometryNeedsUpdate = true;
-    this.parentObject._geometrySignature = undefined;
+  let object = null;
+  try {
+    object = this?.parentObject || null;
+  } catch (_error) {
+    object = null;
+  }
+  if (object) {
+    object.geometryNeedsUpdate = true;
+    object._geometrySignature = undefined;
   }
 };
 
@@ -24,8 +30,11 @@ function vectorValue(value, fallback) {
   ];
 }
 
-function integerValue(value, fallback, minimum) {
-  return Math.max(minimum, Math.round(numberValue(value, fallback)));
+function integerValue(value, fallback, minimum, maximum) {
+  const result = Math.max(minimum, Math.round(numberValue(value, fallback)));
+  return typeof maximum === "number" && Number.isFinite(maximum)
+    ? Math.min(result, maximum)
+    : result;
 }
 module.exports = {
   markGeometryDirty,

@@ -390,12 +390,7 @@ module.exports = {
         for (let index = 1; index <= count; index++) {
           const entry = this.properties["point" + index];
           if (!entry) break;
-          const value = entry.get(frame);
-          points.push([
-            numberValue(value[0], 0),
-            numberValue(value[1], 0),
-            numberValue(value[2], 0),
-          ]);
+          points.push(vectorValue(entry.get(frame), [0, 0, 0]));
         }
         if (points.length < 2) return new THREE.Geometry();
 
@@ -413,12 +408,14 @@ module.exports = {
         const pathSegments = integerValue(
           this.properties.pathSegments.get(frame),
           16,
-          1
+          1,
+          256
         );
         const radialSegments = integerValue(
           this.properties.radialSegments.get(frame),
           8,
-          3
+          3,
+          32
         );
         const thickness = Math.max(0, numberValue(this.properties.thickness.get(frame), 2));
         const tubeRadius = Math.max(thickness / 2, 1e-4);
@@ -458,72 +455,76 @@ module.exports = {
       }
     }
 
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/rounded-box",
-        schemaVersion: 1,
-        name: "Rounded Box",
-        factory: () => new RoundedBoxObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/polyhedron",
-        schemaVersion: 1,
-        name: "Polyhedron",
-        factory: () => new PolyhedronObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/cone",
-        schemaVersion: 1,
-        name: "Cone",
-        factory: () => new ConeObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/capsule",
-        schemaVersion: 1,
-        name: "Capsule",
-        factory: () => new CapsuleObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/tube",
-        schemaVersion: 1,
-        name: "Tube",
-        factory: () => new TubeObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/gear",
-        schemaVersion: 1,
-        name: "Gear",
-        factory: () => new GearObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/helix",
-        schemaVersion: 1,
-        name: "Helix",
-        factory: () => new HelixObject(),
-      })
-    );
-    unregister.push(
-      object3d.registerClass({
-        type: "zoidium:geometry-plus/spline",
-        schemaVersion: 1,
-        name: "Spline",
-        factory: () => new SplineObject(),
-      })
-    );
-
     this._zoidiumUnregister = unregister;
+    try {
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/rounded-box",
+          schemaVersion: 1,
+          name: "Rounded Box",
+          factory: () => new RoundedBoxObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/polyhedron",
+          schemaVersion: 1,
+          name: "Polyhedron",
+          factory: () => new PolyhedronObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/cone",
+          schemaVersion: 1,
+          name: "Cone",
+          factory: () => new ConeObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/capsule",
+          schemaVersion: 1,
+          name: "Capsule",
+          factory: () => new CapsuleObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/tube",
+          schemaVersion: 1,
+          name: "Tube",
+          factory: () => new TubeObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/gear",
+          schemaVersion: 1,
+          name: "Gear",
+          factory: () => new GearObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/helix",
+          schemaVersion: 1,
+          name: "Helix",
+          factory: () => new HelixObject(),
+        })
+      );
+      unregister.push(
+        object3d.registerClass({
+          type: "zoidium:geometry-plus/spline",
+          schemaVersion: 1,
+          name: "Spline",
+          factory: () => new SplineObject(),
+        })
+      );
+    } catch (error) {
+      this.deactivate();
+      throw error;
+    }
   },
 
   deactivate() {

@@ -27,7 +27,7 @@ function cross3(a, b) {
 
 function normalize3(value, fallback) {
   const length = Math.hypot(value[0], value[1], value[2]);
-  if (!(length > 1e-9)) return fallback.slice();
+  if (!(length > 1e-9) || !Number.isFinite(length)) return fallback.slice();
   return [value[0] / length, value[1] / length, value[2] / length];
 }
 
@@ -61,10 +61,13 @@ function premultipliedRed(color) {
 function sampleThicknessGradient(stops, position) {
   if (!Array.isArray(stops) || stops.length === 0) return 1;
   const parsed = stops
-    .map((stop) => ({
-      position: Math.min(1, Math.max(0, numberValue(stop.position, 0))),
-      color: parseRgbaColor(stop.color),
-    }))
+    .map((stop) => {
+      const entry = stop && typeof stop === "object" ? stop : {};
+      return {
+        position: Math.min(1, Math.max(0, numberValue(entry.position, 0))),
+        color: parseRgbaColor(entry.color),
+      };
+    })
     .sort((a, b) => a.position - b.position);
   const amount = Math.min(1, Math.max(0, numberValue(position, 0)));
   const first = parsed[0];
