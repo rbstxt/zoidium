@@ -143,6 +143,21 @@ float coverage = zText(Title, vUv);
 gl_FragColor = vec4(vec3(coverage), coverage);
 ```
 
+## Feedback
+
+Feedback supplies the output of this shader at the frame before. The colors are
+premultiplied. See [Read the previous output of a shader](https://github.com/rbstxt/zoidium/blob/dev/docs/shader-feedback.md).
+
+```glsl
+uniform sampler2D tDiffuse;
+uniform sampler2D Previous;
+varying vec2 vUvScaled;
+// Inside main():
+vec4 color = texture2D(tDiffuse, vUvScaled);
+vec4 trail = max(texture2D(Previous, vUvScaled) * 0.95 - 1.0 / 255.0, 0.0);
+gl_FragColor = trail * (1.0 - color.a) + color;
+```
+
 ## Path
 
 A Path property references a layer mask or a Shape+ path and binds four uniforms.

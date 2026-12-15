@@ -137,6 +137,20 @@ float coverage = zText(Title, vUv);
 gl_FragColor = vec4(vec3(coverage), coverage);
 ```
 
+## Feedback
+
+Feedback は、このシェーダーが 1 フレーム前に出力した画像を提供します。色は乗算済みアルファです。詳細は[シェーダーの直前の出力を読み取る](https://github.com/rbstxt/zoidium/blob/dev/docs/ja/shader-feedback.md)を参照してください。
+
+```glsl
+uniform sampler2D tDiffuse;
+uniform sampler2D Previous;
+varying vec2 vUvScaled;
+// Inside main():
+vec4 color = texture2D(tDiffuse, vUvScaled);
+vec4 trail = max(texture2D(Previous, vUvScaled) * 0.95 - 1.0 / 255.0, 0.0);
+gl_FragColor = trail * (1.0 - color.a) + color;
+```
+
 ## Path
 
 Path プロパティはレイヤーマスクまたは Shape+ パスを参照し、4 つの uniform をバインドします。

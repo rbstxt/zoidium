@@ -1,6 +1,7 @@
 # Shader properties
 
-See [Read a layer at another time](shader-time-samples.md) for Time sample properties.
+See [Read a layer at another time](shader-time-samples.md) for Time sample properties
+and [Read the previous output of a shader](shader-feedback.md) for Feedback properties.
 
 Shader+ adds editors to native Custom Shader properties. Add an effect, open
 Shader properties, click +, then choose a kind under ZOIDIUM. Right-click a
