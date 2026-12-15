@@ -8,7 +8,8 @@
  *   host chrome title, maximize and close; body toolbar has Presets and Blocks
  *   presets      the preset list, then a PALETTE list with gradient swatches
  *                when the target has colors the palettes can set
- *   center card  transport row with the frame counter, the block tiles, and
+ *   center card  transport row with the frame counter, the block tiles with
+ *                a sketch of their current values, and
  *                the systems strip (target pills and "+ Add ..." buttons)
  *   parameters   CM3's own property rows for the selected block, so keyframe
  *                stopwatches, expressions, scrubbing and undo work as in the
@@ -62,10 +63,11 @@ var PZ = PZ || {};
         ".tc-transport button{width:auto;padding:4px 12px;border:1px solid var(--zui-border);border-radius:2px;}",
         ".tc-transport svg{width:14px;height:14px;fill:currentColor;}",
         ".tc-time{margin-left:auto;color:var(--zui-value);font-variant-numeric:tabular-nums;}",
-        ".tc-strip{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));grid-auto-rows:minmax(96px,1fr);align-content:stretch;gap:8px;padding:10px 12px;overflow-y:auto;}",
+        ".tc-strip{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));grid-auto-rows:minmax(84px,124px);align-content:start;gap:8px;padding:10px 12px;overflow-y:auto;}",
         ".tc-block{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-height:0;background:var(--zui-bg-title);border:1px solid var(--zui-border);border-radius:2px;cursor:pointer;color:var(--zui-text);font-size:var(--zui-font-size-small);padding:6px;text-align:center;box-sizing:border-box;}",
         ".tc-block:hover{background:var(--zui-hover);}",
         ".tc-block .tc-thumb{flex:1 1 auto;min-height:0;width:100%;margin-bottom:6px;background:var(--zui-bg-input);}",
+        ".tc-block .tc-thumb canvas{display:block;width:100%;height:100%;object-fit:contain;}",
         ".tc-block.active{border-color:var(--zui-accent);color:var(--zui-value);}",
         ".tc-systems{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--zui-bg-title);border-top:1px solid var(--zui-border);}",
         ".tc-system{padding:6px 14px;background:var(--zui-bg);border:1px solid var(--zui-border);border-radius:2px;cursor:pointer;color:var(--zui-text);white-space:nowrap;}",
@@ -231,6 +233,7 @@ var PZ = PZ || {};
         this.block = null;
         this.list = [];
         this.labels = [];
+        this.tiles = [];
         this.view = null;
         this.timer = 0;
         this.win = null;
@@ -281,6 +284,7 @@ var PZ = PZ || {};
         if (changed) this.refreshAll();
         if (!this.nodes) return;
         this.nodes.time.textContent = frameText(frame());
+        this.drawTiles();
     };
 
     Session.prototype.refreshAll = function () {
@@ -368,21 +372,38 @@ var PZ = PZ || {};
         var self = this;
         var host = this.nodes.strip;
         host.textContent = "";
+        this.tiles = [];
         var blocks = (this.config.blocks ? this.config.blocks(this.target) : []) || [];
         if (!blocks.some(function (block) { return block.key === self.block; })) {
             this.block = blocks.length ? blocks[0].key : null;
         }
         blocks.forEach(function (block) {
             var tile = el("div", "tc-block");
-            tile.appendChild(el("div", "tc-thumb"));
+            var thumb = tile.appendChild(el("div", "tc-thumb"));
+            var sketch = T.designerTiles && T.designerTiles.create(block.key);
+            if (sketch) {
+                thumb.appendChild(sketch.canvas);
+                self.tiles.push(sketch);
+            }
             tile.appendChild(el("span", "", block.name));
             tile.classList.toggle("active", block.key === self.block);
             tile.onclick = function () {
                 self.block = block.key;
-                self.renderBlocks();
+                Array.from(host.children).forEach(function (other) { other.classList.toggle("active", other === tile); });
                 self.refreshParams();
             };
             host.appendChild(tile);
+        });
+        this.drawTiles();
+    };
+
+    // Each tile draws again only when its values or the theme colors changed.
+    Session.prototype.drawTiles = function () {
+        if (!this.tiles.length || !this.target) return;
+        var self = this, colors = T.designerTiles.colors(this.nodes.strip);
+        this.tiles.forEach(function (tile) {
+            var group = self.config.groupFor ? self.config.groupFor(self.target, tile.key) : self.target.properties[tile.key];
+            tile.update(group, frame(), colors);
         });
     };
 

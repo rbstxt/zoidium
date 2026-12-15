@@ -22,6 +22,7 @@ const SOURCE_ORDER = [
   "trapcode-color.js",
   "trapcode-shading.js",
   "trapcode-expressions.js",
+  "designer-tiles.js",
   "designer.js",
   "particular-spin.js",
   "particular-sim.js",

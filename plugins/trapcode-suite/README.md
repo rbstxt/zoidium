@@ -204,6 +204,7 @@ bottom, every file extending what earlier files defined):
 - `trapcode-color.js` — color/gradient/curve helpers and designer palettes.
 - `trapcode-shading.js` — per-particle shading from scene lights.
 - `trapcode-expressions.js` — the wiggle expression upgrade.
+- `designer-tiles.js` — sketches in the designer block tiles.
 - `designer.js` — floating designer windows (owned by another area).
 - `particular-sim.js` — deterministic CPU simulation core (shared through
   `T.particularSim`).
