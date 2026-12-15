@@ -195,3 +195,19 @@ test("setPhase is reflected in later records and the session", () => {
   const events = loaded.api.getSnapshot().events;
   assert.equal(events.at(-1).phase, "ready");
 });
+
+test("redaction covers quoted JSON keys, escaped Windows paths and Linux home folders", () => {
+  const { redact } = require("../zoidium/debug-journal.js");
+  const cases = [
+    ['{"password":"hunter2","token":"abc123"}', ["hunter2", "abc123"]],
+    ['{"api_key": "k-999", "accessToken":"zz"}', ["k-999", "zz"]],
+    ["C:\\\\Users\\\\bob\\\\project.pz", ["bob"]],
+    ["/home/alice/projects/a.pz and file:///home/carol/b.pz", ["alice", "carol"]],
+  ];
+  for (const [input, secrets] of cases) {
+    const output = redact(input);
+    for (const secret of secrets) assert.ok(!output.includes(secret), `${secret} leaks from ${input}: ${output}`);
+    assert.match(output, /\[redacted\]/);
+  }
+  assert.equal(redact("C:\\Users\\bob\\x"), "C:\\Users\\[redacted]\\x", "single-backslash paths are unchanged");
+});

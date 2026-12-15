@@ -60,7 +60,8 @@
       "$1[redacted]",
     ],
     [
-      /((?:token|csrf|password|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      // The key may be quoted, as in JSON: "password":"hunter2".
+      /((?:token|csrf|password|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
       "$1[redacted]",
     ],
     [
@@ -70,7 +71,11 @@
     [/(file:\/\/\/Users\/)[^/]+/gi, "$1[redacted]"],
     [/(\/Users\/)[^/]+/g, "$1[redacted]"],
     [/(file:\/\/\/[A-Za-z]:\/Users\/)[^/]+/gi, "$1[redacted]"],
+    // Windows paths inside JSON or escaped strings double each backslash.
+    [/(\\\\Users\\\\)[^\\]+/gi, "$1[redacted]"],
     [/(\\Users\\)[^\\]+/gi, "$1[redacted]"],
+    // Linux desktop builds keep projects and the app under /home/<user>.
+    [/(\/home\/)[^/\s]+/g, "$1[redacted]"],
   ];
 
   function text(value, fallback = "") {
