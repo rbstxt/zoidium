@@ -34,7 +34,7 @@
         mounted.setFooter([{ title: "Cancel", onClick: function () { mounted.close(); } }, { title: "Rename", variant: "primary", onClick: value }]);
       },
     });
-    if (win) { field.focus(); field.select(); }
+    if (win && field) { field.focus(); field.select(); }
   }
   state.open = function () {
     var existing = global.ZoidiumUI.getWindow("zoidium:theme-editor");

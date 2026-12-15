@@ -24,7 +24,7 @@ function setup() {
   } };
   vm.runInNewContext(fs.readFileSync("zoidium/theme-editor.js", "utf8"), { window: view });
   const win = state.open();
-  return { win, windows, calls, events, state };
+  return { win, windows, calls, events, state, view };
 }
 
 test("theme rename and color fields leave composition untouched", () => {
@@ -62,4 +62,26 @@ test("theme windows remove global listeners on every close", () => {
     opened.cleanup(); assert.equal(events.size, 0);
     assert.equal((opened.element.listeners.keydown || []).length, 0);
   }
+});
+
+test("opening Rename while its dialog exists reveals it without a crash", () => {
+  const { win, windows, view } = setup();
+  const original = view.ZoidiumUI.openWindow;
+  const open = new Map();
+  view.ZoidiumUI.openWindow = options => {
+    if (open.has(options.id)) {
+      const existing = open.get(options.id);
+      existing.reveal();
+      return existing;
+    }
+    const opened = original(options);
+    opened.reveal = () => { opened.revealed = true; };
+    open.set(options.id, opened);
+    return opened;
+  };
+  const toolbar = win.body.querySelector(".zoidium-theme-toolbar");
+  const rename = toolbar.children.find(node => node.textContent === "Rename");
+  assert.doesNotThrow(() => rename.click());
+  assert.doesNotThrow(() => rename.click());
+  assert.equal(windows[1].revealed, true);
 });
