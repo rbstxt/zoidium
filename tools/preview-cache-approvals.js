@@ -34,8 +34,9 @@ function fingerprint(directory = root) {
       !/(^|\/)(bundle\.json|registry\.json|README[^/]*|LICENSE[^/]*)$/i.test(file))
     .sort();
   for (const file of files) hash.update(file + "\0").update(fs.readFileSync(path.join(directory, file))).update("\0");
-  for (const file of ["tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js", "tools/preview-cache-render-fixtures.js",
-    "tools/preview-cache-approvals.js", "test/fixtures/shape-text/RobotoFlex-subset.ttf"]) {
+  for (const file of ["tools/preview-cache-oracle.js", "tools/preview-cache-oracle-fixtures.js",
+    "tools/preview-cache-fixture-cases.js", "tools/preview-cache-fixture-driver.js", "tools/preview-cache-fixture-compare.js",
+    "tools/preview-cache-render-fixtures.js", "tools/preview-cache-approvals.js", "test/fixtures/shape-text/RobotoFlex-subset.ttf"]) {
     hash.update(file + "\0").update(fs.readFileSync(path.join(directory, file))).update("\0");
   }
   const config = fs.readFileSync(path.join(directory, "zoidium/runtime-config.js"), "utf8")
