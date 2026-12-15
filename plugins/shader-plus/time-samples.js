@@ -5,7 +5,9 @@ const propertiesOf = effect => Array.from(effect.customProperties || []).filter(
 function readSamples(effect, frame) {
   const properties = propertiesOf(effect);
   if (properties.length > MAX_TIME_SAMPLES) throw new Error("Shader+ supports at most four Time sample properties per effect");
-  const rate = Number(effect.parentProject?.sequence?.properties?.rate?.get?.(frame) || 30);
+  let rate = 30;
+  try { rate = Number(effect.parentProject?.sequence?.properties?.rate?.get?.(frame) || 30); }
+  catch (_detached) { /* Detached effects use the default frame rate. */ }
   return properties.map(property => {
     const value = Number(property.get(frame));
     const offset = property.definition.zoidiumShader.units === "seconds" ? value * rate : value;

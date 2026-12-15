@@ -117,6 +117,15 @@ test("seconds offsets evaluate the sequence rate at the requested frame", () => 
   assert.equal(readSamples(fx, 15)[0].offset, 7.5);
   assert.deepEqual(frames, [5, 15]);
 });
+test("detached time sample requests use the default rate", () => {
+  const definition = KINDS.timeSample.create(); definition.zoidiumShader.units = "seconds";
+  const fx = { customProperties: [{ definition, properties: { name: { get: () => "Past" } }, get: () => 1 }],
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    fixPropertyName: name => name };
+  const samples = readSamples(fx, 5);
+  assert.equal(samples[0].offset, 30);
+});
+
 test("saved time samples reopen with keys and metadata, with an older-build compile guard", needsCache, async () => {
   const h = setup();
   try {

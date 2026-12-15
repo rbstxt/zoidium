@@ -43,3 +43,19 @@ test("checkbox display writes one native 0/1 edit and reads fractional values wi
   input.checked = false; input.onchange(); assert.equal(value, 0); assert.equal(starts, 2); assert.equal(finishes, 2);
   p.animated = true; p.expression = {}; const locked = controls.get("shader-plus/checkbox")(p); assert.equal(locked.children[0].disabled, true);
 });
+
+test("a Shader+ text row still updates after its effect is detached", () => {
+  const { document } = require("./property-groups-ui-harness");
+  const controls = new Map(), doc = document();
+  const PZ = { property: { type: new Proxy({}, { get: (_target, key) => String(key) }) },
+    asset: { font: { preset: ["bebas"] } }, ui: { controls: {} } };
+  installControls({ PZ, doc, register: (id, type, create) => controls.set(id, create), editor: () => null });
+  const property = {
+    definition: {}, getAddress: () => [0], frameOffset: 0,
+    get: () => JSON.stringify({ font: "font-key", text: "Hello" }),
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  };
+  let box;
+  assert.doesNotThrow(() => { box = controls.get("shader-plus/text")(property); });
+  assert.doesNotThrow(() => box.pz_update());
+});

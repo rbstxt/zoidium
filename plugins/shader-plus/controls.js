@@ -130,7 +130,11 @@ function installControls({ PZ, doc, register, editor }) {
       fontButton.pz_value = index >= 0 ? index : presets.length;
       fontButton.pz_update();
       sprite.hidden = index < 0;
-      const asset = !match && value.font ? property.parentProject?.assets.list[value.font] : null;
+      let asset = null;
+      if (!match && value.font) {
+        try { asset = property.parentProject?.assets?.list?.[value.font] || null; }
+        catch (_detached) { asset = null; }
+      }
       fontName.hidden = index >= 0;
       if (index >= 0) fontName.textContent = "";
       else if (asset) fontName.textContent = asset.filename || value.font;
