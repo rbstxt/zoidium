@@ -22,6 +22,11 @@ function parseCliArgs(argumentsList) {
     refresh: false,
     setup: false,
   };
+  const value = (argument, prefix) => {
+    const parsed = argument.slice(prefix.length);
+    if (!parsed) throw new Error(`Missing value for ${prefix.slice(0, -1)}`);
+    return parsed;
+  };
   for (const argument of argumentsList) {
     if (argument === "--") continue;
     if (argument === "--help" || argument === "-h") options.help = true;
@@ -30,13 +35,13 @@ function parseCliArgs(argumentsList) {
     else if (argument === "--refresh") options.refresh = true;
     else if (argument === "--setup") options.setup = true;
     else if (argument === "--allow-insecure-source") options.allowInsecureSource = true;
-    else if (argument.startsWith("--from-snapshot=")) options.snapshot = argument.slice(16);
-    else if (argument.startsWith("--page-html=")) options.pageHtml = argument.slice(12);
-    else if (argument.startsWith("--video-editor-html=")) options.videoEditorHtml = argument.slice(20);
-    else if (argument.startsWith("--output=")) options.output = argument.slice(9);
-    else if (argument.startsWith("--source=")) options.source = argument.slice(9);
+    else if (argument.startsWith("--from-snapshot=")) options.snapshot = value(argument, "--from-snapshot=");
+    else if (argument.startsWith("--page-html=")) options.pageHtml = value(argument, "--page-html=");
+    else if (argument.startsWith("--video-editor-html=")) options.videoEditorHtml = value(argument, "--video-editor-html=");
+    else if (argument.startsWith("--output=")) options.output = value(argument, "--output=");
+    else if (argument.startsWith("--source=")) options.source = value(argument, "--source=");
     else if (argument.startsWith("--video-editor-source=")) {
-      options.videoEditorSource = argument.slice(22);
+      options.videoEditorSource = value(argument, "--video-editor-source=");
     }
     else throw new Error(`Unknown option: ${argument}`);
   }

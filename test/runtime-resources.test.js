@@ -11,6 +11,7 @@ const {
   discoverTextReferences,
   inspectResourceCache,
   normalizeResourcePath,
+  parseCliArgs,
   patchIndexHtml,
   patchThreeR91Source,
 } = require("../tools/runtime-resources");
@@ -19,6 +20,12 @@ test("resource paths reject traversal outside the stage", () => {
   assert.equal(normalizeResourcePath("assets/../effect/test.js"), "effect/test.js");
   assert.throws(() => normalizeResourcePath("../outside.js"), /Invalid CM3 resource path/);
   assert.throws(() => normalizeResourcePath("%2e%2e%2foutside.js"), /Invalid CM3 resource path/);
+});
+
+test("CLI options with values never accept an empty value", () => {
+  for (const option of ["--from-snapshot=", "--page-html=", "--video-editor-html=", "--output=", "--source=", "--video-editor-source="]) {
+    assert.throws(() => parseCliArgs(["--setup", option]), /Missing value for --/, option);
+  }
 });
 
 test("CM3 site-root shader paths are remapped into the source directory", () => {
