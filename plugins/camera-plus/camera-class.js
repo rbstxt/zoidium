@@ -233,14 +233,18 @@ parts.camera = (function () {
         }
         const camera = this.threeObj;
         const resolution = this.getSequenceResolution();
-        const gate = p.filmGate.get(time);
-        const focal = p.focalLength.get(time);
-        const zoom = p.zoom.get(time);
-        const offsetX = p.filmOffsetX.get(time);
-        const offsetY = p.filmOffsetY.get(time);
+        // Same fallbacks and zoom floor as getFieldOfView, so a broken
+        // expression renders the FOV the panel shows instead of NaN. The
+        // sensor list value is coerced as before, so a numeric string from an
+        // older project keeps its gate.
+        const gate = ZoidiumPluginApis.props.readNumberCoerced(p.filmGate, time, 36);
+        const focal = readNumber(p.focalLength, time, 35);
+        const zoom = Math.max(readNumber(p.zoom, time, 1), 0.0001);
+        const offsetX = readNumber(p.filmOffsetX, time, 0);
+        const offsetY = readNumber(p.filmOffsetY, time, 0);
         if (orthographic) {
-          const halfWidth = 0.05 * resolution[0] / Math.max(zoom, 0.0001);
-          const halfHeight = 0.05 * resolution[1] / Math.max(zoom, 0.0001);
+          const halfWidth = 0.05 * resolution[0] / zoom;
+          const halfHeight = 0.05 * resolution[1] / zoom;
           const x = 2 * halfWidth * offsetX / 100;
           const y = 2 * halfHeight * offsetY / 100;
           camera.left = -halfWidth - x;
