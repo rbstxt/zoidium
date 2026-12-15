@@ -14,6 +14,37 @@ const {
   formatReport,
   exitCodeForReport,
 } = require("../tools/catalogue-check-report");
+const { listCatalogueEntries, runCatalogueEntry } = require("../tools/catalogue-check-entry");
+
+test("catalogue entries wait for child object loading before the snapshot", async () => {
+  const previousPZ = globalThis.PZ, previousWindow = globalThis.window;
+  let resolveChild;
+  const root = {
+    loading: undefined,
+    objects: [{ loading: new Promise(resolve => { resolveChild = resolve; }) }],
+  };
+  try {
+    globalThis.window = globalThis;
+    globalThis.PZ = {
+      effect: {}, object3d: {}, material: {}, layer: {},
+      ui: { objectTypes: { get: () => [] } },
+    };
+    await listCatalogueEntries({ kind: "effect", filter: "" });
+    assert.match(runCatalogueEntry.toString(), /__zoidiumCatalogueWaitForLoading/);
+    let finished = false;
+    const settled = globalThis.__zoidiumCatalogueWaitForLoading(root, () => new Promise(() => {}))
+      .then(() => { finished = true; });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(finished, false);
+    resolveChild();
+    await settled;
+    assert.equal(finished, true);
+  } finally {
+    delete globalThis.__zoidiumCatalogueWaitForLoading;
+    if (previousPZ === undefined) delete globalThis.PZ; else globalThis.PZ = previousPZ;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});
 
 test("argument parsing uses the release defaults", () => {
   assert.deepEqual(parseArgs([]), { kind: "all", filter: "", mode: "near", report: null, help: false });

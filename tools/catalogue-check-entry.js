@@ -4,6 +4,17 @@
 // function is self-contained because Playwright serialises only its source.
 
 async function listCatalogueEntries({ kind, filter }) {
+  globalThis.__zoidiumCatalogueWaitForLoading = async (object, wait) => {
+    const pending = [], seen = new Set(), stack = [object];
+    while (stack.length) {
+      const current = stack.pop();
+      if (!current || typeof current !== "object" || seen.has(current)) continue;
+      seen.add(current);
+      if (current.loading) pending.push(Promise.resolve(current.loading));
+      if (Array.isArray(current.objects)) stack.push(...current.objects);
+    }
+    await Promise.race([Promise.all(pending), wait(8000)]);
+  };
   const base = { effect: PZ.effect, object3d: PZ.object3d, material: PZ.material, layer: PZ.layer }[kind];
   const flat = [];
   for (const entry of PZ.ui.objectTypes.get(base) || []) {
@@ -138,7 +149,7 @@ async function runCatalogueEntry({ i, kind, mode }) {
     CM.history.finishOperation();
     object = destination[destination.length - 1];
   }
-  await Promise.race([Promise.resolve(object.loading), wait(8000)]);
+  await globalThis.__zoidiumCatalogueWaitForLoading(object, wait);
   await CM.project._zoidiumPluginActivationPending;
   await wait(60);
   await frames();
