@@ -462,3 +462,18 @@ test("a failing export download still records export-error with its format", asy
   assert.equal(records[0].format, "webm");
   assert.equal(records[0].stage, "download");
 });
+
+test("an error page after a successful render records CM3's own message", async () => {
+  let attempt = 0;
+  const { records, DeviceExport } = installDeviceWorld({ renderBehavior() {
+    attempt += 1;
+    return attempt === 1 ? Promise.reject(new Error("render cancelled")) : Promise.resolve({});
+  } });
+  const device = new DeviceExport();
+  await assert.rejects(device.render(), /cancelled/);
+  await device.render();
+  device.createErrorPage("Output was empty.");
+  const errors = records.filter((entry) => entry.type === "export-error");
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].error, "Output was empty.");
+});

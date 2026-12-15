@@ -400,6 +400,10 @@
       var originalRender = prototype.render;
       var wrappedRender = function renderWithExportFailure() {
         var self = this;
+        // The export device is long-lived: a failure stashed by an earlier
+        // render that never reached the error page (a cancel) must not be
+        // recorded for this render.
+        renderFailures.delete(self);
         try {
           var result = originalRender.apply(this, arguments);
         } catch (error) {
