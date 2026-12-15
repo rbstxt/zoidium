@@ -187,7 +187,8 @@ var PZ = PZ || {};
         var affectSize = fractal.affectSize.get(t);
         var affectOpacity = fractal.affectOpacity.get(t);
         var fScale = fractal.fScale.get(t);
-        var fTime = t / 30;
+        var clock = t + T.clockOffset(this);
+        var fTime = clock / 30;
         var fluid = this.properties.fluid;
         var kaleido = this.properties.kaleidospace;
         var fluidOn = Number(fluid.fluidMotion.get(t)) === 1;
@@ -305,9 +306,9 @@ var PZ = PZ || {};
             SPHERE_OUT[2] = pz + (oz / olen) * push;
         };
         var swirlFreq = Math.max(swirlScale, 0.01) * 0.002;
-        var buoyOffset = buoyancy * (t / 30) * 4.0;
+        var buoyOffset = buoyancy * (clock / 30) * 4.0;
         var vortexCorePx = 20 + (Math.max(0, Math.min(100, vortexCore)) / 100) * 220;
-        var tSec = t / 30;
+        var tSec = clock / 30;
 
         for (var i = 0; i < count; i++) {
             var x = out[i * 3];
@@ -605,7 +606,7 @@ var PZ = PZ || {};
         u.spinRnd.value = readRotation("randomRotation", 0) / 100;
         u.spinRateRnd.value = readRotation("randomSpeedRotate", 0) / 100;
         u.spinDist.value = readRotation("randomSpeedDistribution", 0.5);
-        u.rotationTime.value = e / this.sceneRate();
+        u.rotationTime.value = (e + T.clockOffset(this)) / this.sceneRate();
         var rotationOn = u.rotBase.value.x !== 0 || u.rotBase.value.y !== 0 || u.rotBase.value.z !== 0 ||
             u.spinRate.value.x !== 0 || u.spinRate.value.y !== 0 || u.spinRate.value.z !== 0 || u.spinRnd.value !== 0;
         if (rotationOn !== Object.prototype.hasOwnProperty.call(this.material.defines, "USE_PARTICLE_ROTATION")) {

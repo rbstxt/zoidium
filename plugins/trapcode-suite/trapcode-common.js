@@ -78,6 +78,12 @@ var PZ = PZ || {};
     T.rand = function (seed) {
         return Math.abs(Math.sin(seed * 12.9898) * 43758.5453) % 1;
     };
+    // Frames cut from the start of the clip since this object began to count.
+    // Core's clip-keyframe-shift.js keeps the value for the objects that set
+    // zoidiumClipClock. A clock adds it, a property read does not.
+    T.clockOffset = function (object) {
+        return object?.properties?.zoidiumClockOffset || 0;
+    };
     // Walk raw parents, including detached object lists, without host getters.
     T.findParent = function (object, Type) {
         var current = object && object.parent;

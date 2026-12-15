@@ -155,7 +155,7 @@ var PZ = PZ || {};
             }
             if (first) return -1;
         }
-        return frame / fps;
+        return (frame + T.clockOffset(object)) / fps;
     };
 
     T.audioAnalysis = {

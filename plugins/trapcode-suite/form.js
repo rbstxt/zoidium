@@ -162,6 +162,7 @@ var PZ = PZ || {};
         }
         constructor() {
             super();
+            this.zoidiumClipClock = true;
             this.form = null;
             this.threeObj = new THREE.Object3D();
             this.points = null;
@@ -224,6 +225,7 @@ var PZ = PZ || {};
                     var result = {};
                     var keys = Object.keys(this);
                     for (var k = 0; k < keys.length; k++) result[keys[k]] = this[keys[k]];
+                    if (this.zoidiumClockOffset) result.zoidiumClockOffset = this.zoidiumClockOffset;
                     return result;
                 },
                 writable: true,

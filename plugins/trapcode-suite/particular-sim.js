@@ -97,7 +97,8 @@ var PZ = PZ || {};
     // Samples every input the simulation reads at one grid time (seconds).
     function simSampleRow(table, sec) {
         var system = table.system;
-        var frame = sec * table.fps;
+        // The grid counts from the old clip start. Keyframes are in clip frames.
+        var frame = sec * table.fps - T.clockOffset(system);
         var P = system.properties;
         var E = P.emitter, Q = P.particle, Y = P.physics, V = P.environment;
         var D = P.displace, S = P.spherical, K = P.kaleidospace;

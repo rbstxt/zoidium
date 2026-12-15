@@ -396,6 +396,7 @@ var PZ = PZ || {};
         }
         constructor() {
             super();
+            this.zoidiumClipClock = true;
             this.particular = null;
             this.threeObj = new THREE.Points(new THREE.BufferGeometry(), new THREE.Material());
             this.threeObj.frustumCulled = false;
@@ -464,6 +465,7 @@ var PZ = PZ || {};
                     var result = {};
                     var keys = Object.keys(this);
                     for (var k = 0; k < keys.length; k++) result[keys[k]] = this[keys[k]];
+                    if (this.zoidiumClockOffset) result.zoidiumClockOffset = this.zoidiumClockOffset;
                     return result;
                 },
                 writable: true,

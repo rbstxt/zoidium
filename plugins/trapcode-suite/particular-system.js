@@ -108,7 +108,7 @@ var PZ = PZ || {};
     };
     // Pure function of (properties, seed, project frame e).
     PZ.object3d.particular.system.prototype.simulateFrame = function (e) {
-        var seconds = e / this.sceneRate();
+        var seconds = (e + T.clockOffset(this)) / this.sceneRate();
         if (!isFinite(seconds) || seconds < 0) seconds = 0;
         return simulateSystem(this, Math.min(seconds, SIM.MAX_TIME));
     };
@@ -164,13 +164,13 @@ var PZ = PZ || {};
     };
     // Emitter world velocity by central difference of the sampled position (GPU uniform).
     PZ.object3d.particular.system.prototype.emitterMotionAt = function (seconds) {
-        var fps = this.sceneRate();
+        var fps = this.sceneRate(), offset = T.clockOffset(this);
         var h = SIM.STEP;
         var E = this.properties.emitter;
         var a = Math.max(seconds - h, 0);
         var b = seconds + h;
-        var pa = simVector(E.position, a * fps, [0, 0, 0]);
-        var pb = simVector(E.position, b * fps, [0, 0, 0]);
+        var pa = simVector(E.position, a * fps - offset, [0, 0, 0]);
+        var pb = simVector(E.position, b * fps - offset, [0, 0, 0]);
         var span = b - a;
         return [(pb[0] - pa[0]) / span, (pb[1] - pa[1]) / span, (pb[2] - pa[2]) / span];
     };
@@ -194,7 +194,7 @@ var PZ = PZ || {};
         this.updateLayerMaps();
         this.updateAudio();
         var u = this.material.uniforms;
-        var seconds = e / this.sceneRate();
+        var seconds = (e + T.clockOffset(this)) / this.sceneRate();
         u.time.value = seconds;
         var perSec = emitter.particlesPerSec.get(PZ.trapcode.currentTime);
         u.rate.value = burst > 0 && perSec <= 0 ? this._count : Math.max(perSec, 1);

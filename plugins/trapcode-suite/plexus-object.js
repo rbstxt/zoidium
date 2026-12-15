@@ -27,6 +27,7 @@ var PZ = PZ || {};
         }
         constructor() {
             super();
+            this.zoidiumClipClock = true;
             this.plexus = null;
             this.objectKind = KIND_GEOMETRY;
             this.subType = 0;
@@ -433,7 +434,7 @@ var PZ = PZ || {};
             var t = PZ.trapcode.currentTime;
             var amount = e.noiseAmount.get(t) * (amt === undefined ? 1 : amt);
             var scale = Math.max(e.noiseScale.get(t), 0.0001);
-            var flow = t * 0.05;
+            var flow = (t + T.clockOffset(this)) * 0.05;
             for (var i = 0; i < count; i++) {
                 var n = fbm2(pos[i * 3] * 0.01 / scale, pos[i * 3 + 2] * 0.01 / scale + flow, 0);
                 pos[i * 3 + 1] += n * amount;
@@ -545,12 +546,13 @@ var PZ = PZ || {};
         applySound(pos, count, e, amt) {
             var t = PZ.trapcode.currentTime;
             if (amt === undefined) amt = 1;
+            var clock = t + T.clockOffset(this);
             var audioValue = e.audioLayer ? e.audioLayer.get(t) : null;
-            var level = 0.5 + Math.sin(t * 0.1) * 0.5;
+            var level = 0.5 + Math.sin(clock * 0.1) * 0.5;
             if (audioValue) {
                 // Same clip mapping as Particular: offset shifts the clip start,
                 // trim in/out select the media range; silence outside it.
-                var local = t / this.sceneRate() - numberOr(e.audioOffset, t, 0);
+                var local = clock / this.sceneRate() - numberOr(e.audioOffset, t, 0);
                 var trimIn = Math.max(numberOr(e.audioTrimIn, t, 0), 0);
                 var trimOut = Math.max(numberOr(e.audioTrimOut, t, 0), 0);
                 var media = trimIn + local;
