@@ -23,7 +23,7 @@ FakeFuse.version = "6.0.4";
 global.Fuse = FakeFuse;
 global.addEventListener = function () {};
 
-require("../zoidium/plugin-apis.js");
+require("../zoidium/plugin-apis-picker.js");
 
 const picker = [
   { name: "Time Offset", desc: "Shifts time with a bevel-like delay." },

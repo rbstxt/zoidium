@@ -186,6 +186,7 @@
       "./zoidium/gradient-editor.js",
       "./zoidium/gradient-native.js",
       "./zoidium/settings.js",
+      "./zoidium/plugin-apis-picker.js",
       "./zoidium/plugin-apis.js",
       "./zoidium/project-compatibility.js",
       "./zoidium/plugin-manager-state.js",

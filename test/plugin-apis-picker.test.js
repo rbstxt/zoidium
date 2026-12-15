@@ -23,7 +23,7 @@ global.addEventListener = function (type, listener, capture) {
   listeners.push({ type: type, listener: listener, capture: capture });
 };
 
-require("../zoidium/plugin-apis.js");
+require("../zoidium/plugin-apis-picker.js");
 
 test("Fuse searches a snapshot so later registry inserts do not reach the picker", () => {
   const registry = ["Blur", "Glow"];
@@ -53,8 +53,8 @@ test("the wrapper keeps the original prototype, statics, and instanceof", () => 
 
 test("loading the file again does not wrap Fuse twice", () => {
   const wrapped = global.Fuse;
-  delete require.cache[require.resolve("../zoidium/plugin-apis.js")];
-  require("../zoidium/plugin-apis.js");
+  delete require.cache[require.resolve("../zoidium/plugin-apis-picker.js")];
+  require("../zoidium/plugin-apis-picker.js");
   assert.equal(global.Fuse, wrapped);
 });
 

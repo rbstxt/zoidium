@@ -225,7 +225,7 @@ test("a window for a replaced project cannot write into the new project", () => 
   assert.equal(effectInProject(effect), false);
 });
 
-test("an effect detached while load awaits skips instance installation", async () => {
+test("an effect detached while load awaits keeps its saved instances without throwing", async () => {
   const { fakeThis: effect } = loadEffect();
   let attached = true;
   Object.defineProperty(effect, "parentProject", {
@@ -235,11 +235,14 @@ test("an effect detached while load awaits skips instance installation", async (
       return {};
     },
   });
-  const loading = effect.load({ looksInstances: { version: 1, nextId: 2, order: [{ id: "i1", tool: "contrast" }] } });
+  const saved = { version: 1, nextId: 2, order: [{ id: "i1", tool: "contrast" }] };
+  const loading = effect.load({ looksInstances: saved });
   attached = false;
   await assert.doesNotReject(loading);
   await assert.doesNotReject(effect.prepare(0));
-  assert.equal(effect._looksPipeline, undefined);
+  assert.ok(effect._looksPipeline);
+  assert.deepEqual(effect.toJSON().looksInstances, saved);
+  assert.doesNotThrow(() => effect.unload());
 });
 
 test("Vignette Strength darkens corners with its default neutral tint", () => {

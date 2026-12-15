@@ -131,13 +131,29 @@ test("repeated filter lifetimes release every pass geometry", async () => {
   assert.equal(harness.geometryCount(), 20);
 });
 
-test("shared material texture disposal tolerates a detached material", () => {
+test("shared material texture disposal disposes the texture and tolerates a detached material", () => {
   const harness = host();
+  let disposed = 0;
   const material = {
     asset: { key: "map" },
-    threeObj: { uniforms: { map: { value: { dispose() {} } } } },
+    threeObj: { uniforms: { map: { value: { dispose() { disposed += 1; } } } } },
     get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
   };
   assert.doesNotThrow(() => harness.apis.materials.disposeTexture(material, "asset", "map"));
   assert.equal(material.asset, null);
+  assert.equal(material.threeObj.uniforms.map.value, null);
+  assert.equal(disposed, 1);
+
+  let attachedDisposed = 0;
+  const attachedAsset = { key: "attached" };
+  const attached = {
+    asset: attachedAsset,
+    threeObj: { uniforms: { map: { value: { dispose() { attachedDisposed += 1; } } } } },
+    parentProject: { assets: harness.assets },
+  };
+  harness.apis.materials.disposeTexture(attached, "asset", "map");
+  assert.equal(attached.asset, null);
+  assert.equal(attached.threeObj.uniforms.map.value, null);
+  assert.deepEqual(harness.unloadedAssets, [attachedAsset]);
+  assert.equal(attachedDisposed, 1);
 });
