@@ -23,6 +23,9 @@ function boxEdges() {
   return points;
 }
 
+// One color per active field, in section order, repeated for every anchor.
+const FIELD_COLORS = [0xffa040, 0x50e0d0, 0xb090ff, 0xff7090];
+
 // Anchors for the guides of one owner, matching the evaluation rule exactly:
 // a legacy effector object keeps one guide per text in that text's local
 // space; an inline section draws one box for a run of contributing texts,
@@ -75,13 +78,15 @@ function installFieldGuides(PZ, THREE, editor) {
         if (!guide) {
           const geometry = new THREE.BufferGeometry();
           geometry.addAttribute("position", new THREE.BufferAttribute(new Float32Array(boxEdges()), 3));
-          const material = new THREE.LineBasicMaterial({color: [0xffa040, 0x50e0d0, 0xb090ff, 0xff7090][index % 4],
+          const material = new THREE.LineBasicMaterial({color: FIELD_COLORS[index % 4],
             depthTest: false, transparent: true, opacity: 0.85});
           guide = new THREE.LineSegments(geometry, material);
           guide.name = "ExpressText+ field";
           guide.layers.set(1); guide.frustumCulled = false; guide.matrixAutoUpdate = false;
           helper.add(guide); guides.push(guide);
         }
+        // A reused guide can now stand for another field or anchor.
+        guide.material.color.setHex(FIELD_COLORS[index % 4]);
         const { kind, props } = active[index];
         const position = readVector(props, `${kind}FieldPosition`, frame, [0, 0, 0]);
         const scale = readVector(props, `${kind}FieldScale`, frame, [100, 100, 100]).map(v => Math.max(0.01, Math.abs(v)));
