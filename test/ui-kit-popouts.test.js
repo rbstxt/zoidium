@@ -45,7 +45,7 @@ function windowFixture(s) {
   root.setAttribute("aria-label", "Editor"); layer.appendChild(root);
   root.dispatchEvent = () => {};
   const cleanups = [], button = s.main.document.createElement("button");
-  const win = { element: root, id: "editor:1", isOpen: () => true, focus() {}, _clamp() {}, setTitle() {}, addCleanup: fn => cleanups.push(fn) };
+  const win = { element: root, id: "editor:1", isOpen: () => true, focus() {}, reveal() {}, _clamp() {}, setTitle() {}, addCleanup: fn => cleanups.push(fn) };
   s.api.attach(win, { persistKey: "editor" }, layer, button);
   return { win, root, button, cleanups };
 }
@@ -90,6 +90,23 @@ test("popup close returns the same node with floating geometry and popup bounds 
   assert.equal(root.style.cssText, original); assert.equal(button.title, "Pop out");
   assert.equal(JSON.parse(s.storage.get("zoidium.ui.popup.editor")).left, -900);
   cleanups.forEach(fn => fn()); assert.equal(count(s.main), 0); assert.equal(count(popup), 0);
+});
+
+test("opening a window again recovers it from a popup that closed silently or stays hidden", () => {
+  const s = load(), { win, root } = windowFixture(s), timers = [];
+  s.main.setTimeout = callback => { timers.push(callback); };
+  const inMain = () => root.parentElement === s.main.document.body && !win.isPoppedOut();
+  let popup;
+  s.main.open = () => popup = surface();
+  win.popOut(); popup.closed = true;
+  win.reveal(); assert.equal(inMain(), true, "closed without a pagehide event");
+  win.popOut(); win.reveal(); timers.pop()();
+  assert.equal(inMain(), false, "a visible popup stays");
+  popup.document.visibilityState = "hidden";
+  win.reveal(); timers.pop()();
+  assert.equal(inMain(), true, "a popup that focus() did not restore");
+  win.popOut(); win.reveal(); win.returnToMain();
+  timers.pop()(); assert.equal(inMain(), true);
 });
 
 test("repeated pop out and return keeps listener counts flat and closes children on teardown", () => {

@@ -218,7 +218,7 @@
     var width = Number(saved && saved.width) || Number(config.width) || 340;
     var height = Number(saved && saved.height) || Number(config.height) || 420;
     // placement: "right" (default, beside the property panels), "center" or
-    // "left". Saved geometry always wins.
+    // "left". Saved geometry wins.
     var defaultX = viewportWidth - width - 380 - cascade * 36;
     var defaultY = 70 + cascade * 36;
     if (config.placement === "center") {
@@ -233,13 +233,14 @@
       if (config[key] != null && Number.isFinite(Number(config[key]))) return Number(config[key]);
       return fallback;
     }
-    // The default position must not start outside a small editor window.
+    // No window may start outside the editor: neither a default position in a
+    // small editor, nor a saved one from a larger editor or past its edge.
     function inside(value, size, limit) {
       var free = limit - WINDOW_MARGIN - Math.min(size, limit - WINDOW_MARGIN * 2);
       return clampNumber(value, WINDOW_MARGIN, Math.max(WINDOW_MARGIN, free));
     }
-    var x = pick("x", inside(defaultX, Math.max(width, minWidth), viewportWidth));
-    var y = pick("y", inside(defaultY, Math.max(height, minHeight), viewportHeight));
+    var x = inside(pick("x", defaultX), Math.max(width, minWidth), viewportWidth);
+    var y = inside(pick("y", defaultY), Math.max(height, minHeight), viewportHeight);
     // A window that was closed while collapsed would reopen as a bare title bar.
     var collapsed = false;
     var maximizable = config.maximizable != null ? Boolean(config.maximizable) : config.resizable !== false;
@@ -611,7 +612,11 @@
     if (typeof config.mount === "function") {
       try {
         var cleanup = config.mount(body, win);
-        if (typeof cleanup === "function") cleanups.push(cleanup);
+        if (typeof cleanup === "function") {
+          // mount can close its own window when the target is already gone.
+          if (closed) cleanup();
+          else cleanups.push(cleanup);
+        }
       } catch (error) {
         console.error("[Zoidium] failed to open window " + id + ":", error);
         win.close();

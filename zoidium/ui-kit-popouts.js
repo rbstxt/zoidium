@@ -183,6 +183,18 @@
     };
     var focus = win.focus;
     win.focus = function () { if (popup && !popup.closed) popup.focus(); focus(); };
+    // Opening the window again must show it. The system can close a popup without
+    // a pagehide event, and focus() does not always restore a minimized one. In
+    // both cases the window goes back to the editor.
+    var reveal = win.reveal;
+    win.reveal = function () {
+      if (popup && popup.closed) win.returnToMain();
+      reveal();
+      var shown = popup;
+      if (shown) global.setTimeout(function () {
+        if (popup === shown && (shown.closed || shown.document.visibilityState === "hidden")) win.returnToMain();
+      }, 1000);
+    };
     var setTitle = win.setTitle;
     win.setTitle = function (title) { setTitle(title); if (popup && !popup.closed) popup.document.title = title || "Zoidium"; };
     function unload() { win.close(); }

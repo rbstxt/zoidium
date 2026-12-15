@@ -134,3 +134,24 @@ test("Graph chrome does not forward commands from editable or composing targets"
   forward(editor, host, { key: "n", ctrlKey: true, stopPropagation() {} });
   assert.equal(calls, 1);
 });
+
+test("a window saved outside the editor opens fully inside it", () => {
+  const { context, api } = loadKit(1280, 720);
+  const saved = { x: 1200, y: 688, width: 600, height: 400 };
+  context.localStorage = { getItem: () => JSON.stringify({ edge: saved, kept: { ...saved, x: 40, y: 60 } }), setItem() {} };
+  const win = api.openWindow({ id: "test:edge", persistKey: "edge", title: "Edge" });
+  assert.equal(parseFloat(win.element.style.left) + 600, 1272);
+  assert.equal(parseFloat(win.element.style.top) + 400, 712);
+  win.close();
+  const kept = api.openWindow({ id: "test:kept", persistKey: "kept", title: "Kept" });
+  assert.deepEqual([kept.element.style.left, kept.element.style.top], ["40px", "60px"]);
+  kept.close();
+});
+
+test("a window that closes itself while it mounts is cleaned up", () => {
+  const { api } = loadKit(1280, 720);
+  let cleaned = 0;
+  const win = api.openWindow({ id: "test:gone", title: "Gone", mount(_body, own) { own.close(); return () => { cleaned++; }; } });
+  assert.equal(win.isOpen(), false);
+  assert.equal(cleaned, 1);
+});
