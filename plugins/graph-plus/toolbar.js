@@ -10,13 +10,17 @@ PZ.ui.graph.prototype.setTangentsOnSelected = function (continuous) {
   var sel = this.selectedKeys();
   if (!sel.length) { this.updateStatus("select keys first"); return; }
   this.editor.history.startOperation();
-  for (var i = 0; i < sel.length; i++) {
-    var gel = sel[i].parentElement.parentElement;
-    if (!gel || !gel.pz_object) continue;
-    var kf = sel[i].pz_object;
-    this.setContinuousTangentExact(gel.pz_object, kf, continuous);
+  try {
+    for (var i = 0; i < sel.length; i++) {
+      var el = sel[i];
+      var gel = el?.parentElement?.parentElement;
+      if (!gel || !gel.pz_object || !el.pz_object) continue;
+      var kf = el.pz_object;
+      this.setContinuousTangentExact(gel.pz_object, kf, continuous);
+    }
+  } finally {
+    this.editor.history.finishOperation();
   }
-  this.editor.history.finishOperation();
   this.updateStatus(continuous ? "auto tangents" : "tangents broken");
 };
 /* Custom easings popup (user design: tile + dropdown list) */
@@ -216,19 +220,25 @@ PZ.ui.graph.prototype.buildToolbar = function () {
   small(gk, toolIcon("key"), "+Key", "K", "Add keyframe at playhead on all curves", function () { self.addKeyframeAtPlayhead(); }, "g2-acc");
   small(gk, toolIcon("del"), "Del", "Del", "Delete selected", function () {
     self.editor.history.startOperation();
-    self.deleteKeyframes(self.selectedKeys());
-    self.editor.history.finishOperation();
+    try { self.deleteKeyframes(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
   });
   sep();
   var ge = group();
   small(ge, toolIcon("bez"), "Bezier", "I", "Toggle bezier / linear", function () {
-    self.editor.history.startOperation(); self.toggleInterpolation(self.selectedKeys()); self.editor.history.finishOperation();
+    self.editor.history.startOperation();
+    try { self.toggleInterpolation(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
   });
   small(ge, toolIcon("link"), "Link", "T", "Toggle continuous tangent", function () {
-    self.editor.history.startOperation(); self.toggleContinuousTangents(self.selectedKeys()); self.editor.history.finishOperation();
+    self.editor.history.startOperation();
+    try { self.toggleContinuousTangents(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
   });
   small(ge, toolIcon("flat"), "Flat", "R", "Reset handles", function () {
-    self.editor.history.startOperation(); self.resetHandles(self.selectedKeys()); self.editor.history.finishOperation();
+    self.editor.history.startOperation();
+    try { self.resetHandles(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
   });
   sep();
   var gd = group();

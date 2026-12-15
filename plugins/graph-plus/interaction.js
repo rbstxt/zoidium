@@ -118,27 +118,30 @@ PZ.ui.graph.prototype.attachKeyframeHandlers = function (el) {
       self._editDrag = null;
       self._dragging = null;
       if (history.operation !== operation || self.editor.project !== project) return;
-      if (ev && ev.shiftKey && !moved && wasSelected) self.deselectKeyframe(el);
-      if (moved) {
-        for (var q = 0; q < snap.length; q++) {
-          snap[q].el.pz_oldFrame = snap[q].oldFrame;
-          snap[q].el.pz_oldValue = snap[q].oldValue;
+      try {
+        if (ev && ev.shiftKey && !moved && wasSelected) self.deselectKeyframe(el);
+        if (moved) {
+          for (var q = 0; q < snap.length; q++) {
+            snap[q].el.pz_oldFrame = snap[q].oldFrame;
+            snap[q].el.pz_oldValue = snap[q].oldValue;
+          }
+          self.selectNewKeyframes = true;
+          self.finishMovingKeyframes(sel);
+          self.selectNewKeyframes = false;
+          // push value undo commands
+          for (var i = 0; i < snap.length; i++) {
+            var s = snap[i];
+            var prop = s.gel.pz_object;
+            self.editor.history.pushCommand(
+              PZ.ui.properties.prototype.setValue.bind(self),
+              { property: prop.getAddress(), value: s.oldValue, frame: s.kf.frame }
+            );
+          }
         }
-        self.selectNewKeyframes = true;
-        self.finishMovingKeyframes(sel);
-        self.selectNewKeyframes = false;
-        // push value undo commands
-        for (var i = 0; i < snap.length; i++) {
-          var s = snap[i];
-          var prop = s.gel.pz_object;
-          self.editor.history.pushCommand(
-            PZ.ui.properties.prototype.setValue.bind(self),
-            { property: prop.getAddress(), value: s.oldValue, frame: s.kf.frame }
-          );
-        }
+      } finally {
+        self._dragging = null;
+        self.editor.history.finishOperation();
       }
-      self._dragging = null;
-      self.editor.history.finishOperation();
       self.updateStatus();
     };
     self._editDrag = beginPointerDrag(el, e, mv, up);
@@ -266,20 +269,23 @@ PZ.ui.graph.prototype.attachHandleHandlers = function (el, cpIdx, kfEl) {
       self._editDrag = null;
       self._dragging = null;
       if (history.operation !== operation || self.editor.project !== project) return;
-      if (moved) {
-        self.finishMovingHandles(false);
-        for (var sn of snaps) {
-          if (sn.kf.continuousTangent === sn.continuous) continue;
-          var finalCP = sn.kf.controlPoints.map(point => point.slice());
-          self.setContinuousTangentExact(sn.gel.pz_object, sn.kf, sn.continuous);
-          // Native linking mirrors the incoming tangent. Keep the dragged side
-          // and its paired coordinates exact, including roundoff.
-          self.propertyOps.setControlPoints({ property: sn.gel.pz_object.getAddress(), frame: sn.kf.frame, controlPoints: finalCP });
+      try {
+        if (moved) {
+          self.finishMovingHandles(false);
+          for (var sn of snaps) {
+            if (sn.kf.continuousTangent === sn.continuous) continue;
+            var finalCP = sn.kf.controlPoints.map(point => point.slice());
+            self.setContinuousTangentExact(sn.gel.pz_object, sn.kf, sn.continuous);
+            // Native linking mirrors the incoming tangent. Keep the dragged side
+            // and its paired coordinates exact, including roundoff.
+            self.propertyOps.setControlPoints({ property: sn.gel.pz_object.getAddress(), frame: sn.kf.frame, controlPoints: finalCP });
+          }
         }
+      } finally {
+        self._dragging = null;
+        self.updateStatus();
+        self.editor.history.finishOperation();
       }
-      self._dragging = null;
-      self.updateStatus();
-      self.editor.history.finishOperation();
     };
     self._editDrag = beginPointerDrag(el, e, mv, up);
   };
@@ -287,10 +293,14 @@ PZ.ui.graph.prototype.attachHandleHandlers = function (el, cpIdx, kfEl) {
   el._g2double = function (e) {
     e.stopPropagation(); e.preventDefault();
     self.editor.history.startOperation();
-    var gel = kfEl.parentElement.parentElement;
-    self.propertyOps.setControlPoints({ property: gel.pz_object.getAddress(), frame: kfEl.pz_object.frame,
-      controlPoints: [[-10, 0], [10, 0]] });
-    self.editor.history.finishOperation();
+    try {
+      var gel = kfEl?.parentElement?.parentElement;
+      if (!gel || !gel.pz_object || !kfEl.pz_object) return;
+      self.propertyOps.setControlPoints({ property: gel.pz_object.getAddress(), frame: kfEl.pz_object.frame,
+        controlPoints: [[-10, 0], [10, 0]] });
+    } finally {
+      self.editor.history.finishOperation();
+    }
   };
   el.addEventListener("dblclick", el._g2double);
 };

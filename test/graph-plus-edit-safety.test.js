@@ -128,6 +128,57 @@ test("valid Graph+ clipboard data still pastes and a detached target closes hist
   assert.equal(brokenHistory.finished, 1);
 });
 
+test("failed toolbar, handle and double-click edits finish their history operation", () => {
+  const graph = proto();
+
+  const tangentHistory = makeHistory();
+  const tangent = {
+    editor: { history: tangentHistory },
+    selectedKeys: () => [keyEl(1, 1, "a")],
+    setContinuousTangentExact() { throw new Error("tangent failed"); },
+    updateStatus() {},
+  };
+  assert.throws(() => graph.setTangentsOnSelected.call(tangent, false), /tangent failed/);
+  assert.equal(tangentHistory.finished, 1);
+
+  const handleHistory = makeHistory();
+  const kfEl = keyEl(1, 2, "a");
+  const handleEl = { addEventListener() {} };
+  const handleSelf = {
+    editor: { history: handleHistory },
+    propertyOps: { setControlPoints() { throw new Error("handle failed"); } },
+  };
+  graph.attachHandleHandlers.call(handleSelf, handleEl, 0, kfEl);
+  assert.throws(() => handleEl._g2double({
+    stopPropagation() {}, preventDefault() {},
+  }), /handle failed/);
+  assert.equal(handleHistory.finished, 1);
+
+  const clickHistory = makeHistory();
+  const prop = {
+    animated: true,
+    expression: null,
+    get: () => 0,
+    hasKeyframe() { throw new Error("probe failed"); },
+  };
+  const gel = { pz_object: prop, pz_valueScale: 1, pz_frameOffset: 0, style: { display: "" } };
+  const clickSelf = {
+    editor: { history: clickHistory, playback: { currentFrame: 0 } },
+    propGroups: () => [gel],
+    selectedKeys: () => [],
+    _selectedAxes: null,
+    svg: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) },
+    centerX: 0, centerY: 0, zoomX: 1, zoomY: 1, width: 100, height: 100,
+    screenToGraph: (x, y) => ({ x, y }),
+    snapFrame: frame => frame,
+    updateStatus() {},
+  };
+  assert.throws(() => graph.onSvgDoubleClick.call(clickSelf, {
+    button: 0, target: null, clientX: 50, clientY: 50,
+  }), /probe failed/);
+  assert.equal(clickHistory.finished, 1);
+});
+
 test("detached keyframe elements are skipped by Graph+ key edits", () => {
   const graph = proto();
   const detached = { parentElement: null, pz_object: { frame: 1, value: 1, tween: 1, controlPoints: [] } };

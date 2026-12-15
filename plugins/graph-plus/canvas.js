@@ -404,46 +404,49 @@ PZ.ui.graph.prototype.onSvgDoubleClick = function (e) {
   var selList = Object.keys(selGroups).map(function (k) { return selGroups[k]; });
   if (selList.length) targets = selList;
   this.editor.history.startOperation();
-  var added = 0;
-  for (var i = 0; i < targets.length; i++) {
-    var gel = targets[i];
-    var prop = gel.pz_object;
-    var off = gel.pz_frameOffset || 0;
-    var rel = this.snapFrame(absF, null) - off;
-    var wasStatic = !prop.animated;
-    if (!wasStatic && prop.hasKeyframe && prop.hasKeyframe(rel)) continue;
-    var scale = gel.pz_valueScale || 1;
-    var val = -g.y / scale;
-    // clamp to definition min/max if present
-    try {
-      if (prop.definition && prop.definition.min !== undefined) val = Math.max(val, prop.definition.min);
-      if (prop.definition && prop.definition.max !== undefined) val = Math.min(val, prop.definition.max);
-    } catch (err) { /* A property without limits keeps its clicked value. */ }
-    var tween = 1;
-    try {
-      if (!prop.interpolated) tween = 0;
-      else {
-        var idx = prop.getClosestKeyframeIndex(rel);
-        var nk = prop.keyframes[idx];
-        if (nk) tween = nk.tween;
+  try {
+    var added = 0;
+    for (var i = 0; i < targets.length; i++) {
+      var gel = targets[i];
+      var prop = gel.pz_object;
+      var off = gel.pz_frameOffset || 0;
+      var rel = this.snapFrame(absF, null) - off;
+      var wasStatic = !prop.animated;
+      if (!wasStatic && prop.hasKeyframe && prop.hasKeyframe(rel)) continue;
+      var scale = gel.pz_valueScale || 1;
+      var val = -g.y / scale;
+      // clamp to definition min/max if present
+      try {
+        if (prop.definition && prop.definition.min !== undefined) val = Math.max(val, prop.definition.min);
+        if (prop.definition && prop.definition.max !== undefined) val = Math.min(val, prop.definition.max);
+      } catch (err) { /* A property without limits keeps its clicked value. */ }
+      var tween = 1;
+      try {
+        if (!prop.interpolated) tween = 0;
+        else {
+          var idx = prop.getClosestKeyframeIndex(rel);
+          var nk = prop.keyframes[idx];
+          if (nk) tween = nk.tween;
+        }
+      } catch (err) {}
+      var data;
+      try { data = new PZ.keyframe(val, rel, tween); }
+      catch (err) { data = { value: val, frame: rel, tween: tween }; }
+      if (wasStatic) {
+        this.ensureAnimated(prop, rel);
+        // The stopwatch moved the static keyframe here; give it the clicked value.
+        if (prop.hasKeyframe(rel)) {
+          try { this.propertyOps.setValue({ property: prop.getAddress(), frame: rel, value: val }); added++; }
+          catch (err) { gpWarnOnce("dblclick-set:" + i, "setting the clicked keyframe value failed", err); }
+          continue;
+        }
       }
-    } catch (err) {}
-    var data;
-    try { data = new PZ.keyframe(val, rel, tween); }
-    catch (err) { data = { value: val, frame: rel, tween: tween }; }
-    if (wasStatic) {
-      this.ensureAnimated(prop, rel);
-      // The stopwatch moved the static keyframe here; give it the clicked value.
-      if (prop.hasKeyframe(rel)) {
-        try { this.propertyOps.setValue({ property: prop.getAddress(), frame: rel, value: val }); added++; }
-        catch (err) { gpWarnOnce("dblclick-set:" + i, "setting the clicked keyframe value failed", err); }
-        continue;
-      }
+      try { this.propertyOps.createKeyframe({ property: prop.getAddress(), data: data }); added++; }
+      catch (err) { gpWarnOnce("dblclick-create:" + i, "creating the clicked keyframe failed", err); }
     }
-    try { this.propertyOps.createKeyframe({ property: prop.getAddress(), data: data }); added++; }
-    catch (err) { gpWarnOnce("dblclick-create:" + i, "creating the clicked keyframe failed", err); }
+    if (!added) this.updateStatus("keyframe already exists at f " + absF);
+  } finally {
+    this.editor.history.finishOperation();
   }
-  this.editor.history.finishOperation();
-  if (!added) this.updateStatus("keyframe already exists at f " + absF);
 };
 };
