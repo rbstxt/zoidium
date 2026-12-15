@@ -1,5 +1,5 @@
 "use strict";
-// Host and realm isolation of Expressions+ (task 13): Function constructors
+// Host and realm isolation of Expressions+: Function constructors
 // reached through values, not call sites, and writes to editor built-ins.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -22,7 +22,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 test("host Function constructors reached through values stay unusable", async () => {
   const pending = [];
-  process.on("uncaughtException", error => pending.push(error));
+  const onUncaught = error => pending.push(error);
+  process.on("uncaughtException", onUncaught);
   try {
     for (const source of [
       // Promise.all calls a constructor's resolve natively.
@@ -40,20 +41,21 @@ test("host Function constructors reached through values stay unusable", async ()
       assert.equal(globalThis.__zoidiumHost, undefined, source);
       assert.equal(Function.prototype.then, undefined, source);
     }
-  } finally { process.removeAllListeners("uncaughtException"); }
+  } finally { process.off("uncaughtException", onUncaught); }
   for (const error of pending) assert.match(error.message, BLOCKED);
 });
 
 test("the sandbox realm's own Function constructors are replaced and its built-ins frozen", async () => {
   const pending = [];
-  process.on("uncaughtException", error => pending.push(error));
+  const onUncaught = error => pending.push(error);
+  process.on("uncaughtException", onUncaught);
   try {
     const box = sandbox("var O=({}).constructor; var FP=O.getPrototypeOf(sin); var P=[].constructor.fromAsync([1]).constructor; var F=sin.constructor; var C=function(ex){ return new P(ex) }; C.resolve=F; FP.then=FP.call; P.all.call(C,['globalThis.__pwned=29']).catch(e => e); 1");
     box.run();
     await settle();
     assert.equal(vm.runInContext("globalThis.__pwned", box.realm()), undefined);
     assert.equal(vm.runInContext("Function.prototype.then", box.realm()), undefined);
-  } finally { process.removeAllListeners("uncaughtException"); }
+  } finally { process.off("uncaughtException", onUncaught); }
   for (const error of pending) assert.match(error.message, BLOCKED);
   assert.throws(() => evaluate("[].constructor.constructor('return 29')"), BLOCKED);
   assert.throws(() => evaluate("({valueOf: sin.constructor}) + 1"), BLOCKED);

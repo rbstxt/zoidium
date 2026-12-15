@@ -4,7 +4,7 @@
 // new engines. The shared compiler is still the live one (it did not change).
 "use strict";
 const { compile, createSharedMutationCache, sandboxFunction } = require("../../../plugins/expressions-plus/compiler.js");
-const { createCallGuard } = require("./call-guard.js");
+const { createCallGuard } = require("../../../plugins/expressions-plus/call-guard.js");
 const { createAPI, copy, ancestor } = require("./api.js");
 
 function installEngine(options) {
