@@ -40,6 +40,14 @@ function isChallengePage(bytes) {
   return /Just a moment|challenge-platform/i.test(bytes.toString("utf8"));
 }
 
+// Only an HTML page can be a browser check. A script or stylesheet that
+// happens to contain "Just a moment" is still an ordinary CM3 resource.
+function isHtmlResponse(response, bytes) {
+  if (/html/i.test(getHeader(response, "content-type") || "")) return true;
+  // Servers and saved pages often send HTML without an HTML content type.
+  return /^\s*</.test(bytes.subarray(0, 512).toString("utf8"));
+}
+
 function browserCheckError() {
   return new Error("The CM3 source page is behind a browser check. See docs/cm3-resources.md for --page-html / --video-editor-html or ZOIDIUM_CM3_SNAPSHOT. No challenge bypass is attempted.");
 }
@@ -122,7 +130,7 @@ async function fetchBytes(
         }
         if (response) {
           bytes = Buffer.from(await response.arrayBuffer());
-          if (isChallengePage(bytes)) throw browserCheckError();
+          if (isHtmlResponse(response, bytes) && isChallengePage(bytes)) throw browserCheckError();
         }
         if (!response || !response.ok) {
           const error = new Error(`HTTP ${response ? response.status : "unknown"} for ${requestUrl}`);
@@ -356,6 +364,7 @@ module.exports = {
   fetchResourceGraph,
   getHeader,
   isChallengePage,
+  isHtmlResponse,
   normalizeFetchConcurrency,
   runConcurrentQueue,
   savedPageFetch,
