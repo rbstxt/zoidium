@@ -77,6 +77,9 @@ function evaluateMasks(Content, masks, frame) {
 
 function installMaskRender({ PZ, THREE, Content, onDispose }) {
   const runtimes = new WeakMap();
+  // Strong set of live runtimes so plugin dispose can free them even when
+  // the compositor never unloads (the WeakMap cannot be iterated).
+  const liveRuntimes = new Set();
   const renderers = new Set();
   const warned = new Set();
   function warnOnce(layer, message) {
@@ -120,8 +123,25 @@ function installMaskRender({ PZ, THREE, Content, onDispose }) {
       scene.add(quad);
       runtime = { scene, camera, material, quad, layers: new Map() };
       runtimes.set(compositor, runtime);
+      liveRuntimes.add(runtime);
     }
     return runtime;
+  }
+
+  function disposeRuntime(runtime) {
+    liveRuntimes.delete(runtime);
+    for (const entry of runtime.layers.values()) {
+      try {
+        entry.texture?.dispose();
+      } catch (_error) { /* GPU teardown is best effort. */ }
+    }
+    runtime.layers.clear();
+    try {
+      runtime.quad.geometry.dispose();
+    } catch (_error) { /* GPU teardown is best effort. */ }
+    try {
+      runtime.material.dispose();
+    } catch (_error) { /* GPU teardown is best effort. */ }
   }
 
   // CPU fallback: the test reference raster, uploaded with mask row 0
@@ -275,10 +295,7 @@ function installMaskRender({ PZ, THREE, Content, onDispose }) {
       function unloadWithMaskRuntime() {
         const runtime = runtimes.get(this);
         if (runtime) {
-          for (const entry of runtime.layers.values()) entry.texture?.dispose();
-          runtime.layers.clear();
-          runtime.quad.geometry.dispose();
-          runtime.material.dispose();
+          disposeRuntime(runtime);
           runtimes.delete(this);
         }
         try {
@@ -310,6 +327,8 @@ function installMaskRender({ PZ, THREE, Content, onDispose }) {
       }
     } catch (_error) { /* GPU teardown is best effort. */ }
     renderers.clear();
+    // The compositor unload wrapper is gone now, so free every runtime here.
+    for (const runtime of Array.from(liveRuntimes)) disposeRuntime(runtime);
   });
 
   return { applyMasks, evaluateMasks, coverageSize, samplePoints, maskFrameFor };

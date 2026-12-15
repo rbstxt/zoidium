@@ -99,3 +99,58 @@ test("Layer Input stages skip layer masks regardless of wrapper order", () => {
     console.warn = consoleWarn;
   }
 });
+
+test("plugin dispose frees mask runtimes the compositor never unloaded", () => {
+  // Disabling or reloading Shape+ restores the compositor's own unload, so
+  // the runtime's material, quad and CPU coverage textures must be freed by
+  // the plugin dispose itself or they leak for the compositor's lifetime.
+  const disposed = [];
+  class Disposable {
+    dispose() {
+      disposed.push(this.constructor.name);
+    }
+  }
+  const THREE = {
+    ShaderMaterial: class ShaderMaterial extends Disposable {
+      constructor(options) { super(); Object.assign(this, options); }
+    },
+    PlaneGeometry: class PlaneGeometry extends Disposable {},
+    DataTexture: class DataTexture extends Disposable {},
+    Vector2: class Vector2 {
+      constructor(x, y) { this.x = x; this.y = y; }
+      set(x, y) { this.x = x; this.y = y; }
+    },
+    Scene: class Scene { add() {} },
+    OrthographicCamera: class OrthographicCamera {},
+    Mesh: class Mesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; } },
+    RGBAFormat: 1, UnsignedByteType: 2, LinearFilter: 3, ClampToEdgeWrapping: 4,
+  };
+  const savedCompositor = PZ.compositor;
+  PZ.compositor = class Compositor {
+    renderEffects() {}
+    unload() {}
+  };
+  const { Content } = createModel(PZ);
+  let pluginDispose = null;
+  try {
+    const api = installMaskRender({ PZ, THREE, Content, onDispose(fn) { pluginDispose = fn; } });
+    const buffer = () => ({ width: 4, height: 4, texture: {}, viewport: { set() {} } });
+    const compositor = {
+      renderer: { render() {} }, readBuffer: buffer(), writeBuffer: buffer(),
+      swapBuffers() {},
+    };
+    const layer = new PZ.layer.scene();
+    layer[FIELD] = [mask("m1")];
+    layer[FRAME_KEY] = 0;
+    layer.effects = { parentObject: layer };
+    layer.properties = { resolution: { get: () => [4, 4] } };
+    api.applyMasks(compositor, layer.effects, { x: 1, y: 1 });
+    assert.deepEqual(disposed, [], "nothing is freed while the plugin is live");
+    pluginDispose();
+    assert.deepEqual(disposed.sort(), ["DataTexture", "PlaneGeometry", "ShaderMaterial"]);
+    pluginDispose();
+    assert.equal(disposed.length, 3, "a second dispose frees nothing twice");
+  } finally {
+    if (savedCompositor === undefined) delete PZ.compositor; else PZ.compositor = savedCompositor;
+  }
+});
