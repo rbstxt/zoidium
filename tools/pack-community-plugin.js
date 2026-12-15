@@ -8,6 +8,20 @@ const S = require("../zoidium/community-safe-json");
 const P = require("../zoidium/community-package");
 const I = require("../zoidium/community-interpreter");
 
+// Resolve symbolic links through the nearest folder that exists, so a link
+// cannot point the output into the checkout's plugins directory.
+function realDestination(target) {
+  const missing = [];
+  let existing = target;
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    missing.unshift(path.basename(existing));
+    existing = parent;
+  }
+  return path.join(fs.realpathSync.native(existing), ...missing);
+}
+
 function pack(sourceRoot, outputFolder, occupied = []) {
   const root = fs.realpathSync(sourceRoot);
   function read(relative) {
@@ -32,8 +46,10 @@ function pack(sourceRoot, outputFolder, occupied = []) {
   if (bytes.length > P.LIMITS.packageBytes) throw new Error("Community package size limit exceeded");
   // Output is separate from the checkout's shipped packages and registry.
   const destination = path.resolve(outputFolder);
-  const project = path.resolve(__dirname, "..");
-  if (destination === project || destination.startsWith(path.join(project, "plugins") + path.sep) || destination === path.join(project, "plugins")) {
+  const project = fs.realpathSync.native(path.resolve(__dirname, ".."));
+  const shipped = path.join(project, "plugins");
+  const real = realDestination(destination);
+  if (real === project || real === shipped || real.startsWith(shipped + path.sep)) {
     throw new Error("Community output must not target the shipped registry or plugins directory");
   }
   fs.mkdirSync(destination, { recursive: true });
