@@ -11,5 +11,12 @@
       "id": "gif-support",
       "source": "./plugins/gif-support/gif-support.js?v=8"
     }
+  ],
+  "resources": [
+    {
+      "id": "gif-decoder",
+      "type": "text",
+      "source": "./plugins/gif-support/gif-decoder.js?v=8"
+    }
   ]
 }

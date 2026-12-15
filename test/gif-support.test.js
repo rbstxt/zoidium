@@ -4,13 +4,7 @@
 // decoder on handcrafted GIFs, seek mapping, and lifecycle with fakes.
 
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
-const vm = require("node:vm");
-
-const projectRoot = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(projectRoot, "plugins/gif-support/gif-support.js"), "utf8");
 
 const { loadGifSupport, makeFakeCanvas, buildGif, makeFakeHost, makeAssetRecord, twoFrameGifBytes, gifArrayBuffer } = require("./gif-support-fixture.js");
 
@@ -247,13 +241,16 @@ test("decoder: short interlaced frames retain pixels in the missing display rows
 });
 
 test("decoder: frame budget excludes a frame that would exceed the cap", () => {
-  const sandbox = { module: { exports: {} }, console };
-  vm.runInNewContext(source.replace("const MAX_PIXELS = 67108864;", "const MAX_PIXELS = 10;"), sandbox);
+  const { GifSupport } = loadGifSupport({}, {
+    transform: (file, text) => file === "gif-decoder.js"
+      ? text.replace("const MAX_PIXELS = 67108864;", "const MAX_PIXELS = 10;")
+      : text,
+  });
   const gif = buildGif({ width: 3, height: 2, palette: [[0, 0, 0], [255, 255, 255]], frames: [
     { width: 3, height: 2, indices: Array(6).fill(0) },
     { width: 3, height: 2, indices: Array(6).fill(1) },
   ] });
-  assert.equal(sandbox.module.exports.decode(gif, fakeFactory).frames.length, 1);
+  assert.equal(GifSupport.decode(gif, fakeFactory).frames.length, 1);
 });
 
 test("decoder: rejects an oversized frame before allocating its pixel indices", () => {

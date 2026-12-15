@@ -3,13 +3,28 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const projectRoot = path.resolve(__dirname, "..");
-const source = fs.readFileSync(path.join(projectRoot, "plugins/gif-support/gif-support.js"), "utf8");
+const pluginDir = path.join(projectRoot, "plugins/gif-support");
 
-function loadGifSupport(overrides = {}) {
+function loadGifSupport(overrides = {}, options = {}) {
   const sandbox = { module: { exports: {} }, console };
   sandbox.globalThis = sandbox;
-  vm.createContext(sandbox);
   for (const [key, value] of Object.entries(overrides)) sandbox[key] = value;
+  vm.createContext(sandbox);
+  const cache = new Map();
+  function loadModule(filePath) {
+    const resolved = path.resolve(filePath);
+    if (cache.has(resolved)) return cache.get(resolved).exports;
+    const module = { exports: {} };
+    cache.set(resolved, module);
+    let text = fs.readFileSync(resolved, "utf8");
+    if (options.transform) text = options.transform(path.relative(pluginDir, resolved), text);
+    const wrapper = vm.runInContext("(function (module, exports, require) {\n" + text + "\n})",
+      sandbox, { filename: path.basename(resolved) });
+    wrapper(module, module.exports, (id) => loadModule(path.resolve(path.dirname(resolved), id)));
+    return module.exports;
+  }
+  sandbox.require = (id) => loadModule(path.resolve(pluginDir, id));
+  const source = fs.readFileSync(path.join(pluginDir, "gif-support.js"), "utf8");
   vm.runInContext(source, sandbox, { filename: "gif-support.js" });
   return { GifSupport: sandbox.module.exports, sandbox };
 }
