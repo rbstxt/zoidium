@@ -400,7 +400,8 @@ test("shader keeps premultiplied alpha and guards the math", () => {
 });
 
 test("setup binding markers are present", () => {
-  const source = readPack("looks-setup.js");
+  const source = ["looks-setup.js", "looks-setup-controls.js", "looks-setup-window.js"]
+    .map(readPack).join("\n");
   for (const fn of ["openSetup", "registerEditor", "createSession", "presetWrites", "chainSection", "buildCurves"]) {
     assert.ok(source.includes(fn), "setup references " + fn);
   }

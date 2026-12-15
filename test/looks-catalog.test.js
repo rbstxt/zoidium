@@ -154,8 +154,13 @@ test("look presets only name real tools, params and wheels", () => {
   }
 });
 
+function readSetupSource() {
+  return ["looks-setup.js", "looks-setup-controls.js", "looks-setup-window.js"]
+    .map(readPack).join("\n");
+}
+
 test("setup window is a floating window with no fullscreen, font or private theme", () => {
-  const source = readPack("looks-setup.js");
+  const source = readSetupSource();
   assert.ok(source.includes("context.ui") || source.includes("state.ui.openWindow"), "uses the shared window API");
   assert.ok(source.includes("openWindow"), "opens a floating window");
   assert.ok(source.includes("state.ui.controls") || source.includes("ui.controls"), "uses ZoidiumUI controls");
@@ -179,6 +184,13 @@ test("setup module opens only through the shared editor registration", () => {
   assert.ok(!activate.includes("openSetup("), "activation never opens a window");
 });
 
+test("setup module loads its builders and window body through the bundle loader", () => {
+  const source = readSetupSource();
+  assert.ok(source.includes("createRequire"), "uses the shared module loader");
+  assert.ok(source.includes("looks-setup-controls.js"), "loads the controls part");
+  assert.ok(source.includes("looks-setup-window.js"), "loads the window part");
+});
+
 test("widgets expose the custom canvas surface only", () => {
   const { widgets: W } = loadLooks();
   assert.equal(typeof W.ColorWheel, "function");
@@ -197,7 +209,7 @@ test("manifest declares the pack and its bundled assets", () => {
   assert.equal(manifest.nativeEffects[0].name, "Magic Looks");
   const byId = {};
   for (const r of manifest.resources) byId[r.id] = r;
-  for (const id of ["looks-color", "looks-tools", "looks-cube", "looks-lut-assets", "looks-lut-ui", "looks-widgets", "looks-style", "looks-vert", "looks-grade-shader"]) {
+  for (const id of ["looks-color", "looks-tools", "looks-cube", "looks-lut-assets", "looks-lut-ui", "looks-widgets", "looks-style", "looks-setup-controls", "looks-setup-window", "looks-vert", "looks-grade-shader"]) {
     assert.ok(byId[id], "resource " + id);
     assert.ok(fs.existsSync(path.join(packDir, byId[id].source.split("?")[0].split("/").pop())), id + " file exists");
   }

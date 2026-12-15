@@ -56,6 +56,16 @@
       "source": "./plugins/magic-looks/looks-setup.css?v=27"
     },
     {
+      "id": "looks-setup-controls",
+      "type": "text",
+      "source": "./plugins/magic-looks/looks-setup-controls.js?v=27"
+    },
+    {
+      "id": "looks-setup-window",
+      "type": "text",
+      "source": "./plugins/magic-looks/looks-setup-window.js?v=27"
+    },
+    {
       "id": "looks-vert",
       "type": "text",
       "source": "./plugins/magic-looks/looks-vert.glsl?v=27"

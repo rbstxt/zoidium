@@ -5,6 +5,7 @@
 // registerEditor entry, and disabling closes it and removes that entry.
 
 require("./migrate-test-apis.js").ensureMainRealmApis();
+require("../zoidium/plugin-apis.js");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -99,6 +100,8 @@ function makeHarness() {
     "looks-cube.js": readPack("looks-cube.js"),
     "looks-lut-ui.js": readPack("looks-lut-ui.js"),
     "looks-setup.css": readPack("looks-setup.css"),
+    "looks-setup-controls.js": readPack("looks-setup-controls.js"),
+    "looks-setup-window.js": readPack("looks-setup-window.js"),
   };
   const context = {
     PZ,
