@@ -24,6 +24,7 @@
         result.folders.push({ id: folder.id, name: String(folder.name || "Folder").slice(0, 200),
           parent: typeof folder.parent === "string" ? folder.parent : null, label: labelOf(folder.label) });
       }
+      breakParentCycles(result.folders);
       for (const [id, entry] of Object.entries(value.items && typeof value.items === "object" ? value.items : {})) {
         if (!entry || typeof entry !== "object") continue;
         const folder = typeof entry.folder === "string" && seen.has(entry.folder) ? entry.folder : null;
@@ -31,6 +32,20 @@
         if (folder || label) result.items[id] = { folder, label };
       }
       return result;
+    }
+    // Damaged metadata can chain folder parents into a loop. Moving the first
+    // folder of each loop to the root keeps the rest of the tree, and keeps
+    // later edits (deleteFolder hands children the deleted folder's parent)
+    // from saving the loop again.
+    function breakParentCycles(folders) {
+      const byId = new Map(folders.map(folder => [folder.id, folder]));
+      for (const folder of folders) {
+        const seen = new Set();
+        for (let at = byId.get(folder.parent); at && !seen.has(at); at = byId.get(at.parent)) {
+          if (at === folder) { folder.parent = null; break; }
+          seen.add(at);
+        }
+      }
     }
     function labelOf(value) {
       const label = Math.round(Number(value) || 0);

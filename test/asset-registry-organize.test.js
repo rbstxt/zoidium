@@ -111,3 +111,19 @@ test("propertyAt resolves CM3 property rows and dragMedia finds the footage's Me
   f.project.media.push(media);
   assert.equal(f.api.dragMedia("clip.mp4"), media);
 });
+
+test("folder parent loops from a damaged project are broken on load and not saved again", async () => {
+  const f = organized();
+  const project = new f.PZ.project();
+  project.load({ assets: {}, media: [], sequence: {}, zoidiumAssets: { version: 1, items: {}, folders: [
+    { id: "a", name: "A", parent: "b" }, { id: "b", name: "B", parent: "a" },
+    { id: "c", name: "C", parent: "a" }, { id: "s", name: "Self", parent: "s" },
+  ] } });
+  Object.assign(project, { assets: f.project.assets, media: [], sequence: f.project.sequence, ui: f.project.ui });
+  const saved = () => JSON.parse(JSON.stringify(project)).zoidiumAssets.folders.map(folder => [folder.id, folder.parent]);
+  // The first folder of each loop moves to the root; the rest of the tree stays.
+  assert.deepEqual(saved(), [["a", null], ["b", "a"], ["c", "a"], ["s", null]]);
+  f.editor.project = project;
+  assert.ok(f.api.deleteFolder("a"));
+  assert.deepEqual(saved(), [["b", null], ["c", null], ["s", null]]);
+});
