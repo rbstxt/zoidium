@@ -78,10 +78,14 @@ module.exports.install=function(effect,PZ,THREE,apis){
         const native=layer.properties.resolution.get(),scale=owner.pass.uniforms.uvScale.value;
         const sw=Math.round(read.width*scale.x),sh=Math.round(read.height*scale.y);
         let nx=0,ny=0;
+        // Clamp widths as the glow pass does: a negative or NaN value (an
+        // expression can return either) adds no reach and never shrinks the pad.
+        const span=(value,fallback)=>{const width=value??fallback;return width>0?width:0;};
+        const reach=(cap,width)=>{width=Math.min(cap,width);return width>0?width:0;};
         for(const item of expanding){
-          const p=item.cached,c=Math.max(p.widthRed??1,p.widthGreen??1.2,p.widthBlue??1.4);
-          nx+=Math.min(3*Math.max(0,Math.floor(native[0]/2)-1),(p.glowWidth??96)*(p.widthX??1)*c);
-          ny+=Math.min(3*Math.max(0,Math.floor(native[1]/2)-1),(p.glowWidth??96)*(p.widthY??1)*c);
+          const p=item.cached,c=Math.max(span(p.widthRed,1),span(p.widthGreen,1.2),span(p.widthBlue,1.4)),glow=span(p.glowWidth,96);
+          nx+=reach(3*Math.max(0,Math.floor(native[0]/2)-1),glow*span(p.widthX,1)*c);
+          ny+=reach(3*Math.max(0,Math.floor(native[1]/2)-1),glow*span(p.widthY,1)*c);
         }
         const nativePadX=Math.ceil(nx)+4,nativePadY=Math.ceil(ny)+4;
         const px=Math.ceil(nativePadX*sw/native[0]),py=Math.ceil(nativePadY*sh/native[1]);

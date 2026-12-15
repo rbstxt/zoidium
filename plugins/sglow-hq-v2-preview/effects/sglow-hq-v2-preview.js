@@ -665,12 +665,14 @@ float simplex(vec3 v){
                   const capX=3*Math.max(0,Math.floor(reference[0]*0.5)-1);
                   const capY=3*Math.max(0,Math.floor(reference[1]*0.5)-1);
                   const rounding=p.subpixel===0;
+                  // An expression can return NaN, and 0 times Infinity is NaN.
+                  // Either means no blur rather than a NaN mip level.
                   const widthsX=channels.map(c=>{
-                    const nativeWidth=Math.min(capX,glowWidth*xMul*c);
+                    const nativeWidth=Math.min(capX,glowWidth*xMul*c)||0;
                     return (rounding?Math.floor(nativeWidth+0.5):nativeWidth)*renderScaleX;
                   });
                   const widthsY=channels.map(c=>{
-                    const nativeWidth=Math.min(capY,glowWidth*yMul*c);
+                    const nativeWidth=Math.min(capY,glowWidth*yMul*c)||0;
                     return (rounding?Math.floor(nativeWidth+0.5):nativeWidth)*renderScaleY;
                   });
                   const maxWidth=Math.max(...widthsX,...widthsY);
