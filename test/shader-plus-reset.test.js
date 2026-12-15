@@ -31,7 +31,7 @@ for (const kind of ORDER) test(kind + " resets defaults and clears animation and
   const before = JSON.stringify(p);
   assert.equal(api.resetCustom(effect), true);
   assert.equal(editor.history.undoStack.length, 1);
-  assert.deepEqual(copy(p.get(23)), copy(kind === "staticDropdown" ? String(expected) : expected));
+  assert.deepEqual(copy(p.get(23)), copy(definition.type === 6 ? String(expected) : expected));
   function cleared(q) { assert.equal(!!q.expression, false); if (q.objects) q.objects.forEach(cleared); else if (q.keyframes) { assert.equal(q.animated, false); assert.equal(q.keyframes.length, 1); assert.equal(q.keyframes[0].frame, 0); } }
   cleared(p);
   const after = JSON.stringify(p);

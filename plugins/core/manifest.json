@@ -161,6 +161,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "temporal-feedback",
+      "source": "./plugins/core/temporal-feedback.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "temporal-export",
       "source": "./plugins/core/temporal-export.js",
       "phase": "pre-init"

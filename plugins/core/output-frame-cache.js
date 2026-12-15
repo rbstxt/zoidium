@@ -637,7 +637,7 @@
     sequence.update(frame);
     for (const schedule of sequence.videoSchedules) {
       await schedule.prepare(frame, { sequence, previewFrameCacheStrict: true, compositor: snapshot.compositor,
-        frameSamplerRoot: snapshot.compositor });
+        frameSamplerRoot: snapshot.compositor, feedback: { isCurrent: valid, playing: () => false } });
       if (!valid()) return false;
     }
     const runtime = global.__zoidiumTemporalParts.sampler.getFrameSamplerRuntime(PZ.zoidium.temporal, snapshot.compositor);

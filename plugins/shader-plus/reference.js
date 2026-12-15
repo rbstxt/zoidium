@@ -761,6 +761,21 @@ module.exports = {
       "auxiliary": []
     },
     {
+      "id": "kind.feedback",
+      "category": "kind",
+      "name": "Feedback",
+      "signature": "uniform sampler2D Name;",
+      "description": "Output of this shader at the previous frame, as sampler2D. One per effect.",
+      "example": "texture2D(Name, vUvScaled)",
+      "kind": "feedback",
+      "types": [
+        "sampler2D"
+      ],
+      "storageType": 6,
+      "dynamic": false,
+      "auxiliary": []
+    },
+    {
       "id": "include.temporal",
       "category": "include",
       "name": "zoidium/temporal",

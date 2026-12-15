@@ -8,6 +8,7 @@ const { SIZE, CURVE_SIZE, parseCurve, parseJSON, bakeGradient, bakeCurve, parseP
 const { rasterize } = require("./text-raster.js");
 const { helpers, bindCurveRanges, bindGradientCycles } = require("./glsl-library.js");
 const FONT_TIMEOUT_MS = 20000;
+const OPTION_KINDS = ["staticDropdown", "feedback"];
 
 function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pipeline, onDispose = () => {} }) {
   const entries = new WeakMap(), live = new Set();
@@ -16,11 +17,11 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
   // numeric string keeps native OPTION zero loadable in vanilla CM3 too.
   patch(PZ.property.static.prototype, "toJSON", original => function serializeStaticDropdown() {
     const data = original.apply(this, arguments);
-    if (kindOf(this) === "staticDropdown" && data.value === 0) data.value = "0";
+    if (OPTION_KINDS.includes(kindOf(this)) && data.value === 0) data.value = "0";
     return data;
   });
   patch(PZ.property.static.prototype, "load", original => function loadStaticDropdown(data) {
-    if (kindOf(this) === "staticDropdown" && data?.value === 0) data = { ...data, value: "0" };
+    if (OPTION_KINDS.includes(kindOf(this)) && data?.value === 0) data = { ...data, value: "0" };
     return original.call(this, data);
   });
 
@@ -149,8 +150,10 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
       if (kind === "dropdown" || kind === "staticDropdown") {
         for (const [key, index] of Object.entries(constants(name, items(property.definition)))) if (referenced.has(key)) defines[key] = index;
       }
-      if (!KINDS[kind].texture || kind === "timeSample") continue;
+      if (!KINDS[kind].texture) continue;
+      // A sampler replaces the number that CM3 defines for an option or a text.
       delete defines[name];
+      if (KINDS[kind].sampled) continue;
       if (preview) continue;
       const entry = prepareEntry(effect, property, kind);
       if (kind === "gradient") {
@@ -201,7 +204,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
       // Native NUMBER/VECTOR values are never overridden here.
       for (const property of this.customProperties || []) {
         const kind = kindOf(property);
-        if (!kind || !KINDS[kind].texture || kind === "timeSample") continue;
+        if (!kind || !KINDS[kind].texture || KINDS[kind].sampled) continue;
         const entry = prepareEntry(this, property, kind);
         const name = this.fixPropertyName(property.properties.name.get());
         if (kind === "gradient" && this.pass.uniforms[name+"_repetitions"]) {
@@ -222,7 +225,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
   patch(proto, "propertyAdded", original => function addShaderProperty(property) {
     const result = original.apply(this, arguments);
     const kind = kindOf(property);
-    if (kind && KINDS[kind].texture && kind !== "timeSample") {
+    if (kind && KINDS[kind].texture && !KINDS[kind].sampled) {
       property.onChanged.unwatch(this.updateFn);
       const update = () => { prepareEntry(this, property, kindOf(property)); refresh(this); };
       changed.set(property, { update, effect: this }); property.onChanged.watch(update);

@@ -1,5 +1,6 @@
 "use strict";
-const { KINDS, MAX_TIME_SAMPLES, kindOf } = require("./kinds.js");
+const { KINDS, MAX_TIME_SAMPLES, MAX_FEEDBACK, kindOf } = require("./kinds.js");
+const { LIMIT: FEEDBACK_LIMIT } = require("./feedback.js");
 const templates = [
   { id: "passthrough", label: "Passthrough", properties: [], source: "precision highp float;\nuniform sampler2D tDiffuse;\nvarying vec2 vUvScaled;\nvoid main() {\n  gl_FragColor = texture2D(tDiffuse, vUvScaled);\n}" },
   { id: "color", label: "Color adjust", properties: [{ name: "Amount", kind: "slider" }], source: "precision highp float;\nuniform sampler2D tDiffuse;\nuniform float Amount;\nvarying vec2 vUvScaled;\nvoid main() {\n  vec4 color = texture2D(tDiffuse, vUvScaled);\n  gl_FragColor = vec4(color.rgb * (0.5 + Amount), color.a);\n}" },
@@ -10,6 +11,12 @@ const templates = [
   { id: "velocity", label: "Velocity from a property", provider: "expressions-plus", properties: [{ name: "Velocity", kind: "point" }], source: "precision highp float;\nuniform sampler2D tDiffuse;\nuniform vec2 Velocity;\nvarying vec2 vUvScaled;\n// Link the Velocity Point control to an expression such as\n// thisComp.layer(\"Ball\").property(\"Position\").velocity\n// for per-second motion of another layer, or use .speed on a Slider\n// for the magnitude. Sample the past with\n// valueAtTime(time - thisComp.frameDuration).\nvoid main() {\n  gl_FragColor = texture2D(tDiffuse, vUvScaled + Velocity * 0.01);\n}" },
   {"id": "time-motion", "label": "Motion from two time samples", "properties": [{"name": "Before", "kind": "timeSample", "value": -1}, {"name": "After", "kind": "timeSample", "value": 1}], "source": "precision highp float;\n// #include <zoidium/temporal>\nuniform sampler2D Before;\nuniform sampler2D After;\nuniform vec2 resolution;\nuniform vec2 uvScale;\nvarying vec2 vUvScaled;\n// Brightness-based estimate between two images, in texture UV units.\n// This is not geometry velocity. Flat areas and large motion are ambiguous.\nvoid main() {\n  vec2 motion = zTimeMotion(Before, After, vUvScaled, uvScale / resolution);\n  gl_FragColor = vec4(vec2(0.5) + motion * 20.0, 0.5, 1.0);\n}"},
   {"id": "time-jitter", "label": "Time jitter", "provider": "expressions-plus", "properties": [{"name": "Jitter", "kind": "timeSample", "value": -1, "expression": "Math.floor(Math.sin(time * 12) * 3)"}], "source": "precision highp float;\nuniform sampler2D Jitter;\nvarying vec2 vUvScaled;\n// Jitter's offset expression is evaluated at this frame, in frames.\n// Change the expression to control the rate and reach of the time jumps.\nvoid main() {\n  gl_FragColor = texture2D(Jitter, vUvScaled);\n}"},
+  { id: "write-on", label: "Write-on with feedback", properties: [{ name: "Previous", kind: "feedback" },
+    { name: "Brush", kind: "point", data: { objects: [
+      { animated: true, keyframes: [{ frame: 0, value: 0.15, tween: 1 }, { frame: 20, value: 0.5, tween: 1 }, { frame: 40, value: 0.85, tween: 1 }] },
+      { animated: true, keyframes: [{ frame: 0, value: 0.3, tween: 1 }, { frame: 20, value: 0.7, tween: 1 }, { frame: 40, value: 0.3, tween: 1 }] },
+    ] } },
+    { name: "Size", kind: "slider", value: 0.15 }, { name: "Fade", kind: "slider", value: 0 }], source: "precision highp float;\nuniform sampler2D tDiffuse;\nuniform sampler2D Previous;\nuniform vec2 Brush;\nuniform float Size;\nuniform float Fade;\nuniform vec2 resolution;\nvarying vec2 vUv;\nvarying vec2 vUvScaled;\n// Previous is the output of this shader at the previous frame. It starts\n// transparent, and the Brush point reveals the layer along its keyframes.\nvoid main() {\n  vec4 color = texture2D(tDiffuse, vUvScaled);\n  vec4 previous = texture2D(Previous, vUvScaled);\n  // A channel has 256 steps. Subtract one step too, so a fade reaches zero.\n  previous = max(previous * (1.0 - Fade) - step(0.0001, Fade) / 255.0, 0.0);\n  vec2 offset = (vUv - Brush) * vec2(resolution.x / resolution.y, 1.0);\n  float brush = 1.0 - smoothstep(Size * 0.8, Size, length(offset));\n  // Colors are premultiplied, so one mix blends color and alpha.\n  gl_FragColor = mix(previous, color, brush);\n}" },
 ];
 function instantiate(template, effect) {
   const names = new Set((effect.customProperties || []).map(p => String(p.properties.name.get()).replace(/\s/g, "_")));
@@ -44,11 +51,14 @@ function installTemplates({ context, object, toolbar, node, aids, input, valid, 
     if (pending.filter(p => p.kind === "timeSample").length + object.customProperties.filter(p => kindOf(p) === "timeSample").length > MAX_TIME_SAMPLES) {
       error("Shader+ supports at most four Time sample properties per effect"); return;
     }
+    if (pending.filter(p => p.kind === "feedback").length + object.customProperties.filter(p => kindOf(p) === "feedback").length > MAX_FEEDBACK) {
+      error(FEEDBACK_LIMIT); return;
+    }
     // Build all records before opening history. Native createObject records
     // inverse deletion commands, so multiple properties are one native edit.
     const records = pending.map(spec => {
       const definition = KINDS[spec.kind].create(presetFont());
-      const p = PZ.property.create(definition); p.load(); p.properties.name.set(spec.name);
+      const p = PZ.property.create(definition); p.load(spec.data); p.properties.name.set(spec.name);
       if (spec.value !== undefined) p.set(spec.value);
       if (spec.expression) p.expression = new PZ.expression(spec.expression);
       return { definition, data: JSON.parse(JSON.stringify(p)) };

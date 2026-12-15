@@ -1,5 +1,6 @@
 "use strict";
-const { KINDS, ORDER, kindOf, items, MAX_TIME_SAMPLES } = require("./kinds.js");
+const { KINDS, ORDER, kindOf, items, MAX_TIME_SAMPLES, MAX_FEEDBACK } = require("./kinds.js");
+const { LIMIT: FEEDBACK_LIMIT } = require("./feedback.js");
 const { SNAP_KINDS } = require("./snap.js");
 const clone = value => JSON.parse(JSON.stringify(value));
 const NUMERIC = ["slider", "seed"], OPTIONS = ["dropdown", "staticDropdown"];
@@ -30,7 +31,7 @@ function installEditor({ context, patch, presetFont }) {
       p.properties.name.set(uniqueName({ checkbox: "Enabled", dropdown: "Mode", staticDropdown: "Static Mode", color4: "Color" }[kind] || KINDS[kind].label));
       if (["checkbox", "dropdown"].includes(kind)) for (const key of p.keyframes) key.tween = 0;
       const data = clone(p);
-      if (kind === "staticDropdown" && data.value === 0) data.value = "0";
+      if (["staticDropdown", "feedback"].includes(kind) && data.value === 0) data.value = "0";
       return data;
     };
     Object.defineProperty(entry, "type", { get: () => KINDS[kind].create(presetFont()) }); added.push(entry);
@@ -293,6 +294,9 @@ function installEditor({ context, patch, presetFont }) {
           if (definition.min > definition.max || definition.step <= 0) throw new Error("Use an ordered range and a positive step");
           readSnap(definition);
           readDecimals(definition);
+        } else if (kind.value === "feedback") {
+          if (changedKind && effect.customProperties.filter(q => kindOf(q) === "feedback").length >= MAX_FEEDBACK) throw new Error(FEEDBACK_LIMIT);
+          if (changedKind) { definition.items = target.items; definition.value = target.value; }
         } else if (kind.value === "angle") {
           readSnap(definition);
           readDecimals(definition);

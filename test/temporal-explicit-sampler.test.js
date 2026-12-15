@@ -119,6 +119,7 @@ function host({ adjustment, request }) {
     "plugins/core/temporal-capture.js",
     "plugins/core/temporal-sampler.js",
     "plugins/core/temporal-preview.js",
+    "plugins/core/temporal-feedback.js",
     "plugins/core/temporal-export.js",
     "plugins/core/temporal-render.js",
   ]) {

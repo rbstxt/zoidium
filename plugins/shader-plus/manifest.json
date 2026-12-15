@@ -164,6 +164,11 @@
       "source": "./plugins/shader-plus/time-samples.js?v=37"
     },
     {
+      "id": "feedback",
+      "type": "text",
+      "source": "./plugins/shader-plus/feedback.js?v=37"
+    },
+    {
       "id": "rename",
       "type": "text",
       "source": "./plugins/shader-plus/rename.js?v=37"

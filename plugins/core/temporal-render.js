@@ -13,6 +13,7 @@
       math: require("./temporal-math.js"),
       layers: require("./temporal-layers.js"),
       sampler: require("./temporal-sampler.js"),
+      feedback: require("./temporal-feedback.js"),
       capture: host.__zoidiumTemporalParts.capture,
     };
     if (host) host.__zoidiumTemporalParts = parts;
@@ -125,6 +126,16 @@
       },
       prepareFrameSamples(effect, frame, context) {
         return prepareFrameSamples(this, effect, frame, context);
+      },
+      // The effect's own output at the frame before (temporal-feedback.js).
+      prepareFeedback(effect, frame, context) {
+        return parts.feedback?.prepare(this, effect, frame, context);
+      },
+      resolveFeedback(effect) {
+        return parts.feedback?.resolve(this, effect) || null;
+      },
+      releaseFeedback(effect) {
+        parts.feedback?.release(effect);
       },
       // True only when the main viewport owns exact decoding for this frame:
       // a request that keeps its own current-frame decoder (`lockCurrentFrame`,
@@ -514,6 +525,22 @@
     return timing ? prepared.finally(() => { if (!timing.serial) timing.discard(); }) : prepared;
   }
 
+  // A feedback history can need many earlier frames. Its run stops when the
+  // viewport moved on, and reports during playback how far it came (`lag`).
+  function previewFeedback(viewport, runtime, generation, frame) {
+    const playing = () => (viewport.editor?.playback?.speed ?? 0) !== 0;
+    return {
+      aborted: false,
+      lag: 0,
+      playing,
+      isCurrent() {
+        const liveFrame = finiteNumber(viewport.editor?.playback?.currentFrame, frame);
+        return !runtime.disposed && !runtime.previewNeutral && generation === (runtime.previewGeneration || 0) &&
+          (playing() ? liveFrame >= frame : liveFrame === frame);
+      },
+    };
+  }
+
   async function preparePreviewFrame(state, viewport, sequence, runtime, generation, request, timing) {
     const { frame, key, effects } = request;
     const preparedContent = new Set();
@@ -565,7 +592,12 @@
       if (removed()) return false;
       const sampleContext = { sequence, frameSamplerRoot: viewport.compositor };
       if (timing) sampleContext.renderTime = timing;
+      const feedback = sampleContext.feedback = previewFeedback(viewport, runtime, generation, frame);
       await effect.prepare(sourceFrame, sampleContext);
+      if (feedback.aborted) {
+        request.lag = feedback.lag;
+        return false;
+      }
     }
     if (removed()) return false;
     const frameSamplerDecode = request.mediaDecoders?.[0] || effects.map(({ effect, sourceFrame }) =>
@@ -617,10 +649,19 @@
         } catch (error) {
           console.error("[Zoidium] temporal preview preparation failed:", error);
         }
-        if (!completed) return;
+        const liveFrame = finiteNumber(viewport.editor?.playback?.currentFrame, active.frame);
+        if (!completed) {
+          if (!active.lag) return;
+          // Playback is ahead of a feedback history. Draw the newest frame that
+          // the history reached, then continue towards the playhead.
+          const reached = active.frame + active.lag;
+          active = collectPreviewRequest(state, viewport, sequence,
+            reached > finiteNumber(runtime.previewDrawnFrame, -1) ? reached : liveFrame);
+          if (!active) return;
+          continue;
+        }
         const queued = runtime.previewQueued;
         runtime.previewQueued = null;
-        const liveFrame = finiteNumber(viewport.editor?.playback?.currentFrame, active.frame);
         const next = (queued && queued.key !== runtime.previewKey)
           ? queued
           : collectPreviewRequest(state, viewport, sequence, liveFrame);

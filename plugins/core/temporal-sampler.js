@@ -274,6 +274,7 @@
 
   function clearFrameSamplerTargets(runtime) {
     runtime.generation += 1;
+    registry.feedback?.clear(runtime);
     for (const target of runtime.targets) target.dispose?.();
     runtime.targets.clear();
     runtime.targetBytes = 0;

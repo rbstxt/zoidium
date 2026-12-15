@@ -16,7 +16,7 @@ function author(value) {
 test("Shader+ custom property definitions and values survive round trips", () => {
   const { PZ } = nativeHost();
   for (const [name, kind] of Object.entries(KINDS)) {
-    if (name === "staticDropdown") continue; // Covered by the separate OPTION typing sweep.
+    if (["staticDropdown", "feedback"].includes(name)) continue; // Covered by the separate OPTION typing sweep.
     const definition = kind.create();
     definition.zoidiumShader.visibleWhen = { property: "Mode", values: [1, 2] };
     definition.zoidiumShader.renameWhen = [{ property: "Mode", name: "Alternate", values: [2] }];
