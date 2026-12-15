@@ -4,15 +4,19 @@
   const S = typeof module === "object" && module.exports ? require("./community-safe-json") : root.ZoidiumCommunityJSON;
   const LIMITS = Object.freeze({ packageBytes: 16 * 1024 * 1024, assets: 4096, installed: 128, storageBytes: 128 * 1024 * 1024 });
   const ID = /^community-[a-f0-9]{32}$/;
+  const POISON = new Set(["__proto__", "prototype", "constructor"]);
   function text(value, max = 4096) { if (typeof value !== "string" || !value.length || value.length > max) S.fail("invalid text"); }
   function token(value) { if (typeof value !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value)) S.fail("invalid local identifier"); }
   function finite(value) { if (typeof value !== "number" || !Number.isFinite(value)) S.fail("expected finite number"); }
   function list(value, max) { if (!Array.isArray(value) || value.length > max) S.fail("array limit exceeded"); }
   function unique(items) { const set = new Set(); for (const id of items) { if (set.has(id)) S.fail("ID collision: " + id); set.add(id); } }
   function properties(definitions) {
-    list(definitions, 64); unique(definitions.map(p => p.key));
+    list(definitions, 64);
+    for (const p of definitions) if (!p || typeof p !== "object" || Array.isArray(p)) S.fail("expected property record");
+    unique(definitions.map(p => p.key));
     for (const p of definitions) {
       S.keys(p, ["key", "label", "type", "default"], ["min", "max", "options"]); token(p.key); text(p.label);
+      if (POISON.has(p.key)) S.fail("invalid property key");
       if (p.type === "number") {
         if ("options" in p) S.fail("unexpected property options");
         finite(p.default); finite(p.min); finite(p.max);
@@ -23,7 +27,9 @@
         if ("min" in p || "max" in p || "options" in p || typeof p.default !== "string" || !/^#[a-fA-F0-9]{6}$/.test(p.default)) S.fail("invalid color property");
       } else if (p.type === "option") {
         if ("min" in p || "max" in p) S.fail("invalid option property");
-        list(p.options, 64); unique(p.options.map(o => o.value));
+        list(p.options, 64);
+        for (const o of p.options) if (!o || typeof o !== "object" || Array.isArray(o)) S.fail("expected option record");
+        unique(p.options.map(o => o.value));
         if (!p.options.length) S.fail("empty property options");
         for (const o of p.options) { S.keys(o, ["value", "label"]); token(o.value); text(o.label); }
         if (!p.options.some(o => o.value === p.default)) S.fail("invalid option default");
@@ -67,6 +73,7 @@
     if (!m.assets.includes(m.entry)) S.fail("entry must be a declared asset");
     list(m.effects, 64);
     if (!m.effects.length) S.fail("package needs an effect");
+    for (const e of m.effects) if (!e || typeof e !== "object" || Array.isArray(e)) S.fail("expected effect record");
     unique([m.id, ...m.effects.map(e => e.id)]);
     const claimed = new Set(occupied);
     for (const id of [m.id, ...m.effects.map(e => e.id)]) if (claimed.has(id)) S.fail("ID collision: " + id);

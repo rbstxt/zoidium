@@ -55,6 +55,20 @@ test("community enforces identity ownership and collisions", () => {
   assert.throws(() => P.manifest(m), /ownership/);
   const n = example(); n.effects.push(n.effects[0]); assert.throws(() => P.manifest(n), /collision/);
 });
+test("community rejects poisoned property identifiers and malformed records cleanly", () => {
+  for (const key of ["constructor", "prototype"]) {
+    const m = example(); m.effects[0].properties[0].key = key; m.effects[0].ui[0].children[0].property = key;
+    assert.throws(() => P.manifest(m), /invalid property key/, key);
+  }
+  for (const bad of [
+    m => { m.effects.push(null); },
+    m => { m.effects[0].properties.push(null); },
+    m => { m.effects[0].properties.push({ key: "mode", label: "Mode", type: "option", default: "a", options: [null] }); },
+  ]) {
+    const m = example(); bad(m);
+    assert.throws(() => P.manifest(m), /expected (effect|property|option) record/);
+  }
+});
 test("community rejects unsupported shader, UI and declaration values", () => {
   for (const mutate of [
     m => { m.effects[0].template = "arbitrary-glsl"; },
