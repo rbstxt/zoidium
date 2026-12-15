@@ -15,6 +15,7 @@ const {
   createMaskGpu, MAX_GPU_EXPANSION, MAX_GPU_FEATHER,
 } = require("../plugins/shape-plus/mask-gpu.js");
 const { normalizeExpansion, MIN_EXPANSION, MAX_EXPANSION } = require("../plugins/shape-plus/mask-expansion.js");
+const { withinCpuBudget } = require("./cpu-budget.cjs");
 
 // Stated CPU/GPU agreement bound for expanded masks. The hybrid GPU upload
 // caches exact CPU bytes (same rasterizeCoverage the fallback uses), so the
@@ -254,6 +255,13 @@ test("invalid expansion rejects visibly on both paths", () => {
   assert.ok(MAX_GPU_EXPANSION === 64, "GPU bound stays +/-64 per this package");
 });
 
+function buildCpuMs(build) {
+  const start = process.cpuUsage();
+  build();
+  const usage = process.cpuUsage(start);
+  return (usage.user + usage.system) / 1000;
+}
+
 test("expansion build timings stay in the interactive-edit budget", () => {
   const width = 256, height = 256;
   const shapes = {
@@ -264,19 +272,16 @@ test("expansion build timings stay in the interactive-edit budget", () => {
   for (const [name, vertices] of Object.entries(shapes)) {
     for (const expansion of [0, 8, 32, 64]) {
       const masks = [mask(vertices, { expansion })];
-      let start = Date.now();
-      rasterizeCoverage(masks, width, height);
-      const cpuMs = Date.now() - start;
-      start = Date.now();
-      gpuCoverageData(scaleEvaluated(masks, 1), width, height);
-      const gpuMs = Date.now() - start;
-      timings[`${name}/e${expansion}`] = { cpuMs, gpuMs };
+      const key = `${name}/e${expansion}`;
+      const cpuMs = withinCpuBudget(
+        () => buildCpuMs(() => rasterizeCoverage(masks, width, height)),
+        2000, `${key} CPU build`);
+      const gpuMs = withinCpuBudget(
+        () => buildCpuMs(() => gpuCoverageData(scaleEvaluated(masks, 1), width, height)),
+        2000, `${key} GPU oracle build`);
+      timings[key] = { cpuMs, gpuMs };
     }
   }
   // eslint-disable-next-line no-console
   console.log("P1.9 timings (ms, 256x256): " + JSON.stringify(timings));
-  for (const [key, { cpuMs, gpuMs }] of Object.entries(timings)) {
-    assert.ok(cpuMs < 2000, `${key} CPU builds in budget (got ${cpuMs} ms)`);
-    assert.ok(gpuMs < 2000, `${key} GPU oracle builds in budget (got ${gpuMs} ms)`);
-  }
 });

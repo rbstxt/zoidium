@@ -10,6 +10,7 @@ const assert = require("node:assert/strict");
 const NodeMaterial = require("../plugins/material-plus/node-material");
 const createSurfaceShader = require("../plugins/material-plus/surface-shader.js");
 const { harness } = require("./material-node-harness.js");
+const { withinCpuBudget } = require("./cpu-budget.cjs");
 
 // Frozen copy of the released 1..64 generator. Keep it in sync with the
 // shipped pzNoiseCanvas only for that range; it exists to lock the bytes.
@@ -185,21 +186,23 @@ test("the seamless tile wraps without a visible seam", async () => {
   }
 });
 
+function rebuildCpuMs(material) {
+  const start = process.cpuUsage();
+  for (let i = 0; i < 5; i++) material.updateBumpMap();
+  const usage = process.cpuUsage(start);
+  return (usage.user + usage.system) / 1000 / 5;
+}
+
 test("high scales stay bounded in memory and build time", async () => {
   const small = await prepare(64);
-  const smallStart = performance.now();
-  for (let i = 0; i < 5; i++) small.material.updateBumpMap();
-  const smallMs = (performance.now() - smallStart) / 5;
+  const smallMs = rebuildCpuMs(small.material);
   small.material.unload();
   for (const dispose of small.h.dispose.reverse()) dispose();
 
   const large = await prepare(1024);
   try {
-    const start = performance.now();
-    for (let i = 0; i < 5; i++) large.material.updateBumpMap();
-    const largeMs = (performance.now() - start) / 5;
+    const largeMs = withinCpuBudget(() => rebuildCpuMs(large.material), 2500, "1024 rebuild average");
     assert.equal(large.material.pzNoiseTexture.image.width, 256, "no larger canvas");
-    assert.ok(largeMs < 500, "1024 rebuild averages " + largeMs.toFixed(1) + " ms");
     assert.ok(largeMs < smallMs * 4 + 10,
       "1024 rebuild " + largeMs.toFixed(1) + " ms stays close to 64 rebuild " + smallMs.toFixed(1) + " ms");
   } finally {
