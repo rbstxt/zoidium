@@ -358,7 +358,7 @@ function buildPluginContents(manifest, manifestPath, root = projectRoot) {
     const filename = id + ".bundle.json";
     optionalContents.set(filename, content);
     (bundle.assets.optional ||= {})[id] = {
-      source: "./" + path.relative(root, path.join(path.dirname(manifestPath), filename)).split(path.sep).join("/") + "?v=" + manifest.version,
+      source: "./" + path.relative(root, path.join(path.dirname(manifestPath), filename)).split(path.sep).join("/") + "?v=" + encodeURIComponent(String(manifest.version)),
       integrity: "sha256-" + createHash("sha256").update(content).digest("base64"),
     };
   }
