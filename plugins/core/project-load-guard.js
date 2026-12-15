@@ -338,9 +338,13 @@
   }
 
   function messageOf(project) {
-    const report = reports.get(project);
-    if (!report) return "";
-    const lines = [];
+    const report = reports.get(project) || { objects: [], settings: 0, repairs: 0 }, lines = [];
+    const newer = Object.keys(newerProjects.get(project) || {});
+    if (newer.length) {
+      const names = new Map((PZ.zoidium.getDebugPlugins?.() || []).map(plugin => [plugin.id, plugin.name]));
+      lines.push("The project comes from a newer version of " + newer.map(id => names.get(id) || id).join(", ") +
+        ". Some settings can be missing here. Saving keeps them.");
+    }
     if (report.objects.length) {
       const names = [...new Set(report.objects)];
       lines.push("Not available here: " + names.slice(0, 4).join(", ") + (names.length > 4 ? " and " + (names.length - 4) + " more" : "") +
@@ -353,10 +357,10 @@
   }
   // Objects can fail after the project is on screen, so report once at the end.
   function announce(project) {
-    const message = messageOf(project);
+    const message = messageOf(project), title = reports.has(project) ? "Some parts could not be read" : "Project from a newer version";
     reports.delete(project);
     if (message) global.dispatchEvent(new global.CustomEvent("zoidium:notification", {
-      detail: { title: "Some parts could not be read", message },
+      detail: { title, message },
     }));
   }
   global.addEventListener?.("zoidium:project-changed", event => {
