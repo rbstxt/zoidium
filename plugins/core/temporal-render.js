@@ -545,8 +545,9 @@
     const { frame, key, effects } = request;
     const preparedContent = new Set();
     // Loading takes time, and an effect can be deleted meanwhile. Its request
-    // is void then, and a deleted effect can no longer name its layer.
-    const removed = () => effects.some(({ effect }) => effect.parent === null);
+    // is void then, and a deleted effect can no longer name its layer. An effect
+    // of a closed project or a split clip keeps its parent but not its sampler.
+    const removed = () => effects.some(({ effect }) => effect.parent === null || !effect._zoidiumFrameSampler);
     async function prepareContent(layer, inputFrame) {
       if (preparedContent.has(layer)) return;
       preparedContent.add(layer);

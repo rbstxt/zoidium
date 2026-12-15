@@ -134,3 +134,22 @@ test("an effect deleted while its preview is prepared is never asked for samples
   } finally { console.error = error; }
   assert.deepEqual(errors, []);
 });
+
+test("an effect unloaded while its preview is prepared ends the preparation without an error", async () => {
+  const h = host(false), effect = h.effect, errors = [];
+  effect.parent = {};
+  effect.prepare = async () => {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    // A closed project unloads its effects, but each one keeps its parent.
+    delete effect._zoidiumFrameSampler;
+  };
+  const error = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    h.viewport._render();
+    const runtime = h.state.frameSamplerRuntimes.get(h.root);
+    for (let i = 0; i < 100 && runtime.previewPending; i += 1) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(runtime.previewPending, false);
+  } finally { console.error = error; }
+  assert.deepEqual(errors, []);
+});
