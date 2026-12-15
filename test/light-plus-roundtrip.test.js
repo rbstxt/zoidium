@@ -3,7 +3,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const { nativeHost } = require("./expressions-plus-harness.js");
+const { nativeHost, core } = require("./expressions-plus-harness.js");
+const skip = !fs.existsSync(core) && "the CM3 resource cache is not staged";
 const plain = value => JSON.parse(JSON.stringify(value));
 function author(value) {
   if (!value || typeof value !== "object") return;
@@ -14,7 +15,7 @@ function author(value) {
     value.keyframes = [{ ...key, value: 0.3, frame: 0 }, { ...key, value: 0.7, frame: 20 }];
   } else for (const child of Object.values(value)) author(child);
 }
-for (const type of [1, 2, 3, 4]) test(`Light+ type ${type} retains saved fields and duplicate independence`, () => {
+for (const type of [1, 2, 3, 4]) test(`Light+ type ${type} retains saved fields and duplicate independence`, { skip }, () => {
   const { PZ, context } = nativeHost(); context.window = context;
   vm.runInContext(fs.readFileSync("plugins/core/object3d-enabled.js", "utf8"), context);
   const create = data => { const light = PZ.object3d.create(3); light.load(data); return light; };
