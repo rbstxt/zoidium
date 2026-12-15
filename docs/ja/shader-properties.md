@@ -176,10 +176,10 @@ Path は、レイヤーマスクまたは Shape+ パスを参照する TEXT JSON
 `Name` という Path プロパティごとに、シェーダーは以下を受け取ります:
 
 ```glsl
-uniform sampler2D NameCoverage; // シェーダーの UV 空間でのカバレッジ
-uniform sampler2D NamePoints;   // 256 等間隔点、xy は UV 空間
-uniform float NameLength;        // u 単位でのパス長
-uniform int NameCount;          // ソース解決時は 256、欠落時は 0
+uniform sampler2D NameCoverage; // coverage in the shader's UV space
+uniform sampler2D NamePoints;    // 256 equally spaced points, xy in UV space
+uniform float NameLength;        // path length in u units
+uniform int NameCount;           // 256 when the source resolves, 0 when missing
 ```
 
 パスに沿わせるには `NamePoints` を使います。マスクするには `NameCoverage` を使います。

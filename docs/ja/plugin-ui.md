@@ -68,6 +68,25 @@ const win = context.ui.openWindow({
 
 ホストが提供する動作: タイトルバー (またはドラッグハンドル) によるドラッグ、右辺/下辺と角からのサイズ変更、最大化/復元、タイトルのダブルクリックで折りたたみ (カスタムドラッグハンドルのダブルクリックで最大化)、Escape で閉じる、フォーカスで前面化、ブラウザーのサイズ変更時にウィンドウを到達可能な位置に保つ、ウィンドウ内のキーイベントを CM3 エディターのショートカットに伝えない。形状、折りたたみ状態、最大化状態は `persistKey` の下に永続化されます。
 
+## ポップアウトウィンドウ
+
+**Pop out** は同じライブ DOM をブラウザーウィンドウへ移動します。**Return to editor** とブラウザーウィンドウの閉じるボタンは、DOM をフローティングレイヤーへ戻します。エディターの **Close** ボタンは、どちらの場所でもエディターを破棄します。メインページを閉じると、そのポップアップも閉じます。`popout: false` は、メインページに留める必要があるダイアログでコントロールを非表示にします。
+
+ウィンドウハンドルは、現在のホストに追従するコード向けに次のメンバーを公開します。
+
+| メンバー | 動作 |
+| --- | --- |
+| `win.document`, `win.window` | 現在の所有ドキュメントとブラウザーウィンドウ。入力処理ではこれらを読み取ります。 |
+| `win.popOut()` | ポップアップを同期的に開きます。ブロックされた場合は `false` を返します。ユーザージェスチャーから呼び出します。 |
+| `win.returnToMain()` | ライブエディターをメインへ戻し、ポップアップを閉じます。 |
+| `win.isPoppedOut()` | エディターがポップアップ内にあるかを報告します。 |
+| `win.listen("document", type, fn, options)` | 所有ドキュメント間を移動するリスナーを登録します。破棄関数を返します。 |
+| `win.listen("window", type, fn, options)` | 所有ウィンドウ間を移動するリスナーを登録します。破棄関数を返します。 |
+| `win.onHostChange(fn)` | 引き継ぎ後に実行されます。新しいブラウザーウィンドウと前のブラウザーウィンドウを受け取ります。破棄関数を返します。 |
+| `win.requestAnimationFrame(fn)`, `win.cancelAnimationFrame(id)` | 現在のホストで処理をスケジュールまたはキャンセルします。保留中の処理はエディターとともに移動します。 |
+
+ウィンドウマネージャーは、閉じる際にこれらのリスナーと保留中の要求を削除します。プラグイン所有のキャンバスでは、描画時に `canvas.ownerDocument.defaultView.devicePixelRatio` を読み取ります。キャンバスの計測とオブザーバーを更新するには `win.onHostChange` を使います。メニューでは、アンカーまたは所有要素を `context.ui.openMenu` に渡します。
+
 ## ネイティブプロパティ行: `context.ui.properties()`
 
 ```js
@@ -224,7 +243,7 @@ const menu = context.ui.openMenu({
   items: [
     { label: "Rename", shortcut: "F2", action: rename },
     { separator: true },
-    { title: "Display" },     // optional section heading
+    { title: "Display" },      // optional section heading
     { label: "Visible", checked: visible, action: toggleVisible },
     { label: "Red", color: "#b53838", hint: "Asset label", action: setRedLabel },
     { label: "Delete", disabled: locked, action: remove },

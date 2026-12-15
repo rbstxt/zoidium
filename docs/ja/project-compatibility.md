@@ -70,6 +70,15 @@ Constraints は、コンストレイント付き各ネイティブ 3D オブジ�
 
 Constraints なしのビルドはこれらのプロジェクトを開きます。余分なキーを無視できます。ただしコンストレイントなしのキー付きポーズをレンダリングします。既存の不明フィールド保持を持つビルドは、再保存時にそれらのキーを維持します。ターゲットのない UUID だけではプラグインを必要としません。空でない Track to フィールドを持たないプロジェクトは既存レンダリングを維持するため、互換モードは不要です。Camera+ シーケンスカメラレイヤーは、同一シーントラック契約の対象外です。ライト規約は [Constraints guide](../plugins/constraints/README.md) を参照してください。
 
+## Follow コンストレイント
+
+Follow は、オブジェクトプロパティに `zoidiumFollow`、`zoidiumFollowSpace`、`zoidiumFollowPosition`、`zoidiumFollowRotation`、`zoidiumFollowScale` を追加します。
+オフセットは `zoidiumFollowPositionOffset`、`zoidiumFollowRotationOffset`、`zoidiumFollowScaleOffset` 内でネイティブの動的ベクター形式を使います。
+`zoidiumFollowFallback` は、ネイティブの Delete 操作がターゲットを削除した場合にだけ JSON のローカルポーズを保存します。
+空でない `zoidiumFollow` は、機能 `follow` を持つ `constraints` プラグインを必要とします。
+
+ターゲット UUID は既存の `zoidiumId` フィールドを使います。重複ツリーの再マッピングは Follow リンクと Track To リンクの両方に適用されます。未編集オブジェクトでは既定フィールドが省略されます。古いビルドは Follow を無視し、作成済みのポーズをレンダリングします。出力と不足ターゲットの動作は [Constraints リファレンス](../site/src/content/docs/3d/constraints.md) を参照してください。
+
 ## エディターテーマ
 
 Theme Editor の設定は、プロジェクトファイル、オブジェクトプロパティ、レンダリングモードに入りません。エディタークロームとタイムライン DOM 色だけを変更します。保存済みプロジェクトは既存のレンダリング出力を維持します。古いビルドは `zoidium.editor-settings` 内 `themeId` を無視します。保持された `theme`、`hue`、`saturation` プロファイルを使います。既存 Custom プロファイルは引き続きサポートします。
