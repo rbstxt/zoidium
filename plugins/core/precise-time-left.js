@@ -9,11 +9,10 @@
   // seconds once minutes appear. Show the exact count instead, so export
   // progress reads as real seconds down to the end of the render.
   PZ.ui.controls.getTimeString = function (seconds) {
-    if (
-      seconds === undefined ||
-      Number.isNaN(Number(seconds)) ||
-      seconds === Infinity
-    ) {
+    // Any estimate that is not a finite number of seconds (NaN, either
+    // infinity, or a numeric string such as "Infinity") is still unknown, so
+    // it keeps the native placeholder instead of reading as "0 seconds".
+    if (seconds === undefined || !Number.isFinite(Number(seconds))) {
       return originalGetTimeString
         ? originalGetTimeString.call(this, seconds)
         : "calculating...";
