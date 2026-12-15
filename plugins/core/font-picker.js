@@ -258,7 +258,9 @@
       }
       return true;
     }
-    if (!draw(38)) return canvas;
+    // A font that parses but cannot draw its name shows the failed badge,
+    // not a blank preview.
+    if (!draw(38)) throw new Error("The font preview could not be drawn.");
     var bounds = null;
     try {
       var image = context.getImageData(0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT).data;

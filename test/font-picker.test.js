@@ -590,6 +590,23 @@ test("failed fonts show the file name with a failed badge", async () => {
   assert.ok(rowBadge, "the row carries the failed badge");
 });
 
+test("fonts that parse but cannot draw their name show the failed badge, not a blank preview", async () => {
+  const asset = fontAsset("glyphless", "Glyphless.ttf");
+  const font2d = fakeFont2d("Glyphless", "Regular");
+  font2d.getPath = () => { throw new Error("no glyph outlines"); };
+  const env = loadPicker({ assets: { list: { glyphless: asset } }, font2dByKey: { glyphless: font2d } });
+  const property = staticProperty("glyphless", env.assets);
+  const { control, parts, dropdown } = openDropdown(env, property);
+  control[0].pz_update();
+  await tick();
+  await tick();
+  assert.equal(parts.span.querySelector("canvas"), null);
+  assert.ok(parts.span.classList.contains("zoidium-font-failed"));
+  assert.match(parts.span.textContent, /Glyphless\.ttf/);
+  const row = dropdown.children.find(child => child._zoidiumFontKey === "glyphless");
+  assert.ok(row.children[0].children.find(child => child.textContent === "failed"));
+});
+
 // ---- Wiring -----------------------------------------------------------------
 
 test("the picker installs once and registers its core scripts", () => {
