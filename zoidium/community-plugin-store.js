@@ -5,7 +5,20 @@
   const P = commonJS ? require("./community-package") : root.ZoidiumCommunityPackage;
   const D = commonJS ? require("./community-store-indexeddb") : root.ZoidiumCommunityIndexedDB;
   const HASH = /^sha256-[A-Za-z0-9+/]{43}=$/;
+  const POISON = new Set(["__proto__", "prototype", "constructor"]);
+  const STATE_FIELDS = ["schemaVersion", "revision", "records", "blobs", "safeMode", "attempts"];
+  const RECORD_FIELDS = ["schemaVersion", "id", "selected", "previous", "pending", "approvals", "verified", "enabled", "staged", "quarantine"];
   const empty = () => ({ schemaVersion: 1, revision: 0, records: [], blobs: {}, safeMode: false, attempts: [] });
+  function plainObject(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+  }
+  function exactFields(value, fields) {
+    if (!plainObject(value)) return false;
+    const keys = Object.keys(value);
+    return keys.length === fields.length && keys.every(key => !POISON.has(key) && fields.includes(key));
+  }
   function fail(message, code = "COMMUNITY_STORE_ERROR") { const error = new Error(message); error.code = code; throw error; }
   async function hashBytes(bytes) {
     const digest = await root.crypto.subtle.digest("SHA-256", bytes);
@@ -20,20 +33,21 @@
     try { return root.localStorage?.getItem("zoidium.community-preview") === "1"; } catch (_) { return false; }
   }
   function validateStorage(state, limits = P.LIMITS) {
-    if (!state || state.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 ||
-        !Array.isArray(state.records) || !state.blobs || typeof state.blobs !== "object" ||
-        typeof state.safeMode !== "boolean" || !Array.isArray(state.attempts)) fail("Unsupported or corrupt community storage.");
+    if (!exactFields(state, STATE_FIELDS) || state.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 0 ||
+        !Array.isArray(state.records) || typeof state.safeMode !== "boolean" || !Array.isArray(state.attempts) ||
+        !plainObject(state.blobs) || !Object.keys(state.blobs).every(hash => HASH.test(hash))) fail("Unsupported or corrupt community storage.");
     const ids = new Set();
     for (const r of state.records) {
-      if (!P.ID.test(r.id) || ids.has(r.id) || r.schemaVersion !== 1 ||
+      if (!exactFields(r, RECORD_FIELDS) || !P.ID.test(r.id) || ids.has(r.id) || r.schemaVersion !== 1 ||
           !Array.isArray(r.approvals) || !Array.isArray(r.verified) || typeof r.enabled !== "boolean" ||
-          typeof r.staged !== "boolean" || typeof r.quarantine !== "string" ||
-          ![r.selected, r.previous, r.pending].every(h => h === null || HASH.test(h)) ||
-          ![...r.approvals, ...r.verified].every(h => HASH.test(h) && hashes(r).includes(h))) fail("Corrupt community package index.");
+          typeof r.staged !== "boolean" || typeof r.quarantine !== "string" || r.quarantine.length > 4096 ||
+          ![r.selected, r.previous, r.pending].every(h => h === null || (typeof h === "string" && HASH.test(h)))) fail("Corrupt community package index.");
+      const recordHashes = hashes(r);
+      if (!recordHashes.length || ![...r.approvals, ...r.verified].every(h => typeof h === "string" && HASH.test(h) && recordHashes.includes(h))) fail("Corrupt community package index.");
       ids.add(r.id);
     }
     for (const a of state.attempts) {
-      if (!a || !P.ID.test(a.id) || !HASH.test(a.hash)) fail("Corrupt community activation record.");
+      if (!exactFields(a, ["id", "hash"]) || !P.ID.test(a.id) || !HASH.test(a.hash)) fail("Corrupt community activation record.");
     }
     quota(state, limits);
     return state;

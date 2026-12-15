@@ -173,6 +173,25 @@ test("storage failure and incompatible schema fail closed", async () => {
   const { store: other, adapter } = await setup(); await install(other);
   adapter.edit(v => { v.schemaVersion = 99; }); await assert.rejects(other.open(), /Unsupported/);
 });
+test("corrupt records, blob maps, and poisoned storage keys fail closed", async () => {
+  const poison = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+  for (const corrupt of [
+    v => { v.records = [null]; },
+    v => { v.records[0] = { ...v.records[0], selected: null, pending: null, previous: null }; },
+    v => { v.records[0].approvals = [{}]; },
+    v => { v.records[0].quarantine = "x".repeat(4097); },
+    v => { poison(v.records[0], "extra", true); },
+    v => { v.blobs = []; },
+    v => { poison(v.blobs, "__proto__", new Uint8Array([1])); },
+    v => { v.blobs["../escape"] = new Uint8Array([1]); },
+    v => { poison(v, "__proto__", {}); },
+    v => { v.attempts.push(null); },
+  ]) {
+    const { store, adapter } = await setup(); await install(store);
+    adapter.edit(corrupt);
+    await assert.rejects(store.open(), /Unsupported or corrupt|Corrupt community/);
+  }
+});
 
 test("enable intent persists without making activation available", async () => {
   const { store, adapter } = await setup(); await install(store); await approve(store);
