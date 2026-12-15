@@ -67,6 +67,7 @@
     trackIds: new WeakMap(),
     nextTrackId: 1,
     materialFactory: null,
+    materialRegistration: null,
     api: null,
   };
 

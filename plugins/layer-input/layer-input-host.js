@@ -318,9 +318,15 @@ module.exports = function createHost(state, deps) {
 
   function installLayerSourceMaterial() {
     if (!state.PZ.material?.fnList) return;
+    const fnList = state.PZ.material.fnList;
+    state.materialRegistration = {
+      fnList,
+      hadPrevious: Object.prototype.hasOwnProperty.call(fnList, "layersource"),
+      previous: fnList.layersource,
+    };
     state.materialFactory = Promise.resolve(createLayerSourceMaterialFactory());
     state.materialFactory._zoidiumMaterialMode = "native";
-    state.PZ.material.fnList.layersource = state.materialFactory;
+    fnList.layersource = state.materialFactory;
   }
 
   // CM3's static property load treats a falsy saved value as absent and keeps
@@ -451,8 +457,16 @@ module.exports = function createHost(state, deps) {
     for (const target of runtime.targetPool.values()) target?.dispose?.();
     for (const capture of runtime.captures) {
       if (!capture) continue;
-      state.originalUnload?.call(capture);
-      disposeCompositorExtras(capture);
+      try {
+        state.originalUnload?.call(capture);
+      } catch (error) {
+        console.error("[Layer Input] failed to unload a capture compositor:", error);
+      }
+      try {
+        disposeCompositorExtras(capture);
+      } catch (error) {
+        console.error("[Layer Input] failed to release capture buffers:", error);
+      }
     }
     runtime.copyPass?.material?.dispose?.();
     runtime.cache.clear();
@@ -470,6 +484,14 @@ module.exports = function createHost(state, deps) {
   }
 
   function restorePatches() {
+    if (state.materialRegistration) {
+      const { fnList, hadPrevious, previous } = state.materialRegistration;
+      if (fnList && state.materialFactory && fnList.layersource === state.materialFactory) {
+        if (hadPrevious) fnList.layersource = previous;
+        else delete fnList.layersource;
+      }
+      state.materialRegistration = null;
+    }
     if (state.disposeShaderStage) {
       try {
         state.disposeShaderStage();
@@ -490,7 +512,7 @@ module.exports = function createHost(state, deps) {
     if (state.viewportPrototype?._render === state.patchedViewportRender) {
       state.viewportPrototype._render = state.originalViewportRender;
     }
-    if (state.PZ.ui?.controls?.generateListInput === state.patchedListInput) {
+    if (state.PZ?.ui?.controls?.generateListInput === state.patchedListInput) {
       state.PZ.ui.controls.generateListInput = state.originalListInput;
     }
     if (state.trackPrototype?.load === state.patchedTrackLoad) {

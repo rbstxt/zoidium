@@ -83,40 +83,49 @@ const LayerInput = (() => {
     context.lifecycle?.onDispose(() => {
       if (state.installation === installation) deactivate();
     });
-    state.editor = context.editor;
-    state.PZ = context.PZ || context.window?.PZ || window.PZ;
-    state.document = context.document || document;
-    state.window = context.window || window;
-    state.api = {
-      registerConsumer: deps.registerConsumer,
-      loadSourceImage: deps.loadSourceImage,
-      unregisterConsumer: deps.unregisterConsumer,
-      setSource: deps.setConsumerSource,
-      getSourceOptions: deps.getSourceOptions,
-      getSourceStatus: deps.getSourceStatus,
-      getSourceToken: deps.getCurrentSourceToken,
-      getSourceMode: deps.getSourceMode,
-      setSourceMode: deps.setSourceMode,
-      getSourceModeOptions: deps.getSourceModeOptions,
-      resolveEffect: deps.resolveConsumer,
-      resolveMaterial: deps.resolveMaterial,
-      serializeConsumer: deps.serializeConsumer,
-      validateProject: deps.validateProject,
-      isInUse,
-    };
-    state.PZ.layerInput = state.api;
-    deps.installStyle();
-    deps.installTrackIdentityPatch();
-    deps.installSourceLoadPatch();
-    deps.installSourceInputPatch();
-    deps.installShaderPropertyType();
-    deps.installShaderStage();
-    deps.installShaderPatches();
-    deps.installLayerSourceMaterial();
-    deps.installCompositorPatch();
-    deps.installViewportPatch();
-    deps.installEditorWatches();
-    return state.api;
+    try {
+      state.editor = context.editor;
+      state.PZ = context.PZ || context.window?.PZ || window.PZ;
+      state.document = context.document || document;
+      state.window = context.window || window;
+      state.api = {
+        registerConsumer: deps.registerConsumer,
+        loadSourceImage: deps.loadSourceImage,
+        unregisterConsumer: deps.unregisterConsumer,
+        setSource: deps.setConsumerSource,
+        getSourceOptions: deps.getSourceOptions,
+        getSourceStatus: deps.getSourceStatus,
+        getSourceToken: deps.getCurrentSourceToken,
+        getSourceMode: deps.getSourceMode,
+        setSourceMode: deps.setSourceMode,
+        getSourceModeOptions: deps.getSourceModeOptions,
+        resolveEffect: deps.resolveConsumer,
+        resolveMaterial: deps.resolveMaterial,
+        serializeConsumer: deps.serializeConsumer,
+        validateProject: deps.validateProject,
+        isInUse,
+      };
+      state.PZ.layerInput = state.api;
+      deps.installStyle();
+      deps.installTrackIdentityPatch();
+      deps.installSourceLoadPatch();
+      deps.installSourceInputPatch();
+      deps.installShaderPropertyType();
+      deps.installShaderStage();
+      deps.installShaderPatches();
+      deps.installLayerSourceMaterial();
+      deps.installCompositorPatch();
+      deps.installViewportPatch();
+      deps.installEditorWatches();
+      return state.api;
+    } catch (error) {
+      try {
+        deactivate();
+      } catch (cleanupError) {
+        console.error("[Layer Input] failed to clean up an incomplete activation:", cleanupError);
+      }
+      throw error;
+    }
   }
 
   function deactivate() {
@@ -136,7 +145,7 @@ const LayerInput = (() => {
     state.style?.remove();
     for (const consumer of state.consumers) {
       if (consumer?.__zoidiumLayerInputMaterial) {
-        state.PZ.zoidium?.untrackPluginMaterial?.(consumer);
+        state.PZ?.zoidium?.untrackPluginMaterial?.(consumer);
       }
     }
     if (state.PZ?.layerInput === state.api) delete state.PZ.layerInput;
