@@ -32,6 +32,33 @@
 // container first and creates no audio clip for a file with no audio track.
 const DEFAULT_PROBE_TIMEOUT_MS = 15000;
 
+// A file recorded by MediaRecorder (browser screen and camera recorders save
+// WebM this way) has no duration in its header, so Chrome reports Infinity
+// until it has read to the end. The probes below compute the clip length from
+// the duration and seek to a share of it, and a non-finite currentTime throws,
+// so such a file stayed on "Loading..." forever (or, as audio, became a clip
+// of infinite length). Seek far past the end to make the element read there,
+// then continue once the duration is known. A file with a duration is
+// unchanged.
+const SEEK_PAST_END = 1e101;
+function whenDurationKnown(element, next) {
+  if (Number.isFinite(element.duration)) {
+    next();
+    return;
+  }
+  let done = false;
+  const ready = function onDurationKnown() {
+    if (done || !Number.isFinite(element.duration)) return;
+    done = true;
+    element.ondurationchange = null;
+    element.onseeked = null;
+    next();
+  };
+  element.ondurationchange = ready;
+  element.onseeked = ready;
+  element.currentTime = SEEK_PAST_END;
+}
+
 function buildDecodeWarning(filename) {
   return {
     title: "Video cannot be decoded",
@@ -64,20 +91,24 @@ function createLoadAudio(document, probeAudioTrack) {
     const probe = function probeWithElement() {
       return new Promise((resolve) => {
         audio.onloadeddata = function onAudioLoaded() {
-          const frames = Math.floor(30 * audio.duration);
-          asset.length = audio.duration;
           audio.onloadeddata = null;
-          audio.onerror = null;
-          resolve({
-            type: 1,
-            start: 0,
-            length: frames,
-            offset: 0,
-            properties: { name: asset.filename, media: asset.key },
+          whenDurationKnown(audio, () => {
+            const frames = Math.floor(30 * audio.duration);
+            asset.length = audio.duration;
+            audio.onerror = null;
+            resolve({
+              type: 1,
+              start: 0,
+              length: frames,
+              offset: 0,
+              properties: { name: asset.filename, media: asset.key },
+            });
           });
         };
         audio.onerror = function onAudioError() {
           audio.onloadeddata = null;
+          audio.ondurationchange = null;
+          audio.onseeked = null;
           audio.onerror = null;
           audio.removeAttribute("src");
           audio.load();
@@ -191,6 +222,7 @@ function createLoadVideoWithDecodeHint(dependencies) {
         video.onloadedmetadata = null;
         video.onloadeddata = null;
         video.onseeked = null;
+        video.ondurationchange = null;
         try {
           video.removeAttribute("src");
           if (typeof video.load === "function") video.load();
@@ -222,12 +254,15 @@ function createLoadVideoWithDecodeHint(dependencies) {
         finish(undefined);
       };
       const onMetadata = function onVideoMetadata() {
-        video.onseeked = function seeked() {
-          onSeeked(video, asset, finish);
-        };
-        video.currentTime = 0.1 * video.duration;
         video.onloadedmetadata = null;
         video.onloadeddata = null;
+        whenDurationKnown(video, () => {
+          if (settled) return;
+          video.onseeked = function seeked() {
+            onSeeked(video, asset, finish);
+          };
+          video.currentTime = 0.1 * video.duration;
+        });
       };
       video.onloadedmetadata = onMetadata;
       video.onloadeddata = onMetadata;
@@ -256,6 +291,8 @@ function createLoadVideoWithDecodeHint(dependencies) {
 
 module.exports = {
   DEFAULT_PROBE_TIMEOUT_MS,
+  SEEK_PAST_END,
+  whenDurationKnown,
   buildDecodeWarning,
   buildFailedImportEntry,
   createLoadAudio,
