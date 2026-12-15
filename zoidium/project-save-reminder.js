@@ -39,7 +39,7 @@
     } catch (_error) {
       raw = null;
     }
-    if (raw === null || raw === undefined || raw === "") return DEFAULT_THRESHOLD;
+    if (raw === null || raw === undefined || String(raw).trim() === "") return DEFAULT_THRESHOLD;
     var value = Number(raw);
     if (value === 0) return 0;
     return THRESHOLDS.indexOf(value) === -1 ? DEFAULT_THRESHOLD : value;
@@ -96,14 +96,30 @@
       refreshTimer: null,
       installTimer: null,
       observer: null,
+      listeners: [],
       stopped: false,
     };
+  }
+
+  function listen(state, type, handler, options) {
+    if (typeof global.addEventListener !== "function") return;
+    global.addEventListener(type, handler, options);
+    if (typeof global.removeEventListener === "function") {
+      state.listeners.push(function () {
+        global.removeEventListener(type, handler, options);
+      });
+    }
   }
 
   function snapshotOf(editor) {
     var project = editor && editor.project ? editor.project : null;
     var files = projectFilesOf();
-    var name = project && files && typeof files.getProjectName === "function" ? files.getProjectName(editor) : "";
+    var name = "";
+    try {
+      if (project && files && typeof files.getProjectName === "function") name = files.getProjectName(editor);
+    } catch (_error) {
+      // A detached project keeps its neutral display name.
+    }
     return { project: project, revision: project ? safeRevision(editor) : 0, name: name };
   }
 
@@ -126,7 +142,8 @@
       rewatch(state, editor);
       state.observedProject = project;
     }
-    var tracked = projectFilesOf()?.isProjectUnsaved?.(editor);
+    var tracked = null;
+    try { tracked = projectFilesOf()?.isProjectUnsaved?.(editor); } catch (_error) { tracked = null; }
     var unsaved = state.everSaved && (tracked == null ? isUnsaved(state, snapshotOf(editor)) : tracked);
     if (!unsaved) state.dirtySince = null;
     else if (state.dirtySince === null || state.dirtySince === undefined) state.dirtySince = nowMs;
@@ -235,7 +252,7 @@
 
   function onProjectSaved(state, detail, nowMs) {
     var editor = editorOf();
-    if (detail.project && detail.project !== editor.project) return;
+    if (detail.project && detail.project !== (editor && editor.project)) return;
     state.everSaved = true;
     state.onDisk = true;
     if (detail.project && typeof detail.revision === "number") {
@@ -340,6 +357,11 @@
       }
       // pointer-events stays in CSS so clicks reach the Save button itself.
     }
+    if (state.badge !== badge) {
+      state.lastDotVisible = null;
+      state.lastOverdue = null;
+      state.lastTitle = null;
+    }
     state.badge = badge;
     render(state, describe(state, Date.now()));
     return true;
@@ -363,6 +385,7 @@
 
   function onSettingChange(state, event) {
     var raw = event && event.target ? event.target.value : null;
+    if (raw === null || raw === undefined || String(raw).trim() === "") return;
     var value = Number(raw);
     if (value !== 0 && THRESHOLDS.indexOf(value) === -1) {
       if (event && event.target) event.target.value = String(state.thresholdMin);
@@ -445,6 +468,9 @@
     }
     rewatch(state, null);
     state.observedProject = null;
+    state.listeners.splice(0).forEach(function (remove) {
+      try { remove(); } catch (_error) { /* Teardown must not fail the page unload. */ }
+    });
   }
 
   function install() {
@@ -461,22 +487,22 @@
     state.observedProject = snap.project;
     rewatch(state, editor);
 
-    global.addEventListener("zoidium:project-changed", function (event) {
+    listen(state, "zoidium:project-changed", function (event) {
       var detail = detailOf(event);
       if (!forCurrentEditor(detail)) return;
       onProjectChanged(state, detail.reason, Date.now());
     });
-    global.addEventListener("zoidium:project-saved", function (event) {
+    listen(state, "zoidium:project-saved", function (event) {
       if (!forCurrentEditor(detailOf(event))) return;
       onProjectSaved(state, detailOf(event), Date.now());
     });
-    global.addEventListener("zoidium:project-dirty-changed", function (event) {
+    listen(state, "zoidium:project-dirty-changed", function (event) {
       if (forCurrentEditor(detailOf(event))) refresh(state, Date.now());
     });
-    global.addEventListener("zoidium:project-name-changed", function (event) {
+    listen(state, "zoidium:project-name-changed", function (event) {
       if (forCurrentEditor(detailOf(event))) refresh(state, Date.now());
     });
-    global.addEventListener("zoidium:project-error", function (event) {
+    listen(state, "zoidium:project-error", function (event) {
       if (!forCurrentEditor(detailOf(event))) return;
       // A failed save changes neither the baseline nor dirtySince; refresh
       // keeps the count running from the first unsaved change.
@@ -515,11 +541,9 @@
         state.observer = null;
       }
     }
-    if (typeof global.addEventListener === "function") {
-      global.addEventListener("pagehide", function () {
-        stop(state);
-      });
-    }
+    listen(state, "pagehide", function () {
+      stop(state);
+    }, { once: true });
     refresh(state, Date.now());
     return true;
   }

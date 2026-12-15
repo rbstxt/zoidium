@@ -293,6 +293,10 @@ function createHarness({ stored = null, anchors = true } = {}) {
       if (!globalListeners[type]) globalListeners[type] = [];
       globalListeners[type].push(listener);
     },
+    removeEventListener(type, listener) {
+      if (!globalListeners[type]) return;
+      globalListeners[type] = globalListeners[type].filter((entry) => entry !== listener);
+    },
     __zoidiumRestoreParts: { toasts: { showToast(detail) { toasts.push(detail); } } },
   };
   sandbox.window = sandbox;
@@ -372,6 +376,12 @@ function createHarness({ stored = null, anchors = true } = {}) {
     now: () => now,
     setAnchors(value) {
       anchorsPresent.value = value;
+    },
+    setEditor(value) {
+      sandbox.CM = value;
+    },
+    setProjectFiles(value) {
+      sandbox.PZ.zoidium.projectFiles = value;
     },
   };
 }
@@ -569,7 +579,7 @@ test("the setting turns the reminder off and chooses the threshold", () => {
 });
 
 test("stored settings fall back to the 10-minute default and stay off when off", () => {
-  for (const stored of ["banana", "7", "-5", ""]) {
+  for (const stored of ["banana", "7", "-5", "", "   "]) {
     const h = createHarness({ stored });
     assert.equal(h.setting().value, "10", `stored ${JSON.stringify(stored)}`);
     assert.equal(h.badge().style.display, "");
@@ -666,4 +676,64 @@ test("renaming during delivery stays unsaved against the serialized name", () =>
   assert.equal(h.badge().style.display, "");
   h.fire("zoidium:project-saved", { editor: h.editor, project: h.editor.project, revision: 0, name: "Later name" });
   assert.equal(h.badge().style.display, "none");
+});
+
+test("pagehide releases the injected document listeners as well as the timers", () => {
+  const h = createHarness();
+  const before = Object.values(h.globalListeners).reduce((count, list) => count + list.length, 0);
+  assert.ok(before >= 5, "expected the project and pagehide listeners");
+  for (const listener of (h.globalListeners.pagehide || []).slice()) listener();
+  assert.equal(h.intervals.size, 0);
+  const after = Object.values(h.globalListeners).reduce((count, list) => count + list.length, 0);
+  assert.equal(after, 0, "pagehide removes every listener installed by the reminder");
+});
+
+test("a recreated badge keeps the current hidden or overdue state", () => {
+  const h = createHarness();
+  h.fire("zoidium:project-changed", { editor: h.editor, reason: "open" });
+  const hidden = h.badge();
+  assert.equal(hidden.style.display, "none");
+  h.saveButtonOf().removeChild(hidden);
+  h.mutate();
+  const recreatedHidden = h.badge();
+  assert.ok(recreatedHidden && recreatedHidden !== hidden);
+  assert.equal(recreatedHidden.style.display, "none");
+  assert.equal(badgeTitle(h), SAVE_TITLE);
+
+  h.edit();
+  h.advance(12 * 60000);
+  const overdue = h.badge();
+  assert.ok(overdue.classList.contains("is-overdue"));
+  h.saveButtonOf().removeChild(overdue);
+  h.mutate();
+  const recreatedOverdue = h.badge();
+  assert.ok(recreatedOverdue && recreatedOverdue !== overdue);
+  assert.ok(recreatedOverdue.classList.contains("is-overdue"));
+  assert.match(badgeTitle(h), /Unsaved · 12 min/);
+});
+
+test("a completed save event survives a missing editor and detached project metadata", () => {
+  const h = createHarness();
+  h.fire("zoidium:project-changed", { editor: h.editor, reason: "open" });
+  const saved = { project: h.editor.project, revision: 0, name: "project" };
+  h.setEditor(null);
+  assert.doesNotThrow(() => h.fire("zoidium:project-saved", saved));
+  h.setEditor(h.editor);
+  h.setProjectFiles({
+    getProjectRevision() { return 0; },
+    getProjectName() { throw new Error("detached project"); },
+    isProjectUnsaved() { throw new Error("detached project"); },
+  });
+  assert.doesNotThrow(() => h.advance(30000));
+});
+
+test("a setting change without a value leaves the threshold untouched", () => {
+  const h = createHarness();
+  h.fire("zoidium:project-changed", { editor: h.editor, reason: "open" });
+  h.edit();
+  assert.match(badgeTitle(h), /Unsaved/);
+  h.setting().fire("change", {});
+  assert.equal(h.backing["zoidium.save-reminder"], undefined);
+  assert.equal(h.badge().style.display, "");
+  assert.match(badgeTitle(h), /Unsaved/);
 });
