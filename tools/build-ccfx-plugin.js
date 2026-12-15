@@ -45,6 +45,23 @@ const UNUSED_ROWS = {
   "part-2-plexus-v1": ["uResolution"],
 };
 
+// Source-specific shader fixes, applied after normalization so a rebuild
+// keeps them.
+const SHADER_FIXES = {
+  // Tiling with a zero cell count wrapped by zero and filled the layer with
+  // NaN; a zero period now leaves the value unwrapped, as uCycle = 0 does.
+  "part-1-backgrounds-voronoi-cell-pattern": (source) => source
+    .replace(/(float fmod\(float x, float y\) \{\r?\n)/, "$1    if (y == 0.0) return x;\n")
+    .replace(
+      /(vec2 fmod2\(vec2 x, vec2 y\) \{\r?\n)\s*return x - y \* floor\(x \/ y\);/,
+      "$1    return vec2(fmod(x.x, y.x), fmod(x.y, y.y));"
+    ),
+};
+
+function fixedShader(id, source) {
+  return SHADER_FIXES[id] ? SHADER_FIXES[id](source) : source;
+}
+
 function writeJson(filePath, value) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`);
@@ -224,7 +241,7 @@ for (const filePath of sourceFiles) {
     const shaderFile = `shaders/${id}.glsl`;
     const presetFile = `effects/${id}.json`;
     writeJson(path.join(outputRoot, presetFile), preset);
-    writeShader(shaderFile, normalizedShader(sourceObject.properties.fragShader));
+    writeShader(shaderFile, fixedShader(id, normalizedShader(sourceObject.properties.fragShader)));
     effects.push({
       id,
       name,

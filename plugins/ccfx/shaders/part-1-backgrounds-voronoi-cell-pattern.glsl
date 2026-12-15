@@ -33,11 +33,12 @@ uniform float uSeed;
 
 // Float-only Modulo
 float fmod(float x, float y) {
+    if (y == 0.0) return x;
     return x - y * floor(x / y);
 }
 
 vec2 fmod2(vec2 x, vec2 y) {
-    return x - y * floor(x / y);
+    return vec2(fmod(x.x, y.x), fmod(x.y, y.y));
 }
 
 // Random Hash Function
