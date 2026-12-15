@@ -93,9 +93,16 @@
             runToastAction(custom);
             return;
           }
-          runToastAction(key === "retry"
+          var action = key === "retry"
             ? toast._zoidiumRetry
-            : key === "download" ? toast._zoidiumDownload : toast._zoidiumRecover);
+            : key === "download" ? toast._zoidiumDownload : toast._zoidiumRecover;
+          // These buttons keep the toast open, so a double click must not
+          // start a second save, download or recovery while one still runs.
+          if (typeof action !== "function" || toast._zoidiumRunning === action) return;
+          toast._zoidiumRunning = action;
+          runToastAction(action).then(function () {
+            if (toast._zoidiumRunning === action) toast._zoidiumRunning = null;
+          });
         },
       });
       actionButton.setAttribute("data-toast-action", key);
@@ -116,8 +123,8 @@
     state.toast._zoidiumCustom = null;
   }
   function runToastAction(action) {
-    if (typeof action !== "function") return;
-    Promise.resolve()
+    if (typeof action !== "function") return Promise.resolve();
+    return Promise.resolve()
       .then(action)
       .catch(function (error) {
         showToast({

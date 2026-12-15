@@ -150,6 +150,26 @@ test("an action click runs once and closes the toast", async () => {
   assert.equal(runs, 1);
 });
 
+test("Retry, Download and Restore backup ignore a second click while their action runs", async () => {
+  for (const [key, field] of [["retry", "retry"], ["download", "download"], ["recover", "recover"]]) {
+    const { toasts, body } = loadToasts();
+    let runs = 0, finish;
+    const action = () => { runs += 1; return new Promise((resolve) => { finish = resolve; }); };
+    if (field === "recover") toasts.showToast({ type: "error", message: "Failed.", recover: action });
+    else toasts.showToast({ type: "error", message: "Failed.", [field]: action });
+    const button = body.children[0].querySelector(`[data-toast-action="${key}"]`);
+    button.click();
+    button.click();
+    await new Promise(setImmediate);
+    assert.equal(runs, 1, key);
+    finish();
+    await new Promise(setImmediate);
+    button.click();
+    await new Promise(setImmediate);
+    assert.equal(runs, 2, `${key} runs again once the first run finished`);
+  }
+});
+
 test("the rescue page exists in English and Japanese and links the support server", () => {
   for (const page of ["about/rescue/index.html", "about/rescue/ja/index.html"]) {
     const html = fs.readFileSync(path.join(__dirname, "..", page), "utf8");
