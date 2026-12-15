@@ -41,7 +41,8 @@ after ten seconds the user chooses between keeping waiting and saving now, and
 automatic backups skip that round instead. The picker waits for the user's
 choice. JavaScript timers cannot run while the browser's main thread is blocked
 by synchronous work. Archive processing limits uncompressed input to 2 GB, JSON
-entries to 32 MB, entry count to 10,000, and project nesting to 128 levels.
+entries to 512 MB, and entry count to 10,000. Project nesting depth is not
+limited.
 Inputs above these limits fail explicitly and leave the current project intact.
 
 Open, New, Restore, and plugin disable first store a restore point of the

@@ -1,6 +1,6 @@
 # Saving and restore points
 
-A failed save keeps your edits in the editor. Edits made while a save is running cancel that save. Projects are limited to 2 GB of uncompressed input (32 MB per JSON entry, 10,000 entries, 128 nesting levels); inputs above these limits fail explicitly and leave the current project intact. If a save or open takes a long time, a "Still working" question offers Keep waiting or Stop. It closes itself when the step finishes, so a valid project never fails on time alone. Automatic backups stop at that point instead of asking.
+A failed save keeps your edits in the editor. Edits made while a save is running cancel that save. Projects are limited to 2 GB of uncompressed input (512 MB per JSON entry, 10,000 entries); inputs above these limits fail explicitly and leave the current project intact. If a save or open takes a long time, a "Still working" question offers Keep waiting or Stop. It closes itself when the step finishes, so a valid project never fails on time alone. Automatic backups stop at that point instead of asking.
 
 ## Restore points
 

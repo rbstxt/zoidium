@@ -83,7 +83,8 @@ Wranglerの認証と`zoidium` Pagesプロジェクトへのアクセス権が必
 pnpm run desktop:build
 ```
 
-デスクトップビルドはElectronのビルド前にCM3リソースグラフを毎回更新します。
+`ZOIDIUM_CM3_SNAPSHOT`を設定していない場合、デスクトップビルドはElectronのビルド前にCM3リソースグラフを毎回更新します。
+設定している場合は、有効なキャッシュかそのスナップショットを使います（[`docs/cm3-resources.md`](./docs/cm3-resources.md)を参照）。
 取得したCM3ランタイムとZoidiumの拡張レイヤーを一時アプリツリーへ入れて
 インストーラーを作り、ビルド後に一時ツリーを削除します。取得物はリポジトリへ
 コミットしません。
@@ -92,7 +93,7 @@ localStorageを引き継ぎます。既定ポートが使えない場合だけ`Z
 
 `main`へのpushごとに`.github/workflows/release.yml`がmacOS、Windows、Linuxの
 ネイティブRunnerでビルドし、生成したインストーラーをGitHub Releaseへ公開します。
-Pull Requestでは検証だけを行い、Releaseは作りません。
+`release.yml`はPull Requestでは実行されないため、Releaseは作りません。
 現在のワークフローは署名なしの配布物を作ります。一般配布の前に、各OSの署名と
 macOSのnotarization用SecretsをActionsへ追加してください。
 
