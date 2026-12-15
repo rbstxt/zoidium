@@ -631,7 +631,8 @@
     function onRootKeyDown(event) {
       if (cx.destroyed) return;
       if (event.isComposing || event.keyCode === 229) { event.stopPropagation(); return; }
-      var key = event.key;
+      // Autofill and some IMEs send keydown with no key at all.
+      var key = typeof event.key === "string" ? event.key : "";
       var lower = key.length === 1 ? key.toLowerCase() : key;
       var target = event.target;
       var inField = target !== cx.root && !!target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");

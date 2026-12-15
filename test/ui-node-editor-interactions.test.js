@@ -246,3 +246,13 @@ test("Home, F, wheel and pan resolve without throwing", () => {
   assert.deepEqual(changes, [], "view gestures never commit");
   editor.destroy();
 });
+
+test("a keydown with no key, as autofill sends, is ignored without an error", () => {
+  const { editor, changes } = setup();
+  for (const event of [{}, { key: undefined }, { key: undefined, ctrlKey: true }]) {
+    assert.doesNotThrow(() => editor.element.dispatch("keydown", event));
+  }
+  assert.deepEqual(changes, []);
+  assert.equal(editor.element.querySelectorAll(".zoidium-node-editor-node").length, 2);
+  editor.destroy();
+});
