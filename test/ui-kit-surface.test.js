@@ -239,3 +239,19 @@ test("section, tabs and list builders manage their own state", () => {
   listControl.setItems([]);
   assert.equal(listControl.element.children[0].textContent, "Nothing here yet.");
 });
+
+test("select options accept groups named like prototype properties", () => {
+  const { api } = loadKit();
+  for (const group of ["__proto__", "constructor", "prototype"]) {
+    const control = api.controls.select({
+      label: "Mode",
+      options: [{ value: "a", label: "A", group }],
+    });
+    const select = control.element.querySelector(".zoidium-select");
+    const optgroup = select.children.find(child => child.tagName === "OPTGROUP");
+    assert.ok(optgroup, group + " group is rendered");
+    assert.equal(optgroup.label, group);
+    assert.equal(optgroup.children[0].value, "a");
+    assert.equal(optgroup.children[0].textContent, "A");
+  }
+});

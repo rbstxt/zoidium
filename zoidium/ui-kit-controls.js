@@ -221,7 +221,7 @@
     // Items with a `group` field are placed in <optgroup>s in first-seen order.
     function fill(list) {
       node.textContent = "";
-      var groups = {};
+      var groups = Object.create(null);
       (list || []).forEach(function (item) {
         var option = el("option");
         var value = item && typeof item === "object" ? item.value : item;
