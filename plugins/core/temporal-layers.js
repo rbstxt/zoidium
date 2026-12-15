@@ -124,11 +124,21 @@
     }
   }
 
+  // Precomp+ owns its nested tracks in a plain array without a change
+  // notification. It replaces that array when a composition changes, so
+  // compare the array and its tracks on every read.
+  function nestedTracksUnchanged({ layer, tracks, items }) {
+    const current = layer.nestedTracks?.();
+    return current === tracks && (tracks?.length || 0) === items.length &&
+      items.every((track, index) => track === tracks[index]);
+  }
+
   function getSequenceStructure(sequence) {
     if (!sequence) return null;
     const previous = sequenceStructures.get(sequence);
-    if (previous?.cacheable && previous.revision === structureRevision && previous.tracks === sequence.videoTracks) return previous;
-    const result = { tracks: sequence.videoTracks, indexes: new WeakMap(), adjustments: [],
+    if (previous?.cacheable && previous.revision === structureRevision && previous.tracks === sequence.videoTracks &&
+        previous.nested.every(nestedTracksUnchanged)) return previous;
+    const result = { tracks: sequence.videoTracks, indexes: new WeakMap(), adjustments: [], nested: [],
       temporal: false, sampler: false, cacheable: true, revision: structureRevision };
     const visited = new WeakSet();
     function list(items) {
@@ -148,8 +158,12 @@
         result.temporal ||= Boolean(effect?._zoidiumTemporal);
         result.sampler ||= Boolean(effect?._zoidiumFrameSampler);
       }
-      for (const track of list(layer.nestedTracks?.())) {
-        for (const clip of list(track.clips)) visit(clip.object);
+      if (layer.nestedTracks) {
+        const tracks = layer.nestedTracks(), items = Array.from(tracks || []);
+        result.nested.push({ layer, tracks, items });
+        for (const track of items) {
+          for (const clip of list(track.clips)) visit(clip.object);
+        }
       }
       if (layer instanceof PZ.layer.composite) {
         for (const child of list(layer.objects)) visit(child);

@@ -207,3 +207,36 @@ test("bypassed samplers do not set scheduling flags", () => {
   h.tracks[0].layer.effects.push({ zoidiumBypassed: true, _zoidiumTemporal: {}, _zoidiumFrameSampler: {} });
   assert.equal(h.api.usesSingleEvaluation(h.sequence), false);
 });
+
+test("compositions keep one structural scan until their nested tracks change", () => {
+  const h = host(), layer = h.tracks[0].layer;
+  let scans = 0;
+  const nested = effect => {
+    const track = h.track(), clips = track.clips;
+    if (effect) track.layer.effects.push(effect);
+    return { get clips() { scans++; return clips; } };
+  };
+  // Precomp+ returns a plain array, which has no change notification.
+  let tracks = [nested()];
+  layer.nestedTracks = () => tracks;
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), false);
+  scans = 0;
+  for (let i = 0; i < 20; i++) assert.equal(h.api.getTemporalLayerFrame(layer, 13, h.sequence), null);
+  assert.equal(scans, 0);
+  tracks = [nested(h.operator())];
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), true, "a replaced array");
+  tracks[0] = nested();
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), false, "a track replaced in place");
+  tracks.push(nested(h.operator()));
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), true, "an added track");
+  tracks = undefined;
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), false, "a composition that is not loaded");
+});
+
+test("an effect added inside a composition refreshes the structure", () => {
+  const h = host(), inner = h.track(), tracks = [inner];
+  h.tracks[0].layer.nestedTracks = () => tracks;
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), false);
+  inner.layer.effects.push(h.operator()); inner.layer.effects.onListChanged.update();
+  assert.equal(h.api.usesSingleEvaluation(h.sequence), true);
+});
