@@ -51,3 +51,12 @@ test("export and Player+ paused drawing suppress path collection", () => {
   assert.deepEqual(collect({ editor: { enabled: false }, viewport: { enabled: true } }), []);
   assert.deepEqual(collect({ editor: { enabled: true, sequence: {} }, viewport: { enabled: true, __zoidiumPlayerPlusPaused: true } }), []);
 });
+
+test("degenerate sequence and layer resolutions yield no mapping", () => {
+  const rect = { left: 0, top: 0, width: 960, height: 540 };
+  assert.equal(p.sequenceMapping(rect, [0, 1080]), null);
+  const mapping = p.sequenceMapping(rect, [1920, 1080]);
+  const transform = p.layerTransform([0, 0], [1, 1], 0);
+  assert.equal(p.layerNdc(mapping, [0, 0], transform), null);
+  assert.equal(p.layerNdc(mapping, [0, 1080], transform), null);
+});

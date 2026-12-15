@@ -11,7 +11,7 @@
 // pixels, as CM3's widget2d maps a layer position.
 function sequenceMapping(rect, resolution) {
   const ratio = rect.width / resolution[0];
-  if (!(ratio > 0) || !(rect.height > 0)) return null;
+  if (!(ratio > 0) || !Number.isFinite(ratio) || !(rect.height > 0)) return null;
   const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
   return {
     ratio,
@@ -51,6 +51,7 @@ function canvasNdc(rect) {
 function layerNdc(mapping, layerResolution, transform) {
   if (!transform.inverse) return null;
   const hw = layerResolution[0] / 2, hh = layerResolution[1] / 2;
+  if (!(hw > 0) || !(hh > 0) || !Number.isFinite(hw) || !Number.isFinite(hh)) return null;
   return {
     toClient: n => mapping.toClient(transform.forward([n[0] * hw, n[1] * hh])),
     toNdc: (x, y) => {
