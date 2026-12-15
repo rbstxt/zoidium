@@ -181,6 +181,25 @@ test("numeric controls validate ranges and restore the previous value", () => {
   assert.equal(seen.expansion, -8);
 });
 
+test("a cleared or unparsed number field restores instead of committing 0", () => {
+  const seen = [];
+  const { byClass } = render({ feather: 4, opacity: 0.5, expansion: 2 }, {}, {
+    onFeatherChange: (id, value) => seen.push(["feather", value]),
+    onOpacityChange: (id, value) => seen.push(["opacity", value]),
+    onExpansionChange: (id, value) => seen.push(["expansion", value]),
+  });
+  // Browsers report "" both for an emptied field and for text like "abc".
+  for (const [name, before] of [["feather", "4"], ["opacity", "50"], ["expansion", "2"]]) {
+    const input = byClass(".mask-row-" + name);
+    for (const raw of ["", "  "]) {
+      input.value = raw;
+      input.dispatch("change", { target: input });
+      assert.equal(input.value, before, name + " restores its value");
+    }
+  }
+  assert.deepEqual(seen, [], "nothing is committed");
+});
+
 test("rename commits non-empty names and restores blank ones", () => {
   const seen = [];
   const { byClass } = render({}, {}, { onRename: (id, value) => seen.push(value) });

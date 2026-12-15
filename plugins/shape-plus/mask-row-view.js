@@ -141,8 +141,10 @@
       label.htmlFor = inputId;
     } else label.htmlFor = className;
     input.addEventListener("change", event => {
-      const raw = event?.target?.value ?? input.value;
-      const next = Number(raw);
+      const raw = String(event?.target?.value ?? input.value).trim();
+      // A browser number input reports "" for a cleared field and for text
+      // it cannot parse; Number("") is 0, which is not what the user typed.
+      const next = raw === "" ? NaN : Number(raw);
       if (!Number.isFinite(next) || next < min || next > max) {
         input.setCustomValidity?.("Enter a number from " + min + " to " + max + ".");
         input.reportValidity?.();
