@@ -124,6 +124,30 @@ test("the search filter matches dataset text and Escape clears the query", () =>
   assert.deepEqual(list.children.map((entry) => entry.hidden), [false, false, false]);
 });
 
+test("the search filter ignores case and extra spaces in entry text", () => {
+  const { api } = loadKit();
+  const search = api.createSearchBox({});
+  const list = new FakeElement("div");
+  for (const name of ["Bloom  Effect", "Vignette"]) {
+    const entry = new FakeElement("div");
+    entry.className = "zoidium-plugin-entry";
+    entry.dataset.searchText = name;
+    list.appendChild(entry);
+  }
+  api.attachSearchFilter(search.input, list);
+  search.input.value = "bloom effect";
+  search.input.dispatch("input", {});
+  assert.deepEqual(list.children.map((entry) => entry.hidden), [false, true], "mixed-case searchText still matches");
+  const custom = new FakeElement("div");
+  const row = new FakeElement("div");
+  row.className = "row";
+  custom.appendChild(row);
+  api.attachSearchFilter(search.input, custom, { entrySelector: ".row", getText: () => "Grain Amount" });
+  search.input.value = "GRAIN";
+  search.input.dispatch("input", {});
+  assert.equal(row.hidden, false, "getText results are compared without case");
+});
+
 test("the chrome button falls back to a labeled button without legacy controls", () => {
   const { api } = loadKit();
   const clicked = [];

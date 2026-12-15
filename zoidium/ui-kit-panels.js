@@ -240,10 +240,14 @@
   function attachSearchFilter(input, list, options) {
     var config = options || {};
     var entrySelector = config.entrySelector || ".zoidium-plugin-entry";
+    // The query is lowercased with its spaces collapsed, so entry text is
+    // read the same way whichever source it comes from.
     function entryText(entry) {
-      if (typeof config.getText === "function") return config.getText(entry);
-      if (entry.dataset && entry.dataset.searchText) return entry.dataset.searchText;
-      return String(entry.textContent || "").toLowerCase();
+      var text;
+      if (typeof config.getText === "function") text = config.getText(entry);
+      else if (entry.dataset && entry.dataset.searchText) text = entry.dataset.searchText;
+      else text = entry.textContent;
+      return String(text == null ? "" : text).replace(/\s+/g, " ").toLowerCase();
     }
     function update() {
       var query = String(input.value || "").replace(/\s+/g, " ").trim().toLowerCase();
