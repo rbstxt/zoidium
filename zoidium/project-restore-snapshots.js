@@ -52,7 +52,11 @@
   }
 
   function formatSnapshotTime(timestamp) {
-    return formatAge(timestamp) + " (" + formatAbsoluteTime(timestamp) + ")";
+    // A damaged record can carry a missing or out-of-range time. Intl throws
+    // on an invalid Date, which would stop the whole restore list rendering.
+    var time = Number(timestamp);
+    if (timestamp === null || timestamp === "" || !Number.isFinite(new Date(time).getTime())) return "Unknown time";
+    return formatAge(time) + " (" + formatAbsoluteTime(time) + ")";
   }
 
   function snapshotFilename(snapshot) {
