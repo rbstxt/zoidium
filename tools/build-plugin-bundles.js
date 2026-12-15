@@ -31,10 +31,28 @@ function syncCoreScripts() {
   const manifest = readJson(manifestPath);
   const configPath = path.join(projectRoot, "zoidium/runtime-config.js");
   const config = fs.readFileSync(configPath, "utf8");
+  const declared = (manifest.coreScripts || []).map(script => script.source);
+  const next = orderPreInitScripts(config, declared);
+  if (next === config) return;
+  if (checkOnly) throw new Error("Core pre-init script order differs from the manifest. Rebuild plugin bundles.");
+  writeFileIfChangedAtomic(configPath, next);
+}
+
+// The quoted source at the start of a list line, or null for a comment or any
+// other line. Text quoted inside a comment is never a script entry.
+function preInitScriptEntry(line) {
+  const entry = /^"([^"\n]+)"/.exec(line.trim());
+  return entry ? entry[1] : null;
+}
+
+// Return the runtime config with its pre-init list in Core manifest order, or
+// the same string when the order already matches. Shell-only scripts keep their
+// positions relative to the Core scripts around them.
+function orderPreInitScripts(config, declared) {
   const match = /preInitScripts: \[([\s\S]*?)\n    \],/.exec(config);
   if (!match) throw new Error("Runtime config has no pre-init script list.");
-  const declared = (manifest.coreScripts || []).map(script => script.source);
-  const configured = Array.from(match[1].matchAll(/"([^"\n]+)"/g), entry => entry[1]);
+  const lines = match[1].split("\n");
+  const configured = lines.map(preInitScriptEntry).filter(entry => entry !== null);
   const sources = [], core = new Set(declared);
   let cursor = 0;
   for (const source of configured) {
@@ -43,22 +61,19 @@ function syncCoreScripts() {
     if (index >= cursor) { sources.push(...declared.slice(cursor, index + 1)); cursor = index + 1; }
   }
   sources.push(...declared.slice(cursor));
-  if (JSON.stringify(sources) === JSON.stringify(configured)) return;
-  if (checkOnly) throw new Error("Core pre-init script order differs from the manifest. Rebuild plugin bundles.");
+  if (JSON.stringify(sources) === JSON.stringify(configured)) return config;
   // Comment lines above an entry stay attached to it when the list is rewritten.
   const comments = new Map();
   let pending = [];
-  for (const line of match[1].split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("//")) pending.push(line);
-    const entry = /"([^"\n]+)"/.exec(line);
-    if (entry) { comments.set(entry[1], pending); pending = []; }
+  for (const line of lines) {
+    if (line.trim().startsWith("//")) { pending.push(line); continue; }
+    const entry = preInitScriptEntry(line);
+    if (entry !== null) { comments.set(entry, pending); pending = []; }
   }
   const scripts = "\n" + sources.map(source => (comments.get(source) || []).map(line => line + "\n").join("") +
     "      " + JSON.stringify(source)).join(",\n");
-  const next = config.replace(match[0], "preInitScripts: [" + scripts + "\n    ],")
+  return config.replace(match[0], () => "preInitScripts: [" + scripts + "\n    ],")
     .replace(/assetVersion: (\d+)/, (_match, version) => "assetVersion: " + (Number(version) + 1));
-  writeFileIfChangedAtomic(configPath, next);
 }
 
 function readJson(filePath) {
@@ -453,6 +468,7 @@ module.exports = {
   localPath,
   manifestUrl,
   normalizeManifestSources,
+  orderPreInitScripts,
   projectRoot,
   registryPath,
   resolveAssetPath,
