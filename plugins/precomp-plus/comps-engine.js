@@ -16,6 +16,9 @@ const findComp = model.findComp;
 const compName = model.compName;
 const lengthOf = model.lengthOf;
 const liveTracks = model.liveTracks;
+const liveMarkers = model.liveMarkers;
+const compMarkers = model.compMarkers;
+const withCompMarkers = model.withCompMarkers;
 const compTracks = model.compTracks;
 const mainTracks = model.mainTracks;
 const mainLength = model.mainLength;
@@ -36,6 +39,7 @@ const trackSwitches = model.trackSwitches;
 const applyTrackSwitches = model.applyTrackSwitches;
 const findTimelineTracks = timeline.findTimelineTracks;
 const refreshTimeline = timeline.refreshTimeline;
+const syncSharedProperties = timeline.syncSharedProperties;
 const applySequence = timeline.applySequence;
 const runOperation = timeline.runOperation;
 const cmdInsertComp = timeline.cmdInsertComp;
@@ -115,6 +119,7 @@ function switchComp({ editor, id }) {
   if (!prior) project.__zoidiumPrecompTimelines.push(state);
   if (previous === null) session.mainJSON = outgoing.json;
   else commitActive(project, session);
+  syncSharedProperties(session, outgoing.json.properties);
 
   // Authored tracks survive a switch; nested render instances must reflect
   // the newly committed source when a containing timeline is drawn again.
@@ -791,17 +796,27 @@ function activeProjectJSON(project, json) {
   if (!session || session.activeId === null || !session.mainJSON) return json;
   if (!json || typeof json !== "object") return json;
   try {
+    const shared = syncSharedProperties(session, project.sequence.properties);
+    const main = clone(session.mainJSON);
+    if (main && main.properties && typeof main.properties === "object") {
+      for (const key of Object.keys(shared)) main.properties[key] = clone(shared[key]);
+    }
     const media = Array.isArray(json.media) ? json.media.map(function (item) {
       if (!isCompMedia(item) || item.comp.id !== session.activeId) return item;
       const entry = item.toJSON();
       entry.data = model.preserveOrder(item.data, liveTracks(project.sequence));
-      entry.comp = cloneCompRef({ id: item.comp.id, compSource: item.comp.compSource, clipLinks: project.sequence.clipLinks });
+      entry.comp = cloneCompRef({
+        id: item.comp.id,
+        compSource: item.comp.compSource,
+        clipLinks: project.sequence.clipLinks,
+        markers: liveMarkers(project.sequence),
+      });
       entry.isComp = true;
       entry.compLength = lengthOf(entry.data);
       entry.compSource = entry.comp.compSource !== undefined ? clone(entry.comp.compSource) : null;
       return entry;
     }) : json.media;
-    return Object.assign({}, json, { sequence: clone(session.mainJSON), media: media });
+    return Object.assign({}, json, { sequence: main, media: media });
   } catch (error) {
     console.error("[Precomp+] could not serialize the open composition:", error);
     return Object.assign({}, json, { sequence: clone(session.mainJSON) });
@@ -810,29 +825,77 @@ function activeProjectJSON(project, json) {
 
 // The sequence rate is shared by every composition. Keep the parked Main
 // timeline and stored compositions available to the core timing command.
+function sequenceRate(sequence) {
+  const property = sequence && sequence.properties && sequence.properties.rate;
+  if (!property) return NaN;
+  try {
+    if (typeof property.get === "function") return Number(property.get(0));
+    if (typeof property.value === "number") return property.value;
+  } catch (error) { /* fall through */ }
+  return Number(property);
+}
+
+function scaleMarkerFrames(markers, ratio) {
+  const list = clone(markers) || [];
+  if (!Number.isFinite(ratio) || ratio === 1) return list;
+  for (const marker of list) {
+    if (!marker || typeof marker !== "object") continue;
+    if (Number.isFinite(marker.frame)) marker.frame *= ratio;
+    if (Array.isArray(marker.controlPoints)) {
+      for (const point of marker.controlPoints) {
+        if (Array.isArray(point) && Number.isFinite(point[0])) point[0] *= ratio;
+      }
+    }
+  }
+  return list;
+}
+
 function timingState(project) {
   const session = sessionOf(project);
-  const roots = compMedia(project).map(media => ({ id: media.comp.id, data: clone(media.data) }));
+  const rate = sequenceRate(project.sequence);
+  const roots = compMedia(project).map(media => ({
+    id: media.comp.id,
+    data: clone(media.data),
+    markers: session.activeId === media.comp.id ? liveMarkers(project.sequence) : compMarkers(media),
+    rate: rate,
+  }));
   if (session.mainJSON) roots.push({ id: MAIN_ID, data: clone(session.mainJSON) });
   return roots;
 }
 
 function restoreTimingState(project, roots) {
   const session = sessionOf(project);
+  const rate = sequenceRate(project.sequence);
   for (const root of roots) {
     const id = root.id === MAIN_ID ? null : root.id;
     if (id === null) session.mainJSON = clone(root.data);
     else {
       const media = findComp(project, id);
-      if (media) media.data = clone(root.data);
+      if (media) {
+        media.data = clone(root.data);
+        if (Array.isArray(root.markers) && Number.isFinite(root.rate) && root.rate > 0 && Number.isFinite(rate) && rate > 0) {
+          const markers = scaleMarkerFrames(root.markers, rate / root.rate);
+          if (markers.length || (media.comp && media.comp.markers !== undefined)) {
+            media.comp = withCompMarkers(media.comp, markers);
+          }
+        }
+      }
     }
     const parked = session.timelines.get(id);
     if (parked && id !== session.activeId) {
-      const data = id === null ? root.data : {
-        ...parked.json, properties: { ...parked.json.properties, rate: project.sequence.properties.rate.get() },
-        videoTracks: root.data.filter(track => track.type !== 1),
-        audioTracks: root.data.filter(track => track.type === 1), length: lengthOf(root.data),
-      };
+      let data = root.data;
+      if (id !== null) {
+        const media = findComp(project, id);
+        const properties = { ...parked.json.properties, rate: project.sequence.properties.rate.get() };
+        if (media && Array.isArray(media.comp && media.comp.markers)) {
+          properties.markers = { ...properties.markers, animated: true, keyframes: clone(media.comp.markers) };
+        }
+        data = {
+          ...parked.json, properties: properties,
+          videoTracks: root.data.filter(track => track.type !== 1),
+          audioTracks: root.data.filter(track => track.type === 1), length: lengthOf(root.data),
+        };
+      }
       timeline.updateSequenceTiming(parked, data);
     }
   }

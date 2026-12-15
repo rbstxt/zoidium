@@ -13,6 +13,8 @@ const SKIP_KEYS = new Set([
   "project", "sequence", "history", "recovery", "playback", "defaultProject",
   "window", "windows", "document", "el", "container", "parent", "parentObject",
 ]);
+// Sequence properties shared by the project. Markers stay per timeline.
+const SHARED_PROPERTY_KEYS = ["name", "resolution", "rate", "motionBlur", "motionBlurSamples", "motionBlurShutter"];
 
 let cachedTracks = null;
 
@@ -112,6 +114,59 @@ function replacementData(seq, json) {
   data.properties = replacement(seq.properties, data.properties);
   for (const keys of keyLists) keys.splice(0, keys.length);
   return data;
+}
+
+function liveSharedProperties(properties) {
+  const source = properties && typeof properties === "object" ? clone(properties) : null;
+  const shared = {};
+  if (!source || Array.isArray(source)) return shared;
+  for (const key of SHARED_PROPERTY_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(source, key)) shared[key] = clone(source[key]);
+  }
+  return shared;
+}
+
+function syncParkedStateKeys(state, shared) {
+  for (const entry of state.keys || []) {
+    if (!entry.path || entry.path.length !== 1) continue;
+    const key = entry.path[0];
+    if (!Object.prototype.hasOwnProperty.call(shared, key)) continue;
+    const data = shared[key];
+    if (!data || !Array.isArray(data.keyframes)) continue;
+    for (let i = 0; i < data.keyframes.length; i++) {
+      let keyframe = entry.keys[i];
+      if (!keyframe) {
+        if (typeof PZ.keyframe !== "function") continue;
+        keyframe = new PZ.keyframe();
+        entry.keys[i] = keyframe;
+      }
+      if (keyframe && typeof keyframe.load === "function") keyframe.load(data.keyframes[i]);
+    }
+    entry.keys.length = data.keyframes.length;
+  }
+}
+
+// Built-in sequence settings belong to the project, like the frame rate.
+// Copy the open timeline's values to every parked timeline before restore.
+function syncSharedProperties(session, properties) {
+  if (!session) return {};
+  const shared = liveSharedProperties(properties);
+  const keys = Object.keys(shared);
+  if (!keys.length) return shared;
+  const targets = new Set();
+  if (session.mainJSON) targets.add(session.mainJSON);
+  for (const state of session.timelines.values()) {
+    if (state && state.json) targets.add(state.json);
+  }
+  for (const target of targets) {
+    const props = target.properties;
+    if (!props || typeof props !== "object" || Array.isArray(props)) continue;
+    for (const key of keys) props[key] = clone(shared[key]);
+  }
+  for (const state of session.timelines.values()) {
+    if (state) syncParkedStateKeys(state, shared);
+  }
+  return shared;
 }
 
 function applySequence(editor, json) {
@@ -264,6 +319,7 @@ module.exports = {
   refreshTimeline: refreshTimeline,
   clearSelection: clearSelection,
   applySequence: applySequence,
+  syncSharedProperties: syncSharedProperties,
   captureSequence,
   detachTracks,
   restoreSequence,

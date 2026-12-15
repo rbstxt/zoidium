@@ -57,6 +57,17 @@ function liveTracks(seq) {
   return clone(seq.videoTracks).concat(clone(seq.audioTracks));
 }
 
+function liveMarkers(seq) {
+  const property = seq && seq.properties && seq.properties.markers;
+  const keyframes = property && property.keyframes;
+  return keyframes && keyframes.length ? clone(Array.from(keyframes)) : [];
+}
+
+function compMarkers(media) {
+  const markers = media && media.comp && media.comp.markers;
+  return Array.isArray(markers) ? clone(markers) : [];
+}
+
 function compTracks(project, session, media) {
   if (session.activeId === media.comp.id) return liveTracks(project.sequence);
   return Array.isArray(media.data) ? media.data : [];
@@ -90,13 +101,20 @@ function commitActive(project, session) {
   const media = session.activeId === null ? null : findComp(project, session.activeId);
   if (!media) return;
   media.data = preserveOrder(media.data, liveTracks(project.sequence));
-  media.comp = cloneCompRef({ id: media.comp.id, compSource: media.comp.compSource, clipLinks: project.sequence.clipLinks });
+  media.comp = cloneCompRef({
+    id: media.comp.id,
+    compSource: media.comp.compSource,
+    clipLinks: project.sequence.clipLinks,
+    markers: liveMarkers(project.sequence),
+  });
 }
 
 function sequenceFor(project, media) {
   const data = Array.isArray(media.data) ? media.data : [];
+  const properties = clone(project.sequence.properties) || {};
+  properties.markers = { animated: true, keyframes: compMarkers(media) };
   return {
-    properties: clone(project.sequence.properties),
+    properties: properties,
     length: lengthOf(data),
     videoTracks: data.filter(function (track) { return track.type !== 1; }),
     audioTracks: data.filter(function (track) { return track.type === 1; }),
@@ -121,7 +139,17 @@ function cloneCompRef(comp) {
   const empty = links && links.seed === 0 && Object.keys(links.links || {}).length === 0;
   const ref = { id: comp.id, clipLinks: empty ? null : clone(links) };
   if (comp && comp.compSource !== undefined) ref.compSource = clone(comp.compSource);
+  if (comp && Array.isArray(comp.markers) && comp.markers.length) ref.markers = clone(comp.markers);
   return ref;
+}
+
+function withCompMarkers(comp, markers) {
+  if (!comp) return comp;
+  if (Array.isArray(markers) && markers.length) return { ...comp, markers: clone(markers) };
+  if (!Object.prototype.hasOwnProperty.call(comp, "markers")) return comp;
+  const next = { ...comp };
+  delete next.markers;
+  return next;
 }
 
 function nameProblem(project, name, exceptId) {
@@ -280,6 +308,8 @@ module.exports = {
   compName: compName,
   lengthOf: lengthOf,
   liveTracks: liveTracks,
+  liveMarkers: liveMarkers,
+  compMarkers: compMarkers,
   compTracks: compTracks,
   mainTracks: mainTracks,
   mainLength: mainLength,
@@ -288,6 +318,7 @@ module.exports = {
   sequenceFor: sequenceFor,
   newCompId: newCompId,
   cloneCompRef: cloneCompRef,
+  withCompMarkers: withCompMarkers,
   nameProblem: nameProblem,
   uniqueName: uniqueName,
   collectCompRefs: collectCompRefs,

@@ -241,6 +241,63 @@ test("track switches travel with clips and absent fields leave live values alone
   assert.doesNotThrow(() => model.applyTrackSwitches(live, null));
 });
 
+test("composition markers stay in the composition reference only when present and clone independently", async () => {
+  const markers = [
+    { value: "Cue", frame: 12, tween: 0, controlPoints: [[-10, 0], [10, 0]] },
+    { value: "Beat", frame: 24, tween: 0, controlPoints: [[-10, 0], [10, 0]],
+      zoidiumMarkerGroup: { name: "Beats", color: "#112233", hidden: true } },
+  ];
+  assert.equal("markers" in model.cloneCompRef({ id: "one", clipLinks: null, markers: [] }), false);
+  const ref = model.cloneCompRef({ id: "one", clipLinks: null, markers });
+  assert.deepEqual(plain(ref.markers), markers);
+  ref.markers[1].zoidiumMarkerGroup.hidden = false;
+  assert.equal(markers[1].zoidiumMarkerGroup.hidden, true);
+  assert.deepEqual(plain(model.withCompMarkers({ id: "one", clipLinks: null }, markers)).markers, markers);
+  assert.deepEqual(plain(model.withCompMarkers({ id: "one", clipLinks: null, markers }, [])), { id: "one", clipLinks: null });
+
+  const mediaEntry = {
+    properties: { name: { get: () => "Comp" } },
+    comp: { id: "c", clipLinks: null, markers },
+    data: [],
+  };
+  const project = {
+    media: [mediaEntry],
+    sequence: {
+      videoTracks: [], audioTracks: [], clipLinks: null,
+      properties: { markers: { keyframes: markers.slice() } },
+    },
+  };
+  model.commitActive(project, { activeId: "c" });
+  assert.deepEqual(plain(mediaEntry.comp.markers), markers);
+  project.sequence.properties.markers.keyframes.length = 0;
+  model.commitActive(project, { activeId: "c" });
+  assert.equal("markers" in mediaEntry.comp, false);
+
+  const saved = globalThis.PZ;
+  class Media {
+    constructor() {
+      this.properties = { name: { value: "", set(value) { this.value = value; }, get() { return this.value; } } };
+    }
+  }
+  globalThis.PZ = { media: Media };
+  try {
+    const assets = { list: {}, load() { return null; } };
+    const snapshotProject = { assets, media: [], sequence: { videoTracks: [], audioTracks: [] } };
+    const source = { ...mediaEntry, comp: model.cloneCompRef({ id: "c", clipLinks: null, markers }) };
+    const snapshot = model.snapshotMedia(snapshotProject, source);
+    assert.deepEqual(plain(snapshot.comp.markers), markers);
+    source.comp.markers[0].value = "Changed";
+    assert.equal(snapshot.comp.markers[0].value, "Cue");
+    const inserted = model.insertMedia(snapshotProject, snapshot, 0);
+    assert.deepEqual(plain(inserted.comp.markers), markers);
+    snapshot.comp.markers[1].zoidiumMarkerGroup.name = "Changed";
+    assert.equal(inserted.comp.markers[1].zoidiumMarkerGroup.name, "Beats");
+  } finally {
+    if (saved === undefined) delete globalThis.PZ;
+    else globalThis.PZ = saved;
+  }
+});
+
 test("active composition commits preserve key order and composition links", () => {
   const mediaEntry = {
     properties: { name: { get: () => "Comp" } },

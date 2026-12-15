@@ -251,19 +251,19 @@ test("a composition switch shows the markers and groups of the open timeline", {
   assert.equal(comp.ok, true, comp.message);
   engine.openComp(editor, null);
   const open = id => assert.equal(engine.openComp(editor, id).ok, true);
-  // Precomp+ starts a composition with a copy of the open sequence properties.
+  // A composition has its own markers; Main's markers do not carry over.
   open(comp.id);
-  assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
+  assert.deepEqual([labels(), row()], [[], []]);
   assert.ok(view.markers.every(label => t.markers.keyframes.includes(label.pz_marker)), "the ruler follows the open keys");
   assert.ok(refreshed > 0, "the group list in the properties panel refreshes too");
-  t.add(15); t.update("Beats", { hidden: false }); t.assign([15], "Nested beats");
-  assert.deepEqual([labels(), row()], [[0, 15, 30, 60, 90], [0, 15, 30, 60, 90]]);
+  t.add(15, 45); t.assign([15, 45], "Nested beats", "#445566");
+  assert.deepEqual([labels(), row()], [[15, 45], [15, 45]]);
   open(null);
   assert.equal(t.json(), main);
   assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
   editor.history.undo();
-  assert.deepEqual([labels(), row()], [[0, 15, 30, 60, 90], [0, 15, 30, 60, 90]]);
-  assert.deepEqual(Array.from(t.api.groups(t.markers), group => group.name), ["Nested beats", "Beats"]);
+  assert.deepEqual([labels(), row()], [[15, 45], [15, 45]]);
+  assert.deepEqual(Array.from(t.api.groups(t.markers), group => group.name), ["Nested beats"]);
   editor.history.redo();
   assert.deepEqual([labels(), row()], [[0, 90], [0, 90]]);
   assert.equal(t.json(), main);
