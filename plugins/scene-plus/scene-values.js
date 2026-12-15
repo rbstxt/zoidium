@@ -97,18 +97,20 @@ function getRepeaterCount(mode, properties, frame) {
   return getCount(properties?.count, frame);
 }
 
-function getEchoFrame(frame, index, delay) {
-  const currentFrame = Math.max(0, numberValue(frame, 0));
+// `first` is the first frame of the clip. It is below 0 when a cut or a start
+// trim took frames from the clip (clip-keyframe-shift.js in Core).
+function getEchoFrame(frame, index, delay, first = 0) {
+  const currentFrame = Math.max(first, numberValue(frame, 0));
   const copyIndex = Math.max(0, Math.trunc(numberValue(index, 0)));
   const frameDelay = Math.max(0, numberValue(delay, 0));
-  return Math.max(0, currentFrame - copyIndex * frameDelay);
+  return Math.max(first, currentFrame - copyIndex * frameDelay);
 }
 
-function getEchoFrames(frame, count, delay) {
+function getEchoFrames(frame, count, delay, first = 0) {
   const copies = integerValue(count, 1, 1, MAX_REPEATS);
   const frames = [];
   for (let index = 0; index < copies; index += 1) {
-    frames.push(getEchoFrame(frame, index, delay));
+    frames.push(getEchoFrame(frame, index, delay, first));
   }
   return frames;
 }

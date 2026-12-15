@@ -57,6 +57,7 @@ function createRepeaterClass(PZ, THREE, mode, type) {
       super();
       this.__zoidiumRepeater = true;
       this._mode = mode;
+      this.zoidiumClipClock = mode === "echo";
       this._instanceRoots = [];
       this._echoKey = null;
       this._cloneDirty = true;
@@ -142,18 +143,19 @@ function createRepeaterClass(PZ, THREE, mode, type) {
       // Preparation and rendering evaluate the same frame. Reuse those clones
       // so a completed asynchronous deformation survives the render update.
       // Authored source data catches edits to earlier animated keys as well.
-      const currentFrame = Math.max(0, numberValue(frame, 0));
+      const firstFrame = 0 - (this.properties?.zoidiumClockOffset || 0);
+      const currentFrame = Math.max(firstFrame, numberValue(frame, 0));
       const count = getRepeaterCount(this._mode, this.repeaterProperties, currentFrame);
       const delay = Math.max(
         0,
         numberValue(this.repeaterProperties.delay?.get?.(currentFrame), 0),
       );
-      const echoKey = JSON.stringify([frame, this.objects, count, delay]);
+      const echoKey = JSON.stringify([frame, this.objects, count, delay, firstFrame]);
       const sources = this.objects.filter((source) => source?.threeObj);
       if (!this._cloneDirty && this._echoKey === echoKey &&
         this._cloneSignature === echoSourceSignature(sources)) return;
       this.clearInstances();
-      const echoFrames = getEchoFrames(currentFrame, count, delay);
+      const echoFrames = getEchoFrames(currentFrame, count, delay, firstFrame);
 
       // Group repeated/clamped times without sharing any cloned resources.
       const byFrame = new Map();

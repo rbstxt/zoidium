@@ -347,8 +347,10 @@ function createMeshDeformer(THREE, jobs) {
         if (command.motion) command.motion = { ...command.motion, field: core.fieldForBounds(command.motion.field, entry.bounds) };
         if (command.kind === "delay" && command.strength > 0) {
           command.history = [];
+          // A cut or a start trim leaves earlier frames of the clip readable.
+          const first = 0 - (entry.effector.properties?.zoidiumClockOffset || 0);
           for (let i = 0; i < command.window && historyBudget > 0; i++) {
-            historyBudget--; command.history.push(sampleCommands(Math.max(0, time - i - 1), index));
+            historyBudget--; command.history.push(sampleCommands(Math.max(first, time - i - 1), index));
           }
         }
         return command;

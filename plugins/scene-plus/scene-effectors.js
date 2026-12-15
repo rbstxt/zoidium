@@ -433,6 +433,7 @@ function createDelayClass(PZ, THREE) {
     deformPositions(positions) { return positions; }
   }
   Delay.prototype.defaultName = "Delay";
+  Delay.prototype.zoidiumClipClock = true;
   return Delay;
 }
 
