@@ -82,7 +82,9 @@ function installPropertyControls({ PZ, doc, register, editor }) {
     let editing = false;
     const fill = value => range.style.setProperty("--zsp-fill", (max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) * 100 : 0) + "%");
     const start = () => { if (!editing) { editing = true; begin(range, property); } };
-    range.addEventListener("pointerdown", event => { event.stopPropagation(); start(); });
+    // A press that never moves the thumb fires no input or change event, so
+    // the edit opens with the first input; one opened here would stay open.
+    range.addEventListener("pointerdown", event => event.stopPropagation());
     range.addEventListener("input", () => {
       start();
       // Snap is display units, like Step: the range commits through
