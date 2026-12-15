@@ -162,7 +162,9 @@
       this.contextLosses += 1;
       // Allow one conservative recovery. A second loss disables optional
       // captures for this session rather than repeatedly risking the renderer.
-      this.ceiling = this.contextLosses > 1 ? 0 : Math.min(this.ceiling, Math.floor(this.bytes / 2));
+      // An empty cache did not use the memory, so its first loss sets no ceiling.
+      if (this.contextLosses > 1) this.ceiling = 0;
+      else if (this.bytes) this.ceiling = Math.min(this.ceiling, Math.floor(this.bytes / 2));
       this.contextLost = true;
       this.clear();
     }

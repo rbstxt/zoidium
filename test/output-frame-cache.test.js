@@ -785,6 +785,19 @@ test("context loss forgets dead textures and a second loss disables captures", a
   assert.equal(h.canvasEvents.size, 0);
 });
 
+test("a first context loss with an empty cache keeps captures available", async () => {
+  const h = harness(), gl = h.viewport.renderer.context, limit = h.api.debug.effectiveLimit;
+  await h.warm(); h.api.clear();
+  assert.equal(h.api.debug.entries, 0);
+  gl.lost = true; h.canvasEvents.get("webglcontextlost")();
+  assert.equal(h.api.debug.effectiveLimit, 0);
+  gl.lost = false; h.canvasEvents.get("webglcontextrestored")();
+  assert.equal(h.api.debug.effectiveLimit, limit);
+  await h.warm();
+  assert.equal(h.api.debug.entries, 1);
+  h.api.dispose();
+});
+
 test("synchronous context loss during capture is handled before the event arrives", async () => {
   const h = harness(), gl = h.viewport.renderer.context;
   await h.warm(); h.viewport.editor.playback.speed = 1;

@@ -246,7 +246,8 @@ counted RGBA8 bytes. Driver overhead and other render targets are extra.
 An OUT_OF_MEMORY error reduces the session ceiling to 90 percent of current
 retained usage and evicts to that ceiling. Context loss forgets all entries
 without disposing dead textures and lowers the ceiling to half of the retained
-usage at the time of the loss. If the host renderer
+usage at the time of the loss. A first loss with no retained frames keeps the
+current ceiling. If the host renderer
 restores successfully, caching can resume below that ceiling. A second context
 loss disables captures for the rest of the session. One notice reports the
 first memory failure or context loss. These ceilings survive project changes,
