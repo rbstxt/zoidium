@@ -4,7 +4,7 @@
  *
  * Each block tile of a designer window holds a small sketch of what the block
  * does, drawn from its own values on a 2D canvas. A block that changes nothing
- * yet is drawn muted. A sketch is an illustration, not a render of the object:
+ * yet shows an example in the muted color. A sketch is an illustration, not a render of the object:
  * it uses no WebGL context and draws again only when a value or a theme color
  * changed. Loaded after trapcode-color.js and before designer.js.
  */
@@ -129,7 +129,7 @@ var PZ = PZ || {};
     }
 
     function pushedGrid(ctx, strength, radius) {
-        var reach = 14 + soft(radius, 200, 16), push = soft(strength, 60, 16);
+        var reach = 18 + soft(radius, 100, 22), push = soft(strength, 40, 22);
         ctx.globalAlpha = 0.5;
         ctx.beginPath(); ctx.arc(0, 0, reach, 0, Math.PI * 2); ctx.stroke();
         ctx.globalAlpha = 1;
@@ -146,7 +146,8 @@ var PZ = PZ || {};
         });
     }
 
-    // key -> { keys: values the sketch reads, on(v), draw(ctx, v, colors, on) }
+    // key -> { keys: values the sketch reads, on(v): the block has an effect,
+    //          example: values to draw while it has none, draw(ctx, v, colors, on) }
     var TILES = {
         base: {
             keys: ["baseFormType", "baseFormSize", "particlesX", "particlesY", "particlesZ"],
@@ -188,6 +189,7 @@ var PZ = PZ || {};
         },
         disperse: {
             keys: ["disperse", "twist", "driftX", "driftY", "spinAmplitude", "turbulenceAffectSize"],
+            example: { disperse: 14 },
             on: function (v) { return anyOn(v, ["disperse", "twist", "driftX", "driftY", "spinAmplitude", "turbulenceAffectSize"]); },
             draw: function (ctx, v) {
                 var spread = soft(v.disperse, 30, 16), twist = soft(v.twist, 60, 1.2);
@@ -201,9 +203,10 @@ var PZ = PZ || {};
         },
         fluid: {
             keys: ["fluidMotion", "randomSwirl", "vortexStrength"],
+            example: { vortexStrength: 100 },
             on: function (v) { return num(v.fluidMotion) !== 0; },
-            draw: function (ctx, v, colors, on) {
-                var turn = on ? soft(v.vortexStrength, 60, 3) : 1;
+            draw: function (ctx, v) {
+                var turn = soft(v.vortexStrength, 60, 3);
                 for (var arm = 0; arm < 5; arm++) {
                     var points = [];
                     for (var s = 0; s <= 14; s++) {
@@ -217,6 +220,7 @@ var PZ = PZ || {};
         },
         fractal: {
             keys: ["displace", "yDisplace", "zDisplace", "affectSize", "affectOpacity"],
+            example: { displace: 50 },
             on: function (v) { return anyOn(v, ["displace", "yDisplace", "zDisplace", "affectSize", "affectOpacity"]); },
             draw: function (ctx, v) {
                 noisyGrid(ctx, soft(num(v.displace) || num(v.yDisplace) || num(v.zDisplace), 60, 11), soft(v.affectSize, 30, 1.6));
@@ -224,11 +228,13 @@ var PZ = PZ || {};
         },
         spherical: {
             keys: ["strength", "radius", "sphereEnabled", "sphere2Strength"],
+            example: { strength: 60, radius: 100 },
             on: function (v) { return num(v.strength) !== 0 || num(v.sphereEnabled) !== 0 && num(v.sphere2Strength) !== 0; },
             draw: function (ctx, v) { pushedGrid(ctx, num(v.strength) || num(v.sphere2Strength), v.radius); },
         },
         kaleidospace: {
             keys: ["mirrorX", "mirrorY", "mirrorZ"],
+            example: { mirrorX: 1 },
             on: function (v) { return anyOn(v, ["mirrorX", "mirrorY", "mirrorZ"]); },
             draw: function (ctx, v) {
                 var depth = num(v.mirrorZ) ? [0, 5] : [0];
@@ -258,6 +264,7 @@ var PZ = PZ || {};
         },
         transform: {
             keys: ["scale", "rotationX", "rotationY", "rotationZ", "offsetX", "offsetY", "offsetZ"],
+            example: { scale: 100, rotationZ: 20 },
             on: function (v) { return num(v.scale, 100) !== 100 || anyOn(v, ["rotationX", "rotationY", "rotationZ", "offsetX", "offsetY", "offsetZ"]); },
             draw: function (ctx, v) {
                 ctx.globalAlpha = 0.4;
@@ -290,9 +297,10 @@ var PZ = PZ || {};
         },
         physics: {
             keys: ["enabled", "gravity", "bounceEnabled"],
+            example: { gravity: -80 },
             on: function (v) { return num(v.enabled) !== 0; },
-            draw: function (ctx, v, colors, on) {
-                var pull = on ? soft(v.gravity, 80, 60) : 0, bounce = on && num(v.bounceEnabled) !== 0;
+            draw: function (ctx, v) {
+                var pull = soft(v.gravity, 80, 80), bounce = num(v.bounceEnabled) !== 0;
                 for (var i = 0; i < 12; i++) {
                     var t = i / 11, y = 8 - 22 * t - pull * t * t;
                     if (bounce && y > 28) y = 56 - y;
@@ -303,10 +311,11 @@ var PZ = PZ || {};
         },
         environment: {
             keys: ["windX", "windY", "turbulenceEnabled", "turbulenceAffectPosition"],
+            example: { turbulenceEnabled: 1, turbulenceAffectPosition: 10 },
             on: function (v) { return anyOn(v, ["windX", "windY", "turbulenceEnabled"]); },
-            draw: function (ctx, v, colors, on) {
+            draw: function (ctx, v) {
                 var wave = num(v.turbulenceEnabled) ? 2 + soft(v.turbulenceAffectPosition, 30, 6) : 0;
-                var angle = on && anyOn(v, ["windX", "windY"]) ? Math.atan2(-num(v.windY), num(v.windX)) : 0;
+                var angle = anyOn(v, ["windX", "windY"]) ? Math.atan2(-num(v.windY), num(v.windX)) : 0;
                 ctx.rotate(angle);
                 [[-18, 34], [-6, 46], [6, 40], [18, 28]].forEach(function (row, r) {
                     var points = [];
@@ -383,7 +392,7 @@ var PZ = PZ || {};
         },
     };
     TILES.lighting = TILES.shading;
-    TILES.displace = TILES.disperse;
+    TILES.displace = Object.assign({}, TILES.disperse, { example: { twist: 90 } });
 
     function tileValues(group, spec, frame) {
         var values = {};
@@ -405,7 +414,7 @@ var PZ = PZ || {};
         ctx.lineWidth = 1.5;
         ctx.globalAlpha = 1;
         ctx.fillStyle = ctx.strokeStyle = on ? colors.on : colors.off;
-        spec.draw(ctx, values, colors, on);
+        spec.draw(ctx, on ? values : spec.example || values, colors, on);
         ctx.restore();
     }
 
