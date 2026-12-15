@@ -114,12 +114,18 @@
         configurable: true, writable: true,
         value() { read(); return this.load.apply(this, arguments); },
       });
+      const removed = () => used && !inProject(this);
       const loading = load.call(this, data);
       if (typeof loading?.then !== "function") { read(); return loading; }
-      return loading.then(result => { read(); return result; }, error => {
-        // The files of an object that was deleted in the meantime look for its
-        // project and fail. Nothing waits for that object any more.
-        if (used && !inProject(this)) return undefined;
+      return loading.then(result => {
+        // An object that was deleted in the meantime can stop before it reads
+        // its settings. They stay unread, because undo can still ask for them.
+        if (!removed()) read();
+        return result;
+      }, error => {
+        // Other objects look for their project and fail. Nothing waits for a
+        // deleted object any more.
+        if (removed()) return undefined;
         // After another failure the settings stay unread, and stay in the project.
         throw error;
       });

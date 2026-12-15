@@ -27,7 +27,7 @@ function setup() {
   const data = { type: "slow", properties: { name: "My glow", amount: { animated: true, keyframes: [
     { value: 4, frame: 3, tween: 1 }, { value: 9, frame: 18, tween: 1 }] } } };
   const amount = effect => plain(effect).properties.amount.keyframes.map(key => [key.frame, key.value]);
-  return { PZ, project, layer, editor, edit, operation, script, shader, body, data, amount };
+  return { context, PZ, project, layer, editor, edit, operation, script, shader, body, data, amount };
 }
 
 for (const stage of ["script", "shader"]) {
@@ -139,3 +139,39 @@ test("stretching and trimming a clip moves the keyframes that an effect has not 
   assert.deepEqual(frames(), [1, 16], "the effect reads the moved keyframes");
   editor.history.undo(); assert.deepEqual(frames(), [3, 18]);
 });
+
+for (const target of ["effect", "clip", "track"]) {
+  test(`deleting the ${target} while an effect loads, which then returns early, keeps its settings`, async () => {
+    const s = setup(), { PZ, project } = s, { videoTracks } = project.sequence;
+    s.context.DOMAIN = "";
+    s.context.fetch = async () => ({ ok: true, status: 200, text: async () => "" }); // the layer's shaders
+    const clip = new PZ.clip.video(1); clip.start = 0; clip.length = 100;
+    videoTracks[0].clips.splice(0, 1, clip); clip.load({ properties: {}, object: { type: 1, properties: {}, effects: [] } });
+    const list = clip.object.effects;
+    // This effect notices that it was removed, and returns.
+    const body = function () {
+      s.body.call(this);
+      const { load } = this;
+      this.load = async function (data) {
+        await s.shader.promise;
+        try { if (!this.parentProject) return; } catch { return; }
+        await load.call(this, data);
+      };
+    };
+    s.operation(() => s.edit.createObject({ newParentAddress: list.getAddress(), baseType: list.type, subType: "slow", data: s.data }));
+    const effect = list[0], tracks = Object.create(PZ.ui.timeline.tracks.prototype);
+    tracks.timeline = { sequence: project.sequence, editor: s.editor }; tracks.sequence = project.sequence;
+    s.script.resolve(body); await settle();
+    s.operation(() => {
+      if (target === "effect") s.edit.deleteObject({ oldParentAddress: list.getAddress(), oldIdx: 0 });
+      if (target === "clip") tracks.deleteClip({ type: 0, oldTrackIdx: 0, oldIdx: 0 });
+      if (target === "track") tracks.deleteTrack({ type: 0, oldTrackIdx: 0 });
+    });
+    s.shader.resolve(); await effect.loading; await settle();
+    assert.deepEqual(plain(effect), s.data, "the removed effect still holds them");
+    s.editor.history.undo(); await settle();
+    const restored = videoTracks[0].clips[0].object.effects[0];
+    assert.deepEqual(s.amount(restored), [[3, 4], [18, 9]]);
+    assert.equal(restored.properties.name.get(), "My glow");
+  });
+}
