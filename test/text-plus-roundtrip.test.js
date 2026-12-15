@@ -14,7 +14,11 @@ function author(value) {
     value.keyframes = [{ ...key, value: 2, frame: 0 }, { ...key, value: 3, frame: 20 }];
   } else for (const child of Object.values(value)) author(child);
 }
-test("Text+ parent and material properties survive save and duplicate", () => {
+const skip = !require("node:fs").existsSync(require("node:path").join(
+  process.env.ZOIDIUM_RESOURCE_DIR || require("node:path").join(__dirname, "../.zoidium-resources"),
+  "three.r91.min.js"
+)) && "the CM3 resource cache is not staged";
+test("Text+ parent and material properties survive save and duplicate", { skip }, () => {
   const { PZ, THREE } = host(), registered = [];
   plugin.activate({ PZ, window: { THREE }, object3d: {
     registerClass(entry) { registered.push(entry); return () => {}; },

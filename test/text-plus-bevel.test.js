@@ -377,7 +377,7 @@ nativeTest("Material+ slots inside Character Material leave the source faces val
   glyph.dispose?.();
 });
 
-test("saved Character Material data without bevel values loads as Front", async () => {
+nativeTest("saved Character Material data without bevel values loads as Front", async () => {
   const { PZ } = nativeHost();
   const saved = {
     type: materials.TYPE,

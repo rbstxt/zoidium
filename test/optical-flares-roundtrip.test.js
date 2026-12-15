@@ -12,7 +12,11 @@ function author(value) {
     value.keyframes = [{ ...key, value: 0.25, frame: 0 }, { ...key, value: 0.75, frame: 20 }];
   } else for (const child of Object.values(value)) author(child);
 }
-test("Optical Flares stack survives native serialization and duplicate edits", () => {
+const skip = !require("node:fs").existsSync(require("node:path").join(
+  process.env.ZOIDIUM_RESOURCE_DIR || require("node:path").join(__dirname, "../.zoidium-resources"),
+  "three.r91.min.js"
+)) && "the CM3 resource cache is not staged";
+test("Optical Flares stack survives native serialization and duplicate edits", { skip }, () => {
   const { PZ, THREE } = host();
   PZ.opticalflares = { math: require("../plugins/optical-flares/optflares-math.js") };
   require("../plugins/optical-flares/optflares.js")(PZ, THREE);

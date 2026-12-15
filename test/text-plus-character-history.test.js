@@ -6,7 +6,11 @@ const { harness, clone } = require("./text-plus-2d-harness.js");
 const { install } = require("../plugins/text-plus/text-plus-2d.js");
 const { host, editorFor } = require("./helpers/editor-identity-host.cjs");
 
-test("2D character mode and rotation replay through native history after disabling Text+", async () => {
+const skip = !require("node:fs").existsSync(require("node:path").join(
+  process.env.ZOIDIUM_RESOURCE_DIR || require("node:path").join(__dirname, "../.zoidium-resources"),
+  "three.r91.min.js"
+)) && "the CM3 resource cache is not staged";
+test("2D character mode and rotation replay through native history after disabling Text+", { skip }, async () => {
   const h = harness(), layer = h.add(), dispose = install(h), PZ = host().PZ;
   const project = new PZ.project(), editor = editorFor(PZ, project);
   project.addressLookup = address => layer.addressLookup(address);
