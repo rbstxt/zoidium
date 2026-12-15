@@ -471,13 +471,15 @@ PZ.ui.graph.prototype.fitAll = function (onlySelected) {
       var kf = keys[k].pz_object;
       if (!kf || typeof kf.value !== "number" || !isFinite(kf.value) || !isFinite(kf.frame)) continue;
       var ax = kf.frame + off;
-      var gy = -kf.value * scale;
+      var gy = -kf.value * scale, top = gy, bottom = gy;
       var cp = kf.controlPoints;
       if (cp && cp[0] && cp[1] && isFinite(cp[0][1]) && isFinite(cp[1][1])) {
-        gy = Math.min(gy, -(kf.value + cp[0][1]) * scale, -(kf.value + cp[1][1]) * scale);
+        // Handles reach either side of the key; frame both directions.
+        var h0 = -(kf.value + cp[0][1]) * scale, h1 = -(kf.value + cp[1][1]) * scale;
+        top = Math.min(gy, h0, h1); bottom = Math.max(gy, h0, h1);
       }
       if (ax < l) l = ax; if (ax > r) r = ax;
-      if (gy < t) t = gy; if (gy > b) b = gy;
+      if (top < t) t = top; if (bottom > b) b = bottom;
       found = true;
     }
   }
