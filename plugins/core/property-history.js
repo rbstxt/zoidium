@@ -83,6 +83,28 @@
     };
   }
 
+  // Joining the two handles of a keyframe recomputes the second one from the
+  // first with sin() and cos(), so undoing a split left 1e-15 for 0. Keep the
+  // handles that were there.
+  const setContinuousTangent = Properties?.prototype?.setContinuousTangent;
+  if (typeof setContinuousTangent === "function" && !setContinuousTangent.__zoidiumExactHandles) {
+    Properties.prototype.setContinuousTangent = function setTangentWithExactHandles(command) {
+      const property = this.editor.project.addressLookup(command.property), key = property.getKeyframe(command.frame);
+      const handles = key && [key.controlPoints[0].slice(), key.controlPoints[1].slice()];
+      const operation = this.editor.history.operation, start = operation?.length;
+      const result = setContinuousTangent.apply(this, arguments);
+      if (command.controlPoints) {
+        key.controlPoints[0].splice(0, 2, ...command.controlPoints[0]);
+        key.controlPoints[1].splice(0, 2, ...command.controlPoints[1]);
+        property.onKeyframeChanged.update(key);
+      }
+      const inverse = operation?.length > start ? operation[operation.length - 1].params : null;
+      if (inverse && handles) inverse.controlPoints = handles;
+      return result;
+    };
+    Properties.prototype.setContinuousTangent.__zoidiumExactHandles = true;
+  }
+
   // Resetting the properties of a layer or a clip also reset the ones that the
   // panel does not show. The layer's resolution became zero, so the layer
   // disappeared, and an image layer, a model or a clip lost its file.

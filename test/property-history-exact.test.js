@@ -109,3 +109,11 @@ test("resetting the properties of a layer keeps its resolution and the hidden on
   assert.deepEqual(layer.properties.resolution.get(), [320, 180]);
   assert.equal(layer.properties.opacity.get(0), 1);
 });
+test("undoing a split of keyframe handles keeps the handles exact", () => {
+  const s = setup(), p = s.group.objects[0], key = p.keyframes[1];
+  key.controlPoints[0].splice(0, 2, -10, 0); key.controlPoints[1].splice(0, 2, 10, 0);
+  roundTrip(s, () => s.ops.setContinuousTangent({ property: p.getAddress(), frame: key.frame, continuous: false }));
+  key.controlPoints[1].splice(0, 2, 4, 3);
+  s.editor.history.undoStack.clear();
+  roundTrip(s, () => s.ops.setContinuousTangent({ property: p.getAddress(), frame: key.frame, continuous: true }));
+});
