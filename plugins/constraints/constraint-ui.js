@@ -83,6 +83,33 @@ function createControls(options) {
     }
   }
 
+  function parentOf(property) {
+    try {
+      return property?.parentObject || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  function discardOpenHistory(controls) {
+    const history = controls?.editor?.history;
+    if (!history || history.operation === null) return;
+    try {
+      history.discardOperation();
+    } catch (_error) {
+      history.operation = null;
+    }
+  }
+
+  function finishEdit(select, property, controls, discard) {
+    try {
+      PZ.ui.controls.editFinish.call(select, property, discard);
+    } catch (error) {
+      discardOpenHistory(controls);
+      if (!discard) throw error;
+    }
+  }
+
   // One undo step: CM3's editStart/editFinish around the main property,
   // with optional extra values recorded inside the same operation.
   function commit(select, property, value, extras) {
@@ -92,12 +119,17 @@ function createControls(options) {
       return;
     }
     PZ.ui.controls.editStart.call(select, property);
-    const frame = select.parentElement.pz_frame;
-    property.set(value, frame);
-    for (const extra of extras || []) {
-      controls.propertyOps.setValue({ property: extra.property.getAddress(), value: extra.value });
+    try {
+      const frame = select.parentElement?.pz_frame;
+      property.set(value, frame);
+      for (const extra of extras || []) {
+        controls.propertyOps.setValue({ property: extra.property.getAddress(), value: extra.value });
+      }
+    } catch (error) {
+      finishEdit(select, property, controls, true);
+      throw error;
     }
-    PZ.ui.controls.editFinish.call(select, property);
+    finishEdit(select, property, controls, false);
   }
 
   function createTargetControl(property, follow = false) {
@@ -107,7 +139,11 @@ function createControls(options) {
     let signature = "";
 
     function refresh(force) {
-      const object = property.parentObject;
+      const object = parentOf(property);
+      if (!object) {
+        candidates = [];
+        return;
+      }
       const scene = evaluator.sceneOf(object, PZ);
       candidates = follow ? evaluator.sequenceScenes(scene).flatMap(entry =>
         listTargets(entry.scene, object).map(candidate => ({ ...candidate,
@@ -140,7 +176,8 @@ function createControls(options) {
     // the list before it opens so renamed and added objects appear.
     select.onfocus = select.onpointerdown = () => refresh(true);
     select.onchange = function () {
-      const object = property.parentObject;
+      const object = parentOf(property);
+      if (!object) return refresh(true);
       const choice = select.value;
       let value = "";
       if (choice !== "" && choice !== "missing") {
@@ -164,17 +201,29 @@ function createControls(options) {
     const { container, select } = makeSelect("Track axis");
     fillOptions(select, math.TRACK_AXIS_ITEMS.split(";").map((label, index) => ({ value: String(index), label })));
     select.onchange = function () {
-      const object = property.parentObject;
+      const object = parentOf(property);
+      if (!object) return;
       const value = Number(select.value);
       const upProperty = store.propertyOf(object, KEYS.upAxis);
       const extras = [];
-      if (upProperty && math.upAxisIndex(upProperty.get()) === math.trackAxisInfo(value).axis) {
-        extras.push({ property: upProperty, value: math.resolveUpAxis(value, upProperty.get()) });
+      let upValue = null;
+      try {
+        upValue = upProperty ? upProperty.get() : null;
+      } catch (_error) {
+        upValue = null;
+      }
+      if (upProperty && math.upAxisIndex(upValue) === math.trackAxisInfo(value).axis) {
+        extras.push({ property: upProperty, value: math.resolveUpAxis(value, upValue) });
       }
       commit(select, property, value, extras);
     };
     container.pz_update = () => {
-      if (document.activeElement !== select) select.value = String(property.get());
+      if (document.activeElement === select) return;
+      try {
+        select.value = String(property.get());
+      } catch (_error) {
+        // A detached property keeps the last shown option.
+      }
     };
     container.pz_update();
     return container;
@@ -184,20 +233,29 @@ function createControls(options) {
     const { container, select } = makeSelect("Up axis");
     const labels = math.UP_AXIS_ITEMS.split(";");
     function refresh() {
-      const object = property.parentObject;
+      const object = parentOf(property);
+      if (!object) return;
       const trackAxis = math.trackAxisInfo(store.readTrackAxis(object)).axis;
       fillOptions(select, labels.map((label, index) => ({
         value: String(index),
         label,
         disabled: index === trackAxis,
       })));
-      select.value = String(math.resolveUpAxis(store.readTrackAxis(object), property.get()));
+      let currentUp = store.readUpAxis(object);
+      try {
+        currentUp = property.get();
+      } catch (_error) {
+        currentUp = store.readUpAxis(object);
+      }
+      select.value = String(math.resolveUpAxis(store.readTrackAxis(object), currentUp));
       select.title = "Local axis that stays closest to the world up direction (+Y); it cannot equal the track axis";
     }
     select.onfocus = select.onpointerdown = refresh;
     select.onchange = function () {
+      const object = parentOf(property);
+      if (!object) return refresh();
       const value = Number(select.value);
-      const trackAxis = math.trackAxisInfo(store.readTrackAxis(property.parentObject)).axis;
+      const trackAxis = math.trackAxisInfo(store.readTrackAxis(object)).axis;
       if (value === trackAxis) return refresh();
       commit(select, property, value);
     };
