@@ -38,8 +38,8 @@ Animated noise には Expressions+ が必要です。Text overlay はプロジ�
 - Ctrl または Cmd + F は文字列の検索と置換を開きます。
 - Ctrl または Cmd + / は行コメントを切り替えます。
 - Tab はインデントを追加し、Shift + Tab はインデントを解除します。
-- Ctrl または Cmd + Z はドラフトの編集を元に戻します。
-- Ctrl または Cmd + S、または Ctrl + Enter はドラフトを適用します。
+- Ctrl または Cmd + Z はドラフトの編集を元に戻し、Ctrl または Cmd + Y、または Ctrl または Cmd + Shift + Z でやり直します。
+- Ctrl または Cmd + S、または Ctrl または Cmd + Enter はドラフトを適用します。
 - Ctrl または Cmd + Plus または Minus はコードのフォントサイズを変更します。
 
 フォントサイズはローカルに保持され、プロジェクトには保存されません。[エディターの互換性](/docs/ja/development/project-compatibility/#シェーダーエディターの開発支援) を参照します。

@@ -57,3 +57,13 @@ test("Material+ Blending docs state its dependency on Transparency", () => {
     for (const line of rows) assert.match(line, /\*\*Transparency\*\*/);
   }
 });
+
+test("Shader editor docs list redo and both Enter modifiers for applying the draft", () => {
+  assert.match(read("plugins/shader-plus/code-aids.js"), /mod && \["z", "y"\]\.includes\(key\)\) \{ write\(key === "y" \|\| event\.shiftKey \? history\.redo\(\)/);
+  assert.match(read("plugins/shader-plus/code-window.js"), /\(event\.ctrlKey \|\| event\.metaKey\) && \(event\.key\.toLowerCase\(\) === "s" \|\| event\.key === "Enter"\)/);
+  for (const page of [read("site/src/content/docs/shaders/editor.md"), read("site/src/content/docs/ja/shaders/editor.md")]) {
+    assert.match(page, /Ctrl (or|または) Cmd \+ Y/);
+    assert.match(page, /Ctrl (or|または) Cmd \+ Shift \+ Z/);
+    assert.match(page, /Ctrl (or|または) Cmd \+ Enter/);
+  }
+});

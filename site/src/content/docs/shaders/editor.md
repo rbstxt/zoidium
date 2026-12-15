@@ -40,8 +40,8 @@ Use these shortcuts while the code area has focus:
 - Ctrl or Cmd + F opens literal find and replace.
 - Ctrl or Cmd + / toggles line comments.
 - Tab indents; Shift + Tab removes indentation.
-- Ctrl or Cmd + Z undoes a draft edit.
-- Ctrl or Cmd + S, or Ctrl + Enter, applies the draft.
+- Ctrl or Cmd + Z undoes a draft edit; Ctrl or Cmd + Y, or Ctrl or Cmd + Shift + Z, redoes it.
+- Ctrl or Cmd + S, or Ctrl or Cmd + Enter, applies the draft.
 - Ctrl or Cmd + Plus or Minus changes the code font size.
 
 Font size stays local and is not saved with the project. See [editor compatibility](/docs/development/project-compatibility/#shader-editor-development-aids).
