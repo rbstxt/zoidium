@@ -62,6 +62,15 @@
     }
   }
 
+  // Only the manifest's own entries count. A stored name such as
+  // "constructor" or "__proto__" would otherwise reach Object.prototype and
+  // stop startup instead of falling back to the default layout.
+  function usableLayout(layouts, name) {
+    if (typeof name !== "string" || !Object.prototype.hasOwnProperty.call(layouts, name)) return false;
+    var profile = layouts[name];
+    return Boolean(profile && typeof profile.entryScript === "string");
+  }
+
   function selectRuntimeProfile() {
     var manifest = global.ZOIDIUM_RUNTIME_PROFILES || {};
     var layouts = manifest.layouts || {};
@@ -70,7 +79,7 @@
     // "<layout>-centered" (and "-centered2") runs the same editor; plugins/core/centered-layout.js
     // then adds the right-hand sidebar.
     var base = typeof requested === "string" ? requested.replace(/-centered\d*$/, "") : requested;
-    var layout = layouts[requested] ? requested : layouts[base] ? base : fallback;
+    var layout = usableLayout(layouts, requested) ? requested : usableLayout(layouts, base) ? base : fallback;
     var profile = layouts[layout];
     if (!profile || typeof profile.entryScript !== "string") {
       throw new Error("The selected editor layout is missing from the runtime stage");

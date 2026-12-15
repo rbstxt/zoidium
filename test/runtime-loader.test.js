@@ -191,3 +191,12 @@ test("a fast later failure is handled while an earlier script is pending", async
     assert.equal(ready.detail.failedScripts[0].script, "./failing-later.js");
   } finally { process.off("unhandledRejection", onUnhandled); }
 });
+
+test("a stored layout name from Object.prototype falls back to the default layout", async () => {
+  for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty-centered"]) {
+    const result = await startLayout(name);
+    assert.match(result.loadedScripts[0], /clipmaker-test\.js$/, name);
+    assert.equal(result.context.ZOIDIUM_LAYOUT, "clipmaker", name);
+    assert.ok(result.dispatchedEvents.some((event) => event.type === "zoidium:ready"), name);
+  }
+});
