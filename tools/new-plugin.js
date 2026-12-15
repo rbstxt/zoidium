@@ -59,6 +59,15 @@ function registryCategoryIds() {
     .filter((id) => typeof id === "string" && id);
 }
 
+function registeredPluginIds() {
+  const registry = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, "plugins", "registry.json"), "utf8")
+  );
+  return (Array.isArray(registry.plugins) ? registry.plugins : [])
+    .map((plugin) => plugin && plugin.id)
+    .filter((id) => typeof id === "string");
+}
+
 function registrySnippet(id, name, author, category) {
   return JSON.stringify(
     {
@@ -337,8 +346,8 @@ function extensionFiles(dir, id, name) {
   );
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
+function main(argv = process.argv.slice(2)) {
+  const args = parseArgs(argv);
   const kind = args.kind;
   const id = args.id;
   if (!KINDS.includes(kind)) {
@@ -351,6 +360,9 @@ function main() {
   const name = typeof args.name === "string" && args.name.trim() ? args.name.trim() : titleCase(id);
   const dir = path.join(projectRoot, "plugins", id);
   if (fs.existsSync(dir)) throw new Error(`Refusing to overwrite existing directory: plugins/${id}/`);
+  // A registered id whose folder moved or was renamed would make the printed
+  // registry entry a duplicate that only fails later in the manifest check.
+  if (registeredPluginIds().includes(id)) throw new Error(`Plugin id is already registered: ${id}`);
   const template = args.template === undefined ? "filter" : args.template;
   if (kind === "native-fx" && template !== "filter" && template !== "temporal") {
     throw new Error("--template must be filter or temporal");
@@ -379,9 +391,13 @@ function main() {
   console.log("  3. Run pnpm run build:plugin-bundles && pnpm run verify.");
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`[Zoidium] ${error.message}`);
-  process.exit(1);
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`[Zoidium] ${error.message}`);
+    process.exit(1);
+  }
 }
+
+module.exports = { main, parseArgs, registeredPluginIds };
