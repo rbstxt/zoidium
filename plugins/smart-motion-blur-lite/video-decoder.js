@@ -19,7 +19,14 @@ function create(effect,THREE,root) {
     try{Object.defineProperty(globalThis,MEDIABUNNY_CACHE_KEY,{value:bunny,configurable:true,enumerable:false,writable:false});}catch(_error){/* A frozen global keeps this local module. */}
     return bunny;
   }
-  function closeSource(source){source.peek?.close();source.iterator?.return().catch(()=>{});for(const entry of source.frames) {entry.texture.dispose();entry.frame.close();}source.input.dispose();}
+  function closeSource(source){source.peek?.close();source.iterator?.return().catch(()=>{});for(const entry of source.frames) {entry.texture.dispose();entry.frame.close();}source.input?.dispose();}
+  // A file the decoder cannot open stays on the HTML seeking path. Remember
+  // it, so a preview does not fetch and probe the same file on every frame.
+  function remember(url,source){
+    sources.set(url,source);
+    if(sources.size>8){const [key,old]=sources.entries().next().value;if(old!==source){sources.delete(key);closeSource(old);}}
+    return source;
+  }
   async function open(item){
     const url=item.media.url;let source=sources.get(url);
     if(source)return source;
@@ -29,12 +36,9 @@ function create(effect,THREE,root) {
     let track;
     try {
       track=await input.getPrimaryVideoTrack();
-      if(disposed||!track||!await track.canDecode()||disposed){input.dispose();return null;}
-    } catch(error) { input.dispose(); throw error; }
-    source={input,sink:new b.VideoSampleSink(track),frames:[],verified:new WeakSet(),failed:false};
-    sources.set(url,source);
-    if(sources.size>8){const [key,old]=sources.entries().next().value;if(old!==source){sources.delete(key);closeSource(old);}}
-    return source;
+      if(disposed||!track||!await track.canDecode()||disposed){input.dispose();if(!disposed)remember(url,{input:null,frames:[],failed:true});return null;}
+    } catch(error) { input.dispose();if(!disposed)remember(url,{input:null,frames:[],failed:true}); throw error; }
+    return remember(url,{input,sink:new b.VideoSampleSink(track),frames:[],verified:new WeakSet(),failed:false});
   }
   function textureFor(frame,original){
     Object.defineProperty(frame,"width",{value:frame.displayWidth});Object.defineProperty(frame,"height",{value:frame.displayHeight});
