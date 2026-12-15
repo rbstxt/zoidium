@@ -92,7 +92,7 @@ function makeEditor(calls) {
   };
 }
 
-function makeEaseButton(property, calls) {
+function makeEaseButton(property, calls, editor = makeEditor(calls)) {
   const interpolation = new FakeElement("button");
   interpolation.pz_value = 1;
   interpolation.querySelector = () => null;
@@ -105,7 +105,7 @@ function makeEaseButton(property, calls) {
   controlRow.parentElement = holder;
   propertyRow.parentElement = controlsHost;
   propertyRow.pz_object = property;
-  controlsHost.pz_controls = { editor: makeEditor(calls) };
+  controlsHost.pz_controls = { editor };
   const button = new FakeElement("button");
   button.parentElement = controlRow;
   return button;
@@ -265,4 +265,85 @@ test("Easing+ commits an edited curve once when its window closes", () => {
   } finally {
     console.error = originalError;
   }
+});
+
+
+test("closing an edited curve after a project replacement writes nothing", () => {
+  const { calls, document, windowStub, KeyframesChannel } = installGlobals();
+  const EasingPlus = require("../plugins/easing-plus/easing-plus");
+  const editor = makeEditor(calls);
+  const oldProject = {};
+  const newProject = {};
+  editor.project = oldProject;
+  let propertyOpsCreated = 0;
+  windowStub.PZ.ui.properties = class {
+    constructor() { propertyOpsCreated += 1; }
+    setControlPoints() {}
+    setTween() {}
+  };
+  const numbers = [];
+  const opened = [];
+  const ui = {
+    controls: {
+      number(options) {
+        const control = { options, value: options.value, element: new FakeElement("div") };
+        control.get = () => control.value;
+        control.set = (value) => { control.value = value; };
+        numbers.push(control);
+        return control;
+      },
+      button(options) {
+        const element = new FakeElement("button");
+        element.textContent = options.title || "";
+        return {
+          element,
+          get: () => element.textContent,
+          set: (title) => { element.textContent = title; },
+          setDisabled() {},
+        };
+      },
+      section() {
+        return { element: new FakeElement("section"), body: new FakeElement("div") };
+      },
+    },
+    openWindow(options) {
+      let cleanup = null;
+      const handle = {
+        element: new FakeElement("section"),
+        closed: false,
+        close() {
+          if (this.closed) return;
+          this.closed = true;
+          if (cleanup) cleanup();
+          if (options.onClose) options.onClose();
+        },
+      };
+      cleanup = options.mount(new FakeElement("div"), handle) || null;
+      opened.push(handle);
+      return handle;
+    },
+  };
+  const property = Object.assign(new KeyframesChannel(), {
+    frameOffset: 0,
+    definition: {},
+    parentObject: {},
+    getKeyframe: () => current,
+    getPreviousKeyframe: () => previous,
+  });
+  const current = { frame: 60, value: 1, controlPoints: [[-10, 0], [0, 0]] };
+  const previous = { frame: 30, value: 0, controlPoints: [[0, 0], [10, 0]] };
+
+  EasingPlus.activate(withBundle({ ui, editor }));
+  windowStub.PZ.editor.showEaseDropDown(makeEaseButton(property, calls, editor));
+  assert.equal(opened.length, 1);
+  numbers[0].value = 0.25;
+  numbers[0].options.onChange(0.25);
+  assert.equal(opened[0].closed, false);
+
+  editor.project = newProject;
+  assert.doesNotThrow(() => opened[0].close());
+  assert.equal(propertyOpsCreated, 0, "the old curve must not address the new project");
+  assert.deepEqual(calls.history, [], "the replacement project keeps its own history");
+  EasingPlus.deactivate();
+  assert.equal(document.body.children.length, 0);
 });

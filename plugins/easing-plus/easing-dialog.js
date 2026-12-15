@@ -585,6 +585,7 @@ module.exports = function createDialogApi(state, options) {
     const reference = context.targets[0];
     const initialPoints = curves.curveFromSegment(reference.property, reference.start, reference.end);
     const propertyName = context.property?.definition?.name || "";
+    const project = context.editor?.project;
     let session = null;
 
     state.dialog = null;
@@ -600,6 +601,7 @@ module.exports = function createDialogApi(state, options) {
       minHeight: 300,
       isValid: () => context.targets.every((target) => {
         try {
+          if (project !== undefined && context.editor?.project !== project) return false;
           return Boolean(target.property.parentObject);
         } catch (_error) {
           return false;
@@ -636,6 +638,7 @@ module.exports = function createDialogApi(state, options) {
 
         session = {
           ...context,
+          project,
           dialogWindow: handle,
           graph,
           points: initialPoints,
@@ -753,24 +756,48 @@ module.exports = function createDialogApi(state, options) {
     if (!win) state.dialog = null;
   }
 
+  // A target whose property or keyframe left the project must not receive the
+  // closing edit. Plain test targets without these fields stay usable.
+  function targetStillAttached(target) {
+    try {
+      const property = target?.property;
+      if (!property) return false;
+      if ("parentObject" in property && !property.parentObject) return false;
+      if (typeof property.getKeyframe === "function") {
+        if (!property.getKeyframe(target.start?.frame)) return false;
+        if (!property.getKeyframe(target.end?.frame)) return false;
+      }
+      return true;
+    } catch (_error) {
+      return false;
+    }
+  }
+
   // Closing the window (close button, Escape, or plugin teardown) commits the
-  // edited curve once as a single native history operation.
+  // edited curve once as a single native history operation. A replaced project
+  // or a detached target drops the edit instead of writing into new state.
   function finishDialog(session) {
     if (!session || state.dialog !== session) return;
+    state.dialog = null;
     const active = document.activeElement;
     if (active && session.dialogWindow.element.contains(active)) active.blur();
-    if (session.dirty) {
-      const propertyOps = new window.PZ.ui.properties(session.editor);
-      session.editor.history.startOperation();
-      try {
-        session.targets.forEach((target) => applyCurveToTarget(target, session.points, propertyOps));
-      } catch (error) {
-        console.error("Easing+ could not apply the edited curve.", error);
-      } finally {
-        session.editor.history.finishOperation();
+    if (!session.dirty) return;
+    if (session.project !== undefined && session.editor?.project !== session.project) return;
+    const targets = session.targets.filter(targetStillAttached);
+    if (!targets.length) return;
+    const propertyOps = new window.PZ.ui.properties(session.editor);
+    session.editor.history.startOperation();
+    try {
+      for (const target of targets) {
+        try {
+          applyCurveToTarget(target, session.points, propertyOps);
+        } catch (error) {
+          console.error("Easing+ could not apply the edited curve.", error);
+        }
       }
+    } finally {
+      session.editor.history.finishOperation();
     }
-    state.dialog = null;
   }
 
   function closeDialog() {
