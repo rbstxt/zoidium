@@ -136,6 +136,19 @@ test("an effect whose file cannot be read settles, keeps its data and can load l
   assert.equal(requests, 2);
 });
 
+test("a type file is requested again after a network error, but not while offline", async () => {
+  for (const [onLine, retries] of [[true, 1], [false, 0]]) {
+    const { PZ, context } = realm(offline);
+    let count = 0;
+    context.navigator = { onLine };
+    context.ZoidiumAssetRegistryParts = { fetch: { retry: task => { count++; return task(); } } };
+    const effect = PZ.effect.create("swirl");
+    await effect.load({ type: "swirl" });
+    assert.equal(count, retries);
+    assert.equal(effect._zoidiumUnavailable, true);
+  }
+});
+
 test("a file that is not a script counts as missing", async () => {
   const { PZ } = realm(async () => ({ ok: true, text: async () => "<!doctype html>" }));
   const material = PZ.material.create("future");
