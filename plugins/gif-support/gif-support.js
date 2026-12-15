@@ -445,8 +445,9 @@ const GifSupport = (() => {
   }
 
   function dataInCurrentProject(data) {
-    const list = state.editor?.project?.assets?.list;
-    if (!list) return true;
+    if (!state.editor) return true;
+    const list = state.editor.project?.assets?.list;
+    if (!list) return false;
     for (const asset of Object.values(list)) {
       if (asset?.data?.get?.(state.ImageAsset) === data) return true;
     }
