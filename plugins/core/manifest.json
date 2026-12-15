@@ -101,6 +101,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "project-load-guard",
+      "source": "./plugins/core/project-load-guard.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "property-history",
       "source": "./plugins/core/property-history.js",
       "phase": "pre-init"
@@ -323,6 +328,11 @@
     {
       "id": "project-replace-backup",
       "source": "./plugins/core/project-replace-backup.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "project-repair",
+      "source": "./plugins/core/project-repair.js",
       "phase": "pre-init"
     },
     {

@@ -264,9 +264,12 @@
       }
 
       var document = await readJsonEntry(archive, PROJECT_ENTRY, mode, "The project data");
-      // Shape of PZ.project.prototype.toJSON: { assets, media, sequence }.
-      if (!isPlainObject(document) || !isPlainObject(document.sequence) || !Array.isArray(document.media) ||
-          ((mode === "save" || document.assets != null) && !isPlainObject(document.assets))) {
+      // Shape of PZ.project.prototype.toJSON: { assets, media, sequence }. A
+      // saved file only needs one of its lists: project-repair.js adds the others.
+      var sequence = isPlainObject(document) && isPlainObject(document.sequence) ? document.sequence : null;
+      if (!sequence || (mode === "save"
+        ? !Array.isArray(document.media) || !isPlainObject(document.assets)
+        : ![document.media, sequence.videoTracks, sequence.audioTracks].some(Array.isArray))) {
         throw projectDataError(mode, "The project data has no sequence or media list");
       }
 
@@ -352,6 +355,8 @@
       await archiveIO.bounded(validateProjectArchive(archive, mode), "Validating the project file",
         archiveIO.budget(source.size, 60000), undefined, onSlow);
       await sanitizeProjectArchive(archive);
+      // CM2 and BG4 archives have their own loaders.
+      if (mode !== "save" && !isLegacyArchive(archive)) await PZ.zoidium.projectRepair?.repairArchive(archive, decodeEntryText);
       return archive;
     });
   }
@@ -821,6 +826,7 @@
     editorPrototype.loadProject = async function () {
       var editor = this, args = arguments;
       var project = await archiveIO.span("loadProject", function () { return originalLoadProject.apply(editor, args); });
+      PZ.zoidium.projectLoadGuard?.addRepairs(project, PZ.zoidium.projectRepair?.repairCount(args[0]));
       await prepareProject(project);
       // Loading promises do not start native text font or particle texture
       // preparation; warm every clip before the viewport sees the project.
@@ -858,6 +864,7 @@
           if (!approved) throw error;
           archive = error.partialArchive;
           await sanitizeProjectArchive(archive);
+          if (!isLegacyArchive(archive)) await PZ.zoidium.projectRepair?.repairArchive(archive, decodeEntryText);
           dispatch("zoidium:notification", { title: "Opened readable parts", message: error.message.replace(" Nothing was replaced.", "") + " Reattach the unavailable assets before saving. The source file and previous restore points are unchanged." });
         }
         var metadata = decodeArchiveMetadata(archive);
