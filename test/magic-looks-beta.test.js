@@ -235,9 +235,11 @@ test("an effect detached while load awaits skips instance installation", async (
       return {};
     },
   });
-  const loading = effect.load({ looksInstances: { version: 1, nextId: 1, order: [] } });
+  const loading = effect.load({ looksInstances: { version: 1, nextId: 2, order: [{ id: "i1", tool: "contrast" }] } });
   attached = false;
   await assert.doesNotReject(loading);
+  await assert.doesNotReject(effect.prepare(0));
+  assert.equal(effect._looksPipeline, undefined);
 });
 
 test("Vignette Strength darkens corners with its default neutral tint", () => {

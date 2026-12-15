@@ -145,7 +145,7 @@ function detachable({ project = {}, propertyProject = project } = {}) {
   };
   const row = { attached: true, closest() { return this.attached ? { pz_controls: controls } : null; } };
   const property = { frameOffset: 2, definition: {}, get: () => "old", getAddress: () => [1], parentProject: propertyProject };
-  return { controls: context.PZ.ui.controls, input: { parentElement: row }, row, property, history, calls, editor: controls.editor };
+  return { context, controls: context.PZ.ui.controls, input: { parentElement: row }, row, property, history, calls, editor: controls.editor };
 }
 
 test("an edit whose row is rebuilt by its own change handler is still recorded", () => {
@@ -167,20 +167,17 @@ test("a cancelled edit on a rebuilt row discards its operation", () => {
 });
 
 test("a rebuilt row whose property was detached discards without throwing", () => {
-  const errors = [], error = console.error;
-  console.error = (...args) => errors.push(args);
-  try {
-    const f = detachable();
-    Object.defineProperty(f.property, "parentProject", {
-      configurable: true,
-      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
-    });
-    f.controls.editStart.call(f.input, f.property);
-    f.row.attached = false;
-    assert.doesNotThrow(() => f.controls.editFinish.call(f.input, f.property));
-    assert.deepEqual(f.calls, [["start"], ["discard"]]);
-    assert.equal(errors.length, 0);
-  } finally { console.error = error; }
+  const f = detachable(), errors = [];
+  f.context.console.error = (...args) => errors.push(args);
+  Object.defineProperty(f.property, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  f.controls.editStart.call(f.input, f.property);
+  f.row.attached = false;
+  assert.doesNotThrow(() => f.controls.editFinish.call(f.input, f.property));
+  assert.deepEqual(f.calls, [["start"], ["discard"]]);
+  assert.equal(errors.length, 0);
 });
 
 test("a rebuilt row never writes to another property or another project", () => {
