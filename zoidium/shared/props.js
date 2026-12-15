@@ -72,6 +72,15 @@
     }
   }
 
+  // One vector or color component: a finite number or numeric string, else
+  // the fallback slot. null (how JSON saves NaN), booleans and blank strings
+  // are missing values, not 0.
+  function componentOr(value, slot) {
+    if (typeof value !== "number" && !(typeof value === "string" && value.trim())) return slot;
+    var number = Number(value);
+    return Number.isFinite(number) ? number : slot;
+  }
+
   // Reads a dynamic vector property at a time. Each component falls back
   // independently, so a partially broken value still yields a usable vector.
   // The fallback is never mutated; pass a fresh array per call or reuse a
@@ -86,8 +95,7 @@
     }
     if (!Array.isArray(raw)) return clean.slice();
     return clean.map(function (slot, index) {
-      var value = Number(raw[index]);
-      return Number.isFinite(value) ? value : slot;
+      return componentOr(raw[index], slot);
     });
   }
 
@@ -105,8 +113,7 @@
     }
     if (!Array.isArray(raw)) return clean;
     return clean.map(function (slot, index) {
-      var value = Number(raw[index]);
-      return Number.isFinite(value) ? value : slot;
+      return componentOr(raw[index], slot);
     });
   }
 
