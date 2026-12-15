@@ -60,3 +60,30 @@ test("Consolidate All Footage reports skipped closed-composition uses even when 
     message: "1 duplicate use stays in closed compositions.",
   }]);
 });
+
+test("composition commands report a detached editor or precomp instead of throwing", () => {
+  const precomp = {
+    openComp() { throw new TypeError("no editor"); },
+    renameComp() { throw new TypeError("no editor"); },
+    duplicateComp() { throw new TypeError("no editor"); },
+  };
+  const { actions, calls, notices } = setup(precomp);
+  const item = { id: "comp:intro", kind: "composition", source: "composition", name: "Intro", usages: [] };
+  const commands = actions.list(item);
+  for (const id of ["open", "rename", "duplicate"]) {
+    const command = commands.find((entry) => entry.id === id);
+    assert.doesNotThrow(() => command.run());
+  }
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][2], false, "the failed rename commit is refused");
+  assert.equal(notices.length, 3);
+  for (const notice of notices) assert.match(notice.message, /no editor/);
+
+  const broken = createActions({
+    document: {}, registry: () => ({}), notify() {}, confirm: async () => true,
+    reveal() {}, resolveFonts() {}, editor: () => ({}),
+    precomp: () => { throw new TypeError("precomp detached"); },
+    rename() {}, select() {},
+  });
+  assert.doesNotThrow(() => broken.list(item));
+});

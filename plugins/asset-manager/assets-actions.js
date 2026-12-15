@@ -371,13 +371,26 @@ function createActions(session) {
   // AE's composition items open, rename and duplicate; file commands such as
   // Reload or Download do not apply to them.
   function compositionCommands(item, api, reveal) {
-    const precomp = session.precomp && session.precomp();
+    let precomp = null;
+    try {
+      precomp = session.precomp && session.precomp();
+    } catch (_error) {
+      precomp = null;
+    }
     const compId = item.id.slice("comp:".length);
     const used = model.usageCount(item) > 0;
     const report = (title, result) => {
       if (result && result.ok) return true;
       session.notify({ title, message: (result && result.message) || "The composition could not be changed." });
       return false;
+    };
+    const invoke = (title, run) => {
+      try {
+        return { ran: true, result: run() };
+      } catch (error) {
+        session.notify({ title, message: (error && error.message) || "The composition could not be changed." });
+        return { ran: false, result: null };
+      }
     };
     return [
       {
@@ -386,7 +399,10 @@ function createActions(session) {
         icon: "open",
         hint: "Edit this composition in the timeline",
         enabled: !!(precomp && precomp.openComp),
-        run: () => report("Open " + item.name, precomp.openComp(session.editor(), compId)),
+        run: () => {
+          const call = invoke("Open " + item.name, () => precomp.openComp(session.editor(), compId));
+          if (call.ran) report("Open " + item.name, call.result);
+        },
       },
       reveal,
       {
@@ -395,7 +411,10 @@ function createActions(session) {
         icon: "edit",
         hint: "Rename this composition",
         enabled: !!(precomp && precomp.renameComp),
-        run: () => session.rename(item, (name) => report("Rename " + item.name, precomp.renameComp(session.editor(), compId, name))),
+        run: () => session.rename(item, (name) => {
+          const call = invoke("Rename " + item.name, () => precomp.renameComp(session.editor(), compId, name));
+          return call.ran && report("Rename " + item.name, call.result);
+        }),
       },
       {
         id: "duplicate",
@@ -404,8 +423,10 @@ function createActions(session) {
         hint: "Make a copy of this composition",
         enabled: !!(precomp && precomp.duplicateComp),
         run: () => {
-          const result = precomp.duplicateComp(session.editor(), compId);
-          if (report("Duplicate " + item.name, result) && result.id) session.select("comp:" + result.id);
+          const call = invoke("Duplicate " + item.name, () => precomp.duplicateComp(session.editor(), compId));
+          if (call.ran && report("Duplicate " + item.name, call.result) && call.result && call.result.id) {
+            session.select("comp:" + call.result.id);
+          }
         },
       },
       {
