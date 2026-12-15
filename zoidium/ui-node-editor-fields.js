@@ -254,8 +254,22 @@
         return null;
       }
 
+      // A stop is [position, r, g, b, alpha]. Damaged stops are skipped; with
+      // none left the ramp shows the parameter's default (or black to white)
+      // so one bad value never stops the editor from opening. Nothing is
+      // written back until the user edits the ramp.
+      function validStops(list) {
+        if (!Array.isArray(list)) return [];
+        return list.filter(function (stop) {
+          return Array.isArray(stop) && stop.length >= 5 && stop.slice(0, 5).every(function (n) { return typeof n === "number" && Number.isFinite(n); });
+        });
+      }
+
       function rampField(value, node, param, commit) {
-        var stops = JSON.parse(JSON.stringify(value));
+        var usable = validStops(value);
+        if (!usable.length) usable = validStops(param.default);
+        if (!usable.length) usable = [[0, 0, 0, 0, 1], [1, 1, 1, 1, 1]];
+        var stops = JSON.parse(JSON.stringify(usable));
         if (!cx.rampSelection) cx.rampSelection = new Map();
         var selected = Math.min(cx.rampSelection.get(node.id) || 0, stops.length - 1);
         var root = el("div", "zoidium-node-editor-control zoidium-node-editor-ramp");

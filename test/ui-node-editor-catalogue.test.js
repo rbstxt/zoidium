@@ -72,3 +72,15 @@ test("recipe replacement commits once and can be undone with the host snapshot",
     assert.equal(changes.length, 1); assert.equal(changes[0].info.kind, "recipe");
     editor.setGraph(before); assert.equal(changes.length, 1); assert.equal(JSON.stringify(editor.getGraph()), JSON.stringify(before)); editor.destroy();
 });
+test("a damaged ramp value still opens the editor and shows usable stops", () => {
+    const { nodeEditor, types } = setup();
+    const ramp = (stops) => ({ nodes: [{ id: "r", type: "colorRamp", x: 0, y: 0, params: { stops } }, { id: "o", type: "output", params: {} }], links: [] });
+    for (const [label, stops, count] of [["null", null, 2], ["empty", [], 2], ["text", "x", 2], ["mixed", [[0, 1, 0, 0, 1], "bad", [0.5, 0, 0], [1, 0, 0, 1, Number.NaN], [1, 0, 0, 1, 1]], 2]]) {
+        const changes = [];
+        const editor = nodeEditor({ nodeTypes: types, graph: ramp(stops), onChange(next) { changes.push(next); } });
+        assert.equal(editor.element.querySelectorAll(".zoidium-node-editor-node").length, 2, label);
+        assert.equal(editor.element.querySelectorAll(".zoidium-node-editor-ramp-stop").length, count, label);
+        assert.equal(changes.length, 0, `${label}: showing a fallback changes nothing`);
+        editor.destroy();
+    }
+});
