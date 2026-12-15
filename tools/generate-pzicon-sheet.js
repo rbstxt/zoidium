@@ -49,9 +49,17 @@ const outputPath = path.resolve(
   optionValue("--output") || path.join(projectRoot, "dist", "pzicon-sheet.svg"),
 );
 const pngRequested = args.includes("--png") || args.includes("--png-output");
+// An output without the .svg extension gets ".png" appended, so the PNG never
+// lands on the SVG that rsvg-convert is reading.
 const pngPath = path.resolve(
-  optionValue("--png-output") || outputPath.replace(/\.svg$/i, ".png"),
+  optionValue("--png-output") ||
+    (/\.svg$/i.test(outputPath) ? outputPath.replace(/\.svg$/i, ".png") : `${outputPath}.png`),
 );
+
+if (pngRequested && pngPath === outputPath) {
+  console.error("The PNG output path must differ from the SVG output path.");
+  process.exit(1);
+}
 
 if (!fs.existsSync(inputPath)) {
   console.error(`Could not find the pzicon source SVG: ${inputPath}`);
