@@ -31,8 +31,11 @@
   // do not let it break the caller. Expressions keep their own path.
   var originalGet = prototype.get;
   prototype.get = function get(frame) {
-    if ((this.expression === null || this.expression === undefined) &&
-        this.keyframes && this.keyframes.length === 0) return undefined;
+    // Test the list first: `expression` is an accessor, and this runs for
+    // every keyframed property on every frame.
+    var keyframes = this.keyframes;
+    if (keyframes && keyframes.length === 0 &&
+        (this.expression === null || this.expression === undefined)) return undefined;
     return originalGet.apply(this, arguments);
   };
   prototype.__zoidiumEmptyKeyframesRepair = true;

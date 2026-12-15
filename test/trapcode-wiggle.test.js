@@ -182,6 +182,11 @@ test("install adds missing methods, context, and passthrough; uninstall restores
   };
   assert.equal(PZ.property.dynamic.prototype.get.call(holder, 3), "via-expr");
   assert.deepEqual(calls.evaluate[0], [3, parentObject, holder]);
+  // Every property read of every frame passes here; `expression` is an accessor.
+  let reads = 0;
+  const plain = { parentObject, get expression() { reads += 1; return null; } };
+  assert.equal(PZ.property.dynamic.prototype.get.call(plain, 4), "dyn:4");
+  assert.equal(reads, 1);
   // Dead wrapper falls back to stock without the property.
   holder.expression = null;
   assert.equal(PZ.property.dynamic.prototype.get.call(holder, 4), "dyn:4");

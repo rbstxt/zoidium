@@ -95,3 +95,14 @@ test("a read of an empty keyframe list returns no value", () => {
   expressed.expression = null;
   assert.equal(expressed.get(2), undefined);
 });
+
+test("a read of a property with keyframes does not read the expression accessor again", () => {
+  const PZ = createRealm();
+  const value = new PZ.property.dynamic.keyframes({ value: 7 });
+  value.load();
+  let reads = 0;
+  Object.defineProperty(value, "expression", { get() { reads += 1; return null; } });
+  assert.equal(value.get(0), 7);
+  // CM3's own getter reads it once.
+  assert.equal(reads, 1);
+});

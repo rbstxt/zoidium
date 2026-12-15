@@ -295,17 +295,19 @@ var PZ = PZ || {};
                     }
                     var originalGet = target.get;
                     var patchedGet = function (e) {
-                        if (patchedGet.__trapcodeSuiteAlive !== false &&
-                            this.expression !== null && this.expression) {
+                        // This runs for every property read of every frame and
+                        // `expression` is an accessor, so read it only once.
+                        var expression = this.expression;
+                        if (expression && patchedGet.__trapcodeSuiteAlive !== false) {
                             try {
-                                return this.expression.evaluate(e, this.parentObject, this);
+                                return expression.evaluate(e, this.parentObject, this);
                             } catch (_err) { /* fall through to stock */ }
                         }
                         // CM3's stock getter reads keyframes[0].frame without a
                         // guard, so a list that is empty by definition or after
                         // its last key was deleted throws here. A getter is a
                         // read; return no value instead of stopping the caller.
-                        if ((this.expression === null || this.expression === undefined) &&
+                        if ((expression === null || expression === undefined) &&
                             this.keyframes && this.keyframes.length === 0) return undefined;
                         return originalGet.call(this, e);
                     };
