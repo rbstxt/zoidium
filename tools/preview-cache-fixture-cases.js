@@ -74,6 +74,11 @@ function fixtures() {
     ] }], adjustment);
     add("shader-plus", adjustment ? "time-sample-adjustment" : "time-sample", data);
   }
+  // A trail. Every frame reads the output at the frame before, so a cached
+  // frame must match the one that a seek draws from the start of the clip.
+  add("shader-plus", "feedback", project([box()], [{ type: 1, properties: { fragShader:
+    "precision highp float;\nuniform sampler2D tDiffuse;\nuniform sampler2D Previous;\nvarying vec2 vUvScaled;\nvoid main(){gl_FragColor=max(texture2D(tDiffuse,vUvScaled),texture2D(Previous,vUvScaled)-0.01);}" },
+  customProperties: [{ type: require("../plugins/shader-plus/kinds.js").KINDS.feedback.create(), properties: { name: "Previous" }, value: "0" }] }]));
   for (const kind of ["slider", "gradient", "curve", "palette", "text", "timeSample"]) {
     const definition = require("../plugins/shader-plus/kinds.js").KINDS[kind].create();
     const texture = ["gradient", "curve", "text", "timeSample"].includes(kind);
