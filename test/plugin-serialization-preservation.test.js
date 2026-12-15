@@ -62,6 +62,14 @@ test("disabled composition fields survive, are cloned, and leave current host st
   layer.load({ properties: { name: "Replacement" }, objects: [] });
   assert.equal(plain(layer.toJSON()).compId, undefined);
 });
+test("a property that the live object took over does not come back from the file", () => {
+  const PZ = harness(), layer = new PZ.layer();
+  layer.load({ type: 4, properties: { name: "Text", zoidiumClockOffset: 20, other: 1 } });
+  assert.equal(plain(layer.toJSON()).properties.zoidiumClockOffset, 20);
+  // Core sets its hidden field after the base class made the snapshot.
+  Object.defineProperty(layer.properties, "zoidiumClockOffset", { value: undefined, configurable: true });
+  assert.deepEqual(plain(layer.toJSON()).properties, { other: 1, name: "Text" });
+});
 test("unknown clip fields survive while host edits and removed array items win", () => {
   const PZ = harness();
   const clip = new PZ.clip();

@@ -296,7 +296,9 @@
           });
         }
         if (Object.keys(extra.properties).length && json.properties) {
-          json.properties = { ...ZoidiumPluginApis.props.cloneJson(extra.properties), ...ZoidiumPluginApis.props.cloneJson(json.properties) };
+          // A layer can read a property after its base class made the snapshot.
+          const unread = Object.fromEntries(Object.entries(extra.properties).filter(([key]) => !owns(this.properties || {}, key)));
+          json.properties = { ...ZoidiumPluginApis.props.cloneJson(unread), ...ZoidiumPluginApis.props.cloneJson(json.properties) };
         }
         return json;
       };

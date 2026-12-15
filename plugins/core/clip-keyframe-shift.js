@@ -23,9 +23,11 @@
   const NATIVE_CLOCKS = new Set(["shake", "static"]);
 
   function setField(list, key, value) {
-    // Hidden from Object.keys(), which lists the properties.
-    if (value) Object.defineProperty(list, key, { configurable: true, writable: true, value });
-    else delete list[key];
+    // Hidden from Object.keys(), which lists the properties. An empty field stays,
+    // so the plugin manager does not write the value of the opened file again.
+    if (value || Object.hasOwn(list, key)) {
+      Object.defineProperty(list, key, { configurable: true, writable: true, value: value || undefined });
+    }
   }
 
   function hasClock(object) {
