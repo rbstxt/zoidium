@@ -9,8 +9,42 @@ const { prepareRuntimeStage, projectRoot, replaceDirectoryAtomically } = require
 
 const { buildDocs } = require("./build-docs");
 
+// A build stopped by Ctrl+C, a kill or a crash never reaches its finally
+// block, so its stage stays in dist/. The stage name carries the builder's
+// pid: remove the stages whose builder is no longer running. A stage of a
+// live process (another build, or a reused pid) is left alone.
+const STAGE_NAME = /^\.web-stage-(\d+)-/;
+
+function processRunning(pid) {
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+async function removeAbandonedStages(distRoot) {
+  let names;
+  try {
+    names = await fs.promises.readdir(distRoot);
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  for (const name of names) {
+    const match = STAGE_NAME.exec(name);
+    if (!match || processRunning(Number(match[1]))) continue;
+    await fs.promises.rm(path.join(distRoot, name), { force: true, recursive: true })
+      .then(() => console.log(`[Zoidium] removed an interrupted build stage: dist/${name}`))
+      .catch(() => {});
+  }
+}
+
 async function main() {
   const outputRoot = path.join(projectRoot, "dist", "web");
+  await removeAbandonedStages(path.dirname(outputRoot));
   // Stage into a temporary sibling directory first so the previous dist/web
   // keeps serving until the new stage is complete; then swap atomically. A
   // failed build leaves the previous deployment untouched.
