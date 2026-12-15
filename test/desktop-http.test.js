@@ -258,3 +258,13 @@ test("desktop shutdown terminates a connection that does not close", async () =>
   await close({ close() { calls.push("close"); }, closeIdleConnections() { calls.push("idle"); }, closeAllConnections() { calls.push("all"); } }, 10);
   assert.deepEqual(calls, ["close", "idle", "all"]);
 });
+
+test("startServer checks Host before delegating to desktop project file routes", () => {
+  const start = source.indexOf("async function startServer()");
+  const end = source.indexOf("function isLocalUrl(", start);
+  const body = source.slice(start, end);
+  const hostCheck = body.indexOf("isAllowedHost(");
+  const projectRoute = body.indexOf("projectFiles?.serveRequest(");
+  assert.ok(hostCheck > 0 && projectRoute > 0 && hostCheck < projectRoute,
+    "Host validation runs before desktop project file routes");
+});

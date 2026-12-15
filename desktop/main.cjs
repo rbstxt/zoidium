@@ -412,6 +412,12 @@ async function serveRequest(request, response) {
 async function startServer() {
   const localServer = http.createServer(async (request, response) => {
     try {
+      const boundPort = localServer.address()?.port || desktopPort;
+      if (!isAllowedHost(request.headers && request.headers.host, boundPort)) {
+        response.writeHead(403, { ...desktopSecurityHeaders, "Content-Type": "text/plain; charset=utf-8" });
+        response.end("Forbidden");
+        return;
+      }
       if (await projectFiles?.serveRequest(request, response)) return;
       await serveRequest(request, response);
     } catch (error) {
