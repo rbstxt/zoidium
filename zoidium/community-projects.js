@@ -49,13 +49,16 @@
     return plugins;
   }
   function retained(data, tracked, previous) {
-    const saved = data.plugins || [];
-    const community = [...saved, ...(previous || [])].filter(plugin => isCommunity(plugin.id));
-    return [...tracked, ...community];
+    const saved = Array.isArray(data?.plugins) ? data.plugins : [];
+    const prior = Array.isArray(previous) ? previous : [];
+    const community = [...saved, ...prior].filter(plugin => plugin && typeof plugin === "object" && isCommunity(plugin.id));
+    return [...(Array.isArray(tracked) ? tracked : []), ...community];
   }
   function warning(plugin) {
-    const requirements = (plugin.requirements || []).map(requirement =>
-      `${requirement.effect}: ${requirement.packageHash || "unknown hash"}, schema ${requirement.dataSchema ?? "unknown"}`).join("; ");
+    const requirements = (Array.isArray(plugin.requirements) ? plugin.requirements : [])
+      .filter(requirement => requirement && typeof requirement === "object")
+      .map(requirement =>
+        `${requirement.effect}: ${requirement.packageHash || "unknown hash"}, schema ${requirement.dataSchema ?? "unknown"}`).join("; ");
     return `Community plugin "${plugin.name || plugin.id}" (${plugin.id}) requires its saved package hash and data schema. ` +
       "Missing, disabled, quarantined, updated, or incompatible packages remain opaque. Their project data is preserved. " +
       "Community effects cannot be exported in this preview. Export with missing or failed plugins bypasses all community effects for the entire export." +

@@ -121,3 +121,14 @@ test("requirement metadata rejects executable and approval fields without interp
   assert.deepEqual(out, [{ effect: type, packageHash: hash, dataSchema: "next", schemaVersion: 300 }]);
   assert.match(Projects.warning({ id, name: "Named package" }), /Named package/);
 });
+test("malformed saved plugin lists stay data on save and warning paths", () => {
+  const tracked = [{ id: "core" }];
+  for (const plugins of [null, { id }, [null, { id, name: "Saved" }], [42], "text"]) {
+    const out = Projects.retained({ plugins }, tracked, { bad: true });
+    assert.equal(out[0], tracked[0]);
+    assert.ok(out.every(plugin => plugin && typeof plugin === "object"));
+  }
+  assert.equal(Projects.retained({ plugins: [{ id, name: "Saved" }] }, [], null).length, 1);
+  assert.doesNotThrow(() => Projects.warning({ id, name: "Named", requirements: "bad" }));
+  assert.match(Projects.warning({ id, name: "Named", requirements: [null, { effect: type }] }), /Named/);
+});
