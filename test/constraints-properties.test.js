@@ -45,7 +45,7 @@ function setup() {
     store.attach(instance, data);
     return instance;
   }
-  return { store, object, objects };
+  return { store, object, objects, project };
 }
 
 test("untouched constraints omit their fields and insert rows after rotation order", () => {
@@ -116,4 +116,16 @@ test("attaching to an open object restores retained constraint properties", () =
   store.attach(item, null);
   assert.equal(store.readTarget(item), "saved-target");
   assert.equal(store.readInfluence(item, 0), 25);
+});
+
+test("teardown keeps detaching remaining constraint rows when a list listener throws", () => {
+  const { store, object, objects, project } = setup();
+  const first = object(), second = object();
+  first.properties.onListChanged.update = () => { throw new Error("list listener failed"); };
+  assert.doesNotThrow(() => store.detachAll([project]));
+  for (const item of [first, second]) {
+    assert.equal(store.isAttached(item), false);
+    for (const key of [store.KEYS.id, ...store.ROW_KEYS]) assert.equal(item.properties[key], undefined, key);
+  }
+  assert.equal(objects.length, 2);
 });

@@ -446,20 +446,42 @@ function createPropertyStore(options) {
   function detach(object) {
     if (!attached.has(object)) return;
     attached.delete(object);
-    const properties = object.properties;
-    if (!properties) return;
-    for (const key of ALL_KEYS) {
-      if (properties[key]) delete properties[key];
+    let properties = null;
+    try {
+      properties = object.properties;
+    } catch (_error) {
+      properties = null;
     }
-    properties.onListChanged?.update?.();
-    onStructureChanged(object);
+    if (!properties) {
+      onStructureChanged(object);
+      return;
+    }
+    for (const key of ALL_KEYS) {
+      if (!properties[key]) continue;
+      try {
+        delete properties[key];
+      } catch (_error) {
+        // Keep detaching the remaining rows.
+      }
+    }
+    try {
+      properties.onListChanged?.update?.();
+    } finally {
+      onStructureChanged(object);
+    }
   }
 
   function detachAll(projects) {
     for (const project of projects) {
       if (!project || typeof project.forEachItemOfType !== "function") continue;
       try {
-        project.forEachItemOfType(PZ.object3d, detach);
+        project.forEachItemOfType(PZ.object3d, (object) => {
+          try {
+            detach(object);
+          } catch (_error) {
+            // A throwing list listener must not leave rows attached elsewhere.
+          }
+        });
       } catch (_error) {
         // A half-loaded project keeps the inert properties; they are harmless.
       }
