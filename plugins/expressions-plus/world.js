@@ -133,7 +133,9 @@ function createWorldProvider({ PZ, THREE, createConstraintEvaluator, patch }) {
       return graph(sceneOf(host), context, host).byHost.get(host).threeObj.matrixWorld;
     }
     function camera() {
-      const host = cameraFor(scene(), context);
+      const owner = scene();
+      if (!owner) throw new Error("Expression could not find a 3D scene");
+      const host = cameraFor(owner, context);
       if (!host) throw new Error("Expression could not find a rendering camera");
       return graph(sceneOf(host), context, host).byHost.get(host).threeObj;
     }

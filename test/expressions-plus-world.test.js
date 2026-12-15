@@ -131,3 +131,11 @@ test('camera and parent expressions sample exact sub-frame times in any order',{
  }
  assert.notDeepEqual(results.get(12),results.get(12.125));
 });
+
+test('screen helpers report a missing 3D scene instead of a type error',()=>{
+ class Vector3{constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z});}applyMatrix4(){return this;}toArray(){return [this.x,this.y,this.z];}}
+ class Layer{}class Object3D{}class Clip{}Layer.scene=class extends Layer{};
+ const provider=createWorldProvider({PZ:{layer:Layer,object3d:Object3D,clip:Clip},THREE:{Vector3,Matrix4:class{}}});
+ const api=provider(new Layer(),{absolute:0,sequence:{videoTracks:[]},cache:new Map(),read:(q,f)=>q.get(f)});
+ assert.throws(()=>api.toScreen(),/Expression could not find a 3D scene/);
+});
