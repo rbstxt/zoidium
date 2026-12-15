@@ -509,6 +509,9 @@
   async function preparePreviewFrame(state, viewport, sequence, runtime, generation, request, timing) {
     const { frame, key, effects } = request;
     const preparedContent = new Set();
+    // Loading takes time, and an effect can be deleted meanwhile. Its request
+    // is void then, and a deleted effect can no longer name its layer.
+    const removed = () => effects.some(({ effect }) => effect.parent === null);
     async function prepareContent(layer, inputFrame) {
       if (preparedContent.has(layer)) return;
       preparedContent.add(layer);
@@ -551,10 +554,12 @@
         }
       }
       await prepareContent(layer, sourceFrame);
+      if (removed()) return false;
       const sampleContext = { sequence, frameSamplerRoot: viewport.compositor };
       if (timing) sampleContext.renderTime = timing;
       await effect.prepare(sourceFrame, sampleContext);
     }
+    if (removed()) return false;
     const frameSamplerDecode = request.mediaDecoders?.[0] || effects.map(({ effect, sourceFrame }) =>
       effect._zoidiumFrameSampler.getRequest(effect, sourceFrame)?.decodeMedia)
       .find(fn => typeof fn === "function");

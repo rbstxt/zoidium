@@ -108,3 +108,29 @@ test("prepared previews use the grid only while the viewport requests it", async
   await drainFrames(h, 31);
   assert.deepEqual(gridFrames, [30], "a clean draw supersedes the grid for any pending preview");
 });
+
+test("an effect deleted while its preview is prepared is never asked for samples again", async () => {
+  const h = host(false), effect = h.effect, errors = [];
+  const sampler = effect._zoidiumFrameSampler, getRequest = sampler.getRequest;
+  effect.parent = {};
+  sampler.getRequest = function () {
+    if (effect.parent === null) throw new Error("a deleted effect has no layer");
+    return getRequest.apply(this, arguments);
+  };
+  let started;
+  const preparing = new Promise(resolve => { started = resolve; });
+  effect.prepare = async () => { started(); await new Promise(resolve => setTimeout(resolve, 5)); };
+  const error = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    h.viewport._render();
+    await preparing;
+    effect.parent = null;
+    h.owner.effects.splice(h.owner.effects.indexOf(effect), 1);
+    const runtime = h.state.frameSamplerRuntimes.get(h.root);
+    for (let i = 0; i < 100 && runtime.previewPending; i += 1) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(runtime.previewPending, false);
+    assert.equal(h.viewport.lastFrame, -1, "the next tick draws without the effect");
+  } finally { console.error = error; }
+  assert.deepEqual(errors, []);
+});
