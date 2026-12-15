@@ -6,6 +6,7 @@
 // floor(time * fps) / fps rule the legacy bucket used), which holds the same
 // frames for any visiting order. Property names are unchanged so saved
 // projects keep their Frame Rate values.
+this.zoidiumClipClock = true;
 ZoidiumPluginApis.defineTemporal.call(this, {
   kind: "posterize-time",
   displayName: "Posterize Time (Legacy)",
@@ -34,6 +35,7 @@ ZoidiumPluginApis.defineTemporal.call(this, {
       kind: "posterize-time",
       enabled: Number(effect.properties.enabled.get(frame)) === 1,
       fps: Number.isFinite(fps) && fps >= 1 ? fps : 1,
+      clockOffset: effect.properties.zoidiumClockOffset || 0,
     };
   },
 });

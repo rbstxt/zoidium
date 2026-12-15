@@ -41,7 +41,7 @@ this.update = function (e) {
             rate = project.sequence.properties.rate.get() || 30;
         }
     } catch (_error) { /* Detached materials use the default frame rate. */ }
-    var time = (e || 0) / rate;
+    var time = ((e || 0) + (props.zoidiumClockOffset || 0)) / rate;
     this.pzTime = time;
     if (!this.pzBaking && this.pzBakeKey !== this.graphBakeKey(time)) {
         

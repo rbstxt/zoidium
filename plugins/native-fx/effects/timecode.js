@@ -83,6 +83,7 @@ function timecodeResolution(effect, frame) {
   return [0, 0];
 }
 
+fxgenTimecodeEffect.zoidiumClipClock = true;
 ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
   displayName: "Timecode",
   fragShaderUrl: "/plugins/native-fx/shaders/fx_textfield.glsl",
@@ -157,7 +158,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
     if (res[0] <= 0 || res[1] <= 0) return;
     if (uniforms.resolution) uniforms.resolution.value.set(res[0], res[1]);
     const fps = timecodeFps(this, frame);
-    const timeSec = Number(frame) / fps;
+    const timeSec = (Number(frame) + (this.properties.zoidiumClockOffset || 0)) / fps;
     const text = M.timecodeText({
       displayFormat: Math.round(timecodeNumber(this.properties.displayFormat, frame, 0)),
       timeSource: Math.round(timecodeNumber(this.properties.timeSource, frame, 0)),

@@ -8,6 +8,7 @@
 // for the setup window.
 
 this.defaultName = "ASCII";
+this.zoidiumClipClock = true;
 
 // Exposed for unit tests and debugging.
 this.asciiMap = {
@@ -531,7 +532,7 @@ this.update = function (e) {
     }
     var st = null;
     try {
-        st = asciiCollectState(this.properties, e, e);
+        st = asciiCollectState(this.properties, e, e + (this.properties.zoidiumClockOffset || 0));
     } catch (err) {
         // Per-frame path: report once, then stay silent while the overlay is off.
         if (!asciiStateWarned) {

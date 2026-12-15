@@ -105,3 +105,134 @@ test("keyframes listed under two objects move once, and other frame data moves w
   tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, offset: -10 });
   assert.equal(calls.length, 2, "a plain move or a refused move leaves the data alone");
 });
+
+// A clip whose layer counts time from the clip start, with CM3's own split.
+function clockFixture() {
+  class PropertyList {
+    constructor(parent) { this.parent = parent; }
+    load(data) { if (data && "speed" in data) this.speed = data.speed; }
+    toJSON() { return Object.fromEntries(Object.keys(this).filter(k => k !== "parent").map(k => [k, this[k]])); }
+  }
+  class Layer {
+    constructor(clocked) { if (clocked) this.zoidiumClipClock = true; this.type = 1; this.properties = new PropertyList(this); }
+    load(data) { this.properties.load(data?.properties); }
+    toJSON() { return { type: this.type, properties: this.properties, effects: this.effects }; }
+    traverse(visit) { visit(this); for (const effect of this.effects || []) visit(effect); }
+  }
+  class VideoClip {
+    constructor() { this.properties = new PropertyList(this); }
+    forEachItemOfType() {}
+    getAddress() { return this; }
+    toJSON() { return { start: this.start, length: this.length, properties: this.properties, object: this.object }; }
+  }
+  const history = [];
+  let loading;
+  class Tracks {
+    createClip(params) {
+      const { data } = params;
+      const clip = new VideoClip();
+      Object.assign(clip, { start: params.start, length: params.length });
+      clip.properties.load(data.properties);
+      clip.object = new Layer(clocked);
+      clip.object.load(data.object);
+      // An effect reads its data after its file arrives.
+      loading = Promise.resolve().then(() => {
+        clip.object.effects = (data.object.effects || []).map(saved => {
+          const effect = new Layer(true);
+          effect.load(saved);
+          return effect;
+        });
+      });
+      clips.splice(params.newIdx, 0, clip);
+    }
+    moveClip(params) {
+      const clip = clips[params.oldIdx];
+      for (const name of ["start", "length"]) if (params[name] !== undefined) [clip[name], params[name]] = [params[name], clip[name]];
+      clip.forEachItemOfType(Object, () => {});
+      if (params.offset) params.offset = -params.offset;
+      history.push(() => this.moveClip({ ...params }));
+    }
+    splitClips([{ pz_object: clip, at }]) {
+      const idx = clips.indexOf(clip);
+      this.createClip({ type: 0, newTrackIdx: 0, newIdx: idx + 1, start: clip.start + at, length: clip.length, data: clip });
+      this.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: idx + 1, newTrackIdx: 0, newIdx: idx + 1, length: clip.length - at, offset: -at });
+      this.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: idx, length: at });
+    }
+  }
+  let clocked = true;
+  const clips = [];
+  const PZ = { propertyList: PropertyList, clip: Object.assign(VideoClip, { video: VideoClip }), ui: { timeline: { tracks: Tracks } } };
+  assert.equal(install(PZ), true);
+  const tracks = new Tracks();
+  tracks.timeline = {
+    sequence: { videoTracks: [{ clips }], audioTracks: [], addressLookup: clip => clip },
+    editor: { history: { pushCommand: (run, params) => history.push(() => run(params)) } },
+  };
+  const layer = { type: 1, properties: { speed: 2 }, effects: [{ type: 1, properties: { speed: 3 } }] };
+  const add = async (data = {}, isClocked = true) => {
+    clocked = isClocked;
+    tracks.createClip({ type: 0, newTrackIdx: 0, newIdx: clips.length, start: 0, length: 100,
+      data: { properties: {}, object: layer, ...data } });
+    await loading;
+    return clips.at(-1);
+  };
+  const undo = count => { for (const command of history.splice(-count).reverse()) command(); };
+  return { clips, tracks, history, add, undo, settle: () => loading };
+}
+const text = value => JSON.stringify(value);
+const offsetOf = object => object.properties.zoidiumClockOffset;
+
+test("the second half of a split keeps the clock of the whole clip", async () => {
+  const { clips, tracks, add, settle, history, undo } = clockFixture();
+  const clip = await add(), before = text(clip);
+  history.length = 0;
+  tracks.splitClips([{ pz_object: clip, at: 30 }]);
+  await settle();
+  const [left, right] = clips;
+  assert.equal(offsetOf(left.object), undefined);
+  assert.equal(offsetOf(right.object), 30, "a layer that read its data at once");
+  assert.equal(offsetOf(right.object.effects[0]), 30, "an effect that read its data later");
+  assert.deepEqual([offsetOf(right), left.properties.zoidiumClockEnd], [30, 100], "time effects can read past the cut");
+  assert.deepEqual(Object.keys(right.object.properties), ["parent", "speed"], "the offset is not a property");
+
+  tracks.splitClips([{ pz_object: right, at: 20 }]);
+  await settle();
+  assert.deepEqual(clips.map(c => offsetOf(c.object)), [undefined, 30, 50], "a second split adds up");
+  assert.equal(clips[1].properties.zoidiumClockEnd, 100);
+  const [, , third] = JSON.parse(text(clips));
+  assert.equal(third.object.properties.zoidiumClockOffset, 50, "saved");
+  const reopened = await add(third);
+  assert.equal(offsetOf(reopened.object), 50);
+  assert.equal(text(reopened.object), text(clips[2].object));
+
+  // Undo of the two commands of CM3 and of the source end.
+  undo(history.length);
+  clips.length = 1;
+  assert.equal(text(clip), before, "undo gives the exact old data");
+});
+
+test("a start trim and its way back leave no trace; other moves leave the clock alone", async () => {
+  const { tracks, add } = clockFixture();
+  const clip = await add(), before = text(clip);
+  const move = params => tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, ...params });
+  move({ start: 12, length: 88, offset: -12 });
+  assert.deepEqual([offsetOf(clip.object), offsetOf(clip)], [12, 12]);
+  move({ start: 0, length: 100, offset: 12 });
+  assert.equal(text(clip), before);
+  move({ start: 0, length: 110, offset: 10 });
+  assert.equal(offsetOf(clip.object), -10, "a start moved to the left adds frames before the old start");
+  move({ length: 100, offset: -10 });
+  move({ start: 40 });
+  move({ start: 0, length: 60 });
+  move({ length: 100, scale: 2 });
+  assert.equal(text(clip), before);
+});
+
+test("an object without a clock gets no offset", async () => {
+  const { clips, tracks, add, settle } = clockFixture();
+  const clip = await add({}, false);
+  tracks.splitClips([{ pz_object: clip, at: 30 }]);
+  await settle();
+  assert.equal(offsetOf(clips[1].object), undefined);
+  assert.equal(JSON.parse(text(clips[1])).object.properties.zoidiumClockOffset, undefined);
+});

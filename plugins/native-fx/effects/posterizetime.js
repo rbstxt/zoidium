@@ -3,6 +3,7 @@
 // Native FX (temporal): declares a deterministic frame-rate quantizer.
 // The host applies it in plugins/core/temporal-render.js; this file only
 // describes properties and how to read the operator for a frame.
+this.zoidiumClipClock = true;
 ZoidiumPluginApis.defineTemporal.call(this, {
   kind: "posterize-time",
   displayName: "Posterize Time",
@@ -30,6 +31,7 @@ ZoidiumPluginApis.defineTemporal.call(this, {
       kind: "posterize-time",
       enabled: Number(effect.properties.enabled.get(frame)) === 1,
       fps: Number(effect.properties.fps.get(frame)) || 1,
+      clockOffset: effect.properties.zoidiumClockOffset || 0,
     };
   },
 });

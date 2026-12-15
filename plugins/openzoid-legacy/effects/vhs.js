@@ -50,6 +50,7 @@ ZoidiumPluginApis.defineFrameSampler.call(vhsEffect, {
     },
     lifecycle: {
         load(data) {
+            vhsEffect.zoidiumClipClock = true;
             vhsEffect.pass = new VhsPass(vhsEffect);
             vhsEffect.pass.setSize(2, 2);
             vhsEffect.properties.load(data && data.properties);

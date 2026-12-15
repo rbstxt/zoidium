@@ -7,6 +7,110 @@
   // animation started again after the cut, and each Redo moved it further away.
   // Move the keyframes in the data that those objects are about to read.
 
+  // Some objects count time from the start of their clip: noise, particles, the
+  // speed of a Time Remap. Such an object sets `zoidiumClipClock`. Its property
+  // list then keeps `zoidiumClockOffset`: the frames cut from the start of the
+  // clip since the object began to count. The clock shows the clip frame plus
+  // this offset. A clip also keeps it, for time effects that read the frames
+  // before a cut. The value is saved only when it is not 0.
+  const OFFSET = "zoidiumClockOffset";
+  // Set on the first half of a split clip: where the source ended before the
+  // cut, on the same clock. Time effects can still read up to that frame.
+  const END = "zoidiumClockEnd";
+  const NATIVE_CLOCKS = new Set(["shake", "static"]);
+
+  function setField(list, key, value) {
+    // Hidden from Object.keys(), which lists the properties.
+    if (value) Object.defineProperty(list, key, { configurable: true, writable: true, value });
+    else delete list[key];
+  }
+
+  function hasClock(object) {
+    return Boolean(object?.zoidiumClipClock ||
+      object?.baseTypeString === "effect" && NATIVE_CLOCKS.has(object.type));
+  }
+
+  function moveClock(list, offset) {
+    if (list) setField(list, OFFSET, (list[OFFSET] || 0) - offset);
+  }
+
+  // The data of an object that has not read it yet. An object without a clock
+  // ignores the value.
+  function moveUnreadClocks(value, offset) {
+    if (!value || typeof value !== "object") return;
+    if ((value.type ?? value.kind) !== undefined && value.properties && !Array.isArray(value.properties)) {
+      const next = (value.properties[OFFSET] || 0) - offset;
+      if (next) value.properties[OFFSET] = next;
+      else delete value.properties[OFFSET];
+    }
+    for (const child of Object.values(value)) moveUnreadClocks(child, offset);
+  }
+
+  function installClockData(PZ) {
+    const prototype = PZ?.propertyList?.prototype;
+    if (typeof prototype?.load !== "function" || prototype.load.__zoidiumClipClock) return;
+    const { load, toJSON } = prototype;
+    prototype.load = function loadWithClock(data) {
+      const owner = this.parent;
+      if (owner?.properties === this && hasClock(owner)) {
+        for (const key of [OFFSET, END]) {
+          setField(this, key, Number.isFinite(data?.[key]) ? data[key] : 0);
+        }
+      }
+      return load.apply(this, arguments);
+    };
+    prototype.load.__zoidiumClipClock = true;
+    prototype.toJSON = function clockToJSON() {
+      const result = toJSON.apply(this, arguments);
+      for (const key of [OFFSET, END]) if (this[key]) result[key] = this[key];
+      return result;
+    };
+    if (PZ.clip?.video) PZ.clip.video.prototype.zoidiumClipClock = true;
+    installNativeClocks(PZ);
+  }
+
+  // CM3's own clocks: the noise of the Static effect, and the shake of the Shake
+  // effect and of cameras. Without an offset these functions change nothing.
+  function installNativeClocks(PZ) {
+    const shake = PZ.shake?.prototype, camera = PZ.object3d?.camera?.prototype;
+    const clock = object => object.properties[OFFSET] || 0;
+    function shaking(update, speedKey) {
+      return function updateWithShakeClock(frame) {
+        const offset = clock(this);
+        if (!offset || !this.shake) return update.apply(this, arguments);
+        this.shake.zoidiumTime = (frame + offset) * (this.properties[speedKey].get(frame) / 30);
+        try { return update.apply(this, arguments); } finally { delete this.shake.zoidiumTime; }
+      };
+    }
+    if (shake) {
+      const original = shake.shake;
+      shake.shake = function shakeOnClock(time, ...args) {
+        return original.call(this, this.zoidiumTime ?? time, ...args);
+      };
+    }
+    if (shake && camera) {
+      camera.zoidiumClipClock = true;
+      camera.update = shaking(camera.update, "shakeSpeed");
+    }
+    const create = PZ.effect?.create;
+    if (!create) return;
+    PZ.effect.create = function createWithClock(type) {
+      const effect = create.apply(this, arguments);
+      if (!NATIVE_CLOCKS.has(type)) return effect;
+      const { load } = effect;
+      effect.load = async function loadWithClock() {
+        // The script of the effect installs its own update during the load.
+        await load.apply(this, arguments);
+        const { update } = this;
+        this.update = type === "shake" ? shaking(update, "speed") : function updateStatic(frame) {
+          update.apply(this, arguments);
+          if (this.pass && clock(this)) this.pass.uniforms.time.value = frame + clock(this);
+        };
+      };
+      return effect;
+    };
+  }
+
   function eachKeyframe(value, change) {
     if (!value || typeof value !== "object") return;
     if (Array.isArray(value.keyframes)) {
@@ -28,7 +132,11 @@
     clip.forEachItemOfType = function forEachItemOnce(type, visit) {
       if (!moved) {
         moved = true;
-        this.object?.traverse?.(node => node.zoidiumMoveFrames?.(offset, scale));
+        this.object?.traverse?.(node => {
+          node.zoidiumMoveFrames?.(offset, scale);
+          if (offset && hasClock(node)) moveClock(node.properties, offset);
+        });
+        if (offset && hasClock(this)) moveClock(this.properties, offset);
       }
       const seen = new Set();
       forEachItemOfType.call(this, type, item => {
@@ -41,6 +149,7 @@
   }
 
   function install(PZ) {
+    installClockData(PZ);
     const prototype = PZ?.ui?.timeline?.tracks?.prototype;
     if (typeof prototype?.createClip !== "function" || typeof prototype.moveClip !== "function"
       || prototype.createClip.__zoidiumKeyframeShift) return false;
@@ -75,13 +184,37 @@
       const result = moveKeyframesOnce(tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
         () => moveClip.apply(this, arguments));
       const clip = tracks[params.newTrackIdx]?.clips[params.newIdx];
+      const data = unread.get(clip);
       const change = key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); };
-      eachKeyframe(unread.get(clip), change);
+      eachKeyframe(data, change);
+      if (offset) moveUnreadClocks(data, offset);
       // Effects and materials read their own copy of the data, which can be later
       // than this tick: Undo and Redo can follow each other at any speed.
       clip?.object?.traverse?.(node => node.zoidiumEachUnreadKeyframe?.(change));
       return result;
     };
+
+    const { splitClips } = prototype;
+    if (typeof splitClips === "function") {
+      prototype.splitClips = function splitClipsWithSourceEnd(elements) {
+        const ends = Array.from(elements, element => {
+          const clip = element.pz_object;
+          const end = (clip.properties?.[OFFSET] || 0) + clip.length;
+          return { clip, length: clip.length, end };
+        });
+        const result = splitClips.apply(this, arguments);
+        for (const { clip, length, end } of ends) {
+          if (clip.length < length && hasClock(clip) && !clip.properties[END]) setSourceEnd.call(this, { clip: clip.getAddress(), end });
+        }
+        return result;
+      };
+    }
+    function setSourceEnd(params) {
+      const { properties } = this.timeline.sequence.addressLookup(params.clip, 1);
+      const previous = properties[END];
+      setField(properties, END, params.end);
+      this.timeline.editor.history.pushCommand(setSourceEnd.bind(this), { clip: params.clip, end: previous });
+    }
 
     // Stretching a clip over the start of the next one trims that clip. CM3
     // passes the trimmed length as a positive offset there, which moves the
@@ -102,6 +235,6 @@
     return true;
   }
 
-  if (typeof module === "object" && module.exports) module.exports = { eachKeyframe, install };
+  if (typeof module === "object" && module.exports) module.exports = { eachKeyframe, install, setField };
   else install(global.PZ);
 })(typeof window !== "undefined" ? window : globalThis);

@@ -93,6 +93,7 @@ function activate(context) {
 
   function install(material, nodeMode) {
     material._nodeBaseMap = nodeMode;
+    material.zoidiumClipClock = true;
     const donor = { properties: { addAll(defs) { donor.defs = defs; } } };
     surface.call(donor, PZ, THREE, nodes, doc);
     const excluded = new Set(["load", "update", "unload", "prepare", "toJSON", "properties", "defs", "defaultName", "props"]);
@@ -286,12 +287,13 @@ function activate(context) {
       try {
         rate = Number(this.parentProject?.sequence?.properties?.rate?.get()) || 30;
       } catch (_error) { /* Detached materials use the default frame rate. */ }
-      const bakeFrame = nodes.isAnimated(graph, this) ? frame : 0;
+      const clock = frame + (this.properties.zoidiumClockOffset || 0);
+      const bakeFrame = nodes.isAnimated(graph, this) ? clock : 0;
       const dependencies = { rate, images: nodes.dependencySignature(graph, this) };
       const identity = nodes.cacheKey(graph, chosenSize, bakeFrame, dependencies);
       const key = nodes.cacheKey(graph, size, bakeFrame, dependencies);
       this.pzGraph = graph;
-      this.pzFresnel = enabled ? (this.pzBakeKey === key ? this.pzFresnel : nodes.fresnelSettings(graph, frame / rate)) : null;
+      this.pzFresnel = enabled ? (this.pzBakeKey === key ? this.pzFresnel : nodes.fresnelSettings(graph, clock / rate)) : null;
       if (this.pzFresnel) {
         this.pzUniforms.uPzFresnelColor.value.set(...this.pzFresnel.color);
         this.pzUniforms.uPzFresnelPower.value = this.pzFresnel.power;
@@ -300,7 +302,7 @@ function activate(context) {
       this.updateDefines();
       // Update the shared shader parameters without starting a donor bake.
       const oldKey = this.pzBakeKey;
-      this.pzBakeKey = this.graphBakeKey(frame / rate);
+      this.pzBakeKey = this.graphBakeKey(clock / rate);
       donor.update.call(this, frame);
       this.pzBakeKey = oldKey;
       if (nodeMode) {
@@ -330,7 +332,7 @@ function activate(context) {
       }
       const queue = () => {
         if (disposed || latestKey !== key) return;
-        pending = { key, graph, size, time: frame / rate, images: nodes.imageBuffers(graph, size, this, frame / rate) };
+        pending = { key, graph, size, time: clock / rate, images: nodes.imageBuffers(graph, size, this, clock / rate) };
         trace("requested", pending);
         startDrain();
       };

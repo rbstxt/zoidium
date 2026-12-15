@@ -351,6 +351,7 @@ function pollyNumber(value, fallback) {
     return Math.max(1, Math.round(pollyNumber(effect.cachedSpacing, 10)));
   };
 
+  effect.zoidiumClipClock = true;
   effect.load = async function load(data) {
     effect.pollyMaterial = new THREE.ShaderMaterial({
       uniforms: {
@@ -430,7 +431,7 @@ function pollyNumber(value, fallback) {
 
   effect.update = function update(frame) {
     if (!effect.pass) return;
-    effect.cachedFrame = Number(frame) || 0;
+    effect.cachedFrame = (Number(frame) || 0) + (effect.properties.zoidiumClockOffset || 0);
     effect.cachedForce = pollyNumber(effect.properties.force.get(frame), 100);
     effect.cachedGravity = pollyNumber(effect.properties.gravity.get(frame), 1);
     effect.cachedSpinning = pollyNumber(effect.properties.spinning.get(frame), 0);

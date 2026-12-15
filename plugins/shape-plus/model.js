@@ -44,6 +44,8 @@ function createModel(PZ, textService) {
       this.vertexModes = clone(data?.vertexModes || {});
       this.properties = new PZ.propertyList(definitions(PZ, kind, this.vertexIds), this);
       this.children = [this.properties];
+      // Wiggle noise runs on the clip clock (see clip-keyframe-shift.js in Core).
+      this.zoidiumClipClock = ["wigglePaths", "wiggleTransform", "textAnimator"].includes(kind);
       if (kind === "group") { this.contents = new PZ.objectList(this, Content); this.contents.name = "Contents"; this.children.push(this.contents); }
       this.extra = {};
       if (kind === "text") {
@@ -92,6 +94,7 @@ function createModel(PZ, textService) {
       this.extra = data;
       if (this.groupProperties) this.properties.remove(groupProperties.STORAGE);
       this.properties.load(data.properties);
+      delete this.extra.properties?.zoidiumClockOffset;
       if (this.kind === "group" && data[groupProperties.STORAGE] !== undefined) {
         this.setGroupProperties(data[groupProperties.STORAGE]);
       }
@@ -138,7 +141,7 @@ function createModel(PZ, textService) {
       // Text Animator time feeds only the Wiggly Selector (text-animate.js
       // animatorTime); range selectors never read it. Omitting time while
       // Wiggly is off keeps advancing frames on the layer compile cache.
-      if (["wigglePaths", "wiggleTransform"].includes(this.kind) || (this.kind === "textAnimator" && properties.wigglyOn)) properties.time = frame / rate;
+      if (["wigglePaths", "wiggleTransform"].includes(this.kind) || (this.kind === "textAnimator" && properties.wigglyOn)) properties.time = (frame + (this.properties.zoidiumClockOffset || 0)) / rate;
       if (this.kind === "textAnimator") {
         // An Index End of exactly the default means "the last unit" only
         // while End has no keys, no expression, and the default value. The

@@ -428,7 +428,7 @@ function effectTime(effect, frame) {
     } catch (_error) { /* Detached effects use the default project rate. */ }
     const value = Number(props.time.get(frame));
     const clock = Number.isFinite(value) ? value : 0;
-    return props.timeMode.get() === 0 ? clock : Number(frame || 0) / rate + clock;
+    return props.timeMode.get() === 0 ? clock : (Number(frame || 0) + (props.zoidiumClockOffset || 0)) / rate + clock;
 }
 
 function loadEffectTime(effect, saved) {
@@ -486,8 +486,9 @@ function readNumber(property, frame, fallback) {
     }
 }
 
-function frameIndexOf(frame) {
-    const value = Math.floor(Number(frame));
+// Counts from the start of the clip before it was cut or trimmed.
+function frameIndexOf(effect, frame) {
+    const value = Math.floor(Number(frame)) + (effect.properties.zoidiumClockOffset || 0);
     return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
@@ -498,7 +499,7 @@ function keyframeIntervalOf(effect, frame) {
 // Frame-sampler request. Samples sit at fixed offsets -d, -2d, ... so the
 // earliest one is the anchor. d is an integer, so requests are exact.
 function datamoshRequest(effect, frame) {
-    const f = frameIndexOf(frame);
+    const f = frameIndexOf(effect, frame);
     const interval = keyframeIntervalOf(effect, frame);
     const age = f - Math.floor(f / interval) * interval;
     const enabled = readNumber(effect.properties.enabled, frame, 1) === 1 &&
@@ -807,6 +808,7 @@ DatamoshPass.prototype = Object.assign(Object.create(THREE.Pass.prototype), {
 });
 
 const datamoshEffect = this;
+datamoshEffect.zoidiumClipClock = true;
 
 ZoidiumPluginApis.defineFrameSampler.call(datamoshEffect, {
     displayName: "Datamosh",
@@ -825,7 +827,7 @@ ZoidiumPluginApis.defineFrameSampler.call(datamoshEffect, {
             const pass = datamoshEffect.pass;
             if (!pass) return;
             const props = datamoshEffect.properties;
-            const f = frameIndexOf(e);
+            const f = frameIndexOf(datamoshEffect, e);
             const interval = keyframeIntervalOf(datamoshEffect, e);
             const blockSize = clampInteger(readNumber(props.blockSize, e, 12), 2, 64, 12);
             const amount = clamp01(readNumber(props.amount, e, 1));

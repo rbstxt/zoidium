@@ -10,7 +10,7 @@ function effectTime(effect, frame) {
     } catch (_error) { /* Detached effects use the default project rate. */ }
     const value = Number(props.time.get(frame));
     const clock = Number.isFinite(value) ? value : 0;
-    return props.timeMode.get() === 0 ? clock : Number(frame || 0) / rate + clock;
+    return props.timeMode.get() === 0 ? clock : (Number(frame || 0) + (props.zoidiumClockOffset || 0)) / rate + clock;
 }
 
 function loadEffectTime(effect, saved) {
@@ -38,6 +38,7 @@ function loadEffectTime(effect, saved) {
 // The fragment shader comes from this plugin's bundle. The vertex shader is the
 // host's shared vertex asset, resolved through the asset pipeline.
 this.defaultName = "Jpeg Damage";
+this.zoidiumClipClock = true;
 const JPEG_FRAGMENT = "fx_jpegdamage";
 const JPEG_VERTEX_PRESET = "/assets/shaders/vertex/common.glsl";
 

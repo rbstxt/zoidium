@@ -196,6 +196,7 @@ module.exports = function installOptflares(PZ, THREE) {
     PZ.object3d.optflares = class extends PZ.object3d {
         constructor() {
             super();
+            this.zoidiumClipClock = true;
             this.objectType = 0;
             this.threeObj = new THREE.Object3D();
             this.threeObj.frustumCulled = false;
@@ -554,7 +555,7 @@ module.exports = function installOptflares(PZ, THREE) {
             u.uAspect.value = Math.max(0.01, props.global.aspectRatio.get(time));
             u.uRotation.value = setup.rotationOffset.get(time) * DEG;
             u.uEvolution.value = setup.animationEvolution.get(time) * DEG;
-            u.uTime.value = time / rate;
+            u.uTime.value = (time + (props.zoidiumClockOffset || 0)) / rate;
             u.uFlickerAmount.value = positioning.flicker.amount.get(time) / 100;
             u.uFlickerSpeed.value = positioning.flicker.speed.get(time);
             u.uGpu.value = Number(setup.gpu.get(time)) === 1 ? 1 : 0;

@@ -92,6 +92,7 @@ function radiowavesPoint(name, fallback) {
   };
 }
 
+this.zoidiumClipClock = true;
 ZoidiumPluginApis.defineFilter.call(this, {
   displayName: "Radio Waves",
   fragShaderUrl: "/plugins/native-fx/shaders/fx_radiowaves.glsl",
@@ -150,7 +151,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
     const producer = radiowavesVector(this.properties.producerPoint, frame, [0.5, 0.5]);
     const waveType = radiowavesNumber(this.properties.waveType, frame, 0);
     const waves = FXGenMath.radioWaves({
-      time: Number(frame) / fps,
+      time: (Number(frame) + (this.properties.zoidiumClockOffset || 0)) / fps,
       freq: radiowavesNumber(this.properties.frequency, frame, 1),
       lifespan: radiowavesNumber(this.properties.lifespan, frame, 2),
       producerX: producer[0],

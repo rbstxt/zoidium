@@ -84,6 +84,7 @@ function numbersResolution(effect, frame) {
   return [0, 0];
 }
 
+fxgenNumbersEffect.zoidiumClipClock = true;
 ZoidiumPluginApis.defineFilter.call(fxgenNumbersEffect, {
   displayName: "Numbers",
   fragShaderUrl: "/plugins/native-fx/shaders/fx_textfield.glsl",
@@ -167,7 +168,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenNumbersEffect, {
     if (res[0] <= 0 || res[1] <= 0) return;
     if (uniforms.resolution) uniforms.resolution.value.set(res[0], res[1]);
     const fps = numbersFps(this, frame);
-    const timeSec = Number(frame) / fps;
+    const timeSec = (Number(frame) + (this.properties.zoidiumClockOffset || 0)) / fps;
     const text = M.numbersText({
       type: Math.round(numbersNumber(this.properties.format, frame, 0)),
       value: numbersNumber(this.properties.value, frame, 0),

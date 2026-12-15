@@ -159,6 +159,7 @@ parts.camera = (function () {
     class CameraPlus extends PZ.object3d {
       constructor() {
         super();
+        this.zoidiumClipClock = true;
         this.threeObj = new THREE.PerspectiveCamera(60, 1, 0.1, 5000);
         // Back-reference for the editor viewport frustum helper, which must
         // follow this object across perspective/orthographic swaps.
@@ -346,7 +347,7 @@ parts.camera = (function () {
         const rotation = this.properties.rotation.get(time);
         this.threeObj.position.set(position[0], position[1], position[2]);
         this.threeObj.rotation.set(rotation[0], rotation[1], rotation[2]);
-        vibrate.applyVibrate(this.vibrateProperties, time, this.threeObj, position, rotation);
+        vibrate.applyVibrate(this.vibrateProperties, time + (this.properties.zoidiumClockOffset || 0), this.threeObj, position, rotation);
       }
 
       readMotionBlur(time) {

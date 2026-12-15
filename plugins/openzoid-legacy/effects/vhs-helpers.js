@@ -23,7 +23,7 @@ function effectTime(effect, frame) {
     const rate = effectRate(effect);
     const value = Number(props.time.get(frame));
     const clock = Number.isFinite(value) ? value : 0;
-    return props.timeMode.get() === 0 ? clock : Number(frame || 0) / rate + clock;
+    return props.timeMode.get() === 0 ? clock : (Number(frame || 0) + (props.zoidiumClockOffset || 0)) / rate + clock;
 }
 
 function loadEffectTime(effect, saved) {
