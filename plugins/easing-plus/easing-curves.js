@@ -212,7 +212,8 @@ const BEZIER_TWEEN = 257;
 
   function planCurve(property, start, end, points) {
     const duration = end.frame - start.frame;
-    if (!(duration > 0) || points.length !== 2) return null;
+    if (!(duration > 0) || !Number.isFinite(duration) || points.length !== 2) return null;
+    if (!Number.isFinite(start.value) || !Number.isFinite(end.value)) return null;
     const frames = [start.frame, end.frame];
     const mapper = createValueMapper(property, start, end);
     const from = points[0];
@@ -241,6 +242,12 @@ const BEZIER_TWEEN = 257;
       planned[0].outgoing = [outgoingX, outgoingValue - start.value];
       planned[1].incoming = [incomingX, incomingValue - end.value];
     }
+    // Extreme finite handle values can overflow the stored value offsets.
+    // Refuse the plan instead of writing non-finite control points.
+    const finite = planned.every((entry) =>
+      entry.incoming.every(Number.isFinite) && entry.outgoing.every(Number.isFinite)
+    );
+    if (!finite) return null;
     return { frames, points: planned, equalValues: mapper.equal, valueScale: mapper.scale };
   }
 

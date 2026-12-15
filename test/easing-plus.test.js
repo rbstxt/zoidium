@@ -397,3 +397,16 @@ test("applyIncomingDisplay hides grouped channels that disagree", () => {
     else globalThis.window = realWindow;
   }
 });
+
+test("planCurve rejects non-finite values and overflowing handles", () => {
+  const points = EasingPlus.__test.cubic(0.25, 0.1, 0.25, 1);
+  const property = makeProperty([0, 10]);
+  const start = makeKeyframe(0, 0, [0, 0], [10, 0]);
+  const end = makeKeyframe(30, 10, [-10, 0], [0, 0]);
+  assert.equal(planCurve(property, { ...start, value: Number.NaN }, end, points), null);
+  const huge = [
+    EasingPlus.__test.point(0, 0, [0, 0], [0.25, Number.MAX_VALUE]),
+    EasingPlus.__test.point(1, 1, [-0.75, 0]),
+  ];
+  assert.equal(planCurve(property, start, end, huge), null);
+});
