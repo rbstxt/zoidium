@@ -387,8 +387,11 @@ function createVideoStream(options = {}) {
     pauseNativeElement(schedule);
     host.ZoidiumFramePacing?.markVideoDirty?.(schedule);
     triggerLookahead(schedule, playback, item, request.frame, request.mediaTime, request.targetTime);
+    // A held (chained) request takes the newest frame number but decoded
+    // its own older target, so compare targets, not frame numbers.
     const latest = schedule.__zoidiumWebCodecsLatest;
-    if (request.chained && latest && latest.item === schedule.currentItem && latest.frame !== request.frame) {
+    if (request.chained && latest && latest.item === schedule.currentItem &&
+      (latest.frame !== request.frame || Math.abs(latest.targetTime - request.targetTime) > stepSecondsOf(schedule) / 2)) {
       syncSchedule(schedule, playback, latest.frame);
     }
   }

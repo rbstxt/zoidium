@@ -852,3 +852,38 @@ test("decoder exceptions record a rate-limited diagnostic with source, codec, an
     else globalThis.ZOIDIUM_DEBUG_LOG = previousDebugLog;
   }
 });
+
+test("a chained request that binds an older target asks again for the latest frame", async () => {
+  // Once progress stalls, newer targets stop superseding the in-flight decode
+  // and wait for it. That decode is for the older time, so binding it must
+  // not mark the newest frame as exact; the newest target is requested next.
+  const { pool, calls, pending } = createDeferredPool();
+  const clock = createManualClock();
+  const host = createStreamHost();
+  const stream = streamModule.createVideoStream({
+    window: host, pool,
+    now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+  });
+  const schedule = makeVideoSchedule({ sha256: "chain-source" });
+  const playback = { speed: 0, currentFrame: 0 };
+
+  stream.syncSchedule(schedule, playback, 0);
+  clock.advance(200);
+  playback.currentFrame = 10;
+  stream.syncSchedule(schedule, playback, 10);
+  assert.equal(calls.length, 1, "a stalled request is held, not superseded");
+
+  pending[0].resolve({ id: 1, pts: 0, end: 1 / 30, frame: { tag: "frame-0" } });
+  await flushTurn();
+
+  assert.equal(calls.length, 2, "the latest target is requested after the held decode binds");
+  assert.ok(Math.abs(calls[1].targetTime - 10 / 30) < 1e-9);
+  const sequence = { videoSchedules: [schedule] };
+  assert.equal(stream.isFrameExact(sequence, 10), false, "the older image is not exact for frame 10");
+
+  const latest = { tag: "frame-10" };
+  pending[1].resolve({ id: 2, pts: 10 / 30, end: 11 / 30, frame: latest });
+  await flushTurn();
+  assert.equal(schedule.texture.image, latest);
+  assert.equal(stream.isFrameExact(sequence, 10), true);
+});
