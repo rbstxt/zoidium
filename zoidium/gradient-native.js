@@ -15,18 +15,50 @@
     // Show an empty preview until the value arrives; do not write a default.
     const read = options.read || (() => ({ stops: property.get(box.pz_frame) ?? [] }));
     const write = options.write || (value => property.set(value.stops.map(s => ({ position: s.position, color: typeof s.color === "string" ? s.color : M.rgba(s.color) }))));
-    let active = false, before, shown;
+    let active = false, before, shown, history = null;
+    function closeFailedOperation(target) {
+      if (!target || target.operation === null) return;
+      try {
+        if (typeof target.discardOperation === "function") target.discardOperation();
+        if (target.operation !== null) target.operation = null;
+      } catch (_error) {
+        try { target.operation = null; } catch (_assignError) { /* nothing else to clear */ }
+      }
+    }
+    function readShown() {
+      try { shown = JSON.stringify(read()); } catch (error) { warn(property, error); }
+    }
     const widget = api.create({ ...options, document: doc, value: read(), readOnly: !!(property.definition.readOnly || property.animated && property.expression),
       onStart() {
-        const history = box.closest("ul")?.pz_controls?.editor.history;
-        if (!history || history.operation !== null) return false;
-        active = true; before = M.clone(property.get()); C.editStart.call(anchor, property); return true;
+        const candidate = box.closest("ul")?.pz_controls?.editor.history;
+        if (!candidate || candidate.operation !== null) return false;
+        let snapshot;
+        try { snapshot = M.clone(property.get() ?? []); } catch (error) { warn(property, error); return false; }
+        history = candidate; before = snapshot; active = true;
+        try { C.editStart.call(anchor, property); }
+        catch (error) {
+          active = false;
+          try { if (history.operation !== null) C.editFinish.call(anchor, property, true); } catch (_finishError) { /* fall back to discarding */ }
+          closeFailedOperation(history);
+          throw error;
+        }
+        return true;
       },
-      onInput(value) { if (active) { write(value, box.pz_frame); shown = JSON.stringify(read()); } },
+      onInput(value) {
+        if (!active) return;
+        write(value, box.pz_frame);
+        readShown();
+      },
       onFinish(cancel) {
         if (!active) return;
-        if (cancel) property.set(before, box.pz_frame);
-        active = false; C.editFinish.call(anchor, property, cancel); shown = JSON.stringify(read());
+        active = false;
+        if (cancel) {
+          try { property.set(before, box.pz_frame); } catch (error) { warn(property, error); }
+        }
+        try { C.editFinish.call(anchor, property, cancel); } catch (error) { warn(property, error); }
+        closeFailedOperation(history);
+        history = null;
+        readShown();
       },
     });
     box.append(widget.element);
