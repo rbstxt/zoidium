@@ -630,6 +630,19 @@ function normalizeShader(shaderName, rawShader, customProperties, staticDefaults
   if (normalizedName === "Wavy (Extended)") {
     source = source.replace(/gl_FragColor\s*=\s*texColor\s*;/g, "gl_FragColor = premultiplyColor(texColor);");
   }
+  if (normalizedName === "Line Wave" || normalizedName === "Line Wave Mask") {
+    // pixelateY() treats Step <= 0 as no stepping, so the half-step offset
+    // must stay finite there too instead of dividing by zero.
+    source = source.replace(/float\s+h\s*=\s*1\.0\s*\/\s*Step\s*;/g, "float h = Step > 0.0 ? 1.0 / Step : 0.0;");
+  }
+  if (normalizedName === "Shockwave") {
+    // N = 0 draws a circle, as Polygon and Polygon Echo do, instead of
+    // dividing by zero.
+    source = source.replace(
+      /(float\s+polygonDistance\(vec2\s+point,\s*int\s+sides,\s*float\s+radius\)\s*\{)/,
+      "$1\n    if (sides == 0) {\n        return length(point) - radius;\n    }"
+    );
+  }
 
   source = removeHeaderParts(source);
   const uniformDeclarations = normalizedUniforms

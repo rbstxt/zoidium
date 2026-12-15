@@ -44,7 +44,7 @@ void main()
 {
 vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
     
-    float h = 1.0 / Step;
+    float h = Step > 0.0 ? 1.0 / Step : 0.0;
     
     float yOffset = vUvScaled.y + h * 0.5;
     

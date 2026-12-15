@@ -44,6 +44,9 @@ vec2 standardObjectUv(vec2 uv) {
 }
 
 float polygonDistance(vec2 point, int sides, float radius) {
+    if (sides == 0) {
+        return length(point) - radius;
+    }
     float angle = (PatternRotation * 3.14159265359 / 180.0) + atan(point.y, point.x) + 3.14159265359 / float(sides);
     float segmentAngle = 2.0 * 3.14159265359 / float(sides);
     float distanceToEdge = radius * cos(segmentAngle / 2.0) / cos(mod(angle, segmentAngle) - segmentAngle / 2.0);
