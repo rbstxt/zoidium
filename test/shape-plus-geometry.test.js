@@ -73,3 +73,12 @@ test("compiler scopes nested paths above paints and schedules paints bottom to t
   assert.deepEqual(compile(input), result);
 });
 module.exports = { triangleArea };
+
+test("a transformed paint holds exactly the transformed points", () => {
+  const { transform, transformCommand } = require("../plugins/shape-plus/compiler");
+  const positions = triangulate([rect(.1, .2, 1 / 3, 7.7), rect(-5, 1, 9, 2)]), m = [.3, -1.7, 2.1, .9, 1e-3, -40];
+  const moved = transformCommand({ kind: "paint", positions }, m).positions;
+  assert.equal(moved.length, positions.length);
+  for (let i = 0; i < moved.length; i += 3) assert.deepEqual(moved.slice(i, i + 3), [...transform(positions.slice(i, i + 2), m), 0]);
+  assert.throws(() => triangulate([[[0, 0], [1, NaN], [2, 2]]]), /nonfinite/);
+});

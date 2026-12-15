@@ -8,6 +8,7 @@ const { primitivePath } = require("./primitives.js");
 const { flattenPath } = require("./path.js");
 const { triangulate } = require("./fill.js");
 const { stroke } = require("./stroke.js");
+const { allFinite } = require("./geometry-budget.js");
 const { trim, roundCorners, clamp } = require("./operators.js");
 const { gradient } = require("./paint.js");
 const { deform, wiggleTransform } = require("./deform.js");
@@ -329,7 +330,7 @@ function procedural(contents, tolerance, depth, budget, api) {
       fill = command.type === "fill" || command.type === "gradientFill";
     const positions = paintGeometry(command,fill);
     budget.coordinates += positions.length;
-    if (budget.coordinates > 1800000 || !positions.every(Number.isFinite))
+    if (budget.coordinates > 1800000 || !allFinite(positions))
       throw Error("Shape+ geometry budget exceeded");
     return [
       {
@@ -352,14 +353,14 @@ function procedural(contents, tolerance, depth, budget, api) {
     for (const command of list) {
       if (command.kind === "isolation") finite(command.commands);
       else if (
-        !command.positions.every(Number.isFinite) ||
+        !allFinite(command.positions) ||
         (command.gradient && !command.gradient.matrix.every(Number.isFinite))
       )
         throw Error("Shape+ geometry must be finite");
     }
   }
   finite(commands);
-  if (paths.some((path) => !path.points.flat().every(Number.isFinite)))
+  if (paths.some((path) => !path.points.every(allFinite)))
     throw Error("Shape+ geometry must be finite");
   return { paths, commands };
 }

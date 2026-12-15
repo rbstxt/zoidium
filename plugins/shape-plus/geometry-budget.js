@@ -17,4 +17,9 @@ function bounded(work, milliseconds = 200) {
   limit = Math.min(previous, spent + milliseconds * UNITS_PER_MS);
   try { return work(); } finally { limit = previous; }
 }
-module.exports = { check, bounded, UNITS_PER_MS, used: () => spent };
+// Same result as list.every(Number.isFinite), which boxes each coordinate.
+function allFinite(list) {
+  for (let i = 0; i < list.length; i++) if (!Number.isFinite(list[i])) return false;
+  return true;
+}
+module.exports = { allFinite, check, bounded, UNITS_PER_MS, used: () => spent };

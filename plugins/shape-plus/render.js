@@ -198,7 +198,7 @@ function createRenderer(THREE, sampleScale = "auto") {
         mesh = new THREE.Mesh(geometry(command.positions), material(fragment, uniforms, true, command.gradient ? paintShader.vertexShader : vertexShader));
       }
       const singleScene = new THREE.Scene(); singleScene.children.push(mesh);
-      entries.push({ mesh, child, singleScene, positionsSnapshot: command.positions && Float64Array.from(command.positions) });
+      entries.push({ mesh, child, singleScene, positionsSnapshot: command.positions && new Float64Array(command.positions) });
       mesh.renderOrder = order++; mesh.frustumCulled = false; scene.add(mesh);
     }
     return { scene, children, entries };
@@ -236,12 +236,12 @@ function createRenderer(THREE, sampleScale = "auto") {
               : entry.mesh.geometry.attributes.position;
             attribute.array.set(values);
             attribute.needsUpdate = true;
-            entry.positionsSnapshot = Float64Array.from(command.positions);
+            entry.positionsSnapshot.set(command.positions);
           } else {
             const previous = entry.mesh.geometry;
             entry.mesh.geometry = geometry(command.positions); paintAllocations.add(entry.mesh.geometry);
             previous.dispose(); allocations.delete(previous); paintAllocations.delete(previous);
-            entry.positionsSnapshot = Float64Array.from(command.positions);
+            entry.positionsSnapshot = new Float64Array(command.positions);
           }
         }
       }

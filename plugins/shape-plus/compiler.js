@@ -21,10 +21,13 @@ const transform = (p, m) => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3
 function transformCommand(command, m) {
   if (m.every((v,i)=>v === identity[i])) return command.coverage && !command.coverageMatrix ? {...command,coverageMatrix:identity.slice()} : command;
   if (command.kind === "isolation") return { ...command, commands: command.commands.map(c => transformCommand(c, m)) };
-  const positions = [];
-  for (let i = 0; i < command.positions.length; i += 3) {
+  // Written out instead of calling transform(): this runs for every vertex of
+  // every animated group on every frame, and must not allocate per vertex.
+  const source = command.positions, positions = [];
+  for (let i = 0; i < source.length; i += 3) {
     if ((i & 1023) === 0) geometryBudget.check();
-    positions.push(...transform(command.positions.slice(i, i + 2), m), 0);
+    const x = source[i], y = source[i + 1];
+    positions.push(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5], 0);
   }
   const coverage = command.coverage;
   const b0 = command.coverageMatrix || identity;
@@ -78,7 +81,7 @@ function compileContents(contents, tolerance, depth, budget) {
       if (command.kind === "isolation") check(command.commands);
       else {
         coordinates += command.positions.length;
-        if (coordinates > 1800000 || !command.positions.every(Number.isFinite)) throw Error("Shape+ geometry budget exceeded");
+        if (coordinates > 1800000 || !geometryBudget.allFinite(command.positions)) throw Error("Shape+ geometry budget exceeded");
       }
     } };
     check(commands);
