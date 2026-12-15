@@ -82,6 +82,14 @@ test("labels and text match the After Effects wording", () => {
   assert.equal(model.kindLabel("something-new"), "File");
 });
 
+test("sizes just under the next unit show that unit, not 1024 of the smaller one", () => {
+  assert.equal(model.formatSize(1024 * 1024 - 1), "1.0 MB");
+  assert.equal(model.formatSize(1024 * 1024 * 1024 - 1), "1.0 GB");
+  assert.equal(model.formatSize(99.97 * 1024), "100 KB");
+  assert.equal(model.formatSize(1000 * 1024), "1000 KB");
+  assert.equal(model.formatSize(1023), "1023 B");
+});
+
 test("summary counts unused project files with their size and problems", () => {
   assert.equal(model.summaryText(items), "6 items · 3 unused (5.0 MB) · 2 problems");
   assert.equal(model.summaryText(items, 2), "2 of 6 items · 3 unused (5.0 MB) · 2 problems");

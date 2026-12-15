@@ -187,13 +187,15 @@ function formatSize(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "";
   if (bytes < 1024) return bytes + " B";
   const units = ["KB", "MB", "GB"];
+  // Round before choosing the unit, so 1023.99 KB reads "1.0 MB", not "1024 KB".
+  const shown = (value) => (value >= 99.95 ? Math.round(value) : Number(value.toFixed(1)));
   let value = bytes / 1024;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
+  while (shown(value) >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  return (value >= 100 ? Math.round(value) : value.toFixed(1)) + " " + units[unit];
+  return (value >= 99.95 ? Math.round(value) : value.toFixed(1)) + " " + units[unit];
 }
 
 function formatDuration(seconds) {
