@@ -147,28 +147,41 @@ test("settings of the wrong type take the default, valid ones pass unchanged", (
   const { PZ } = realm(offline), T = PZ.property.type;
   const read = (Type, definition, data) => { const property = new Type(definition); property.load(data); return property.loaded; };
   const number = { type: T.NUMBER, value: 5 }, pair = { type: T.VECTOR2, value: [1, 2] };
-  for (const data of [0, -3, "7", true, undefined, { value: 4 }]) assert.equal(read(PZ.property.static, number, data), data);
-  for (const data of [null, "x", {}, []]) assert.equal(read(PZ.property.static, number, data), undefined);
+  for (const data of [0, -3, "7", true, undefined, null, { value: 4 }]) assert.equal(read(PZ.property.static, number, data), data);
+  for (const data of ["x", {}, []]) assert.equal(read(PZ.property.static, number, data), undefined);
   assert.equal(read(PZ.property.static, { type: T.OPTION, value: 0 }, "BLEND"), "BLEND");
   assert.equal(read(PZ.property.static, { type: T.NUMBER, value: null }, null), null);
   const text = { type: T.TEXT, value: "Text" };
   for (const data of ["", "x", 7, { value: "x" }]) assert.equal(read(PZ.property.static, text, data), data);
   for (const data of [null, {}, []]) assert.equal(read(PZ.property.static, text, data), undefined);
   assert.equal(read(PZ.property.static, { type: T.TEXT, value: null }, null), null);
-  assert.deepEqual(plain(read(PZ.property.static, pair, [9, null])), [9, 2]);
+  assert.deepEqual(plain(read(PZ.property.static, pair, [9, {}])), [9, 2]);
+  assert.equal(read(PZ.property.static, pair, null), undefined);
   assert.equal(read(PZ.property.static, pair, "x"), undefined);
 });
 
-test("damaged keyframes do not stop a property, and the rest stays in order", () => {
+test("keyframes that CM3 reads stay exactly as they are", () => {
+  const { PZ } = realm(offline), property = new PZ.property.dynamic.keyframes({ type: 0, value: 1 });
+  // Custom settings of real projects have one keyframe without a frame, and
+  // NaN is null in a file. The order decides what CM3 draws.
+  for (const keyframes of [[{ value: 3 }], [{ value: 3, frame: null }], [{ frame: 0, value: null, tween: 1 }],
+    [{ frame: 4, value: 2 }, { frame: 4, value: 3, tween: 0 }], [{ frame: 9, value: 1, tween: 1 }, { frame: 2, value: 5, tween: 1 }],
+    [{ frame: 0, value: 1, controlPoints: [[null, 0], [1, 0]] }]]) {
+    const data = { animated: true, keyframes };
+    property.load(data);
+    assert.equal(property.loaded, data);
+  }
+});
+
+test("damaged keyframes do not stop a property, and the others stay", () => {
   const { PZ } = realm(offline), Keys = PZ.property.dynamic.keyframes;
   const read = data => { const property = new Keys({ type: 0, value: 1 }); property.load(data); return property.loaded; };
-  const good = { animated: true, keyframes: [{ frame: 0, value: 1, tween: 1 }, { frame: 4, value: 2 }, { frame: 4, value: 3, tween: 0 }] };
-  assert.equal(read(good), good, "equal frames and a missing tween are valid");
-  const result = plain(read({ animated: true, keyframes: [null, { frame: 9, value: 1, tween: 1, controlPoints: [null] }, { frame: null, value: 1 },
-    { frame: 3, value: null, tween: 1 }, { frame: 5, value: {}, tween: 1 }, { frame: 6, value: 2, tween: 77 }] }));
-  assert.deepEqual(result, { animated: true, keyframes: [{ frame: 3, value: 0, tween: 1 }, { frame: 6, value: 2, tween: 0 }, { frame: 9, value: 1, tween: 1 }] });
+  const result = plain(read({ animated: true, keyframes: [null, { frame: 1, value: 4, tween: 1, controlPoints: [null] },
+    { frame: 5, value: {}, tween: 1 }, "x", { frame: 6, value: 2, tween: 77 }] }));
+  assert.deepEqual(result, { animated: true, keyframes: [{ frame: 1, value: 4, tween: 1 }, { frame: 5, value: 1, tween: 1 }, { frame: 6, value: 2, tween: 0 }] });
   assert.deepEqual(plain(read({ keyframes: 7 })), { keyframes: [] });
   assert.equal(read("x"), undefined);
+  assert.equal(read(7), 7);
 });
 
 test("project fields from a newer version survive a save", () => {

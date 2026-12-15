@@ -188,7 +188,8 @@
         return response.text();
       };
       const retry = global.ZoidiumAssetRegistryParts?.fetch?.retry;
-      const source = (retry ? retry(read) : read()).then(body => new Function(body));
+      // Without a network the retries would hold the project for half a minute.
+      const source = (retry && global.navigator?.onLine !== false ? retry(read) : read()).then(body => new Function(body));
       owner.fnList[type] = source;
       const stored = owner.fnList[type];
       // The next object of this type asks again, for example when online.
@@ -225,8 +226,10 @@
     };
   }
 
-  const isNumber = value => typeof value === "number" ? Number.isFinite(value) :
-    typeof value === "boolean" || typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+  // Change only what CM3 cannot read. Real projects have keyframes without a
+  // frame and null in place of a number, and CM3 draws both.
+  const isNumber = value => value === null || value === undefined || typeof value === "number" || typeof value === "boolean" ||
+    typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
 
   // Compares a saved value with the default of its definition. A default that
   // is not a number, such as null for "automatic", allows every value.
@@ -253,26 +256,23 @@
     return data;
   }
 
-  const point = value => Array.isArray(value) && value.length > 1 && value.every(Number.isFinite);
-  const points = value => Array.isArray(value) && value.length > 1 && point(value[0]) && point(value[1]);
+  const points = value => Array.isArray(value) && Array.isArray(value[0]) && Array.isArray(value[1]);
 
   function keyframeList(property, data) {
-    if (data === null) return data;
+    // An old version of a plugin saved a plain number for some settings.
+    if (data === null || typeof data === "number") return data;
     if (!isObject(data)) return unreadable(property);
     const saved = data.keyframes;
     if (saved === undefined) return data;
     if (!Array.isArray(saved)) { unreadable(property); return { ...data, keyframes: [] }; }
-    const numeric = typeof property.definition?.value === "number" && property.definition.type === Property.type.NUMBER;
+    const standard = property.definition?.value;
+    const numeric = typeof standard === "number" && property.definition.type === Property.type.NUMBER;
     let changed = false;
     const keys = [];
     for (const key of saved) {
-      if (!isObject(key) || !isNumber(key.frame)) { changed = true; continue; }
-      let next = typeof key.frame === "number" ? key : { ...key, frame: Number(key.frame) };
-      if (numeric && !isNumber(key.value)) {
-        // JSON stores NaN as null, and CM3 calculates with null as 0.
-        if (key.value !== null) { changed = true; continue; }
-        next = { ...next, value: 0 };
-      }
+      if (!isObject(key)) { changed = true; continue; }
+      let next = key;
+      if (numeric && !isNumber(key.value)) next = { ...next, value: standard };
       if (next.controlPoints !== undefined && !points(next.controlPoints)) {
         next = { ...next };
         delete next.controlPoints;
@@ -280,11 +280,6 @@
       if (PZ.tween && !PZ.tween.easingList[next.tween & 255]) next = { ...next, tween: 0 };
       if (next !== key) changed = true;
       keys.push(next);
-    }
-    // Every lookup is a binary search, which needs the keyframes in order.
-    if (keys.some((key, index) => index && key.frame < keys[index - 1].frame)) {
-      keys.sort((a, b) => a.frame - b.frame);
-      changed = true;
     }
     if (!changed) return data;
     unreadable(property);
@@ -297,7 +292,7 @@
     let next = data;
     if (data.objects !== undefined && !Array.isArray(data.objects)) next = { ...next, objects: undefined };
     if (data.keyframes !== undefined) {
-      const keys = Array.isArray(data.keyframes) ? data.keyframes.filter(key => isObject(key) && Array.isArray(key.value)) : [];
+      const keys = Array.isArray(data.keyframes) ? data.keyframes.filter(key => isObject(key) && key.value != null) : [];
       if (keys.length !== data.keyframes?.length) next = { ...next, keyframes: keys.length ? keys : undefined };
     }
     if (next !== data) unreadable(property);
