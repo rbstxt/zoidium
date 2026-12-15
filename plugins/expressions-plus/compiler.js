@@ -11,6 +11,13 @@ const member = (object, name) => ({ type: "MemberExpression", object, property: 
 const helper = name => member(id("__z"), name);
 const call = (callee, args) => ({ type: "CallExpression", callee, arguments: args, optional: false });
 const tick = () => ({ type: "ExpressionStatement", expression: call(helper("tick"), []) });
+// Member reads that can reach a Function constructor or an editor built-in:
+// these names, and any computed key that is not a plain literal.
+const RISKY_KEYS = new Set(["constructor", "prototype", "__proto__"]);
+const riskyKey = node => node.computed
+  ? !(node.property.type === "Literal" && ["number", "string"].includes(typeof node.property.value) && !RISKY_KEYS.has(String(node.property.value)))
+  : node.property.type !== "Identifier" || RISKY_KEYS.has(node.property.name);
+const markTarget = node => { if (node?.type === "MemberExpression") node.zoidiumTarget = true; };
 
 function names(pattern, output = []) {
   if (!pattern) return output;
@@ -501,6 +508,9 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
     else if (node.type === "RestElement") node.argument = pattern(node.argument, scopes, assignment);
     else if (node.type === "ArrayPattern") node.elements = node.elements.map(p => pattern(p, scopes, assignment));
     else if (node.type === "ObjectPattern") node.properties.forEach(p => {
+      if (p.type !== "RestElement" && (p.computed || RISKY_KEYS.has(p.key.type === "Identifier" ? p.key.name : String(p.key.value)))) {
+        throw new SyntaxError("Destructuring computed keys, constructor, prototype or __proto__ is not allowed in expressions");
+      }
       if (p.type === "RestElement") p.argument = pattern(p.argument, scopes, assignment);
       else { if (p.computed) p.key = visit(p.key, scopes); p.value = pattern(p.value, scopes, assignment); if (p.value.type !== "Identifier") p.shorthand = false; }
     });
@@ -534,7 +544,8 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
         if (step.type === "MemberExpression") {
           body.push(assign(receiver, value));
           const access = { ...step, object: value, property: step.computed ? visit(step.property, scopes) : step.property, optional: false };
-          body.push(assign(value, node.zoidiumDelete && step === steps.at(-1) ? { type: "UnaryExpression", operator: "delete", prefix: true, argument: access } : access));
+          const read = riskyKey(step) ? call(helper("safe"), [access]) : access;
+          body.push(assign(value, node.zoidiumDelete && step === steps.at(-1) ? { type: "UnaryExpression", operator: "delete", prefix: true, argument: access } : read));
         } else {
           body.push(assign(value, call(helper("invoke"), [value, receiver, { type: "ArrayExpression", elements: step.arguments.map(a => visit(a, scopes)) }])));
           body.push(assign(receiver, { type: "UnaryExpression", operator: "void", prefix: true, argument: { type: "Literal", value: 0 } }));
@@ -592,11 +603,20 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
       return node;
     }
     if (node.type === "MemberExpression") {
+      const risky = !node.zoidiumTarget && riskyKey(node);
       node.object = visit(node.object, scopes);
       if (node.computed) node.property = visit(node.property, scopes);
       else if (node.property.type === "Identifier" && !scopes.some(scope => scope.has(node.property.name)) && !methods.has(node.property.name) && !math.has(node.property.name) && !["frame", "time", "methods", "properties"].includes(node.property.name)) extended = true;
-      return node;
+      return risky ? call(helper("safe"), [node]) : node;
     }
+    // A logical assignment evaluates to the member's old value when it keeps it.
+    if (node.type === "AssignmentExpression" && ["&&=", "||=", "??="].includes(node.operator) && node.left.type === "MemberExpression" && riskyKey(node.left)) {
+      markTarget(node.left); node.left = visit(node.left, scopes); node.right = visit(node.right, scopes);
+      return call(helper("safe"), [node]);
+    }
+    // Members that are written, deleted or called stay plain member nodes.
+    if (node.type === "AssignmentExpression" || node.type === "ForInStatement" || node.type === "ForOfStatement") markTarget(node.left);
+    if (node.type === "UpdateExpression" || node.type === "UnaryExpression" && node.operator === "delete") markTarget(node.argument);
     if (node.type === "Property") {
       if (node.computed) node.key = visit(node.key, scopes);
       node.value = visit(node.value, scopes);
@@ -605,6 +625,7 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
     }
     if (["CallExpression", "NewExpression", "TaggedTemplateExpression"].includes(node.type)) {
       const key = node.type === "TaggedTemplateExpression" ? "tag" : "callee";
+      markTarget(node[key]);
       let target = visit(node[key], scopes);
       // A proxy at the receiver preserves getters, evaluation order, method
       // `this` and optional-chain short circuiting without reading a member twice.
@@ -633,6 +654,31 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
   return { code: astring.generate(tree), extended, needs: { full: extended, methods: allMethods ? null : Array.from(usedMethods), sharedMutation } };
 }
 
+// Runs inside each new sandbox realm once the expression is compiled. The
+// realm's Function constructors are replaced on their prototypes by functions
+// that only throw, and the built-ins are frozen, so neither natives nor later
+// expressions in the realm can reach or change them.
+const HARDEN_REALM = `"use strict";
+const message = "Expression cannot call Function constructors or eval, or functions they create";
+for (const sample of [function () {}, async function () {}, function* () {}, async function* () {}]) {
+  const stub = function () { throw new TypeError(message); };
+  Object.freeze(stub.prototype); Object.freeze(stub);
+  Object.defineProperty(Object.getPrototypeOf(sample), "constructor", { value: stub, writable: false, enumerable: false, configurable: false });
+}
+const seen = new Set();
+const freeze = value => {
+  if (!value || typeof value !== "object" && typeof value !== "function" || seen.has(value)) return;
+  seen.add(value); Object.freeze(value); freeze(Object.getPrototypeOf(value));
+  if (typeof value === "function" && value.prototype && typeof value.prototype === "object") freeze(value.prototype);
+};
+for (const name of ("Object Function Array Number Boolean String Symbol BigInt Date RegExp Error AggregateError EvalError RangeError ReferenceError " +
+  "SyntaxError TypeError URIError Promise Map Set WeakMap WeakSet WeakRef FinalizationRegistry ArrayBuffer SharedArrayBuffer DataView Int8Array " +
+  "Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array Iterator " +
+  "Proxy Reflect JSON Atomics").split(" ")) if (name in globalThis) freeze(globalThis[name]);
+for (const sample of [function () {}, async function () {}, function* () {}, async function* () {}]) { freeze(Object.getPrototypeOf(sample)); freeze(sample.prototype && Object.getPrototypeOf(sample.prototype)); }
+for (const sample of [[][Symbol.iterator](), ""[Symbol.iterator](), new Map().entries(), new Set().values(), /x/[Symbol.matchAll]("")]) freeze(Object.getPrototypeOf(sample));
+freeze(Object.getPrototypeOf(Int8Array));`;
+
 function sandboxFunction(doc, code) {
   const iframe = doc.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
@@ -645,6 +691,7 @@ function sandboxFunction(doc, code) {
   // belong to the same detached realm, just as they do in CM3.
   fn.zoidiumPure = Factory("return {Array, Number, String, Boolean, parseFloat, parseInt, isNaN, isFinite, Infinity, NaN, undefined, JSON, Math}")();
   fn.zoidiumPure.Math.random = () => { throw new Error("Expression Math.random is unavailable; use seeded random()"); };
+  Factory(HARDEN_REALM)();
   return fn;
 }
 

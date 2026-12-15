@@ -20,6 +20,32 @@ const protocolMethods = new Map([
   ["matchAll", "matchAll"], ["search", "search"], ["split", "split"],
 ]);
 
+// Constructors and prototypes of the editor realm. A host value (a method, an
+// API result or an error) leads to them through `constructor`, `__proto__`
+// or Object.getPrototypeOf; expressions only see read-only views of them.
+const INTRINSIC_NAMES = ("Object Function Array Number Boolean String Symbol BigInt Date RegExp Error AggregateError EvalError RangeError " +
+  "ReferenceError SyntaxError TypeError URIError Promise Map Set WeakMap WeakSet WeakRef FinalizationRegistry ArrayBuffer SharedArrayBuffer " +
+  "DataView Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array Float32Array Float64Array BigInt64Array " +
+  "BigUint64Array Iterator Proxy Reflect Math JSON Atomics Intl").split(" ");
+const intrinsics = new WeakSet();
+function addIntrinsic(value) {
+  for (; value && (typeof value === "object" || typeof value === "function") && !intrinsics.has(value); value = Object.getPrototypeOf(value)) {
+    intrinsics.add(value);
+    if (typeof value === "function" && value.prototype && typeof value.prototype === "object") addIntrinsic(value.prototype);
+  }
+}
+for (const name of INTRINSIC_NAMES) addIntrinsic(globalThis[name]);
+for (const sample of [async function () {}, function* () {}, async function* () {}]) {
+  addIntrinsic(sample); addIntrinsic(Object.getPrototypeOf(sample).constructor); addIntrinsic(sample.prototype);
+}
+for (const sample of [[][Symbol.iterator](), ""[Symbol.iterator](), new Map().entries(), new Set().values(), /x/[Symbol.matchAll]("")]) addIntrinsic(sample);
+addIntrinsic(Object.getPrototypeOf(Int8Array));
+const locked = () => { throw new TypeError("Expression cannot change built-in objects or Function constructors"); };
+const lockedTraps = { set: locked, defineProperty: locked, deleteProperty: locked, setPrototypeOf: locked, preventExtensions: locked };
+// The proxy target stands in for the real object, so reads can return views
+// of non-configurable members without breaking proxy invariants.
+const shadow = value => typeof value === "function" ? apply(Function.prototype.bind, function () {}, [null]) : Object.create(null);
+
 function createCallGuard(limit = 10000000) {
   let remaining = limit, depth = 0, bounded = true;
   let overrides = new Map();
@@ -41,15 +67,62 @@ function createCallGuard(limit = 10000000) {
   function wrap(fn, receiver, bound = false) {
     if (typeof fn !== "function") return fn;
     if (!bound && wrappers.has(fn)) return wrappers.get(fn);
-    const proxy = new Proxy(fn, {
-      apply(target, own, args) { return invoke(target, bound ? receiver : own, args); },
-      construct(target, args, newTarget) { return invoke(target, null, args, newTarget === proxy ? target : newTarget); },
+    // A Function constructor stays callable only through invoke, which
+    // rejects it, and is read-only like any other built-in of the editor.
+    const forbidden = describe(fn).forbidden;
+    const proxy = new Proxy(forbidden ? shadow(fn) : fn, {
+      ...(forbidden ? readOnly(fn) : {}),
+      apply(_target, own, args) { return invoke(fn, bound ? receiver : own, args); },
+      construct(_target, args, newTarget) { return invoke(fn, null, args, newTarget === proxy ? fn : newTarget); },
     });
     // Store the target, including its native identity. Passing an already
     // guarded callable through call/apply must not erase that identity.
     info.set(proxy, Object.assign(Object.create(null), describe(fn), { target: fn, receiver, bound }));
     if (!bound) wrappers.set(fn, proxy);
     return proxy;
+  }
+  // Traps that forward reads of a real object through safe() and refuse writes.
+  function readOnly(real) {
+    return {
+      ...lockedTraps,
+      get: (_target, key) => safe(Reflect.get(real, key)),
+      has: (_target, key) => Reflect.has(real, key),
+      ownKeys: () => Reflect.ownKeys(real),
+      getPrototypeOf: () => safe(Reflect.getPrototypeOf(real)),
+      getOwnPropertyDescriptor(_target, key) {
+        const descriptor = Reflect.getOwnPropertyDescriptor(real, key);
+        if (descriptor) { sanitizeDescriptor(descriptor); descriptor.configurable = true; }
+        return descriptor;
+      },
+    };
+  }
+  const views = new WeakMap();
+  function view(real) {
+    if (views.has(real)) return views.get(real);
+    const proxy = new Proxy(shadow(real), {
+      ...readOnly(real),
+      apply: (_target, own, args) => apply(real, own, args),
+      construct: (_target, args, newTarget) => construct(real, args, newTarget === proxy ? real : newTarget),
+    });
+    views.set(real, proxy);
+    return proxy;
+  }
+  // Every value an expression can obtain a Function constructor or an editor
+  // built-in from passes through here: risky member reads, call results and
+  // property descriptors. Constructors become guarded proxies, built-ins
+  // read-only views. Identity is stable for both.
+  function safe(value) {
+    if (typeof value === "function") {
+      const meta = describe(value);
+      if (meta.target) return value;
+      if (meta.forbidden) return wrap(value);
+    } else if (typeof value !== "object" || value === null) return value;
+    return intrinsics.has(value) ? view(value) : value;
+  }
+  function sanitizeDescriptor(descriptor) {
+    if (descriptor === null || typeof descriptor !== "object") return descriptor;
+    for (const key of ["value", "get", "set"]) if (Object.hasOwn(descriptor, key)) descriptor[key] = safe(descriptor[key]);
+    return descriptor;
   }
   function protocolTarget(fn) {
     let meta = describe(fn);
@@ -58,7 +131,7 @@ function createCallGuard(limit = 10000000) {
   }
   function invoke(fn, receiver, args, newTarget) {
     if (++depth > 256 && bounded) { depth--; throw new Error("Expression recursion budget exceeded"); }
-    try { return dispatch(fn, receiver, args, newTarget); }
+    try { return safe(dispatch(fn, receiver, args, newTarget)); }
     finally { depth--; }
   }
   function dispatch(fn, receiver, args, newTarget) {
@@ -115,11 +188,15 @@ function createCallGuard(limit = 10000000) {
       }
       args[1] = descriptors;
     }
-    return newTarget ? construct(fn, args, newTarget) : apply(fn, receiver, args);
+    const result = newTarget ? construct(fn, args, newTarget) : apply(fn, receiver, args);
+    if (meta.native === "getOwnPropertyDescriptor") return sanitizeDescriptor(result);
+    if (meta.native === "getOwnPropertyDescriptors" && result) for (const key of Reflect.ownKeys(result)) sanitizeDescriptor(result[key]);
+    return result;
   }
   return {
     tick,
     invoke,
+    safe,
     swapOverrides(next) { const previous = overrides; overrides = next; return previous; },
     reset(enableBudget = true) { remaining = limit; bounded = enableBudget; },
     guard: fn => wrap(fn),
