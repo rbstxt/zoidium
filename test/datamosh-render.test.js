@@ -155,3 +155,12 @@ test("moshing garbage throws so the caller can fall back to the clean render", (
   const render = loadRenderer();
   assert.throws(() => render.mosh(new Uint8Array([1, 2, 3]), {}), /Segment/);
 });
+
+test("a clip with a damaged start or length adds no NaN cut", () => {
+  const render = loadRenderer();
+  const sequence = {
+    properties: { rate: { get: () => 30 } },
+    videoTracks: [{ clips: [{ start: 0, length: 60 }, { start: undefined, length: 60 }, { start: 90, length: "x" }] }],
+  };
+  assert.deepEqual(Array.from(render.cutTimesMs(sequence)), [0, 2000, 3000]);
+});

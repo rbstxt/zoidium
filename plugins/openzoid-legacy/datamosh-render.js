@@ -619,8 +619,9 @@ PZ.datamoshRender = (function () {
                     if (!c) continue;
                     var s = Math.round(c.start / rate * 1000);
                     var e = Math.round((c.start + c.length) / rate * 1000);
-                    times[s] = true;
-                    times[e] = true;
+                    // A damaged start or length gives no cut rather than NaN.
+                    if (isFinite(s)) times[s] = true;
+                    if (isFinite(e)) times[e] = true;
                 }
             }
         } catch (err) {
