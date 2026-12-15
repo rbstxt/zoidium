@@ -114,8 +114,10 @@ Build the desktop installer for the current runner with:
 pnpm run desktop:build
 ```
 
-The desktop build always refreshes the CM3 resource graph before creating a
-temporary application tree. The installer contains the fetched CM3 runtime and
+When `ZOIDIUM_CM3_SNAPSHOT` is unset, the desktop build refreshes the CM3
+resource graph before creating a temporary application tree; when set, it uses
+a valid cache or that snapshot (see [`docs/cm3-resources.md`](./docs/cm3-resources.md)).
+The installer contains the fetched CM3 runtime and
 the Zoidium extension layer. The temporary source tree is removed after the
 build, and the fetched runtime is never committed to the repository.
 The packaged app uses a fixed loopback origin so local editor data survives a
@@ -123,7 +125,8 @@ restart. Set `ZOIDIUM_DESKTOP_PORT` only when the default port is unavailable.
 
 Every push to `main` runs the native macOS, Windows, and Linux builds in
 `.github/workflows/release.yml` and publishes their installers as a GitHub
-Release. Pull requests run verification but do not publish a release.
+Release. `release.yml` does not run on pull requests, so pull requests do not
+publish a release.
 The workflow currently produces unsigned installers. Add the platform signing
 and notarization secrets before distributing them to end users.
 

@@ -52,4 +52,10 @@ test("Compatibility notes describe the context-loss ceiling that the frame store
   const page = read("docs/project-compatibility.md").replace(/\s+/g, " ");
   assert.doesNotMatch(page, /halves the ceiling/, "no claim that context loss halves the ceiling");
   assert.match(page, /lowers the ceiling to half of the retained usage/);
+  const jaPage = read("docs/ja/project-compatibility.md");
+  assert.doesNotMatch(jaPage, /上限を半減します/);
+  assert.match(jaPage, /保持使用量の半分に下げます/);
+  const readmeEn = read("README.md").replace(/\s+/g, " ");
+  assert.match(readmeEn, /ZOIDIUM_CM3_SNAPSHOT/);
+  assert.doesNotMatch(readmeEn, /Pull requests run verification/);
 });
