@@ -444,6 +444,15 @@ const GifSupport = (() => {
     }
   }
 
+  function dataInCurrentProject(data) {
+    const list = state.editor?.project?.assets?.list;
+    if (!list) return true;
+    for (const asset of Object.values(list)) {
+      if (asset?.data?.get?.(state.ImageAsset) === data) return true;
+    }
+    return false;
+  }
+
   function decodeGifBrowser() {
     const source = this;
     const data = this.data;
@@ -481,10 +490,12 @@ const GifSupport = (() => {
           record.frames = decoded.frames;
           record.cumulative = decoded.cumulative;
           record.total = decoded.total;
-          state.records.add(record);
-          state.epoch++;
           data.image = decoded.frames[0].canvas;
-          refreshWrappersForRecord(record);
+          if (dataInCurrentProject(data)) {
+            state.records.add(record);
+            state.epoch++;
+            refreshWrappersForRecord(record);
+          }
           resolve();
         },
         () => finishEmpty("Failed to load GIF: " + (asset.filename || asset.sha256 || "unknown"))
@@ -632,12 +643,16 @@ const GifSupport = (() => {
       signal.watch(invalidate); state.projectHooks.push([signal, invalidate]);
     }
     // Old projects still own their data, but no longer take part in rendering.
+    const data = new Set();
     if (project?.assets?.list) {
-      const data = new Set(Object.values(project.assets.list).map(asset => asset.data?.get(state.ImageAsset)));
-      for (const record of state.records) if (!data.has(record.data)) state.records.delete(record);
-      for (const wrapper of state.wrappers) if (!data.has(wrapper.data)) state.wrappers.delete(wrapper);
-      for (const item of data) if (item?.gif?.frames) state.records.add(item.gif);
+      for (const asset of Object.values(project.assets.list)) {
+        const item = asset?.data?.get?.(state.ImageAsset);
+        if (item) data.add(item);
+      }
     }
+    for (const record of state.records) if (!data.has(record.data)) state.records.delete(record);
+    for (const wrapper of state.wrappers) if (!data.has(wrapper.data)) state.wrappers.delete(wrapper);
+    for (const item of data) if (item?.gif?.frames) state.records.add(item.gif);
   }
 
   function seekLayerWrappers(layer, localFrame) {
@@ -713,21 +728,8 @@ const GifSupport = (() => {
 
   async function activate(context) {
     if (state.active) return;
-    const installation = { active: true };
-    state.installation = installation;
-    context.lifecycle.onDispose(() => {
-      if (state.installation === installation) deactivate();
-    });
-
     const host = (context.PZ || (typeof window !== "undefined" ? window.PZ : null) || {});
     const doc = context.document || (typeof document !== "undefined" ? document : null);
-    state.PZ = host;
-    state.editor = context.editor || context.window?.CM || null;
-    try {
-      host.__gifDocument = doc;
-    } catch (_error) {
-      // Non-extensible host; fall back to the global document at call time.
-    }
 
     const ImageAsset = host.asset && host.asset.image;
     if (!ImageAsset || !ImageAsset.prototype ||
@@ -746,6 +748,19 @@ const GifSupport = (() => {
     const hasRenderSequence = Boolean(
       compositor && compositor.prototype && typeof compositor.prototype.renderSequence === "function"
     );
+
+    const installation = { active: true };
+    state.installation = installation;
+    context.lifecycle.onDispose(() => {
+      if (state.installation === installation) deactivate();
+    });
+    state.PZ = host;
+    state.editor = context.editor || context.window?.CM || null;
+    try {
+      host.__gifDocument = doc;
+    } catch (_error) {
+      // Non-extensible host; fall back to the global document at call time.
+    }
 
     state.ImageAsset = ImageAsset;
     state.Clip = host.clip || null;
@@ -883,7 +898,7 @@ const GifSupport = (() => {
       Layer.prototype.update = patchedLayerUpdate;
       if (hasRenderSequence) compositor.prototype.renderSequence = patchedRenderSequence;
     } catch (error) {
-      restoreOriginals();
+      deactivate();
       throw error;
     }
     state.active = true;

@@ -456,9 +456,10 @@ test("lifecycle: project-time fallback and texture dispose cleanup", async () =>
 test("lifecycle: activation fails cleanly on an incompatible host", async () => {
   const { GifSupport } = loadGifSupport();
   const before = {};
+  const host = {};
   await assert.rejects(
     GifSupport.activate({
-      PZ: {},
+      PZ: host,
       window: {},
       document: { createElement: () => makeFakeCanvas() },
       lifecycle: { onDispose: () => {} },
@@ -466,6 +467,7 @@ test("lifecycle: activation fails cleanly on an incompatible host", async () => 
     /PZ\.asset\.image/
   );
   assert.deepEqual(before, {});
+  assert.equal(Object.hasOwn(host, "__gifDocument"), false, "a rejected activation leaves no host state");
   // The module is still usable afterwards.
   assert.equal(typeof GifSupport.decode, "function");
 });
@@ -535,4 +537,111 @@ test("last texture disposal prunes render work without discarding undo-retained 
     assert.equal(asset.data.image, frames[0].canvas, "old project no longer participates");
     assert.ok(restored);
   } finally { GifSupport.deactivate(); }
+});
+
+test("decoder: a single tiny frame keeps its exact pixel and timing", () => {
+  const { GifSupport } = loadGifSupport();
+  const gif = buildGif({
+    width: 1,
+    height: 1,
+    palette: [[10, 20, 30], [40, 50, 60]],
+    frames: [{ width: 1, height: 1, delay: 10, indices: [1] }],
+  });
+  const decoded = GifSupport.decode(gif, fakeFactory);
+  assert.ok(decoded);
+  assert.equal(decoded.frames.length, 1);
+  assert.deepEqual(pixelOf(decoded.frames[0].canvas, 0, 0), [40, 50, 60, 255]);
+  assertTimes(decoded.cumulative, [0.1]);
+  assert.equal(GifSupport.pickFrameIndex(decoded.cumulative, decoded.total, 2.5), 0);
+});
+
+test("lifecycle: invalid or truncated GIF bytes resolve without tearing down the texture", async () => {
+  const { GifSupport } = loadGifSupport({
+    fetch: async () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([71, 73, 70, 56, 57, 97]).buffer }),
+  });
+  const { PZ } = makeFakeHost();
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    await GifSupport.activate({
+      PZ,
+      window: {},
+      document: { createElement: () => makeFakeCanvas() },
+      lifecycle: { onDispose() {} },
+    });
+    const record = makeAssetRecord("broken.gif", "/broken.gif");
+    const wrapper = new PZ.asset.image(record);
+    wrapper.decodeBrowser();
+    await record.data.loading;
+    assert.equal(record.data.gif.frames, null);
+    assert.equal(record.data.image.width, 1);
+    assert.equal(record.data.image.height, 1);
+    const texture = wrapper.getTexture();
+    const layer = new PZ.layer();
+    layer.child = wrapper;
+    layer.tryGetParentOfType = () => null;
+    layer.update(0);
+    assert.equal(texture.image, record.data.image);
+    assert.ok(warnings.some(message => message.includes("Failed to decode GIF")));
+  } finally {
+    console.warn = originalWarn;
+    GifSupport.deactivate();
+  }
+});
+
+test("lifecycle: switching to no project stops driving old GIF decoded records", async () => {
+  const { GifSupport } = loadGifSupport({
+    fetch: async () => ({ ok: true, arrayBuffer: async () => gifArrayBuffer() }),
+  });
+  const { PZ } = makeFakeHost();
+  const editor = { project: { ui: { onChanged: signal() }, assets: { list: {} } } };
+  await GifSupport.activate({
+    PZ, editor, window: {}, document: { createElement: () => makeFakeCanvas() }, lifecycle: { onDispose() {} },
+  });
+  try {
+    const record = makeAssetRecord("anim.gif", "/anim.gif");
+    const wrapper = new PZ.asset.image(record);
+    wrapper.decodeBrowser();
+    await record.data.loading;
+    const frames = record.data.gif.frames;
+    const compositor = new PZ.compositor();
+    compositor._sequence = { properties: { rate: { get: () => 30 } } };
+    compositor.renderSequence(0);
+    assert.equal(record.data.image, frames[0].canvas);
+    editor.project = null;
+    compositor.renderSequence(6);
+    assert.equal(record.data.image, frames[0].canvas, "a detached project is no longer rendered by GIF support");
+  } finally {
+    GifSupport.deactivate();
+  }
+});
+
+test("lifecycle: a GIF decoded after project replacement does not rejoin rendering", async () => {
+  let finishFetch;
+  const pending = new Promise((resolve) => { finishFetch = resolve; });
+  const { GifSupport } = loadGifSupport({ fetch: () => pending });
+  const { PZ } = makeFakeHost();
+  const editor = { project: { ui: { onChanged: signal() }, assets: { list: {} } } };
+  await GifSupport.activate({
+    PZ, editor, window: {}, document: { createElement: () => makeFakeCanvas() }, lifecycle: { onDispose() {} },
+  });
+  try {
+    const record = makeAssetRecord("anim.gif", "/anim.gif");
+    editor.project.assets.list.anim = { data: new Map([[PZ.asset.image, record.data]]) };
+    const wrapper = new PZ.asset.image(record);
+    wrapper.decodeBrowser();
+    const compositor = new PZ.compositor();
+    compositor._sequence = { properties: { rate: { get: () => 30 } } };
+    editor.project = { ui: { onChanged: signal() }, assets: { list: {} } };
+    compositor.renderSequence(0);
+    finishFetch({ ok: true, arrayBuffer: async () => gifArrayBuffer() });
+    await record.data.loading;
+    const frames = record.data.gif.frames;
+    assert.equal(record.data.image, frames[0].canvas);
+    compositor.renderSequence(6);
+    assert.equal(record.data.image, frames[0].canvas, "the replaced project asset must not be driven by frame time");
+  } finally {
+    GifSupport.deactivate();
+  }
 });
