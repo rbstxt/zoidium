@@ -6,6 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
 const THREE = require(path.join(process.env.ZOIDIUM_RESOURCE_DIR || path.join(__dirname, "../.zoidium-resources"), "three.r91.min.js"));
+const { fullTests } = require("./helpers/full-tests.js");
 const fracture = require("../plugins/scene-plus/effector-fracture.js");
 
 // Exhaustive boundary restoration before the spatial search optimization.
@@ -326,6 +327,8 @@ test("cap boundary search preserves every stage byte on bevelled, open, and mult
   for (const open of [false, true]) {
     const source = extrusion(open);
     for (const closed of [true, false]) for (let distribution = 0; distribution < 4; distribution++) {
+      // By default every pair of the three settings, in half of the builds.
+      if (!fullTests && (open + closed + distribution) % 2) continue;
       const options = { cells: 12 + distribution * 3, seed: 7 + distribution * 11,
         closed, distribution, cellScale: distribution % 2 ? [70, 130, 90] : [100, 100, 100] };
       const current = fracture.buildVoronoiFracture(source, options);

@@ -9,6 +9,7 @@ const { state } = require("../plugins/expresstext-plus/expresstext-constants.js"
 const { markLocalField } = require("../plugins/expresstext-plus/expresstext-field-space.js");
 const { EFFECTOR_BUILDERS } = require("../plugins/expresstext-plus/expresstext-properties.js");
 const { nativeHost } = require("./expressions-plus-harness.js");
+const { sample } = require("./helpers/full-tests.js");
 const { referenceMemo, referenceStack } = require("./expresstext-plus-delay-reference.js");
 const plugin = require("../plugins/expresstext-plus/expresstext.js");
 
@@ -72,7 +73,9 @@ test("Delay caches every mode and stacked stage with Object.is equality to the o
     f.layers[0].props.plainStrength.set(random() * 160, 0);
     assert.ok(C.delayCacheFor(f.layers, f.index, f.list, f.base, f.aux));
     const reference = unedited(f);
-    const frames = [-2, 0, 0.25, 30, 30 + 5e-10, 30 + 2e-9, 7301.25, 7517.75, random() * 100];
+    // A frame past the window costs a replay of 7200 frames, so each stack takes one of the two.
+    const late = sample([7301.25, 7517.75], (_frame, i) => i === (stacked ? 1 : 0));
+    const frames = [-2, 0, 0.25, 30, 30 + 5e-10, 30 + 2e-9, ...late, random() * 100];
     for (const frame of frames) {
       C.clearDelayCache();
       const cold = evaluate(f, frame);

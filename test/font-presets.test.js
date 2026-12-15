@@ -126,6 +126,8 @@ function flattenCommandsToPolygons(commands, yNegated, scale) {
   }).filter(polygon => polygon.length > 2);
 }
 
+const grid = value => Math.round(value / 0.02);
+
 // Start of the smallest rotation of a cyclic sequence, in linear time.
 function leastRotation(values) {
   const n = values.length;
@@ -142,7 +144,7 @@ function leastRotation(values) {
 
 // One key for every start point and both directions of a contour.
 function polygonKey(polygon) {
-  const rounded = polygon.map(([x, y]) => `${Math.round(x / 0.02)},${Math.round(y / 0.02)}`);
+  const rounded = polygon.map(([x, y]) => `${grid(x)},${grid(y)}`);
   const keys = [rounded, rounded.slice().reverse()].map(points => {
     const start = leastRotation(points);
     return points.slice(start).concat(points.slice(0, start)).join("|");
@@ -152,6 +154,10 @@ function polygonKey(polygon) {
 
 function polygonsEqual(left, right) {
   if (left.length !== right.length) return false;
+  // Both sides list most contours in the same order from the same point.
+  const same = left.every((polygon, index) => polygon.length === right[index].length &&
+    polygon.every(([x, y], k) => grid(x) === grid(right[index][k][0]) && grid(y) === grid(right[index][k][1])));
+  if (same) return true;
   const leftKeys = left.map(polygonKey).sort(), rightKeys = right.map(polygonKey).sort();
   return leftKeys.every((key, index) => key === rightKeys[index]);
 }

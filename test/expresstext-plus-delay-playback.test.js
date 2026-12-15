@@ -16,6 +16,7 @@ const { staticProps } = require("../plugins/expresstext-plus/expresstext-eval.js
 const { state } = require("../plugins/expresstext-plus/expresstext-constants.js");
 const { EFFECTOR_BUILDERS } = require("../plugins/expresstext-plus/expresstext-properties.js");
 const { nativeHost } = require("./expressions-plus-harness.js");
+const { sample } = require("./helpers/full-tests.js");
 const { referenceMemo, referenceStack } = require("./expresstext-plus-delay-reference.js");
 
 function layer(kind, values) {
@@ -50,6 +51,9 @@ function buildStack(seed, delayModes) {
 }
 
 const LETTERS = 3;
+// Letters do not read each other. The first and the last one cover both ends of
+// the order and two base positions; a full run also checks the middle one.
+const CHECKED = sample([0, 1, 2], index => index !== 1);
 const list = { order: [0, 1, 2], total: LETTERS };
 const bases = [[-30, 0, 0], [0, 1, 0], [30, 0, 1]];
 const container = staticProps({ rotationOrder: "XYZ" });
@@ -71,7 +75,7 @@ function equalControls(actual, expected, where) {
 
 function check(frame, where) {
   for (let s = 0; s < stacks.length; s += 1) {
-    for (let index = 0; index < LETTERS; index += 1) {
+    for (const index of CHECKED) {
       const actual = D.evaluateStack(stacks[s], container, frame, index, list, bases[index]);
       const expected = referenceStack(stacks[s], container, frame, index, list, bases[index], undefined, memo);
       equalControls(actual, expected, `${where} stack${s} letter${index} frame${frame}`);

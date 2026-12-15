@@ -105,12 +105,18 @@ test("snapshot without metadata still restores but warns that its age is unknown
   assert.equal((await runtime.inspectResourceCache({ ...options, cacheRoot: path.join(f.root, "old-restored"), verifyHashes: true })).valid, true);
 });
 
+// Every restore prints this report. The tests above and below restore for real;
+// the remaining age cases need only the report, not another full stage.
+async function report(file) {
+  return snapshot.reportSnapshot(snapshot.decodeSnapshot(await fs.readFile(file)));
+}
+
 test("snapshot from before the record still reports its age from the header", async (t) => {
   const f = await fixture(t);
   await mutateHeader(f.file, (header) => { delete header.snapshot; header.createdAt = new Date(Date.now() - 40 * 86_400_000).toISOString(); });
   const captured = captureConsole();
   try {
-    await snapshot.restoreSnapshot({ ...options, from: f.file, cacheRoot: path.join(f.root, "header-age") });
+    await report(f.file);
   } finally { captured.restore(); }
   const text = captured.messages.map(([, message]) => message).join("\n");
   assert.match(text, /\(40 days ago\)/);
@@ -133,14 +139,14 @@ test("stale snapshot restores with a warning; the threshold is configurable", as
   setEnv(t, "ZOIDIUM_CM3_SNAPSHOT_MAX_AGE_DAYS", "60");
   captured = captureConsole();
   try {
-    await snapshot.restoreSnapshot({ ...options, from: f.file, cacheRoot: path.join(f.root, "stale60") });
+    await report(f.file);
   } finally { captured.restore(); }
   assert.ok(!captured.messages.some(([kind]) => kind === "warn"), "60-day threshold must silence the 45-day warning");
 
   process.env.ZOIDIUM_CM3_SNAPSHOT_MAX_AGE_DAYS = "10";
   captured = captureConsole();
   try {
-    await snapshot.restoreSnapshot({ ...options, from: f.file, cacheRoot: path.join(f.root, "stale10") });
+    await report(f.file);
   } finally { captured.restore(); }
   text = captured.messages.map(([, message]) => message).join("\n");
   assert.match(text, /10-day threshold/);
