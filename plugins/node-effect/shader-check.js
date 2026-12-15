@@ -5,6 +5,8 @@ function createShaderCheck(document) {
  let gl=null;
  return {
   check(source) {
+   // A lost context fails every compile, so a fresh one is made after a GPU reset.
+   if(gl?.isContextLost?.())gl=null;
    gl ||= document.createElement("canvas").getContext("webgl");
    if(!gl)throw new Error("WebGL shader validation is unavailable.");
    const vertex=gl.createShader(gl.VERTEX_SHADER),fragment=gl.createShader(gl.FRAGMENT_SHADER),program=gl.createProgram();

@@ -81,6 +81,22 @@ test("shader validation links before accepting code and disposes failed shaders"
   assert.equal(events.filter(e=>e==="shader disposed").length,2);assert.ok(events.includes("program disposed"));check.dispose();assert.ok(events.includes("context disposed"));
  }
 });
+test("shader validation recovers after the GPU context is lost",()=>{
+ const {createShaderCheck}=require("../plugins/node-effect/shader-check.js");
+ const contexts=[];
+ const make=()=>{
+  // A lost WebGL context returns null objects and reports every status as false.
+  const gl={lost:false,VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,isContextLost(){return this.lost;},
+   createShader(type){return this.lost?null:{type};},createProgram(){return this.lost?null:{};},shaderSource(){},compileShader(){},attachShader(){},linkProgram(){},
+   getShaderParameter(){return this.lost?null:true;},getShaderInfoLog(){return this.lost?null:"";},getProgramParameter(){return this.lost?null:true;},getProgramInfoLog(){return "";},
+   deleteShader(){},deleteProgram(){},getExtension:()=>null};
+  contexts.push(gl);return gl;
+ };
+ const check=createShaderCheck({createElement:()=>({getContext:make})});
+ check.check("source");contexts[0].lost=true;
+ check.check("source");
+ assert.equal(contexts.length,2);
+});
 test("sampling tap counts and total shader work are bounded",()=>{
  for(let mode=0;mode<4;mode++)assert.equal(compile(graph("blur",{mode,taps:32})).samples,mode<2?25:32);
  assert.throws(()=>compile(graph("blur",{taps:33})),/Samples/);assert.throws(()=>compile(graph("blur",{taps:1.5})),/Samples/);
