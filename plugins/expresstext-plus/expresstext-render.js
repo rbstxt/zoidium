@@ -5,7 +5,7 @@
 const { MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, REPEATER_MAX_COPIES, LETTERS_SCOPE_PER_TEXT, state } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue } = require("./expresstext-select.js");
 const { hashLattice } = require("./expresstext-random.js");
-const { applyFieldWeight, letterContext, mayUseSharedField, readProp, readVector } = require("./expresstext-eval.js");
+const { applyFieldWeight, letterContext, mayUseSharedField, readProp, readVector, withLetterReads } = require("./expresstext-eval.js");
 const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.js");
 const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
@@ -852,7 +852,7 @@ function syncExpressRendering(textObject, frame) {
     // Transform-only stacks render through the Text+ glyphs; geometry stacks
     // keep the standalone renderer, which supplies the extra meshes.
     if (!plan.producesGeometry && state.PZ?.object3d?.text?.zoidiumTextPlusRendering?.owns(textObject)) return;
-    updateExpressRendering(textObject, getSplitState(textObject), layers, frame);
+    withLetterReads(frame, () => updateExpressRendering(textObject, getSplitState(textObject), layers, frame));
   } catch (error) {
     try {
       restoreExpressRendering(textObject);

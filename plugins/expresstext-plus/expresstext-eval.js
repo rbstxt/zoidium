@@ -10,8 +10,48 @@ const { delayRank } = require("./expresstext-random.js");
 
 /* ------------------------------------------------------- per-letter evaluation */
 
+// Every letter of a text reads the same rows at the output frame. One
+// synchronous text update keeps those values here; reads at any other frame
+// (staggered letters, Delay history) always go to the row.
+let letterReads = null;
+
+function withLetterReads(frame, update) {
+  const previous = letterReads;
+  letterReads = { frame, readers: new Map() };
+  try { return update(); }
+  finally { letterReads = previous; }
+}
+
+// Expressions and replaced getters may count their calls, so they always run.
+function repeatableRow(property) {
+  const P = state.PZ?.property;
+  if (!P || Object.hasOwn(property, "get") || Object.hasOwn(property, "getClosestKeyframeIndex") || property.expression) return false;
+  const proto = Object.getPrototypeOf(property);
+  if (proto === P.dynamic?.group?.prototype) return Array.from(property.objects).every(repeatableRow);
+  return proto === P.dynamic?.keyframes?.prototype || proto === P.static?.prototype;
+}
+
 function readProp(props, key, frame, fallback) {
   if (!props) return fallback;
+  if (!letterReads || frame !== letterReads.frame) return readRow(props, key, frame, fallback);
+  let rows = letterReads.readers.get(props);
+  if (!rows) letterReads.readers.set(props, rows = new Map());
+  let known = rows.get(key);
+  if (known === undefined) {
+    const property = typeof props.get === "function" ? props.get(key) : props[key];
+    known = { repeatable: typeof property?.get === "function" && repeatableRow(property), value: undefined };
+    if (known.repeatable) {
+      const value = readRow(props, key, frame, undefined);
+      // A vector row returns its own working array, which its next read overwrites.
+      known.value = Array.isArray(value) ? value.slice() : value;
+    }
+    rows.set(key, known);
+  }
+  if (!known.repeatable) return readRow(props, key, frame, fallback);
+  return known.value === undefined ? fallback : known.value;
+}
+
+function readRow(props, key, frame, fallback) {
   const property = typeof props.get === "function" ? props.get(key) : props[key];
   if (property && typeof property.get === "function") {
     // Fresh rows can carry empty keyframe tracks until the host edit flow
@@ -146,4 +186,4 @@ function mulScale(target, vector, amount) {
 }
 
 
-module.exports = { addScaled, applyFieldWeight, blankControls, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps };
+module.exports = { addScaled, applyFieldWeight, blankControls, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps, withLetterReads };
