@@ -270,6 +270,10 @@ function createMaskGpu(THREE) {
       entries: new Map(),
     };
     states.set(renderer, state);
+    // A restored context has empty targets, so draw each coverage again.
+    const canvas = renderer.domElement, restored = () => disposeRenderer(renderer);
+    canvas?.addEventListener?.("webglcontextrestored", restored);
+    state.unwatchContext = () => canvas?.removeEventListener?.("webglcontextrestored", restored);
     return state;
   }
 
@@ -491,6 +495,7 @@ function createMaskGpu(THREE) {
   function disposeRenderer(renderer) {
     const state = states.get(renderer);
     if (!state) return;
+    state.unwatchContext();
     if (state.targets) for (const key of Object.keys(state.targets)) state.targets[key].dispose();
     for (const entry of state.entries.values()) {
       try {

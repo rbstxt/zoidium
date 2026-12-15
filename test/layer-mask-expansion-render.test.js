@@ -127,6 +127,26 @@ test("zero expansion on the GPU takes the old triangulated path", () => {
   gpu.disposeRenderer(host.renderer);
 });
 
+test("a restored graphics context draws the coverage again", () => {
+  const host = fakeHost(), gpu = createMaskGpu(host.THREE), listeners = new Map();
+  host.renderer.domElement = {
+    addEventListener: (type, run) => listeners.set(type, run),
+    removeEventListener: (type, run) => { if (listeners.get(type) === run) listeners.delete(type); },
+  };
+  const scaled = scaleEvaluated([mask(rect(4, 4, 12, 12))], 1), signature = signatureOf(scaled, 16, 16);
+  const draw = () => gpu.coverageTexture(host.renderer, scaled, 16, 16, signature);
+  const first = draw(), drawn = host.draws.length, { target } = host.draws.at(-1);
+  listeners.get("webglcontextrestored")();
+  assert.equal(target.disposals, 1);
+  assert.equal(gpu.hasCoverage(host.renderer, signature, first), false);
+  const second = draw();
+  assert.notEqual(second, first);
+  assert.equal(host.draws.length, drawn * 2);
+  assert.equal(gpu.hasCoverage(host.renderer, signature, second), true);
+  gpu.disposeRenderer(host.renderer);
+  assert.equal(listeners.size, 0);
+});
+
 test("positive expansion grows coverage, negative shrinks it", () => {
   const width = 32, height = 32;
   const base = rasterizeCoverage([mask(rect(10, 10, 20, 20))], width, height).data;
