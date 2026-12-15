@@ -7,7 +7,7 @@
   const T = commonJS ? require("./community-temporal-pass") : root.ZoidiumCommunityTemporalPass;
   const instances = new Set();
   const projectsWithCommunityData = new WeakSet();
-  const cleanExports = new WeakSet();
+  const cleanExports = new WeakMap();
   const EXPORT_ERROR = "Community effect export is unavailable in the developer preview. Remove community effects before exporting video or images.";
   const isCommunity = type => typeof type === "string" && type.startsWith("community-");
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -50,16 +50,17 @@
   function assertExport(project, exporter) {
     // Every export frame calls this several times. Every community effect,
     // including an unavailable placeholder, registers in instances when it is
-    // created, so while none exist one clean full scan per exporter is enough
-    // and later calls skip the project serialization.
-    if (!instances.size && !projectsWithCommunityData.has(project) && cleanExports.has(exporter)) return;
+    // created, so while none exist one clean full scan per exporter and
+    // project is enough and later calls skip the project serialization.
+    const clean = exporter && typeof exporter === "object" && cleanExports.has(exporter) && cleanExports.get(exporter) === project;
+    if (!instances.size && !projectsWithCommunityData.has(project) && clean) return;
     // Inspection grants no execution authority. Do not impose package byte
     // limits on the rest of a first-party project's serialized data.
     if (project && contains(JSON.parse(JSON.stringify(project)))) {
       if (root.ZoidiumCommunityExport) return root.ZoidiumCommunityExport.check(project, exporter);
       throw new Error(EXPORT_ERROR);
     }
-    if (exporter && typeof exporter === "object" && !exporter.__zoidiumCommunityBypass) cleanExports.add(exporter);
+    if (exporter && typeof exporter === "object" && !exporter.__zoidiumCommunityBypass) cleanExports.set(exporter, project);
     // An export must also fail if its community records were removed mid-run.
     if (exporter?.__zoidiumCommunityBypass) root.ZoidiumCommunityExport?.check(project, exporter);
   }

@@ -287,6 +287,16 @@ test("export refuses opaque community data before any effect instance exists", (
   project.load({ firstParty: true });
   assert.equal(exporter.getVideoFrame(), 1);
 });
+test("a clean export scan is not reused for a replaced community project", () => {
+  const h = host(); globalThis.PZ = h.PZ; H.instances.clear();
+  const exporter = new h.PZ.export();
+  const first = { toJSON: () => ({ firstParty: true }) };
+  exporter.sequence = { parentProject: first };
+  assert.doesNotThrow(() => H.assertExport(first, exporter));
+  const replaced = { toJSON: () => ({ effects: [{ type: declaration.id }] }) };
+  exporter.sequence.parentProject = replaced;
+  assert.throws(() => H.assertExport(replaced, exporter), /Community effect export is unavailable/);
+});
 test("preview flag off preserves first-party calls and serialization", async () => {
   const h = await setup(); h.controller.dispose(); h.effect.unload(); preview = false;
   let creations = 0;
