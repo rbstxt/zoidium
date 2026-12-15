@@ -57,6 +57,8 @@
       // Preview prefetch and clip deletion also release render state. Program
       // variants are reusable across those, so only a new project clears them.
       this.__zoidiumProjectChanged = () => {
+        // Each project gets the whole waiting time for its own files.
+        this.__zoidiumDeferredSince = null;
         this.__zoidiumRetryRender?.();
         this.__zoidiumShaderPrograms?.clear();
         this.__zoidiumReleaseRenderState();
@@ -97,6 +99,7 @@
         // Upstream schedules the next frame before drawing. A plugin error
         // must not turn into an exception and CPU work on every frame.
         this.__zoidiumRenderFailed = true;
+        this.__zoidiumDeferredSince = null;
         this.enabled = false;
         if (this.animFrameReq != null) cancelAnimationFrame(this.animFrameReq);
         this.animFrameReq = null;

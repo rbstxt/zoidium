@@ -202,6 +202,13 @@ test("a render error while the project loads is drawn again instead of stopping 
   assert.equal(stuck.enabled, false);
   assert.equal(errors.length, 2);
   assert.deepEqual(cancelled, [7, 7]);
+
+  // The next project gets the whole waiting time again.
+  now = 90000;
+  stuck.enabled = true;
+  stuck.render();
+  assert.equal(stuck.enabled, true);
+  assert.equal(stuck.__zoidiumRenderDeferred, true);
 });
 
 test("a stopped preview draws again after an edit that removes the cause", () => {
