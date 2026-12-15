@@ -311,6 +311,67 @@ test("a successful import returns the native entry unchanged", async () => {
   assert.equal(await pending, native);
 });
 
+// CM3's image import: the probe has no error handler, and a file whose type is
+// not video, audio or image gives no entry at all.
+function activatedImport() {
+  const api = loadModule(), cleanups = [], notices = [], images = [];
+  const assetList = function () {};
+  assetList.prototype.createFromFile = async (_type, file) => ({ key: "hash:" + file.name, filename: file.name, url: "blob:" + file.name });
+  const prototype = {
+    loadVideo() {},
+    loadImage(asset) { return new Promise(resolve => { this.decoded = () => resolve({ name: asset.filename }); }); },
+    async importImage(file) {
+      const asset = await new assetList().createFromFile(1, file);
+      const clip = await this.loadImage(asset);
+      return clip ? { data: [clip], assets: [asset.key] } : null;
+    },
+    async importFile(file) { return file.type.startsWith("image") ? this.importImage(file) : undefined; },
+  };
+  const native = { ...prototype };
+  const host = { document: {}, setTimeout: () => 0, clearTimeout() {},
+    Image: class { constructor() { images.push(this); } },
+    ZoidiumUI: { notify: detail => notices.push(detail.message) },
+    ZoidiumAssetRegistryParts: { typedMediaFile: file => (/\.png$/.test(file.name) && !file.type ? { ...file, type: "image/png" } : file) } };
+  const PZ = { ui: { media: { prototype } }, assetList, asset: { type: { AV: 2, IMAGE: 1 } } };
+  api.activate({ PZ, window: host, lifecycle: { onDispose(fn) { cleanups.push(fn); } } });
+  const panel = Object.create(prototype);
+  return { panel, prototype, native, notices, images, dispose: () => cleanups.forEach(fn => fn()) };
+}
+
+test("an image that cannot be decoded settles as an entry named after the file", async () => {
+  const f = activatedImport();
+  const pending = f.panel.importFile({ name: "Photo.heic", type: "image/heic" });
+  await new Promise(setImmediate);
+  assert.equal(f.images[0]?.src, "blob:Photo.heic");
+  f.images[0].onerror();
+  const entry = await pending;
+  assert.equal(entry.properties.name, "Photo.heic");
+  assert.deepEqual([Array.from(entry.data), Array.from(entry.assets)], [[], ["hash:Photo.heic"]]);
+  assert.equal(f.notices.length, 1);
+  assert.match(f.notices[0], /cannot decode "Photo\.heic"/);
+});
+
+test("the Import button reads a typeless image by its extension", async () => {
+  const f = activatedImport();
+  const pending = f.panel.importFile({ name: "Still.png", type: "" });
+  await new Promise(setImmediate);
+  f.panel.decoded();
+  assert.deepEqual((await pending).data, [{ name: "Still.png" }]);
+  assert.deepEqual(f.notices, []);
+});
+
+test("the Import button names an unsupported file instead of staying on Loading", async () => {
+  const f = activatedImport();
+  const entry = await f.panel.importFile({ name: "notes.txt", type: "text/plain" });
+  assert.equal(entry.properties.name, "notes.txt");
+  assert.deepEqual([Array.from(entry.data), Array.from(entry.assets)], [[], []]);
+  assert.match(f.notices[0], /"notes\.txt" is not a video, audio, image or \.pz file/);
+  f.dispose();
+  assert.equal(f.prototype.importFile, f.native.importFile);
+  assert.equal(f.prototype.importImage, f.native.importImage);
+  assert.equal(f.prototype.loadImage, f.native.loadImage);
+});
+
 test("a video chosen in a property is probed, so a failure is reported", async () => {
   const { assetList, probes } = activatedMedia();
   await assetList.createFromFile(2, { name: "Shockwave.mov", type: "video/quicktime" });

@@ -30,6 +30,11 @@
 // The native probe also reports success for a video-only file, because an
 // audio element accepts the container and stays silent. It now reads the
 // container first and creates no audio clip for a file with no audio track.
+// The native image probe has no error handler either. An image that the browser
+// cannot decode, such as HEIC or TIFF, kept the tile on "Loading...", and a
+// dropped one blocked every later drop. The Import button also passed files
+// with an empty or unsupported type on as nothing, which threw. Both now warn
+// and settle as the same empty entry.
 const DEFAULT_PROBE_TIMEOUT_MS = 15000;
 
 // A file recorded by MediaRecorder (browser screen and camera recorders save
@@ -65,6 +70,21 @@ function buildDecodeWarning(filename) {
     message: "This browser cannot decode \"" + filename +
       "\" (for example ProRes or HEVC .mov). Convert it to WebM (VP9, keeps transparency)" +
       " or MP4 (H.264) and import it again.",
+  };
+}
+
+function buildImageWarning(filename) {
+  return {
+    title: "Image cannot be decoded",
+    message: "This browser cannot decode \"" + filename + "\" (for example HEIC or TIFF)." +
+      " Convert it to PNG or JPEG and import it again.",
+  };
+}
+
+function buildFileWarning(filename) {
+  return {
+    title: "File cannot be imported",
+    message: "\"" + filename + "\" is not a video, audio, image or .pz file.",
   };
 }
 
@@ -133,6 +153,32 @@ function createLoadAudio(document, probeAudioTrack) {
         }
         return undefined;
       }, () => probe());
+  };
+}
+
+// Keeps the native image import and settles it when the image fails.
+function createLoadImage(createImage, original, onFailure) {
+  return function loadImageWithError(asset) {
+    const image = createImage();
+    const failed = new Promise((resolve) => {
+      image.onerror = function onImageError() {
+        onFailure(asset);
+        resolve(undefined);
+      };
+    });
+    image.src = asset.url;
+    return Promise.race([original.apply(this, arguments), failed]);
+  };
+}
+
+// The native import returns nothing for a file it does not support.
+function createImportFile(typed, original, onUnsupported) {
+  return async function importFileWithFailedEntry(input) {
+    const file = typed(input);
+    const entry = await original.call(this, file);
+    if (entry) return entry;
+    onUnsupported(file);
+    return buildFailedImportEntry(file);
   };
 }
 
@@ -296,6 +342,8 @@ module.exports = {
   buildDecodeWarning,
   buildFailedImportEntry,
   createLoadAudio,
+  createLoadImage,
+  createImportFile,
   isAudioAsset,
   createLoadVideoWithDecodeHint,
   activate(context) {
@@ -340,14 +388,29 @@ module.exports = {
       return entry || buildFailedImportEntry(file, probedAssets.get(file));
     };
     if (typeof originalImportAV === "function") prototype.importAV = importAV;
+    const notify = detail => { try { host.ZoidiumUI?.notify?.(detail); } catch (_error) { /* Reporting must not interrupt the import. */ } };
+    const originalLoadImage = prototype.loadImage;
+    const loadImage = createLoadImage(() => new host.Image(), originalLoadImage,
+      asset => notify(buildImageWarning(displayName(asset))));
+    if (typeof originalLoadImage === "function") prototype.loadImage = loadImage;
+    const originalImportImage = prototype.importImage;
+    const importImage = async function importImageWithFailedEntry(file) {
+      const entry = await originalImportImage.apply(this, arguments);
+      return entry || buildFailedImportEntry(file, probedAssets.get(file));
+    };
+    if (typeof originalImportImage === "function") prototype.importImage = importImage;
+    const originalImportFile = prototype.importFile;
+    const importFile = createImportFile(file => host.ZoidiumAssetRegistryParts?.typedMediaFile?.(file) || file,
+      originalImportFile, file => notify(buildFileWarning(file.name)));
+    if (typeof originalImportFile === "function") prototype.importFile = importFile;
     const assetList = context.PZ.assetList && context.PZ.assetList.prototype;
     const originalCreate = assetList && assetList.createFromFile;
     const createFromFile = async function createFromFileWithProbe(type, file) {
       const asset = await originalCreate.apply(this, arguments);
+      // The list returns its existing asset for identical bytes, and that
+      // asset keeps the file from the first import, so key by this file.
+      if (file && asset) probedAssets.set(file, asset);
       if (type === context.PZ.asset.type.AV && file && asset) {
-        // The list returns its existing asset for identical bytes, and that
-        // asset keeps the file from the first import, so key by this file.
-        probedAssets.set(file, asset);
         installed.forgetWarning(asset);
         if (/^video\//.test(file.type || "") && !importingFiles.has(file)) installed.loadVideoWithDecodeHint(asset);
       }
@@ -359,6 +422,9 @@ module.exports = {
       if (prototype.loadVideo === replacement) prototype.loadVideo = original;
       if (prototype.loadAudio === loadAudio) prototype.loadAudio = originalLoadAudio;
       if (prototype.importAV === importAV) prototype.importAV = originalImportAV;
+      if (prototype.loadImage === loadImage) prototype.loadImage = originalLoadImage;
+      if (prototype.importImage === importImage) prototype.importImage = originalImportImage;
+      if (prototype.importFile === importFile) prototype.importFile = originalImportFile;
       if (assetList && assetList.createFromFile === createFromFile) assetList.createFromFile = originalCreate;
       if (host.ZoidiumVideoDecodeStatus === statusApi) {
         if (previousStatus) host.ZoidiumVideoDecodeStatus = previousStatus;
