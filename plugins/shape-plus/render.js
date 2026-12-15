@@ -379,6 +379,10 @@ function createRenderer(THREE, sampleScale = "auto") {
     }
   }
   function dispose() { releaseTree(); for (const resource of allocations) resource.dispose(); allocations.clear(); warmMaterials.clear(); }
-  return { render, setCommands, dispose, stats, get scene() { return root?.scene; }, camera: shapeCamera };
+  // A replaced project is not unloaded. Its GPU memory is released through this
+  // owner; the next draw uploads everything again if the project returns.
+  function releaseGpu() { releaseIntermediates(); releaseResolved(); for (const resource of allocations) resource.dispose(); }
+  const gpuOwner = { isZoidiumGpuOwner: true, dispose: releaseGpu };
+  return { render, setCommands, dispose, gpuOwner, stats, get scene() { return root?.scene; }, camera: shapeCamera };
 }
 module.exports = { createRenderer };

@@ -388,3 +388,14 @@ test("a project counts as loading until every pending object has settled", async
   await h.tick();
   assert.equal(h.api.isLoading(project), false, "a failed load is settled too");
 });
+
+test("retirement releases resources that an object publishes through a GPU owner", async () => {
+  const h = setup(), owner = { isZoidiumGpuOwner: true, disposed: 0, dispose() { this.disposed++; } };
+  const old = h.project({ engine: { gpuOwner: owner, render() {} } });
+  h.open(old);
+  await h.tick();
+  assert.equal(owner.disposed, 0);
+  h.open(h.project());
+  await h.tick();
+  assert.equal(owner.disposed, 1);
+});

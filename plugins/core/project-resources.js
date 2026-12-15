@@ -33,6 +33,8 @@
         targetTextures.add(value.texture);
         return;
       }
+      // A plugin that keeps its resources in a closure publishes one owner for them.
+      if (value.isZoidiumGpuOwner) { resources.add(value); return; }
       if (value.isTexture || value.isGeometry === true || value.isBufferGeometry) { resources.add(value); return; }
       if (value.isMaterial) resources.add(value);
       for (const key of Object.keys(value)) {

@@ -64,6 +64,24 @@ test("baked transform puts content at L and keeps isolation planes screen-aligne
   engine.dispose();
 });
 
+test("the GPU owner frees every resource and the next draw rebuilds the raster", () => {
+  const h = host(), engine = createRenderer(h.THREE);
+  engine.setCommands([paint], [640, 360]);
+  engine.render(h.renderer, destination);
+  engine.render(h.renderer, destination);
+  const before = h.draws.length, renders = engine.stats.treeRenders;
+  const owned = h.resources.filter(resource => resource.disposals === 0 && !(resource instanceof h.THREE.WebGLRenderTarget));
+  const raster = h.draws.map(draw => draw.target).filter(target => target.disposals !== undefined).at(-1);
+  engine.gpuOwner.dispose();
+  assert.equal(engine.gpuOwner.isZoidiumGpuOwner, true);
+  assert.ok(owned.length > 0 && owned.every(resource => resource.disposals === 1));
+  assert.ok(raster.disposals > 0, "the resolved raster is freed");
+  engine.render(h.renderer, destination);
+  assert.equal(engine.stats.treeRenders, renders + 1, "a freed raster is drawn again, not reused");
+  assert.ok(h.draws.length > before);
+  engine.dispose();
+});
+
 test("unchanged content, size and transform copy the resolved raster", () => {
   const h = host(), engine = createRenderer(h.THREE);
   engine.setCommands([{ kind: "isolation", id: "iso", opacity: 1, commands: [paint] }], [640, 360]);
