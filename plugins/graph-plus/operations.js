@@ -238,23 +238,23 @@ PZ.ui.graph.prototype.pasteAtPlayhead = function () {
       if (!entry || typeof entry !== "object" || entry.baseType !== "propertyList") return;
       var source = entry.data;
       if (!source || typeof source !== "object" || Array.isArray(source)) return;
-      var data = {};
+      var packageData = {};
       var minFrame = Infinity;
       var keys = Object.keys(source);
       for (var s = 0; s < keys.length; s++) {
         var raw = source[keys[s]];
         if (!Array.isArray(raw)) return;
-        var list = [];
+        var parsedList = [];
         for (var k = 0; k < raw.length; k++) {
           var key = raw[k];
           if (!key || typeof key !== "object" || !Number.isFinite(key.frame)) return;
-          list.push(key);
+          parsedList.push(key);
         }
-        if (!list.length) continue;
-        data[keys[s]] = list;
-        minFrame = Math.min(minFrame, list[0].frame);
+        if (!parsedList.length) continue;
+        packageData[keys[s]] = parsedList;
+        minFrame = Math.min(minFrame, parsedList[0].frame);
       }
-      packages.push({ data: data, minFrame: minFrame });
+      packages.push({ data: packageData, minFrame: minFrame });
     }
     if (!packages.length) return;
     var cf = currentFrame(self.editor);
