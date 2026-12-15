@@ -47,7 +47,11 @@
   // Resizes the target in place when its size differs. Returns true when the
   // target was resized. Mirrors the Echo ensureTargets path in
   // plugins/native-fx/effects/echo.js.
+  // A size that is not a finite, non-negative number (a NaN resolution) is
+  // ignored: NaN never equals the stored size, so it would resize, and drop
+  // the target's GPU storage, on every frame.
   function ensureSize(target, width, height) {
+    if (!(width >= 0 && height >= 0 && Number.isFinite(width) && Number.isFinite(height))) return false;
     if (!target || sameSize(target, width, height)) return false;
     target.setSize(width, height);
     return true;
