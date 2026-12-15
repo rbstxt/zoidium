@@ -179,7 +179,8 @@ test("a fast later failure is handled while an earlier script is pending", async
     const result = await startLayout("clipmaker", [], { preInitScripts: ["./slow.js", "./failing-later.js", "./last.js"] }, (element) => {
       if (element.src && element.src.includes("last.js")) appendedLater = true;
       if (element.src && element.src.includes("slow.js")) {
-        setTimeout(() => { assert.equal(appendedLater, true); element.onload(); }, 20);
+        // Let the later scripts append and fail first, then complete this one.
+        queueMicrotask(() => { assert.equal(appendedLater, true); element.onload(); });
         return true;
       }
       return false;

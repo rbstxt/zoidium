@@ -183,19 +183,21 @@ test("preview applies a completed stale frame and drops superseded pending frame
     m.unload();
   } finally { for (const fn of h.dispose.reverse()) fn(); }
 });
-test("preview uses 128 then refines when idle and stops refinement on unload", async () => {
+test("preview uses 128 then refines when idle and stops refinement on unload", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = harness(), bakes = controlledBakes(h); NodeMaterial.activate(h.context);
   try {
     const m = await animatedMaterial(h, 2);
     assert.equal(bakes.jobs[0].job.size, 128); bakes.finish(); await flushBakes();
     const texture = m.pzGraphTextures.color;
-    await new Promise(resolve => setTimeout(resolve, 220)); await flushBakes();
+    t.mock.timers.tick(180); await flushBakes();
     assert.equal(bakes.jobs[0].job.size, 512); bakes.finish(); await flushBakes();
     assert.equal(m.pzGraphTextures.color, texture, "refinement reuses the texture");
     assert.equal(texture.image.width, 512);
     m.update(1); await flushBakes(); m.unload();
     const count = bakes.jobs.length;
-    await new Promise(resolve => setTimeout(resolve, 220)); assert.equal(bakes.jobs.length, count);
+    t.mock.timers.tick(180); await flushBakes();
+    assert.equal(bakes.jobs.length, count);
   } finally { for (const fn of h.dispose.reverse()) fn(); }
 });
 test("export waits for exact full-resolution pixels and ignores preview updates while preparing", async () => {
@@ -223,15 +225,16 @@ test("static graph playback does not enqueue a new bake for every frame", async 
   } finally { for (const fn of h.dispose.reverse()) fn(); }
 });
 
-test("a slow playing viewport cannot trigger full-resolution idle refinement", async () => {
+test("a slow playing viewport cannot trigger full-resolution idle refinement", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = harness(), bakes = controlledBakes(h); h.context.window.CM = { playback: { speed: 1 } };
   NodeMaterial.activate(h.context);
   try {
     const m = await animatedMaterial(h, 2); bakes.finish(); await flushBakes();
-    await new Promise(resolve => setTimeout(resolve, 220)); await flushBakes();
+    t.mock.timers.tick(180); await flushBakes();
     assert.equal(bakes.jobs.length, 0, "playback remains at preview size even without a new frame");
     h.context.window.CM.playback.speed = 0;
-    await new Promise(resolve => setTimeout(resolve, 260)); await flushBakes();
+    t.mock.timers.tick(250); await flushBakes();
     assert.equal(bakes.jobs[0].job.size, 512); m.unload();
   } finally { for (const fn of h.dispose.reverse()) fn(); }
 });

@@ -277,8 +277,8 @@ async function buildBookmarklet() {
     navigator: {}, opener: null,
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../about/rescue/rescue-page.js"), "utf8"), { window });
-  for (let index = 0; index < 20 && elements.get("rescue-bookmarklet").href === "#"; index += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+  for (let turn = 0; turn < 100 && elements.get("rescue-bookmarklet").href === "#"; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
   }
   return { href: elements.get("rescue-bookmarklet").href, elements, served };
 }

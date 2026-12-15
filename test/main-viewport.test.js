@@ -58,13 +58,10 @@ test("viewport construction is tracked and aliased onto editors at ready", () =>
     assert.equal(clipmaker.mainViewport, undefined);
     assert.ok(listeners["zoidium:ready"], "ready listener registered");
     listeners["zoidium:ready"]();
-    // Wait out the alias retry tick.
-    return new Promise((resolve) => setTimeout(resolve, 50)).then(() => {
-      assert.equal(clipmaker.mainViewport, first);
-      assert.equal(videoeditor.mainViewport, second);
-      assert.ok(defined.mainViewport, "namespace api published");
-      assert.equal(defined.mainViewport.for(clipmaker), first);
-    });
+    assert.equal(clipmaker.mainViewport, first);
+    assert.equal(videoeditor.mainViewport, second);
+    assert.ok(defined.mainViewport, "namespace api published");
+    assert.equal(defined.mainViewport.for(clipmaker), first);
   } finally {
     for (const k of ["PZ", "window", "CM", "VE"]) {
       if (keep[k] === undefined) delete g[k];

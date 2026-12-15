@@ -4,6 +4,14 @@ const assert = require("node:assert/strict");
 
 const { host } = require("./helpers/temporal-sampler-host.cjs");
 
+async function waitUntil(predicate, label) {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > 5000) throw new Error("Timed out waiting for " + label);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+
 for (const adjustment of [false, true]) {
   test(`sampler captures ${adjustment ? "lower composite" : "ordinary content"} at the requested clip-local time with only the prefix`, async () => {
     const h = host(adjustment);
@@ -59,7 +67,8 @@ test("preview skips a stale completion and chains to the current playhead", asyn
   const h = host(false);
   h.viewport._render();
   h.viewport.editor.playback.currentFrame = 31;
-  await new Promise(resolve => setTimeout(resolve, 20));
+  await waitUntil(() => h.root.frames.at(-1) === 31 &&
+    h.state.frameSamplerRuntimes.get(h.root)?.previewPending === false, "the chained preview frame");
   assert.equal(h.root.frames.at(-1), 31, "chained preparation draws the current playhead, not the stale completion");
   assert.equal(h.root.frames.filter(frame => frame === 30).length, 1, "the stale completion never draws");
   h.viewport._render();

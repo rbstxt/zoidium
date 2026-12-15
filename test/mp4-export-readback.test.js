@@ -156,8 +156,10 @@ function captureWarnings() {
   return { warnings, restore() { console.warn = original; } };
 }
 
-async function flush() {
-  await new Promise((resolve) => setTimeout(resolve, 5));
+async function waitFor(predicate) {
+  for (let turn = 0; turn < 100 && !predicate(); turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 async function fill(storage, bytes) {
@@ -288,7 +290,7 @@ test("leaving the page removes a temporary file this page kept", async () => {
   await storage.dispose();
   assert.equal(opfs.state.entries.size, 1);
   opfs.dispatch("pagehide");
-  await flush();
+  await waitFor(() => opfs.state.removed.length === 1);
   assert.deepEqual(opfs.state.removed, [opfs.state.created[0]]);
   assert.equal(opfs.state.entries.size, 0);
   assert.ok(warnings.every((warning) => /MP4 output read-back failed/.test(warning)));

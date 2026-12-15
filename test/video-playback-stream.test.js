@@ -183,7 +183,7 @@ function spyOnGetFrame(pool) {
   return { proxy, calls };
 }
 
-const flushTurn = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flushTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 function createMockMediabunny(framesByBlob) {
   const state = { loadCalls: 0, sampleStarts: [] };
@@ -426,7 +426,7 @@ function createHostHarness(options = {}) {
 }
 
 function flushMicrotasks() {
-  return new Promise(resolve => setTimeout(resolve, 15));
+  return new Promise(resolve => setImmediate(resolve));
 }
 
 test("activate installs hooks, syncSchedule decodes & hits cache synchronously, and deactivate restores cleanly", async () => {

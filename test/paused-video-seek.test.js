@@ -83,6 +83,18 @@ function makeHost(schedules, { frame = 10, speed = 0 } = {}) {
   return { PZ, viewport };
 }
 
+function waitFor(predicate, label) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const check = () => {
+      if (predicate()) return resolve();
+      if (Date.now() - started > 5000) return reject(new Error("Timed out waiting for " + label));
+      setTimeout(check, 5);
+    };
+    check();
+  });
+}
+
 function installFor(host) {
   const sandbox = { PZ: host.PZ, ZoidiumVideoSeekPolicy: null, setTimeout, clearTimeout };
   // The module binds its host at load time; exercise the pure path by calling
@@ -163,7 +175,7 @@ test("a seek that never completes falls back after a bounded timeout", async () 
   element.requestSeek(10 / 30);
   host.viewport._render();
   assert.equal(host.viewport.renders, 0);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await waitFor(() => host.viewport.renders === 1, "the fallback frame");
   assert.equal(host.viewport.renders, 1, "the timeout draws the fallback frame");
   assert.equal(host.viewport.lastFrame, 10);
   api.timeoutMs = 1500;
@@ -232,7 +244,7 @@ test("a project switch drops the late redraw", async () => {
   element.requestSeek(10 / 30);
   host.viewport._render();
   host.viewport.editor.project = { sequence: { videoSchedules: [] } };
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await waitFor(() => schedule.__zoidiumPausedSeek === undefined, "the abandoned seek timeout");
   assert.equal(host.viewport.renders, 0, "the timeout does not draw into the new project");
   assert.equal(schedule.texture.needsUpdate, false);
   api.timeoutMs = 1500;
@@ -248,7 +260,8 @@ test("a removed layer's waiter leaves its texture alone but still redraws the fr
   element.requestSeek(10 / 30);
   host.viewport._render();
   host.viewport.editor.project.sequence.videoSchedules = [];
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await waitFor(() => host.viewport.renders === 1 && schedule.__zoidiumPausedSeek === undefined,
+    "the fallback redraw of a removed layer");
   assert.equal(schedule.texture.needsUpdate, false);
   assert.equal(host.viewport.renders, 1, "the remaining layers present the frame");
   api.timeoutMs = 1500;

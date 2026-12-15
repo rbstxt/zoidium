@@ -59,7 +59,14 @@ test("never takes over a live or unreadable owner", () => {
 
 test("waits for a live owner to finish", async () => {
   const lock = lockOwnedBy(process.pid + " first\n");
-  setTimeout(() => releaseLock(lock), 20);
-  await acquireLock(lock, "second", { delay: 5, log() {} });
+  let released = false;
+  await acquireLock(lock, "second", {
+    delay: 1,
+    log() {
+      if (released) return;
+      released = true;
+      releaseLock(lock);
+    },
+  });
   assert.match(fs.readFileSync(path.join(lock, "owner"), "utf8"), /second/);
 });
