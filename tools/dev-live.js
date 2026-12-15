@@ -191,6 +191,7 @@ function createRecursiveWatcher(roots, onChange, options = {}) {
   let pendingChanged = [];
   const watchers = [];
   let pollTimer = null;
+  let ready = Promise.resolve();
   const recursiveSupported = forceRecursive || process.platform === "darwin" || process.platform === "win32";
   const mode = !forcePoll && recursiveSupported ? "recursive" : "poll";
 
@@ -218,7 +219,7 @@ function createRecursiveWatcher(roots, onChange, options = {}) {
       watchers.push(watcher);
     }
   } else {
-    let previous = new Map();
+    let previous = null;
     let sweeping = false;
     const sweep = async () => {
       if (closed || sweeping) return;
@@ -228,7 +229,8 @@ function createRecursiveWatcher(roots, onChange, options = {}) {
         for (const root of targets) {
           for (const [file, signature] of await snapshotTree(root)) next.set(file, signature);
         }
-        const changed = closed ? [] : diffSnapshots(previous, next);
+        // The first sweep only records the tree; it reports nothing.
+        const changed = closed || !previous ? [] : diffSnapshots(previous, next);
         previous = next;
         noteChanged(changed);
       } catch (error) {
@@ -238,7 +240,7 @@ function createRecursiveWatcher(roots, onChange, options = {}) {
       }
     };
     // Seed silently so pre-existing files are not reported as additions.
-    sweep().catch((error) => reportError(error));
+    ready = sweep().catch((error) => reportError(error));
     pollTimer = setInterval(() => {
       sweep().catch((error) => reportError(error));
     }, Math.max(50, pollMs));
@@ -248,6 +250,8 @@ function createRecursiveWatcher(roots, onChange, options = {}) {
   return {
     mode,
     roots: targets,
+    // Resolves once the polling fallback has recorded the existing files.
+    ready,
     // Run a pending debounced batch now. Tests drive injected events through
     // this instead of waiting on wall-clock delivery.
     flush() {

@@ -176,6 +176,9 @@ test("polling watcher fallback sees edits, additions, and removals", async (t) =
   }, { debounceMs: 20, forcePoll: true, pollMs: 50 });
   t.after(() => watcher.close());
   assert.equal(watcher.mode, "poll");
+  await watcher.ready;
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.deepEqual(batches, [], "files that existed before the watcher started are not reported");
 
   writeFile(root, "file.js", "v2\n");
   await waitFor(() => batches.length >= 1, { timeoutMs: 15_000 });
@@ -196,6 +199,7 @@ test("watcher errors are reported, never thrown", async (t) => {
     throw new Error("listener blew up");
   }, { debounceMs: 20, forcePoll: true, pollMs: 50, onError: (error) => errors.push(error) });
   t.after(() => watcher.close());
+  await watcher.ready;
   writeFile(root, "file.js", "v1\n");
   await waitFor(() => errors.length >= 1);
   assert.match(errors[0].message, /listener blew up/);
