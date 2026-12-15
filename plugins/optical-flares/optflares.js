@@ -304,7 +304,9 @@ module.exports = function installOptflares(PZ, THREE) {
             var ref = liveFlares.get(this);
             if (ref) { flareRefs.delete(ref); collectedFlares.unregister(ref); }
             liveFlares.delete(this);
-            this.unloadStack();
+            // CM3 saves a deleted clip for Undo after it has unloaded it. Keep
+            // the elements in the list, or Undo restores a flare without them.
+            for (var i = 0; i < this.stack.length; i++) this.stack[i].unload();
             this.releaseCustomTextures();
             if (this.quad && this.quad.parent) this.quad.parent.remove(this.quad);
             if (this.underQuad && this.underQuad.parent) this.underQuad.parent.remove(this.underQuad);
