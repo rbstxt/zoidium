@@ -409,12 +409,14 @@
           mount: function (body, win) {
             var cleanups = [];
             var editorsByTab = [];
-            body.classList.add("zoidium-attribute-body");
-            if (typeof config.header === "function") {
-              var head = el("div", "zoidium-attribute-header");
-              body.appendChild(head);
-              var headCleanup = config.header(head, target, global.ZoidiumUI);
-              if (typeof headCleanup === "function") cleanups.push(headCleanup);
+            var nameWatch = null;
+            function release() {
+              if (nameWatch) target.properties.name.onChanged.unwatch(nameWatch);
+              nameWatch = null;
+              editorsByTab.splice(0).forEach(function (view) { view.dispose(); });
+              cleanups.splice(0).reverse().forEach(function (cleanup) {
+                try { cleanup(); } catch (error) { console.error("[Zoidium] attribute panel cleanup failed:", error); }
+              });
             }
             function renderTab(tab, panel) {
               if (tab.keys) {
@@ -429,36 +431,44 @@
                 if (typeof cleanup === "function") cleanups.push(cleanup);
               }
             }
-            if (tabSpecs.length === 1) {
-              var only = el("div", "zoidium-tabpanel");
-              body.appendChild(only);
-              renderTab(tabSpecs[0], only);
-            } else if (tabSpecs.length) {
-              var tabs = kit.controls.tabs({
-                tabs: tabSpecs.map(function (tab) {
-                  return { id: tab.id, title: tab.title, render: function (panel) { renderTab(tab, panel); } };
-                }),
-                // Open on the object's own settings, not on Coord., the way
-                // Cinema 4D's attribute manager does.
-                value: config.initialTab || (tabSpecs.find(function (tab) {
-                  return !/^coord/i.test(String(tab.id || tab.title || ""));
-                }) || tabSpecs[0]).id,
-              });
-              body.appendChild(tabs.element);
+            body.classList.add("zoidium-attribute-body");
+            // A header or tab that throws closes the window; what the panel
+            // built before it is released first so nothing stays attached.
+            try {
+              if (typeof config.header === "function") {
+                var head = el("div", "zoidium-attribute-header");
+                body.appendChild(head);
+                var headCleanup = config.header(head, target, global.ZoidiumUI);
+                if (typeof headCleanup === "function") cleanups.push(headCleanup);
+              }
+              if (tabSpecs.length === 1) {
+                var only = el("div", "zoidium-tabpanel");
+                body.appendChild(only);
+                renderTab(tabSpecs[0], only);
+              } else if (tabSpecs.length) {
+                var tabs = kit.controls.tabs({
+                  tabs: tabSpecs.map(function (tab) {
+                    return { id: tab.id, title: tab.title, render: function (panel) { renderTab(tab, panel); } };
+                  }),
+                  // Open on the object's own settings, not on Coord., the way
+                  // Cinema 4D's attribute manager does.
+                  value: config.initialTab || (tabSpecs.find(function (tab) {
+                    return !/^coord/i.test(String(tab.id || tab.title || ""));
+                  }) || tabSpecs[0]).id,
+                });
+                body.appendChild(tabs.element);
+              }
+              if (typeof config.open === "function") config.open(win);
+              if (target && target.properties && target.properties.name && target.properties.name.onChanged) {
+                var watch = function () { win.setSubtitle(targetName(target)); };
+                target.properties.name.onChanged.watch(watch);
+                nameWatch = watch;
+              }
+            } catch (error) {
+              release();
+              throw error;
             }
-            if (typeof config.open === "function") config.open(win);
-            var nameWatch = null;
-            if (target && target.properties && target.properties.name && target.properties.name.onChanged) {
-              nameWatch = function () { win.setSubtitle(targetName(target)); };
-              target.properties.name.onChanged.watch(nameWatch);
-            }
-            return function () {
-              if (nameWatch) target.properties.name.onChanged.unwatch(nameWatch);
-              editorsByTab.forEach(function (view) { view.dispose(); });
-              cleanups.reverse().forEach(function (cleanup) {
-                try { cleanup(); } catch (error) { console.error("[Zoidium] attribute panel cleanup failed:", error); }
-              });
-            };
+            return release;
           },
         });
       }

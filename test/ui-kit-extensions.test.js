@@ -110,3 +110,35 @@ test("createSidePanel returns null when the sidebar is unavailable", () => {
   assert.equal(api.createSidePanel({ title: "Compositions" }), null);
   assert.equal(api.createSidePanel({}), null);
 });
+
+test("an attribute panel that fails to build releases what it already set up", () => {
+  const { api } = loadKit();
+  const released = [];
+  const watchers = new Set();
+  const target = {
+    parent: {},
+    getAddress: () => [1],
+    properties: {
+      name: { get: () => "Cube", onChanged: { watch: (fn) => watchers.add(fn), unwatch: (fn) => watchers.delete(fn) } },
+    },
+  };
+  let mountError = null;
+  const open = (config) => {
+    try { config.mount(fakeElement("div"), { setSubtitle() {} }); } catch (error) { mountError = error; }
+    return null;
+  };
+  api.openAttributePanel(target, {
+    header: () => () => released.push("header"),
+    tabs: [{ id: "main", title: "Main", build: () => { throw new Error("tab failed"); } }],
+  }, open);
+  assert.equal(mountError && mountError.message, "tab failed", "the failure still reaches the window");
+  assert.deepEqual(released, ["header"], "the header's cleanup runs");
+  assert.equal(watchers.size, 0);
+  const done = [];
+  api.openAttributePanel(target, {
+    header: () => () => done.push("header"),
+    tabs: [{ id: "main", title: "Main", build: () => () => done.push("tab") }],
+  }, (config) => { const cleanup = config.mount(fakeElement("div"), { setSubtitle() {} }); assert.equal(watchers.size, 1); cleanup(); cleanup(); });
+  assert.deepEqual(done, ["tab", "header"], "a normal close releases each part once, newest first");
+  assert.equal(watchers.size, 0);
+});
