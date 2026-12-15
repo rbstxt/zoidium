@@ -69,6 +69,13 @@ test("Reload updates existing image textures and shared clone data without owner
   assert.ok(seen.includes("ready"));
 });
 
+test("a shader file that cannot be read gives an empty source, not null", async () => {
+  const f = decodedFixture(), asset = f.asset("shader", { file: null, filename: "shader.frag" });
+  const wrapper = new f.PZ.asset.shader(asset);
+  assert.equal(await wrapper.getShader(), "");
+  assert.match(wrapper.data.zoidiumDecodeError, /missing/);
+});
+
 for (const [kind, filename, bytes, method] of [["geometry", "mesh.json", '{"vertices":[1]}', "getGeometry"],
   ["lut", "grade.cube", "valid cube", "getLUT"], ["shader", "shader.frag", "void main() {}", "getShader"]]) {
   test("Reload redecodes " + kind + " and rebuilds native consumers", async () => {

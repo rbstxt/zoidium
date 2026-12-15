@@ -14,6 +14,15 @@
     return;
   }
 
+  // CM3 adds a layer to the scene of the compositor, draws it and removes it.
+  // After an error the layer stayed there and broke every later frame, also in
+  // the next project.
+  const compositor = PZ.compositor?.prototype, compositeScene = compositor?.compositeScene;
+  if (typeof compositeScene === "function") compositor.compositeScene = function () {
+    try { return compositeScene.apply(this, arguments); }
+    finally { while (this.scene.children[0]) this.scene.remove(this.scene.children[0]); }
+  };
+
   var Original = PZ.ui.viewport;
   var instances = [];
   var renderErrorNotified = false;

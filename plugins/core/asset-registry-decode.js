@@ -97,7 +97,11 @@
           const result = parse.call(wrapper, text);
           if (!result) throw new Error("The asset has an invalid format.");
           data[field] = result; return result;
-        }).catch(error => alive && data.loading === operation ? fail(data, error) : null).finally(() => { operations.delete(controller); notify(wrapper.asset); });
+        }).catch(error => {
+          if (alive && data.loading === operation) fail(data, error);
+          // three.js stops the whole preview when a material has null as its source.
+          return field === "shader" ? "" : null;
+        }).finally(() => { operations.delete(controller); notify(wrapper.asset); });
         data.loading = operation;
       }
       return data.loading;

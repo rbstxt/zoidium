@@ -312,3 +312,23 @@ test("retiring r91 scenes clears private light state without disposing the rende
   renderer.render(retired, camera);
   assert.equal(states.get("11,7")[0].parent, retired, "a restored clip draws with its lights");
 });
+
+test("a layer that cannot be drawn does not stay in the compositor", () => {
+  class Viewport { constructor() { this.enabled = true; } }
+  function Compositor() { this.scene = { children: [], remove(child) { this.children.splice(this.children.indexOf(child), 1); } }; }
+  let broken = true;
+  Compositor.prototype.compositeScene = function () {
+    if (broken) throw new Error("no shader");
+    while (this.scene.children[0]) this.scene.remove(this.scene.children[0]);
+  };
+  const context = { PZ: { ui: { viewport: Viewport }, compositor: Compositor } };
+  vm.runInNewContext(fs.readFileSync(path.join(projectRoot, "plugins/core/main-viewport.js"), "utf8"), context);
+  const compositor = new Compositor();
+  compositor.scene.children.push({}, {});
+  assert.throws(() => compositor.compositeScene(), /no shader/);
+  assert.equal(compositor.scene.children.length, 0);
+  broken = false;
+  compositor.scene.children.push({});
+  compositor.compositeScene();
+  assert.equal(compositor.scene.children.length, 0);
+});
