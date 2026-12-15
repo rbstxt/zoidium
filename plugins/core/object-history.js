@@ -71,12 +71,39 @@
   // is still going to read.
   const unreadSettings = new WeakMap();
   let servedUnread = false;
+  const isPlain = value => {
+    const prototype = value && typeof value === "object" ? Object.getPrototypeOf(value) : undefined;
+    return prototype === null || prototype !== undefined && Object.getPrototypeOf(prototype) === null;
+  };
+  // A clip can be cut or stretched before the object reads its settings, which
+  // moves the keyframes in them. The caller can use its data again, for example
+  // a preset, so the object gets a copy. Undo can pass a deleted object instead.
+  function ownSettings(data) {
+    if (typeof data?.toJSON === "function") {
+      try { return JSON.parse(JSON.stringify(data)); } catch { return data; }
+    }
+    const copy = value => Array.isArray(value) ? value.map(copy)
+      : isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)])) : value;
+    return copy(data);
+  }
+  function eachKeyframe(value, visit) {
+    if (!Array.isArray(value) && !isPlain(value)) return;
+    if (Array.isArray(value.keyframes)) {
+      for (const key of value.keyframes) if (typeof key?.frame === "number") visit(key);
+    }
+    for (const child of Object.values(value)) eachKeyframe(child, visit);
+  }
+  const inProject = object => {
+    let root = object;
+    while (root?.parent) root = root.parent;
+    return typeof PZ.project === "function" && root instanceof PZ.project;
+  };
   function keepUnreadSettings(type) {
     const prototype = type?.prototype;
     if (typeof prototype?.load !== "function" || prototype.load.__zoidiumKeepsSettings) return;
     const { load, toJSON } = prototype;
-    prototype.load = function loadKeepingSettings(data) {
-      const list = this.properties;
+    prototype.load = function loadKeepingSettings(source) {
+      const list = this.properties, data = ownSettings(source), used = inProject(this);
       unreadSettings.set(this, data);
       const read = () => {
         unreadSettings.delete(this);
@@ -87,20 +114,24 @@
         configurable: true, writable: true,
         value() { read(); return this.load.apply(this, arguments); },
       });
-      const loading = load.apply(this, arguments);
-      // After a failure the settings stay unread, and stay in the project.
-      if (typeof loading?.then === "function") loading.then(read, () => {});
-      else read();
-      return loading;
+      const loading = load.call(this, data);
+      if (typeof loading?.then !== "function") { read(); return loading; }
+      return loading.then(result => { read(); return result; }, error => {
+        // The files of an object that was deleted in the meantime look for its
+        // project and fail. Nothing waits for that object any more.
+        if (used && !inProject(this)) return undefined;
+        // After another failure the settings stay unread, and stay in the project.
+        throw error;
+      });
     };
     prototype.load.__zoidiumKeepsSettings = true;
+    Object.defineProperty(prototype, "zoidiumEachUnreadKeyframe", { configurable: true, writable: true,
+      value(visit) { eachKeyframe(unreadSettings.get(this), visit); } });
     function unreadFirst(toJSON) {
       return function toJSONWithUnreadSettings() {
         if (!unreadSettings.has(this)) return toJSON?.apply(this, arguments);
         servedUnread = true;
-        let data = unreadSettings.get(this);
-        // Undo can pass a deleted object instead of its data.
-        if (typeof data?.toJSON === "function") data = data.toJSON();
+        const data = unreadSettings.get(this);
         return data && typeof data === "object" ? { ...data, type: this.type } : { type: this.type, properties: {} };
       };
     }
@@ -152,16 +183,24 @@
       }
       const sequence = this.timeline.sequence, operation = this.timeline.editor.history.operation;
       const clip = (params.type === 0 ? sequence.videoTracks : sequence.audioTracks)[params.oldTrackIdx].clips[params.oldIdx];
-      const keys = [];
-      clip.forEachItemOfType(PZ.property.dynamic.keyframes, property => {
-        for (const key of property.keyframes) keys.push([property, key]);
-      });
-      const before = keys.map(([, key]) => key.frame);
+      // Settings that an object has not read yet hold keyframes too.
+      const visitKeys = visit => {
+        clip.forEachItemOfType(PZ.property.dynamic.keyframes, property => {
+          for (const key of property.keyframes) visit(key, property);
+        });
+        clip.object?.traverse?.(node => node.zoidiumEachUnreadKeyframe?.(visit));
+      };
+      const before = new Set();
+      visitKeys(key => before.add(key.frame));
       const result = moveClip.apply(this, arguments);
-      if (frames?.length === keys.length) keys.forEach(([property, key], index) => {
-        if (key.frame === frames[index]) return;
-        key.frame = frames[index];
-        property.onKeyframeMoved.update(null, key);
+      if (frames) visitKeys((key, property) => {
+        if (frames.has(key.frame)) return;
+        for (const frame of frames) {
+          if (Math.abs(frame - key.frame) > 1e-6) continue;
+          key.frame = frame;
+          property?.onKeyframeMoved.update(null, key);
+          return;
+        }
       });
       const inverse = operation?.[operation.length - 1]?.params;
       if (inverse) inverse.frames = before;

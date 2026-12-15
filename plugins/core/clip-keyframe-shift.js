@@ -74,8 +74,12 @@
       if (!offset && !scale) return moveClip.apply(this, arguments);
       const result = moveKeyframesOnce(tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
         () => moveClip.apply(this, arguments));
-      eachKeyframe(unread.get(tracks[params.newTrackIdx]?.clips[params.newIdx]),
-        key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); });
+      const clip = tracks[params.newTrackIdx]?.clips[params.newIdx];
+      const change = key => { key.frame = (key.frame + (offset || 0)) * (scale || 1); };
+      eachKeyframe(unread.get(clip), change);
+      // Effects and materials read their own copy of the data, which can be later
+      // than this tick: Undo and Redo can follow each other at any speed.
+      clip?.object?.traverse?.(node => node.zoidiumEachUnreadKeyframe?.(change));
       return result;
     };
 

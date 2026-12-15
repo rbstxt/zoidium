@@ -10,7 +10,9 @@ const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(
 // functions, then shaders that arrive later still, and only then the settings.
 function setup() {
   const context = host(), { PZ } = context;
-  vm.runInContext(fs.readFileSync("plugins/core/object-history.js", "utf8"), context);
+  for (const file of ["clip-keyframe-shift.js", "object-history.js"]) {
+    vm.runInContext(fs.readFileSync("plugins/core/" + file, "utf8"), context);
+  }
   const { project, layer } = fixture(context), editor = editorFor(PZ, project);
   const edit = Object.create(PZ.ui.edit.prototype); edit.editor = editor;
   const script = deferred(), shader = deferred();
@@ -94,4 +96,46 @@ test("replacing a material restores the settings that its unload() resets", asyn
   s.operation(() => s.edit.deleteObject({ oldParentAddress: address, oldIdx: 0 }));
   s.editor.history.undo(); await settle();
   assert.deepEqual(plain(list[0]), data);
+});
+
+for (const stage of ["script", "shader"]) {
+  test(`an effect removed while its ${stage} loads ends its loading without an error`, async () => {
+    const s = setup(), list = s.layer.effects, address = list.getAddress();
+    const body = function () {
+      s.body.call(this);
+      this.defaultName = this.parentProject ? "Slow" : "";
+      const { load } = this;
+      this.load = async function (data) { await load.call(this, data); this.files = this.parentProject.assets; };
+    };
+    s.operation(() => s.edit.createObject({ newParentAddress: address, baseType: list.type, subType: "slow", data: s.data }));
+    const effect = list[0];
+    if (stage === "shader") { s.script.resolve(body); await settle(); }
+    s.editor.history.undo();
+    s.script.resolve(body); s.shader.resolve();
+    assert.equal(await effect.loading, undefined);
+    // An effect that is still in use reports its error.
+    s.PZ.effect.fnList.slow = Promise.resolve(function () { throw new Error("broken file"); });
+    s.operation(() => s.edit.createObject({ newParentAddress: address, baseType: list.type, subType: "slow" }));
+    await assert.rejects(list[0].loading, /broken file/);
+  });
+}
+
+test("stretching and trimming a clip moves the keyframes that an effect has not read", async () => {
+  const s = setup(), { PZ, project, layer, editor } = s, list = layer.effects;
+  const tracks = Object.create(PZ.ui.timeline.tracks.prototype);
+  tracks.timeline = { sequence: project.sequence, editor }; tracks.sequence = project.sequence;
+  const clip = project.sequence.videoTracks[0].clips[0]; clip.properties.load();
+  const preset = plain(s.data);
+  s.operation(() => s.edit.createObject({ newParentAddress: list.getAddress(), baseType: list.type, subType: "slow", data: preset }));
+  const move = change => s.operation(() => tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, ...change }));
+  move({ start: 0, length: 70, offset: 0, scale: 0.7 });
+  const frames = () => s.amount(list[0]).map(([frame]) => frame);
+  assert.deepEqual(frames(), [3 * 0.7, 18 * 0.7]);
+  editor.history.undo(); assert.deepEqual(frames(), [3, 18]);
+  move({ start: 2, length: 98, offset: -2 });
+  assert.deepEqual(frames(), [1, 16]);
+  assert.deepEqual(preset, s.data, "the caller's data stays as it was");
+  s.script.resolve(s.body); s.shader.resolve(); await settle();
+  assert.deepEqual(frames(), [1, 16], "the effect reads the moved keyframes");
+  editor.history.undo(); assert.deepEqual(frames(), [3, 18]);
 });

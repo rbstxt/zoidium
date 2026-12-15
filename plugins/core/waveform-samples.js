@@ -42,6 +42,15 @@
     finally { await audio.close(); }
   };
 
+  // An audio clip can be without a media file, for example when its project file
+  // names none. CM3 read the file anyway, and the error ended every timeline
+  // update before the other clips were drawn.
+  const { renderClip } = prototype;
+  if (typeof renderClip === "function") prototype.renderClip = function (context, element) {
+    if (!element.classList.contains("proxy") && !element.pz_object?.media) return undefined;
+    return renderClip.apply(this, arguments);
+  };
+
   // Samples per peak need not be integral: 44.1 kHz / 200 is 220.5.
   // Partition channel data at integer boundaries so every read is in range.
   prototype.analyzeBuffer = function (buffer, segment, record) {

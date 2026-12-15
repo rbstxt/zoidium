@@ -151,3 +151,17 @@ test("timeline windows share one analysis per asset and serialize different asse
   jobs[1].resolve();await two;
   assert.equal(maximum,1);assert.equal(first.analyzeLoading,null);assert.equal(second.analyzeLoading,null);
 });
+
+test("an audio clip without a media file does not stop the waveforms of the others", () => {
+  const context = host(), prototype = context.PZ.ui.waveform.prototype;
+  const classList = { contains: () => false }, asset = {}, analyzed = [];
+  const waveform = Object.assign(Object.create(prototype), { bufferCache: new Map() });
+  const element = media => ({ classList, style: { left: "0" }, pz_object: { media } });
+  const render = () => waveform.renderTrack({ save() {}, translate() {}, restore() {} },
+    { children: [element(null), element({ asset })] });
+  assert.throws(render, /asset/);
+  vm.runInContext(patch, context);
+  waveform.analyzeMedia = value => analyzed.push(value);
+  render();
+  assert.deepEqual(analyzed, [asset]);
+});
