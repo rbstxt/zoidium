@@ -486,6 +486,34 @@
     }
   }
 
+  // CM3 stores each part of an imported OBJ file as the JSON of its geometry,
+  // and three.js writes a random uuid there. The same file then became a new
+  // asset on every import. Take the uuid from the content, so that equal parts
+  // share one asset. Files that a user picks have a name and stay as they are.
+  function installStableModelData() {
+    var prototype = PZ.assetList && PZ.assetList.prototype;
+    if (!prototype || typeof prototype.createFromFile !== "function") return;
+    var createFromFile = prototype.createFromFile;
+    prototype.createFromFile = async function createFromStableModelData(type, file) {
+      var args = Array.from(arguments);
+      if (type === PZ.asset.type.GEOMETRY && file && file.name === undefined && args[2] === undefined) {
+        args[1] = await withContentUuid(file);
+      }
+      return createFromFile.apply(this, args);
+    };
+  }
+
+  async function withContentUuid(blob) {
+    if (blob.type !== "application/json") return blob;
+    // The header is ASCII, so its length in characters is its length in bytes.
+    var header = /^\{"metadata":\{[\x20-\x7e]*?\},"uuid":"(?=[0-9A-Fa-f-]{36}")/.exec(await blob.slice(0, 512).text());
+    if (!header) return blob;
+    var start = header[0], rest = blob.slice(start.length + 36);
+    var hash = await PZ.asset.hash(new Blob([start, rest]));
+    var uuid = hash.toUpperCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+    return new Blob([start, uuid, rest], { type: blob.type });
+  }
+
   var api = {
     __zoidiumRegistryPatch: true,
     registerClass: registerClass,
@@ -504,6 +532,7 @@
     parseType: parseType,
   };
 
+  installStableModelData();
   PZ.zoidium.define("object3d", api, "core/object3d-registry");
   PZ.object3d.create = function (type) {
     if (isPluginType(type)) {
