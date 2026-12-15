@@ -103,7 +103,12 @@ function createTextShapes(font, text, size, divisions, spacing = 0) {
     }
 
     const glyph = glyphs[character] || glyphs["?"];
-    if (!glyph) continue;
+    if (!glyph) {
+      // Keep the spacing step, as getTextLayout does, so split characters
+      // line up with the whole Text when a font has neither glyph nor "?".
+      offsetX += numberValue(spacing, 0);
+      continue;
+    }
 
     if (glyph.o) {
       const path = new THREE.ShapePath();

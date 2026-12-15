@@ -184,3 +184,25 @@ test("expandBounds accumulates translated character boxes", () => {
   assert.deepEqual(bounds.min, [-100, -100, -3]);
   assert.deepEqual(bounds.max, [14, 25, 6]);
 });
+
+test("whole-text shapes keep the spacing step of a character the font cannot draw", () => {
+  const geometry = require("../plugins/text-plus/text-plus-geometry.js");
+  const { state } = require("../plugins/text-plus/text-plus-utils.js");
+  class ShapePath {
+    constructor() { this.points = []; }
+    moveTo(x, y) { this.points.push([x, y]); }
+    lineTo(x, y) { this.points.push([x, y]); }
+    toShapes() { return [{ start: this.points[0] }]; }
+  }
+  const previous = state.THREE;
+  state.THREE = { ShapePath };
+  try {
+    const data = { resolution: 1000, glyphs: { A: { ha: 600, o: "m 0 0 l 100 0" } } };
+    const shapes = geometry.createTextShapes({ data }, "AéA", 100, 4, 5);
+    const layout = _test.getTextLayout("AéA", data, 100, 5);
+    assert.deepEqual(shapes.map((shape) => shape.start[0]), [layout.units[0].x, layout.units[2].x]);
+    assert.equal(shapes[1].start[0], 70);
+  } finally {
+    state.THREE = previous;
+  }
+});
