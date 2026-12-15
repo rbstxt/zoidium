@@ -16,7 +16,7 @@ const { staticProps } = require("../plugins/expresstext-plus/expresstext-eval.js
 const { state } = require("../plugins/expresstext-plus/expresstext-constants.js");
 const { EFFECTOR_BUILDERS } = require("../plugins/expresstext-plus/expresstext-properties.js");
 const { nativeHost } = require("./expressions-plus-harness.js");
-const { referenceStack } = require("./expresstext-plus-delay-reference.js");
+const { referenceMemo, referenceStack } = require("./expresstext-plus-delay-reference.js");
 
 function layer(kind, values) {
   const props = new PZ.propertyList(EFFECTOR_BUILDERS[kind](PZ), new PZ.object());
@@ -56,6 +56,8 @@ const container = staticProps({ rotationOrder: "XYZ" });
 
 let PZ;
 let stacks;
+// Reference rows of the current stacks. Every edit must start a new memo.
+let memo;
 
 function equalControls(actual, expected, where) {
   for (const key of ["position", "rotation", "scale"]) {
@@ -71,7 +73,7 @@ function check(frame, where) {
   for (let s = 0; s < stacks.length; s += 1) {
     for (let index = 0; index < LETTERS; index += 1) {
       const actual = D.evaluateStack(stacks[s], container, frame, index, list, bases[index]);
-      const expected = referenceStack(stacks[s], container, frame, index, list, bases[index]);
+      const expected = referenceStack(stacks[s], container, frame, index, list, bases[index], undefined, memo);
       equalControls(actual, expected, `${where} stack${s} letter${index} frame${frame}`);
     }
   }
@@ -93,7 +95,8 @@ function setup(t) {
   state.PZ = PZ;
   C.clearDelayCache();
   stacks = [buildStack(1, [0]), buildStack(7, [2, 1])];
-  t.after(() => { state.PZ = null; C.clearDelayCache(); });
+  memo = referenceMemo();
+  t.after(() => { state.PZ = null; memo = null; C.clearDelayCache(); });
 }
 
 test("sequential playback with growing then stable travel matches the original traversal", { timeout: 120000 }, (t) => {
@@ -122,8 +125,10 @@ test("keyframes edited mid-playback invalidate both paths identically", { timeou
   for (let frame = 0; frame <= 100; frame += 1) check(frame, "pre-edit");
   stacks[0][3].props.plainPosition.objects[0].keyframes[1].value = 40;
   stacks[1][5].props.delayStrength.set(30, 0);
+  memo = referenceMemo();
   for (let frame = 101; frame <= 160; frame += 1) check(frame, "post-edit");
   stacks[0][0].props.shakeFrequency.set(5, 0);
+  memo = referenceMemo();
   for (const frame of [160, 100.5, 200, 50]) check(frame, "post-edit-seek");
 });
 

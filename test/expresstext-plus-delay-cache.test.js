@@ -8,7 +8,7 @@ const { staticProps } = require("../plugins/expresstext-plus/expresstext-eval.js
 const { state } = require("../plugins/expresstext-plus/expresstext-constants.js");
 const { EFFECTOR_BUILDERS } = require("../plugins/expresstext-plus/expresstext-properties.js");
 const { nativeHost } = require("./expressions-plus-harness.js");
-const { referenceStack } = require("./expresstext-plus-delay-reference.js");
+const { referenceMemo, referenceStack } = require("./expresstext-plus-delay-reference.js");
 const plugin = require("../plugins/expresstext-plus/expresstext.js");
 
 function equalNumbers(actual, expected) {
@@ -49,6 +49,11 @@ function fixture(PZ, mode = 0, stacked = false) {
 function evaluate(f, frame, fn = D.evaluateStack) {
   return fn(f.layers, f.container, frame, f.index, f.list, f.base, f.aux);
 }
+// Reference poses of a fixture that the test does not edit.
+function unedited(f) {
+  const memo = referenceMemo();
+  return frame => referenceStack(f.layers, f.container, frame, f.index, f.list, f.base, f.aux, memo);
+}
 function setup(t) {
   const { PZ } = nativeHost(); state.PZ = PZ; C.clearDelayCache();
   t.after(() => { state.PZ = null; C.clearDelayCache(); });
@@ -65,11 +70,12 @@ test("Delay caches every mode and stacked stage with Object.is equality to the o
     f.layers[2].props.randomSeed.set(random() * 10, 0);
     f.layers[0].props.plainStrength.set(random() * 160, 0);
     assert.ok(C.delayCacheFor(f.layers, f.index, f.list, f.base, f.aux));
+    const reference = unedited(f);
     const frames = [-2, 0, 0.25, 30, 30 + 5e-10, 30 + 2e-9, 7301.25, 7517.75, random() * 100];
     for (const frame of frames) {
       C.clearDelayCache();
       const cold = evaluate(f, frame);
-      const original = evaluate(f, frame, referenceStack);
+      const original = reference(frame);
       equalNumbers(cold, original);
       for (const other of [frame + 1.5, 4, 7302, frame - 1]) evaluate(f, other);
       equalNumbers(evaluate(f, frame), original);
@@ -87,8 +93,9 @@ test("animated Delay parameters, bypasses and three-stage stacks retain exact va
     delay[key].keyframes.push(new PZ.keyframe(value, 20, 0));
     delay[key].keyframes.push(new PZ.keyframe(key === "delayStrength" ? 74 : 1, 35, 1));
   }
+  const reference = unedited(f);
   for (const frame of [19.5, 20, 35.75, 7300.5]) {
-    const original = evaluate(f, frame, referenceStack);
+    const original = reference(frame);
     C.clearDelayCache(); equalNumbers(evaluate(f, frame), original);
     for (const other of [7302, 10, frame - 1]) evaluate(f, other);
     equalNumbers(evaluate(f, frame), original);
