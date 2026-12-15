@@ -499,7 +499,17 @@ PZ.datamoshRender = (function () {
             offsetOf[order[k].idStart] = cursor;
             cursor += builtParts[k].length;
         }
-        var newSeeks = [];
+        // Insert the SeekHead right where the old one was (position among
+        // survivors). Elements after it move by its own length, which in turn
+        // depends on how many bytes their positions need, so settle the
+        // length before writing the final positions.
+        var insertAt = 0;
+        for (k = 0; k < ctx.segKids.length; k++) {
+            if (ctx.segKids[k].id === ID.SEEKHEAD) break;
+            if (ctx.segKids[k].id === ID.CUES) continue;
+            insertAt++;
+        }
+        var seekEntries = [];
         if (seekKids) {
             for (k = 0; k < seekKids.length; k++) {
                 if (seekKids[k].id !== ID.SEEK) continue;
@@ -511,34 +521,26 @@ PZ.datamoshRender = (function () {
                 if (targetId === ID.CUES) continue;
                 var oldOff = readUint(u8, sposEl.dataStart, sposEl.dataEnd - sposEl.dataStart);
                 // Find surviving element with matching id at/near old offset.
-                var match = null;
+                var matchAt = -1;
                 for (var q = 0; q < order.length; q++) {
                     if (order[q].id !== targetId) continue;
                     var oldRel = order[q].idStart - segBase;
                     if (firstChanged < 0 || oldRel < firstChanged || oldRel === oldOff) {
-                        match = order[q];
+                        matchAt = q;
                         if (oldRel === oldOff) break;
                     }
                 }
-                if (!match) continue;
-                var newOff = offsetOf[match.idStart];
-                var sidRaw = rawEl(u8, sidEl);
-                var posPayload = encodePos(newOff, sposEl.dataEnd - sposEl.dataStart);
-                var seekPayload = concat([sidRaw, buildElement(idBytes(u8, sposEl), posPayload)]);
-                var seekHeadEntry = null;
-                // wrap in Seek element with original id bytes
-                newSeeks.push(buildElement(idBytes(u8, seekKids[k]), seekPayload));
+                if (matchAt < 0) continue;
+                seekEntries.push({
+                    seekId: idBytes(u8, seekKids[k]),
+                    sidRaw: rawEl(u8, sidEl),
+                    posId: idBytes(u8, sposEl),
+                    posLen: sposEl.dataEnd - sposEl.dataStart,
+                    at: matchAt
+                });
             }
         }
-        if (newSeeks.length) {
-            var seekHeadPayload = concat(newSeeks);
-            // Insert SeekHead right where the old one was (position among survivors).
-            var insertAt = 0;
-            for (k = 0; k < ctx.segKids.length; k++) {
-                if (ctx.segKids[k].id === ID.SEEKHEAD) break;
-                if (ctx.segKids[k].id === ID.CUES) continue;
-                insertAt++;
-            }
+        if (seekEntries.length) {
             var shId = null;
             for (k = 0; k < ctx.segKids.length; k++) {
                 if (ctx.segKids[k].id === ID.SEEKHEAD) {
@@ -549,8 +551,24 @@ PZ.datamoshRender = (function () {
             if (!shId) {
                 shId = new Uint8Array([0x11, 0x4d, 0x9b, 0x74]);
             }
-            builtParts.splice(insertAt, 0, buildElement(shId, seekHeadPayload));
-            // Recompute offsets after insertion (only used for nothing further — fine).
+            var buildSeekHead = function (shift) {
+                var seeks = [];
+                for (var s = 0; s < seekEntries.length; s++) {
+                    var entry = seekEntries[s];
+                    var newOff = offsetOf[order[entry.at].idStart] + (entry.at >= insertAt ? shift : 0);
+                    var posPayload = encodePos(newOff, entry.posLen);
+                    var seekPayload = concat([entry.sidRaw, buildElement(entry.posId, posPayload)]);
+                    seeks.push(buildElement(entry.seekId, seekPayload));
+                }
+                return buildElement(shId, concat(seeks));
+            };
+            var shift = 0;
+            var seekHead = buildSeekHead(shift);
+            for (var pass = 0; pass < 8 && seekHead.length !== shift; pass++) {
+                shift = seekHead.length;
+                seekHead = buildSeekHead(shift);
+            }
+            builtParts.splice(insertAt, 0, seekHead);
         }
 
         var segPayload = concat(builtParts);
