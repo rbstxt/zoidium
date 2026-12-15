@@ -134,6 +134,27 @@
       } finally { finish(); }
       return { ok: true, removed: items.map(summary), clearedUses: usages.length };
     }
+    // Some systems report no MIME type for a file, as Finder and some Windows
+    // setups do for .mkv, .mov or .flac. The asset type and the media import
+    // both read the type, so such a file was kept as a plain file with no
+    // media and no error. Name the type from the extension instead, for the
+    // same extensions the drop and paste import accepts.
+    const MEDIA_TYPES = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+      bmp: "image/bmp", avif: "image/avif",
+      mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska",
+      ogv: "video/ogg",
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", m4a: "audio/mp4",
+      aac: "audio/aac", flac: "audio/flac",
+    };
+    function typed(file) {
+      if (!file || file.type || typeof global.File !== "function") return file;
+      const extension = /\.([a-z0-9]{1,8})$/i.exec(String(file.name || ""))?.[1].toLowerCase();
+      const type = extension && Object.prototype.hasOwnProperty.call(MEDIA_TYPES, extension) ? MEDIA_TYPES[extension] : null;
+      if (!type) return file;
+      try { return new global.File([file], file.name, { type, lastModified: file.lastModified }); }
+      catch (_error) { return file; }
+    }
     function typeOf(file) {
       if (/^(video|audio)\//i.test(file.type)) return PZ.asset.type.AV;
       if (/^image\//i.test(file.type)) return PZ.asset.type.IMAGE;
@@ -159,7 +180,8 @@
       if (!project || !editor.history) return { ok: false, items, errors: [{ message: "There is no project to import into." }] };
       const finish = begin(editor), mediaOps = Object.assign(Object.create(PZ.ui.media.prototype), { editor });
       try {
-        for (const file of files || []) {
+        for (const input of files || []) {
+          const file = typed(input);
           try {
             const key = await PZ.asset.hash(file);
             if (editor.project !== project) throw new Error("The project changed while importing files.");
