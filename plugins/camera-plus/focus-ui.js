@@ -116,8 +116,14 @@ parts.focus = (function () {
 
     function setOnce(target) {
       if (!valid(target)) return;
+      // A camera or target whose position is not a number has no distance;
+      // writing it would store a NaN focus key.
+      const distance = options.worldDistance(THREE, camera, target);
+      if (!Number.isFinite(distance)) {
+        notify("The distance to this object is not a number, so the focus distance was not changed.");
+        return;
+      }
       edit("set the focus distance", function (editor, ops) {
-        const distance = options.worldDistance(THREE, camera, target);
         clearExpression(ops);
         const frame = editor.playback.currentFrame - focusProperty.frameOffset;
         // setValue changes the nearest existing key, so create the playhead
