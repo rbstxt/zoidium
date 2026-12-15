@@ -61,6 +61,13 @@ function runtime() {
       for (let i = pending.length - 1; i >= 0; i--) pending[i].fn(pending[i].data);
       this.finishOperation(true);
     },
+    redo() {
+      if (!redoStack.length || operation !== null) return;
+      const pending = redoStack.pop();
+      this.startOperation();
+      for (let i = pending.length - 1; i >= 0; i--) pending[i].fn(pending[i].data);
+      this.finishOperation(false);
+    },
   };
   const CM = { project, mainViewport: { requestRender() {} }, history };
   const win = { ZoidiumUI: {} };
@@ -109,5 +116,32 @@ test("malformed, unknown and truncated graph metadata never opens the Node Edito
     assert.equal(api.graphOf(effectWith(unknownShader)), null);
     assert.equal(api.graphOf(effectWith(base.slice(0, -10))), null);
     assert.ok(win.ZoidiumNodeEffect);
+  } finally { dispose(); }
+});
+
+test("node commits undo and redo the shader and parameters as one history step", () => {
+  const { api, effect, history, win, dispose } = runtime();
+  try {
+    const initialShader = effect.properties.fragShader.get();
+    api.commit(effect, compile(graph(.8)));
+    assert.equal(effect.customProperties[0].get(0), .8);
+    assert.notEqual(effect.properties.fragShader.get(), initialShader);
+    assert.equal(history.undoStack.length, 1);
+    assert.equal(history.operation, null);
+    api.commit(effect, compile(graph(.8)));
+    assert.equal(history.undoStack.length, 1, "an unchanged graph adds no history step");
+    history.startOperation();
+    assert.throws(() => api.commit(effect, compile(graph(.5))), /Finish the current edit/);
+    history.discardOperation();
+    assert.equal(effect.customProperties[0].get(0), .8);
+    history.undo();
+    assert.equal(effect.customProperties[0].get(0), .2);
+    assert.equal(effect.properties.fragShader.get(), initialShader);
+    assert.equal(history.operation, null);
+    history.redo();
+    assert.equal(effect.customProperties[0].get(0), .8);
+    assert.equal(history.operation, null);
+    dispose();
+    assert.equal(win.ZoidiumNodeEffect, undefined, "plugin disposal removes the authoring API");
   } finally { dispose(); }
 });
