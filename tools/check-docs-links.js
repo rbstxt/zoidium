@@ -29,7 +29,8 @@ function checkDocsLinks(root) {
   function anchors(file) {
     if (!ids.has(file)) {
       const html = fs.readFileSync(file, "utf8");
-      ids.set(file, new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m => decodeAttribute(m[1]))));
+      // Only an id attribute names an anchor; data-id and similar do not.
+      ids.set(file, new Set([...html.matchAll(/(?<![\w-])id=["']([^"']+)["']/g)].map(m => decodeAttribute(m[1]))));
     }
     return ids.get(file);
   }
@@ -38,13 +39,20 @@ function checkDocsLinks(root) {
     const base = new URL(relative.replace(/index\.html$/, ""), "https://docs.invalid/");
     for (const match of fs.readFileSync(page, "utf8").matchAll(/\b(?:href|src)=["']([^"']*)["']/g)) {
       const href = decodeAttribute(match[1]);
-      const url = new URL(href, base);
-      if (url.origin !== base.origin) continue;
-      checked++;
-      const file = targetFile(url.pathname);
-      if (!file) problems.push(`${relative}: missing target ${href}`);
-      else if (url.hash && file.endsWith(".html") && !anchors(file).has(decodeURIComponent(url.hash.slice(1)))) {
-        problems.push(`${relative}: missing anchor ${href}`);
+      // A link that is not a valid URL, or has a broken %-escape, is reported
+      // with its page instead of stopping the whole check.
+      try {
+        const url = new URL(href, base);
+        if (url.origin !== base.origin) continue;
+        checked++;
+        const file = targetFile(url.pathname);
+        if (!file) problems.push(`${relative}: missing target ${href}`);
+        else if (url.hash && file.endsWith(".html") && !anchors(file).has(decodeURIComponent(url.hash.slice(1)))) {
+          problems.push(`${relative}: missing anchor ${href}`);
+        }
+      } catch (error) {
+        if (!(error instanceof URIError || error instanceof TypeError)) throw error;
+        problems.push(`${relative}: invalid link ${href}`);
       }
     }
   }

@@ -49,3 +49,22 @@ test("built link check resolves clean URLs, escaped anchors and local assets and
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("built link check reports malformed links and ignores data-id when looking for anchors", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "zoidium-docs-links-"));
+  try {
+    fs.mkdirSync(path.join(root, "docs/guide"), { recursive: true });
+    fs.writeFileSync(path.join(root, "docs/guide/index.html"), '<div data-id="only-data"></div><h2 id="real">Real</h2>');
+    fs.writeFileSync(path.join(root, "docs/index.html"),
+      '<a href="/docs/guide/#real">Ok</a><a href="/docs/guide/#only-data">Data id</a>' +
+      '<a href="/docs/guide/%E0%A4%A">Broken escape</a><a href="http://[bad">Bad URL</a>');
+    const result = checkDocsLinks(root);
+    assert.deepEqual(result.problems, [
+      "docs/index.html: missing anchor /docs/guide/#only-data",
+      "docs/index.html: invalid link /docs/guide/%E0%A4%A",
+      "docs/index.html: invalid link http://[bad",
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
