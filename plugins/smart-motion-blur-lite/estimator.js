@@ -153,7 +153,9 @@ function estimate(currentRGBA, previousRGBA, width, height, sensitivity, cache) 
     if(!cache.rgba||cache.rgba.length!==currentRGBA.length)cache.rgba=new Uint8Array(currentRGBA.length);
     cache.rgba.set(currentRGBA);cache.width=width;cache.height=height;cache.pyramid=current;
   }
-  const depth = clamp(current.length + 2 * Math.log2(Math.max(1e-12, sensitivity)), 0, current.length);
+  // A sensitivity that is not a finite number estimates no motion, like 0.
+  const finite = Number.isFinite(sensitivity) ? sensitivity : 0;
+  const depth = clamp(current.length + 2 * Math.log2(Math.max(1e-12, finite)), 0, current.length);
   const start = Math.min(current.length - 1, Math.floor(depth)), fraction = depth >= current.length ? 1 : depth - start;
   let vector = null, oldW = 0, oldH = 0;
   for (let level = start; level >= 0; level--) {
@@ -190,7 +192,7 @@ function createSmoothEstimator(){
       }
       return field;
     };
-    s=clamp(s,0,1);
+    s=Number.isFinite(s)?clamp(s,0,1):0;
     if(s>0&&nativeW>w){
       const levels=(width,height)=>{let n=1;width=Math.max(3,Math.floor(width/2));height=Math.max(3,Math.floor(height/2));while(Math.floor(width/2)>=3&&Math.floor(height/2)>=3){n++;width=Math.floor(width/2);height=Math.floor(height/2);}return n;};
       const fullFloor=2**(-levels(nativeW,nativeH)/2),halfFloor=2**(-levels(w,h)/2);
