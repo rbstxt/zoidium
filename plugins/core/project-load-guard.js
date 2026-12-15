@@ -85,6 +85,15 @@
     return Object.getPrototypeOf(object) === PZ.layer.prototype && !(typeof type === "string" && type.startsWith("zoidium:"));
   }
 
+  // CM3 loads a light or a shape of an unknown kind without its settings, and
+  // the first drawn frame then fails.
+  function unusable(object) {
+    const is = name => typeof PZ.object3d?.[name] === "function" && object instanceof PZ.object3d[name];
+    if (is("light")) return !object.threeObj || !object.properties.color;
+    if (!is("shape")) return false;
+    return object.objectType === 99 ? !object.customGeometry : !Object.keys(object.properties.geometryProperties || {}).length;
+  }
+
   function guardedCreate(family, create) {
     return function (type) {
       let object, failure = null;
@@ -103,6 +112,7 @@
         if (failure) return makePlaceholder(this, family, data, failure);
         try {
           const result = load.apply(this, arguments);
+          if (family === "object3d" && unusable(this)) throw new Error("Unknown kind " + data?.objectType);
           return typeof result?.then === "function"
             ? result.then(value => value, error => makePlaceholder(this, family, data, error)) : result;
         } catch (error) { return makePlaceholder(this, family, data, error); }

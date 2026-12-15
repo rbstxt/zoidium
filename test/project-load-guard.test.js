@@ -77,6 +77,24 @@ test("an object that cannot load keeps its data and leaves the others alone", ()
   assert.equal(notes.length, 1, "the user is told once");
 });
 
+test("a light or a shape of an unknown kind becomes inactive", () => {
+  const { PZ } = realm(offline);
+  PZ.object3d.light = class extends PZ.object3d {
+    load(data) { this.objectType = data.objectType; if (data.objectType === 1) { this.threeObj = {}; this.properties.color = {}; } }
+    toJSON() { return { type: 3, objectType: this.objectType }; }
+  };
+  PZ.object3d.shape = class extends PZ.object3d {
+    load(data) { this.objectType = data.objectType; this.properties.geometryProperties = data.objectType === 1 ? { box_size: {} } : {}; }
+    toJSON() { return { type: 4, objectType: this.objectType }; }
+  };
+  const create = PZ.object3d.create;
+  PZ.object3d.create = type => type === 3 || type === 4 ? Object.assign(new PZ.object3d[type === 3 ? "light" : "shape"](), { type }) : create(type);
+  const project = new PZ.project(), items = [3, 4].flatMap(type => [1, 50].map(objectType => ({ type, objectType, later: 1 })));
+  project.load({ items });
+  assert.deepEqual(project.items.map(item => !!item._zoidiumUnavailable), [false, true, false, true]);
+  assert.deepEqual(plain(project).items, [{ type: 3, objectType: 1 }, items[1], { type: 4, objectType: 1 }, items[3]]);
+});
+
 test("create() outside of a load still refuses an unknown type, and undo keeps it", () => {
   const { PZ } = realm(offline);
   assert.throws(() => PZ.object3d.create(42));
