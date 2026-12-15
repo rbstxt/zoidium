@@ -159,7 +159,12 @@ module.exports = function createUi(state, deps) {
     let signature = "";
     let modeSignature = "";
     function refresh(frame, force = false) {
-      const consumer = property.parentObject;
+      let consumer = null;
+      try {
+        consumer = property.parentObject;
+      } catch (_error) {
+        consumer = null;
+      }
       const options = deps.getSourceOptions(consumer, property);
       const nextSignature = options
         .map((option) => `${option.value}\u0000${option.label}\u0000${option.disabled}`)
@@ -196,7 +201,13 @@ module.exports = function createUi(state, deps) {
           modeOptions.find((option) => option.value === currentMode)?.label || "Effects & Masks"
         }`;
       }
-      const current = deps.getCurrentSourceToken(consumer, property) || property.get(frame) || "";
+      let stored = "";
+      try {
+        stored = property.get(frame) || "";
+      } catch (_error) {
+        stored = "";
+      }
+      const current = deps.getCurrentSourceToken(consumer, property) || stored || "";
       if (force || state.document.activeElement !== select) select.value = current;
       const error = deps.getSourceError(consumer, property);
       select.dataset.error = error;
@@ -207,18 +218,35 @@ module.exports = function createUi(state, deps) {
     // Refresh before opening so tracks added or renamed since then are listed.
     select.onfocus = select.onpointerdown = () => refresh(container.pz_frame, true);
     select.onchange = function () {
-      const consumer = property.parentObject;
-      PZ.ui.controls.editStart.call(this, property);
+      let consumer = null;
+      try {
+        consumer = property.parentObject;
+      } catch (_error) {
+        return;
+      }
       const frame = container.pz_frame;
       const value = select.value;
-      property.set(value, frame);
-      deps.setConsumerSource(consumer, value, { fromUser: true, sourceProperty: property });
-      PZ.ui.controls.editFinish.call(this, property);
+      PZ.ui.controls.editStart.call(this, property);
+      try {
+        property.set(value, frame);
+        deps.setConsumerSource(consumer, value, { fromUser: true, sourceProperty: property });
+      } finally {
+        PZ.ui.controls.editFinish.call(this, property);
+      }
       refresh(frame);
     };
     if (modeSelect) {
       modeSelect.onchange = function () {
-        const consumer = property.parentObject;
+        let consumer = null;
+        try {
+          consumer = property.parentObject;
+        } catch (_error) {
+          consumer = null;
+        }
+        if (!consumer) {
+          modeSelect.value = deps.getSourceMode(null, property);
+          return;
+        }
         const frame = container.pz_frame;
         const value = modeSelect.value;
         const editor = state.editor;
@@ -228,9 +256,22 @@ module.exports = function createUi(state, deps) {
         if (history && project && previous !== value) {
           const exchange = (command) => {
             if (editor.project !== project) return;
-            const target = project.addressLookup(command.address, 0);
-            const current = deps.getSourceMode(target.parentObject, target);
-            deps.setSourceMode(target.parentObject, command.mode, { sourceProperty: target });
+            let target = null;
+            try {
+              target = project.addressLookup(command.address, 0);
+            } catch (_error) {
+              target = null;
+            }
+            if (!target) return;
+            let owner = null;
+            try {
+              owner = target.parentObject;
+            } catch (_error) {
+              owner = null;
+            }
+            if (!owner) return;
+            const current = deps.getSourceMode(owner, target);
+            deps.setSourceMode(owner, command.mode, { sourceProperty: target });
             history.pushCommand(exchange, { address: command.address, mode: current });
             project.ui?.onChanged?.update?.();
           };
