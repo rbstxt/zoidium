@@ -8,6 +8,9 @@ const { host, editorFor } = require("./helpers/editor-identity-host.cjs");
 const { loadEngine } = require("./precomp-fixtures.js");
 const plain = value => JSON.parse(JSON.stringify(value));
 const root = path.resolve(__dirname, "..");
+const cache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(root, ".zoidium-resources");
+const skip = !["three.r91.min.js", "core-1.0.102.js", "ui-1.0.72.js"].every(file => fs.existsSync(path.join(cache, file))) &&
+  "the CM3 resource cache is not staged";
 
 function addMarker(env, project, label, frame) {
   const markers = project.sequence.properties.markers;
@@ -49,7 +52,7 @@ async function reloadProject(PZ, saved) {
   return { project, editor: editorForProject(PZ, project) };
 }
 
-test("composition markers survive navigation, saving and reopening while Main keeps its own", async () => {
+test("composition markers survive navigation, saving and reopening while Main keeps its own", { skip }, async () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor, api } = env;
@@ -91,7 +94,7 @@ test("composition markers survive navigation, saving and reopening while Main ke
   } finally { env.uninstall(); }
 });
 
-test("old projects without a composition markers field open empty and stay byte-identical", async () => {
+test("old projects without a composition markers field open empty and stay byte-identical", { skip }, async () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor } = env;
@@ -116,7 +119,7 @@ test("old projects without a composition markers field open empty and stay byte-
   } finally { env.uninstall(); }
 });
 
-test("undo and redo of a composition switch restore each timeline's markers, and clearing removes the field", () => {
+test("undo and redo of a composition switch restore each timeline's markers, and clearing removes the field", { skip }, () => {
   const env = nativeEnvironment();
   try {
     const { engine, project, editor } = env;
@@ -143,7 +146,7 @@ test("undo and redo of a composition switch restore each timeline's markers, and
   } finally { env.uninstall(); }
 });
 
-test("duplicate copies composition markers independently and delete plus undo restores them", async () => {
+test("duplicate copies composition markers independently and delete plus undo restores them", { skip }, async () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor } = env;
@@ -181,7 +184,7 @@ test("duplicate copies composition markers independently and delete plus undo re
   } finally { env.uninstall(); }
 });
 
-test("nested compositions keep their own markers through switch, save and reopen", async () => {
+test("nested compositions keep their own markers through switch, save and reopen", { skip }, async () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor } = env;
@@ -212,7 +215,7 @@ test("nested compositions keep their own markers through switch, save and reopen
   } finally { env.uninstall(); }
 });
 
-test("rename, resolution, motion blur and length edits inside a composition round trip", async () => {
+test("rename, resolution, motion blur and length edits inside a composition round trip", { skip }, async () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor } = env;
@@ -265,7 +268,7 @@ test("rename, resolution, motion blur and length edits inside a composition roun
   } finally { env.uninstall(); }
 });
 
-test("frame-rate changes scale the stored markers of closed compositions through undo and redo", () => {
+test("frame-rate changes scale the stored markers of closed compositions through undo and redo", { skip }, () => {
   const env = nativeEnvironment();
   try {
     const { PZ, engine, project, editor } = env;
