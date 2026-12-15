@@ -45,21 +45,27 @@
   // The validity poll runs every 500 ms while any watched window is open; warn
   // only on the first failure per window id so a throwing isValid cannot flood
   // the console. Entries are dropped when the window closes.
-  var warnedValidityFailures = {};
+  var warnedValidityFailures = Object.create(null);
+  var UNSAFE_KEYS = ["__proto__", "constructor", "prototype"];
 
   function readGeometry() {
     try {
       var raw = global.localStorage && global.localStorage.getItem(GEOMETRY_KEY);
       var parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === "object" ? parsed : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return Object.create(null);
+      var clean = Object.create(null);
+      Object.keys(parsed).forEach(function (key) {
+        if (UNSAFE_KEYS.indexOf(key) === -1) clean[key] = parsed[key];
+      });
+      return clean;
     } catch (_error) {
       // Stored geometry is a hint; corrupt or blocked storage uses defaults.
-      return {};
+      return Object.create(null);
     }
   }
 
   function writeGeometry(key, geometry) {
-    if (!key) return;
+    if (!key || UNSAFE_KEYS.indexOf(String(key)) !== -1) return;
     try {
       var all = readGeometry();
       all[key] = geometry;
@@ -174,7 +180,7 @@
         }
         if (!valid) win.close();
       });
-      if (openWindows.size === 0) {
+      if (openWindows.size === 0 && validityTimer) {
         global.clearInterval(validityTimer);
         validityTimer = 0;
       }
@@ -283,9 +289,10 @@
       body: body,
       footer: footer,
       titlebar: titlebar,
-      _isValid: typeof config.isValid === "function" ? function () {
-        return (!project || !global.CM || global.CM.project === project) && config.isValid() !== false;
-      } : null,
+      _isValid: function () {
+        return (!project || !global.CM || global.CM.project === project)
+          && (typeof config.isValid !== "function" || config.isValid() !== false);
+      },
       setTitle: function (title) {
         titleText.textContent = title || "";
         root.setAttribute("aria-label", title || "Window");
@@ -376,6 +383,10 @@
         if (builder.popupControls) builder.popupControls.settle(root);
         openWindows.delete(id);
         delete warnedValidityFailures[id];
+        if (openWindows.size === 0 && validityTimer) {
+          global.clearInterval(validityTimer);
+          validityTimer = 0;
+        }
         cleanups.splice(0).reverse().forEach(function (cleanup) {
           try { cleanup(); } catch (error) { console.error("[Zoidium] window cleanup failed:", error); }
         });
