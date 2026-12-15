@@ -251,7 +251,11 @@
           let child;
           try { child = value[name]; } catch (error) { issue("warn", path + "." + name + ": getter threw (" + describe(error) + ")."); continue; }
           const result = walk(child, name, path + "." + name, depth + 1);
-          if (result !== SKIP && result !== DROP) out[name] = result;
+          if (result === SKIP || result === DROP) continue;
+          // An own "__proto__" key is data, as JSON.stringify keeps it; plain
+          // assignment would set the copy's prototype and drop the key.
+          if (name === "__proto__") Object.defineProperty(out, name, { value: result, enumerable: true, writable: true, configurable: true });
+          else out[name] = result;
         }
         return out;
       } finally { ancestors.delete(value); }

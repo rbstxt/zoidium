@@ -143,6 +143,19 @@ test("one object whose toJSON throws is isolated instead of losing the project",
   assert.ok(api.steps.find((record) => /PZ\.project\.save/.test(record.step)).status === "FAILED");
 });
 
+test("an own __proto__ key survives the object-by-object fallback as data", async () => {
+  const keeper = JSON.parse('{"type":"text","properties":{"__proto__":{"text":"shadow"},"text":"kept"}}');
+  const broken = { type: "plugin-layer", toJSON() { throw new Error("plugin exploded"); } };
+  const page = createPage({ sequence: { objects: [keeper, broken] } });
+  const api = await page.run();
+  const pz = await readPz(api.outputs.rescued.blob);
+  const properties = pz.project.sequence.objects[0].properties;
+  assert.equal(Object.prototype.hasOwnProperty.call(properties, "__proto__"), true);
+  assert.deepEqual({ ...Object.getOwnPropertyDescriptor(properties, "__proto__").value }, { text: "shadow" });
+  assert.equal(Object.getPrototypeOf(properties), Object.prototype);
+  assert.equal(properties.text, "kept");
+});
+
 test("a stale node image selection gets a repaired copy and an untouched raw copy", async () => {
   const missing = "ab116c5d984be6edf981692f9271b981";
   const material = { type: "nodes", properties: { nodeImage: missing, graph: JSON.stringify({ nodes: [] }) } };
