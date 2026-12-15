@@ -91,7 +91,9 @@ the right/bottom edges and corner, maximize/restore, double-click title to
 collapse (double-click a custom drag handle to maximize), Escape closes, focus
 raises the window, the window is kept reachable when the browser resizes, and
 key events inside a window do not reach CM3 editor shortcuts. Geometry,
-collapsed and maximized state persist under `persistKey`.
+collapsed and maximized state persist under `persistKey`. A window always opens
+expanded and fully inside the editor, even when its saved state is collapsed or
+outside the editor.
 
 ## Pop-out windows
 

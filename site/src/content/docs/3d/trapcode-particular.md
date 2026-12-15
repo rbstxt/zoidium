@@ -51,9 +51,9 @@ A dash (`—`) in the tables below means no declared minimum or maximum.
 | **Life random** | Number | 0 to 100 | `0` | Lifetime variation in percent. |
 | **Texture** | Asset | image/* | Default sprite | Image used for the particle sprite. |
 | **Size** | Number | ≥ 0 | `5` | Base particle size. |
-| **Size random** | Number | 0 to 100 | `0` | Size variation in percent. |
+| **Size random** | Number | 0 to 100 | `0` | Size variation. At `100`, each particle is between half and one and a half times its **Size**. |
 | **Size over life** | Choice | **off**, **on** | **off** | Enables the Size curve over normalized particle age. |
-| **Size curve** | Curve | Editable stops | White | Size multiplier over normalized particle age. |
+| **Size curve** | Curve | Editable stops | 1 to 0 | Size multiplier over normalized particle age. |
 | **Aspect ratio** | Number | ≥ 0.01 | `1` | Width divided by height. Compresses the shorter sprite axis within its point footprint. |
 | **Orient to motion** | Number | 0 to 100 | `0` | Amount of alignment to motion. |
 | **Orient to motion fade-in** | Number | ≥ 0 | `20` | Time over which motion alignment increases. |
@@ -70,7 +70,7 @@ A dash (`—`) in the tables below means no declared minimum or maximum.
 | **Opacity** | Number | 0 to 100 | `100` | Particle opacity in percent. |
 | **Opacity random** | Number | 0 to 100 | `0` | Seeded per-particle opacity reduction. At 100, the multiplier ranges from 0 to 1. |
 | **Opacity over life** | Choice | **off**, **on** | **off** | Enables the Opacity curve over normalized particle age. |
-| **Opacity curve** | Curve | Editable stops | White | Opacity multiplier over normalized particle age. |
+| **Opacity curve** | Curve | Editable stops | 1 to 0 | Opacity multiplier over normalized particle age. |
 | **Color** | RGB color | 0 to 1 | `[1, 1, 1]` | Base RGB color. |
 | **Color over life** | Gradient | Editable stops | White | Gradient sampled over normalized particle age. |
 | **Color random** | Number | 0 to 100 | `0` | Mixes the tinted gradient color with a seeded random RGB color. Alpha remains unchanged. |
@@ -141,7 +141,7 @@ A dash (`—`) in the tables below means no declared minimum or maximum.
 | **Spin frequency** | Number | — | `1` | Frequency of displacement spin. |
 | **Disperse** | Number | — | `0` | Seeded outward displacement. |
 | **Disperse strength over** | Choice | **off**, **life** | **off** | Off keeps constant strength. Life scales each step by the Disperse curve. |
-| **Disperse curve** | Curve | Editable stops | White | Strength multiplier when Disperse strength over is life. A white curve keeps the original displacement. |
+| **Disperse curve** | Curve | Editable stops | 1 to 0 | Strength multiplier when Disperse strength over is life. A flat curve at 1 keeps the original displacement. |
 | **Twist** | Number | — | `0` | Angular twist contribution. |
 | **Turbulence field affect size** | Number | — | `0` | Size modulation in percent from the spatial turbulence field. |
 | **Turbulence field affect opacity** | Number | — | `0` | Opacity modulation in percent from the spatial turbulence field. |

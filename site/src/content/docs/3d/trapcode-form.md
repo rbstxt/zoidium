@@ -41,12 +41,12 @@ A dash (`—`) in the tables below means no declared minimum or maximum.
 | --- | --- | --- | --- | --- |
 | **Texture** | Asset | image/* | Default sprite | Image used for the particle sprite. |
 | **Size** | Number | ≥ 0 | `2` | Base particle size. |
-| **Size Random** | Number | 0 to 100 | `0` | Size variation in percent. |
+| **Size Random** | Number | 0 to 100 | `0` | Size variation. At `100`, each point is between half and one and a half times its **Size**. |
 | **Size Over** | Choice | **off**, **on** | **off** | Enables Size Curve. |
-| **Size Curve** | Curve | Editable stops | White | Size multiplier across the form. |
+| **Size Curve** | Curve | Editable stops | 1 to 0 | Size multiplier across the form. |
 | **Opacity** | Number | 0 to 100 | `100` | Particle opacity in percent. |
 | **Opacity Over** | Choice | **off**, **on** | **off** | Enables Opacity Curve. |
-| **Opacity Curve** | Curve | Editable stops | White | Opacity multiplier across the form. |
+| **Opacity Curve** | Curve | Editable stops | 1 to 0 | Opacity multiplier across the form. |
 | **Color** | RGB color | 0 to 1 | `[1, 1, 1]` | Base RGB color. |
 | **Rotate X** | Number | No limit | `0` | Sprite rotation in degrees. |
 | **Rotate Y** | Number | No limit | `0` | Sprite rotation in degrees. |

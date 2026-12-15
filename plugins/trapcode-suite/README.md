@@ -125,7 +125,10 @@ panel style and has the same layout for all three objects:
 - **Presets** — preset list; a click applies the preset.
 - **Palette** — shared color schemes (Fire, Sunset, Ocean, Ice, Forest, Neon,
   Candy, Royal, Toxic, Smoke) when the target has colors to set.
-- **Parameters** — one tab per property group.
+- **Blocks** — one tile per property group. Each tile holds a sketch of the
+  current values. The sketch of a block without an effect shows an example in
+  the muted color.
+- **Parameters** — the properties of the selected block.
 
 The editor viewport stays the live preview. Every edit is written through the
 object's properties and recorded in CM3 history, so undo and redo work. Slider
