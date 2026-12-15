@@ -105,11 +105,12 @@ PZ.ui.graph.prototype.ensureAnimated = function (prop, frame) {
 };
 PZ.ui.graph.prototype.deleteKeyframes = function (els) {
   for (var t = 0; t < els.length; t++) {
-    var gel = els[t].parentElement.parentElement;
-    if (!gel || !gel.pz_object) continue;
+    var el = els[t];
+    var gel = el?.parentElement?.parentElement;
+    if (!gel || !gel.pz_object || !el.pz_object) continue;
     var prop = gel.pz_object;
     if (prop.keyframes.length === 1 && !prop.definition.allowEmpty) continue;
-    var kf = els[t].pz_object;
+    var kf = el.pz_object;
     this.propertyOps.deleteKeyframe({ property: prop.getAddress(), frame: kf.frame });
   }
   this.updateLegend();
@@ -124,19 +125,21 @@ PZ.ui.graph.prototype.setContinuousTangentExact = function (prop, kf, continuous
 };
 PZ.ui.graph.prototype.toggleContinuousTangents = function (els) {
   for (var t = 0; t < els.length; t++) {
-    var gel = els[t].parentElement.parentElement;
-    if (!gel || !gel.pz_object) continue;
+    var el = els[t];
+    var gel = el?.parentElement?.parentElement;
+    if (!gel || !gel.pz_object || !el.pz_object) continue;
     var prop = gel.pz_object;
-    var kf = els[t].pz_object;
+    var kf = el.pz_object;
     PZ.ui.graph.prototype.setContinuousTangentExact.call(this, prop, kf, !kf.continuousTangent);
   }
 };
 PZ.ui.graph.prototype.toggleInterpolation = function (els) {
   for (var t = 0; t < els.length; t++) {
-    var gel = els[t].parentElement.parentElement;
-    if (!gel || !gel.pz_object) continue;
+    var el = els[t];
+    var gel = el?.parentElement?.parentElement;
+    if (!gel || !gel.pz_object || !el.pz_object) continue;
     var prop = gel.pz_object;
-    var kf = els[t].pz_object;
+    var kf = el.pz_object;
     var n = kf.tween;
     n = (255 & n) | ((1 & ~(n >> 8)) << 8);
     this.propertyOps.setTween({ property: prop.getAddress(), frame: kf.frame, tween: n });
@@ -145,10 +148,11 @@ PZ.ui.graph.prototype.toggleInterpolation = function (els) {
 PZ.ui.graph.prototype.resetHandles = function (els) {
   var flat = [[-10, 0], [10, 0]];
   for (var i = 0; i < els.length; i++) {
-    var gel = els[i].parentElement.parentElement;
-    if (!gel || !gel.pz_object) continue;
+    var el = els[i];
+    var gel = el?.parentElement?.parentElement;
+    if (!gel || !gel.pz_object || !el.pz_object) continue;
     var prop = gel.pz_object;
-    var kf = els[i].pz_object;
+    var kf = el.pz_object;
     this.propertyOps.setControlPoints({ property: prop.getAddress(), frame: kf.frame, controlPoints: flat });
   }
 };
@@ -156,14 +160,19 @@ PZ.ui.graph.prototype.applyEasingToSelected = function (easeIdx) {
   var sel = this.selectedKeys();
   if (!sel.length) { this.updateStatus("select keys first"); return; }
   this.editor.history.startOperation();
-  for (var i = 0; i < sel.length; i++) {
-    var gel = sel[i].parentElement.parentElement;
-    var kf = sel[i].pz_object;
-    // pure easing preset: clear bezier flag so the sampled ease curve shows
-    var next = (easeIdx & 255);
-    this.propertyOps.setTween({ property: gel.pz_object.getAddress(), frame: kf.frame, tween: next });
+  try {
+    for (var i = 0; i < sel.length; i++) {
+      var el = sel[i];
+      var gel = el?.parentElement?.parentElement;
+      if (!gel || !gel.pz_object || !el.pz_object) continue;
+      var kf = el.pz_object;
+      // pure easing preset: clear bezier flag so the sampled ease curve shows
+      var next = (easeIdx & 255);
+      this.propertyOps.setTween({ property: gel.pz_object.getAddress(), frame: kf.frame, tween: next });
+    }
+  } finally {
+    this.editor.history.finishOperation();
   }
-  this.editor.history.finishOperation();
   var nm = "";
   try { nm = PZ.tween.easingList[easeIdx & 255].name; } catch (e) {}
   this.updateStatus("applied " + (nm || ("ease " + easeIdx)));
@@ -173,22 +182,25 @@ PZ.ui.graph.prototype.addKeyframeAtPlayhead = function () {
   if (!groups.length) return;
   var cf = currentFrame(this.editor);
   this.editor.history.startOperation();
-  for (var i = 0; i < groups.length; i++) {
-    var prop = groups[i].pz_object;
-    var off = groups[i].pz_frameOffset || 0;
-    var rel = cf - off;
-    var val;
-    try { val = prop.get(rel); } catch (e) { val = 0; }
-    if (typeof val !== "number") continue;
-    this.ensureAnimated(prop, rel);
-    if (prop.hasKeyframe && prop.hasKeyframe(rel)) continue;
-    var tween = prop.interpolated ? 1 : 0;
-    var data;
-    try { data = new PZ.keyframe(val, rel, tween); }
-    catch (e) { data = { value: val, frame: rel, tween: tween }; }
-    try { this.propertyOps.createKeyframe({ property: prop.getAddress(), data: data }); } catch (e) { gpWarnOnce("addKeyframe:" + i, "creating a keyframe at the playhead failed", e); }
+  try {
+    for (var i = 0; i < groups.length; i++) {
+      var prop = groups[i].pz_object;
+      var off = groups[i].pz_frameOffset || 0;
+      var rel = cf - off;
+      var val;
+      try { val = prop.get(rel); } catch (e) { val = 0; }
+      if (typeof val !== "number") continue;
+      this.ensureAnimated(prop, rel);
+      if (prop.hasKeyframe && prop.hasKeyframe(rel)) continue;
+      var tween = prop.interpolated ? 1 : 0;
+      var data;
+      try { data = new PZ.keyframe(val, rel, tween); }
+      catch (e) { data = { value: val, frame: rel, tween: tween }; }
+      try { this.propertyOps.createKeyframe({ property: prop.getAddress(), data: data }); } catch (e) { gpWarnOnce("addKeyframe:" + i, "creating a keyframe at the playhead failed", e); }
+    }
+  } finally {
+    this.editor.history.finishOperation();
   }
-  this.editor.history.finishOperation();
 };
 PZ.ui.graph.prototype.copySelected = function () {
   var map = {};
@@ -217,39 +229,62 @@ PZ.ui.graph.prototype.copySelected = function () {
 PZ.ui.graph.prototype.pasteAtPlayhead = function () {
   var self = this;
   var doPaste = function (str) {
-    var arr = [];
-    try { arr = JSON.parse(str); } catch (e) { /* Non-graph clipboard text is not pastable; ignore it. */ return; }
-    for (var e = 0; e < arr.length; e++) {
-      if (arr[e].baseType !== "propertyList") return;
-      arr[e].minFrame = Infinity;
-      var keys = Object.keys(arr[e].data);
+    var parsed = null;
+    try { parsed = JSON.parse(str); } catch (e) { /* Non-graph clipboard text is not pastable; ignore it. */ return; }
+    if (!Array.isArray(parsed)) return;
+    var packages = [];
+    for (var e = 0; e < parsed.length; e++) {
+      var entry = parsed[e];
+      if (!entry || typeof entry !== "object" || entry.baseType !== "propertyList") return;
+      var source = entry.data;
+      if (!source || typeof source !== "object" || Array.isArray(source)) return;
+      var data = {};
+      var minFrame = Infinity;
+      var keys = Object.keys(source);
       for (var s = 0; s < keys.length; s++) {
-        var n = arr[e].data[keys[s]];
-        if (!n.length) continue;
-        arr[e].minFrame = Math.min(arr[e].minFrame, n[0].frame);
+        var raw = source[keys[s]];
+        if (!Array.isArray(raw)) return;
+        var list = [];
+        for (var k = 0; k < raw.length; k++) {
+          var key = raw[k];
+          if (!key || typeof key !== "object" || !Number.isFinite(key.frame)) return;
+          list.push(key);
+        }
+        if (!list.length) continue;
+        data[keys[s]] = list;
+        minFrame = Math.min(minFrame, list[0].frame);
       }
+      packages.push({ data: data, minFrame: minFrame });
     }
+    if (!packages.length) return;
     var cf = currentFrame(self.editor);
     self.editor.history.startOperation();
-    var groups = self.editableGroups ? self.editableGroups() : self.propGroups();
-    for (var gi = 0; gi < groups.length; gi++) {
-      var prop = groups[gi].pz_object;
-      if (expressionOf(prop) || groups[gi].style.display === "none") continue;
-      var off = groups[gi].pz_frameOffset || 0;
-      for (var ai = 0; ai < arr.length; ai++) {
-        var data = arr[ai].data;
-        var shift = cf - arr[ai].minFrame - off;
-        var axis = self.axisInfo?.(prop)?.axis;
-        var sourceKey = pasteKey(data, prop.definition.name, axis, groups.length === 1);
-        var list = data[sourceKey];
-        if (list) {
-          if (list.length) self.ensureAnimated(prop, list[0].frame + shift);
-          try { self.propertyOps.pasteKeyframes(prop, JSON.parse(JSON.stringify(list)), shift); } catch (err) { gpWarnOnce("paste:" + gi + ":" + ai, "pasting keyframes failed", err); }
-          delete data[sourceKey];
+    try {
+      var groups = self.editableGroups ? self.editableGroups() : self.propGroups();
+      for (var gi = 0; gi < groups.length; gi++) {
+        try {
+          var prop = groups[gi].pz_object;
+          if (expressionOf(prop) || groups[gi].style.display === "none") continue;
+          var off = groups[gi].pz_frameOffset || 0;
+          for (var ai = 0; ai < packages.length; ai++) {
+            var data = packages[ai].data;
+            var shift = cf - packages[ai].minFrame - off;
+            var axis = self.axisInfo?.(prop)?.axis;
+            var sourceKey = pasteKey(data, prop.definition.name, axis, groups.length === 1);
+            var list = data[sourceKey];
+            if (list) {
+              if (list.length) self.ensureAnimated(prop, list[0].frame + shift);
+              try { self.propertyOps.pasteKeyframes(prop, JSON.parse(JSON.stringify(list)), shift); } catch (err) { gpWarnOnce("paste:" + gi + ":" + ai, "pasting keyframes failed", err); }
+              delete data[sourceKey];
+            }
+          }
+        } catch (err) {
+          gpWarnOnce("paste-group:" + gi, "pasting keyframes failed", err);
         }
       }
+    } finally {
+      self.editor.history.finishOperation();
     }
-    self.editor.history.finishOperation();
     self.updateStatus("pasted at f " + cf);
   };
   var nav = null;
@@ -440,26 +475,26 @@ PZ.ui.graph.prototype.keydown = function (e) {
     e.stopPropagation();
     var sel = this.selectedKeys();
     this.editor.history.startOperation();
-    this.deleteKeyframes(sel);
-    this.editor.history.finishOperation();
+    try { this.deleteKeyframes(sel); }
+    finally { this.editor.history.finishOperation(); }
   } else if (e.key === "t" || e.key === "T") {
     e.stopPropagation();
     var s2 = this.selectedKeys();
     this.editor.history.startOperation();
-    this.toggleContinuousTangents(s2);
-    this.editor.history.finishOperation();
+    try { this.toggleContinuousTangents(s2); }
+    finally { this.editor.history.finishOperation(); }
   } else if (e.key === "i" || e.key === "I") {
     e.stopPropagation();
     var s3 = this.selectedKeys();
     this.editor.history.startOperation();
-    this.toggleInterpolation(s3);
-    this.editor.history.finishOperation();
+    try { this.toggleInterpolation(s3); }
+    finally { this.editor.history.finishOperation(); }
   } else if (e.key === "r" || e.key === "R") {
     e.stopPropagation();
     var s4 = this.selectedKeys();
     this.editor.history.startOperation();
-    this.resetHandles(s4);
-    this.editor.history.finishOperation();
+    try { this.resetHandles(s4); }
+    finally { this.editor.history.finishOperation(); }
   } else if (e.key === "Escape") {
     e.stopPropagation();
     if (this.gestureCard) { this.gestureCard.remove(); this.gestureCard = null;
@@ -477,27 +512,30 @@ PZ.ui.graph.prototype.keydown = function (e) {
     if (e.key === "ArrowUp") dvPx = e.shiftKey ? 10 : 1;
     if (e.key === "ArrowDown") dvPx = e.shiftKey ? -10 : -1;
     this.editor.history.startOperation();
-    // snapshot old values for undo
-    var snap = sel5.map(function (el) {
-      var gel = el.parentElement.parentElement;
-      return { el: el, gel: gel, kf: el.pz_object, oldF: el.pz_object.frame, oldV: el.pz_object.value, scale: (gel && gel.pz_valueScale) || 1 };
-    });
-    for (var i = 0; i < snap.length; i++) {
-      var sn = snap[i];
-      sn.el.pz_oldFrame = sn.oldF;
-      if (df) sn.kf.frame = sn.oldF + df;
-      if (dvPx) sn.kf.value = sn.oldV + (dvPx * this.zoomY) / sn.scale;
-      this.refreshAdjacentCurves(sn.el);
+    try {
+      // snapshot old values for undo
+      var snap = sel5.map(function (el) {
+        var gel = el.parentElement.parentElement;
+        return { el: el, gel: gel, kf: el.pz_object, oldF: el.pz_object.frame, oldV: el.pz_object.value, scale: (gel && gel.pz_valueScale) || 1 };
+      });
+      for (var i = 0; i < snap.length; i++) {
+        var sn = snap[i];
+        sn.el.pz_oldFrame = sn.oldF;
+        if (df) sn.kf.frame = sn.oldF + df;
+        if (dvPx) sn.kf.value = sn.oldV + (dvPx * this.zoomY) / sn.scale;
+        this.refreshAdjacentCurves(sn.el);
+      }
+      this.finishMovingKeyframes(sel5);
+      for (var j = 0; j < snap.length; j++) {
+        var s = snap[j];
+        this.editor.history.pushCommand(
+          PZ.ui.properties.prototype.setValue.bind(this),
+          { property: s.gel.pz_object.getAddress(), value: s.oldV, frame: s.kf.frame }
+        );
+      }
+    } finally {
+      this.editor.history.finishOperation();
     }
-    this.finishMovingKeyframes(sel5);
-    for (var j = 0; j < snap.length; j++) {
-      var s = snap[j];
-      this.editor.history.pushCommand(
-        PZ.ui.properties.prototype.setValue.bind(this),
-        { property: s.gel.pz_object.getAddress(), value: s.oldV, frame: s.kf.frame }
-      );
-    }
-    this.editor.history.finishOperation();
     this.updateStatus();
   } else if ((e.key === "c" || e.key === "x") && (e.ctrlKey || e.metaKey)) {
     e.stopPropagation();
@@ -505,8 +543,8 @@ PZ.ui.graph.prototype.keydown = function (e) {
     if (e.key === "x") {
       var sx = this.selectedKeys();
       this.editor.history.startOperation();
-      this.deleteKeyframes(sx);
-      this.editor.history.finishOperation();
+      try { this.deleteKeyframes(sx); }
+      finally { this.editor.history.finishOperation(); }
     }
   } else if (e.key === "v" && (e.ctrlKey || e.metaKey)) {
     e.stopPropagation();

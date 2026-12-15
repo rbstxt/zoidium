@@ -1,0 +1,155 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { loadModule, makeHistory, makeFakePZ, keyEl } = require("./graph-plus-harness.js");
+
+function proto() {
+  const { GraphPlus } = loadModule({
+    navigator: {},
+    console: { warn() {}, error() {}, log() {} },
+  });
+  const PZ = makeFakePZ();
+  return GraphPlus.__test.gpDefineGraphEditor(PZ).graph.prototype;
+}
+
+test("failed Graph+ operations still finish their history operation", () => {
+  const graph = proto();
+  for (const [key, method] of [
+    ["Delete", "deleteKeyframes"],
+    ["t", "toggleContinuousTangents"],
+    ["i", "toggleInterpolation"],
+    ["r", "resetHandles"],
+  ]) {
+    const history = makeHistory();
+    const self = {
+      editor: { history },
+      selectedKeys: () => [keyEl(1, 1, "a")],
+      [method]: () => { throw new Error(method + " failed"); },
+    };
+    assert.throws(() => graph.keydown.call(self, { key, stopPropagation() {} }), new RegExp(method + " failed"));
+    assert.equal(history.ops, 1);
+    assert.equal(history.finished, 1, key + " closes its history operation");
+  }
+
+  const history = makeHistory();
+  let calls = 0;
+  const self = {
+    editor: { history },
+    selectedKeys: () => [keyEl(1, 1, "a"), keyEl(2, 2, "b")],
+    propertyOps: {
+      setTween() {
+        calls += 1;
+        if (calls === 2) throw new Error("easing failed");
+      },
+    },
+    updateStatus() {},
+  };
+  assert.throws(() => graph.applyEasingToSelected.call(self, 7), /easing failed/);
+  assert.equal(history.finished, 1, "easing closes its history operation");
+
+  const nudgeHistory = makeHistory();
+  const nudge = {
+    editor: { history: nudgeHistory },
+    selectedKeys: () => [keyEl(1, 1, "a")],
+    zoomY: 1,
+    refreshAdjacentCurves() {},
+    finishMovingKeyframes() { throw new Error("move failed"); },
+    updateStatus() {},
+  };
+  assert.throws(() => graph.keydown.call(nudge, {
+    key: "ArrowRight", stopPropagation() {}, preventDefault() {},
+  }), /move failed/);
+  assert.equal(nudgeHistory.finished, 1, "arrow nudge closes its history operation");
+});
+
+test("malformed Graph+ clipboard data is ignored without throwing", () => {
+  const graph = proto();
+  const malformed = [
+    "null",
+    "[null]",
+    "[]",
+    '[{"baseType":"propertyList","data":null}]',
+    '[{"baseType":"propertyList","data":{"Position.X":[null]}}]',
+    '[{"baseType":"propertyList","data":{"Position.X":"bad"}}]',
+    '[{"baseType":"propertyList","data":{"Position.X":[{"frame":null}]}}]',
+    '{"baseType":"propertyList","data":{}}',
+  ];
+  for (const clipboard of malformed) {
+    const history = makeHistory();
+    let pasted = 0;
+    const self = {
+      editor: { history, playback: { currentFrame: 10 } },
+      propGroups: () => [{ style: { display: "" }, pz_object: { definition: { name: "Position.X" } } }],
+      propertyOps: { pasteKeyframes: () => { pasted += 1; } },
+      ensureAnimated() {},
+      updateStatus() {},
+      _clipCache: clipboard,
+    };
+    assert.doesNotThrow(() => graph.pasteAtPlayhead.call(self), clipboard);
+    assert.equal(pasted, 0, clipboard);
+    assert.equal(history.ops, 0, clipboard);
+  }
+});
+
+test("valid Graph+ clipboard data still pastes and a detached target closes history", () => {
+  const graph = proto();
+  const history = makeHistory();
+  const writes = [];
+  const prop = { definition: { name: "Position.X" }, animated: true };
+  const self = {
+    editor: { history, playback: { currentFrame: 10 } },
+    propGroups: () => [{ style: { display: "" }, pz_object: prop, pz_frameOffset: 0 }],
+    propertyOps: { pasteKeyframes: (target, list, shift) => writes.push([target, list, shift]) },
+    ensureAnimated() {},
+    updateStatus() {},
+    _clipCache: '[{"baseType":"propertyList","data":{"Position.X":[{"frame":2,"value":3}]}}]',
+  };
+  graph.pasteAtPlayhead.call(self);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], prop);
+  assert.equal(writes[0][2], 8);
+  assert.equal(history.finished, 1);
+
+  const brokenHistory = makeHistory();
+  const detached = {
+    get definition() { throw new TypeError("detached property"); },
+  };
+  const broken = {
+    editor: { history: brokenHistory, playback: { currentFrame: 10 } },
+    propGroups: () => [{ style: { display: "" }, pz_object: detached, pz_frameOffset: 0 }],
+    propertyOps: { pasteKeyframes() { throw new Error("must not paste"); } },
+    ensureAnimated() {},
+    updateStatus() {},
+    _clipCache: '[{"baseType":"propertyList","data":{"Position.X":[{"frame":2,"value":3}]}}]',
+  };
+  assert.doesNotThrow(() => graph.pasteAtPlayhead.call(broken));
+  assert.equal(brokenHistory.ops, 1);
+  assert.equal(brokenHistory.finished, 1);
+});
+
+test("detached keyframe elements are skipped by Graph+ key edits", () => {
+  const graph = proto();
+  const detached = { parentElement: null, pz_object: { frame: 1, value: 1, tween: 1, controlPoints: [] } };
+  const self = {
+    propertyOps: {
+      deleteKeyframe() { throw new Error("must not delete"); },
+      setContinuousTangent() { throw new Error("must not link"); },
+      setTween() { throw new Error("must not tween"); },
+      setControlPoints() { throw new Error("must not set handles"); },
+    },
+    updateLegend() {},
+  };
+  for (const name of ["deleteKeyframes", "toggleContinuousTangents", "toggleInterpolation", "resetHandles"]) {
+    assert.doesNotThrow(() => graph[name].call(self, [detached]), name);
+  }
+  const history = makeHistory();
+  const easing = {
+    editor: { history },
+    selectedKeys: () => [detached],
+    propertyOps: self.propertyOps,
+    updateStatus() {},
+  };
+  assert.doesNotThrow(() => graph.applyEasingToSelected.call(easing, 7));
+  assert.equal(history.finished, 1);
+});
