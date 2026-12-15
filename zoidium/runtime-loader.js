@@ -111,12 +111,24 @@
     }
   }
 
+  // The full debug journal may not have loaded when startup fails, so the
+  // bootstrap log applies the same redactions itself: secrets in URL query or
+  // fragment parameters, bearer tokens, and local user folder names.
+  var SECRET_PARAMETER = /([?&#](?:token|csrf|password|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)=)[^&#\s]*/gi;
+  function redactText(value) {
+    return String(value)
+      .replace(SECRET_PARAMETER, "$1[redacted]")
+      .replace(/(authorization\s*[:=]\s*bearer\s+)\S+/gi, "$1[redacted]")
+      .replace(/(\/Users\/)[^/\s]+/g, "$1[redacted]")
+      .replace(/(\\Users\\)[^\\\s]+/gi, "$1[redacted]");
+  }
+
   function errorDetails(error) {
     var details = {
       name: error && error.name ? String(error.name) : "Error",
-      message: error && error.message ? String(error.message) : String(error),
+      message: redactText(error && error.message ? String(error.message) : String(error)),
     };
-    if (error && error.stack) details.stack = String(error.stack);
+    if (error && error.stack) details.stack = redactText(error.stack);
     if (error && error.code != null) details.code = String(error.code);
     return details;
   }
@@ -141,7 +153,7 @@
           ? String(global.navigator.platform)
           : "unknown",
         location: global.location && global.location.href
-          ? String(global.location.href).replace(/([?&](?:token|csrf|password|secret)=[^&#]*)/gi, "$1[redacted]")
+          ? redactText(global.location.href)
           : "unknown",
       },
     };
