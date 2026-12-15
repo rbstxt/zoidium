@@ -121,10 +121,13 @@ function createResolveFonts(session) {
           if (editor.project !== project || history.operation !== operation) break;
           const choice = choices.get(item.id);
           const target = choice.file ? { file: choice.file } : { itemId: choice.builtIn };
-          await session.actions.replace(item, target);
+          // A refused replacement already told the user why; keep its choice.
+          if ((await session.actions.replace(item, target)) === false) continue;
           choices.delete(item.id);
           replaced += 1;
         }
+      } catch (error) {
+        session.notify({ title: "Resolve Fonts", message: (error && error.message) || "The font could not be replaced." });
       } finally {
         if (editor.project === project && history.operation === operation) history.finishOperation();
         applying = false;

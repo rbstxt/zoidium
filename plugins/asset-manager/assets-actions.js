@@ -126,7 +126,7 @@ function createActions(session) {
           ? "Choose a file of the same type (" + model.kindLabel(item.kind).toLowerCase() + ")."
           : (result && result.error) || "The item could not be replaced.",
       });
-      return;
+      return false;
     }
     const skipped = result.skipped || [];
     if (result.newId) session.select(result.newId);
@@ -137,6 +137,7 @@ function createActions(session) {
           skipped.slice(0, 3).map(model.usagePath).join("; ") + ". Open them to replace those uses."
         : "Undo restores " + item.name + ".",
     });
+    return true;
   }
 
   async function exportFile(item) {
