@@ -6,19 +6,34 @@
   function createIndexedDBAdapter(indexedDB = root.indexedDB, name = "zoidium-community-plugins") {
     let opening;
     function database() {
-      if (!opening) opening = new Promise((resolve, reject) => {
-        if (!indexedDB) { reject(new Error("Community storage is unavailable in this browser.")); return; }
-        const request = indexedDB.open(name, 1);
+      if (opening) return opening;
+      if (!indexedDB) return Promise.reject(new Error("Community storage is unavailable in this browser."));
+      let pending, settled = false;
+      const fail = error => {
+        if (settled) return;
+        settled = true;
+        if (opening === pending) opening = null;
+        reject(error);
+      };
+      let reject;
+      pending = new Promise((resolve, rejectPromise) => {
+        reject = rejectPromise;
+        let request;
+        try { request = indexedDB.open(name, 1); } catch (error) { fail(error); return; }
         request.onupgradeneeded = () => request.result.createObjectStore("store");
-        request.onerror = () => reject(request.error);
-        request.onblocked = () => reject(new Error("Community storage is blocked by another tab. Close it and reload."));
+        request.onerror = () => fail(request.error || new Error("Community storage failed."));
+        request.onblocked = () => fail(new Error("Community storage is blocked by another tab. Close it and reload."));
         request.onsuccess = () => {
           const db = request.result;
-          db.onversionchange = () => { db.close(); opening = null; };
+          if (settled) { try { db.close(); } catch (_) { /* The late connection is discarded anyway. */ } return; }
+          settled = true;
+          db.onversionchange = () => { db.close(); if (opening === pending) opening = null; };
           resolve(db);
         };
       });
-      return opening;
+      opening = pending;
+      pending.catch(() => { if (opening === pending) opening = null; });
+      return pending;
     }
     async function transaction(mode, revision, next) {
       const db = await database();

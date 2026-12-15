@@ -235,3 +235,31 @@ test("rollback recovers when selected package bytes are corrupt", async () => {
   assert.equal(store.view().packages[0].selected, original);
   assert.equal(store.view().packages[0].quarantine, "");
 });
+
+test("IndexedDB adapter retries after a blocked open and discards a late connection", async () => {
+  const { createIndexedDBAdapter } = require("../zoidium/community-store-indexeddb");
+  const requests = [];
+  let opens = 0;
+  const adapter = createIndexedDBAdapter({ open() { opens += 1; const request = {}; requests.push(request); return request; } }, "test");
+  const first = adapter.load();
+  requests[0].onblocked();
+  await assert.rejects(first, /blocked/);
+  assert.equal(opens, 1);
+  const second = adapter.load();
+  assert.equal(opens, 2, "a blocked open is retried");
+  let lateClosed = false;
+  requests[0].result = { close() { lateClosed = true; } };
+  requests[0].onsuccess();
+  const db = { closed: false, close() { this.closed = true; }, transaction() {
+    const tx = {}; let request;
+    tx.objectStore = () => ({ get() { request = { result: null }; queueMicrotask(() => { request.onsuccess?.(); tx.oncomplete?.(); }); return request; } });
+    return tx;
+  } };
+  requests[1].result = db;
+  requests[1].onsuccess();
+  assert.equal(await second, null);
+  assert.equal(lateClosed, true);
+  assert.equal(db.closed, false);
+  await adapter.close();
+  assert.equal(db.closed, true);
+});
