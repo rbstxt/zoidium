@@ -178,15 +178,24 @@ module.exports = function createSources(state, deps) {
 
   function getSourceProperties(consumer) {
     if (!consumer) return [];
-    const customProperties = consumer.customProperties;
-    if (customProperties && consumer.type === 1) {
-      const properties = Array.from(customProperties).filter(
-        (property) => property?.definition?._zoidiumLayerSource
-      );
-      if (properties.length > 0) return properties;
+    let customProperties = null;
+    try {
+      customProperties = consumer.customProperties;
+      if (customProperties && consumer.type === 1) {
+        const properties = Array.from(customProperties).filter(
+          (property) => property?.definition?._zoidiumLayerSource
+        );
+        if (properties.length > 0) return properties;
+      }
+    } catch (_error) {
+      // Detached consumers may throw when reading their property lists.
     }
-    const property = consumer.properties?.source;
-    return property ? [property] : [];
+    try {
+      const property = consumer.properties?.source;
+      return property ? [property] : [];
+    } catch (_error) {
+      return [];
+    }
   }
 
   function getSourceProperty(consumer, sourceProperty) {
@@ -203,8 +212,12 @@ module.exports = function createSources(state, deps) {
   // when the saved value is falsy; that reads as no source, not as a missing
   // track.
   function readSourceValue(property) {
-    const value = property?.get?.();
-    return typeof value === "string" ? value : "";
+    try {
+      const value = property?.get?.();
+      return typeof value === "string" ? value : "";
+    } catch (_error) {
+      return "";
+    }
   }
 
   function getConsumerTrack(consumer, sourceProperty) {
@@ -212,7 +225,13 @@ module.exports = function createSources(state, deps) {
     const property = getSourceProperty(consumer, sourceProperty);
     const sourceState = getSourceState(consumer, property);
     const value = readSourceValue(property);
-    if (value === "image" && consumer.properties?.sourceImage) {
+    let consumerHasImage = false;
+    try {
+      consumerHasImage = Boolean(consumer.properties?.sourceImage);
+    } catch (_error) {
+      // Detached consumers have no image property.
+    }
+    if (value === "image" && consumerHasImage) {
       if (sourceState) {
         clearSourceBinding(sourceState);
         sourceState._zoidiumSourceError = "";
@@ -288,7 +307,11 @@ module.exports = function createSources(state, deps) {
 
     if (previous !== mode) {
       consumer.fragmentShaderNeedsUpdate = true;
-      property.onChanged?.update?.(property.get?.());
+      try {
+        property.onChanged?.update?.(property.get?.());
+      } catch (_error) {
+        // A detached property cannot refresh its editor, but keeps the mode.
+      }
       globalThis.ZoidiumFrameCache?.touch?.("layer-input-source-mode");
     }
     return true;
@@ -299,8 +322,12 @@ module.exports = function createSources(state, deps) {
   }
 
   function getProjectTracks(project) {
-    const tracks = project?.sequence?.videoTracks;
-    return tracks && typeof tracks.length === "number" ? Array.from(tracks) : [];
+    try {
+      const tracks = project?.sequence?.videoTracks;
+      return tracks && typeof tracks.length === "number" ? Array.from(tracks) : [];
+    } catch (_error) {
+      return [];
+    }
   }
 
   function getConsumerEdges(project, overrideConsumer, overrideTrack, overrideProperty) {
@@ -359,13 +386,15 @@ module.exports = function createSources(state, deps) {
   function clearSourceProperty(consumer, sourceProperty) {
     const property = getSourceProperty(consumer, sourceProperty);
     const sourceState = getSourceState(consumer, property);
-    if (!property || !property.get?.() || sourceState?._zoidiumSourceUpdating) return;
+    if (!property || !readSourceValue(property) || sourceState?._zoidiumSourceUpdating) return;
     sourceState._zoidiumSourceUpdating = true;
     try {
       property.set("");
       // A cycle clears the source without an edit signal; tell the preview
       // cache so it does not keep showing the frame with the old source.
       globalThis.ZoidiumFrameCache?.touch?.("layer-input-source");
+    } catch (_error) {
+      // A deleted source property has nothing left to clear.
     } finally {
       sourceState._zoidiumSourceUpdating = false;
     }
@@ -376,7 +405,13 @@ module.exports = function createSources(state, deps) {
     const property = getSourceProperty(consumer, options.sourceProperty);
     const sourceState = getSourceState(consumer, property);
     const sourceValue = typeof value === "string" ? value : "";
-    if (!sourceValue || (sourceValue === "image" && consumer.properties?.sourceImage)) {
+    let hasImageProperty = false;
+    try {
+      hasImageProperty = Boolean(consumer.properties?.sourceImage);
+    } catch (_error) {
+      // Detached consumers have no image property.
+    }
+    if (!sourceValue || (sourceValue === "image" && hasImageProperty)) {
       clearSourceBinding(sourceState);
       sourceState._zoidiumSourceError = "";
       return true;
@@ -402,7 +437,7 @@ module.exports = function createSources(state, deps) {
 
     pinSource(sourceState, sourceValue, target, getProject(consumer) || state.editor?.project);
     sourceState._zoidiumSourceError = "";
-    if (property && property.get?.() !== sourceValue && !sourceState._zoidiumSourceUpdating) {
+    if (property && readSourceValue(property) !== sourceValue && !sourceState._zoidiumSourceUpdating) {
       sourceState._zoidiumSourceUpdating = true;
       try {
         property.set(sourceValue);
@@ -422,8 +457,8 @@ module.exports = function createSources(state, deps) {
   }
 
   function getClipLabel(track) {
-    const clip = track?.clips?.[0];
     try {
+      const clip = track?.clips?.[0];
       const value = clip?.properties?.name?.get?.();
       return value ? String(value) : "";
     } catch (_error) {
@@ -435,9 +470,18 @@ module.exports = function createSources(state, deps) {
     const project = getProject(consumer) || state.editor?.project;
     const owner = getOwnerTrack(consumer);
     const property = getSourceProperty(consumer, sourceProperty);
-    const emptyLabel = property?.definition?.items?.[0]?.name || "(No source)";
+    let emptyLabel = "(No source)";
+    let shaderInput = false;
+    let hasImageProperty = false;
+    try {
+      emptyLabel = property?.definition?.items?.[0]?.name || emptyLabel;
+      shaderInput = Boolean(property?.definition?._zoidiumShaderLayerSource);
+      hasImageProperty = Boolean(consumer.properties?.sourceImage);
+    } catch (_error) {
+      // A detached property or consumer keeps the base option only.
+    }
     const options = [{ value: "", label: emptyLabel, disabled: false }];
-    if (consumer.properties?.sourceImage && !property?.definition?._zoidiumShaderLayerSource) {
+    if (hasImageProperty && !shaderInput) {
       options.push({ value: "image", label: "Image", disabled: false });
     }
     for (const [index, track] of getProjectTracks(project).entries()) {

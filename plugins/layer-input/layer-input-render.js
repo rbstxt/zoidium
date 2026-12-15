@@ -250,7 +250,13 @@ module.exports = function createRender(state, deps) {
   }
 
   function resolveConsumer(consumer) {
-    if (consumer.properties?.source?.get?.() === "image") return resolveSourceImage(consumer);
+    let source = "";
+    try {
+      source = consumer.properties?.source?.get?.();
+    } catch (_error) {
+      source = "";
+    }
+    if (source === "image") return resolveSourceImage(consumer);
     const context = currentContext();
     if (!context) return null;
     const track = deps.getConsumerTrack(consumer);
@@ -266,7 +272,13 @@ module.exports = function createRender(state, deps) {
   }
 
   function resolveMaterial(material, localFrame) {
-    if (material.properties?.source?.get?.() === "image") return resolveSourceImage(material);
+    let source = "";
+    try {
+      source = material.properties?.source?.get?.();
+    } catch (_error) {
+      source = "";
+    }
+    if (source === "image") return resolveSourceImage(material);
     const context = currentContext();
     if (!context) return null;
     const track = deps.getConsumerTrack(material);
@@ -292,6 +304,15 @@ module.exports = function createRender(state, deps) {
     );
   }
 
+  function readSourceProperty(property) {
+    try {
+      const value = property?.get?.();
+      return typeof value === "string" ? value : "";
+    } catch (_error) {
+      return "";
+    }
+  }
+
   function serializeConsumer(consumer) {
     const properties = JSON.parse(JSON.stringify(consumer.properties));
     const track = deps.getConsumerTrack(consumer);
@@ -308,7 +329,8 @@ module.exports = function createRender(state, deps) {
     }
     state.consumers.add(consumer);
     for (const property of sourceProperties) {
-      if (property?.get?.()) deps.setConsumerSource(consumer, property.get(), { sourceProperty: property });
+      const value = readSourceProperty(property);
+      if (value) deps.setConsumerSource(consumer, value, { sourceProperty: property });
     }
   }
 
