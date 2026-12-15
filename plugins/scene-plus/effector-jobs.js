@@ -297,8 +297,10 @@ function stageCache(maxBytes) {
   return result;
 }
 onmessage = ({data}) => {
+  // A forget can reach a prewarmed worker before its first job. It carries no
+  // budget, so it must not create the cache with the default size.
+  if (data.forgetSourceId !== undefined) { cache?.forget(data.forgetSourceId); return; }
   if (!cache) cache = stageCache(data.cacheBytes);
-  if (data.forgetSourceId !== undefined) { cache.forget(data.forgetSourceId); return; }
   try {
     warnings = new Set();
     sharedStages = data.input.shareStages ? evaluator.createStageCache() : null;

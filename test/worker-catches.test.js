@@ -31,6 +31,19 @@ test("graph parse failure warns once and preserves the default graph recovery", 
   assert.match(warnings[0][0], /^\[Zoidium\] Material\+ graph:/);
   assert.equal(warnings[0][1].name, "SyntaxError");
 });
+test("a forget before the first job leaves the mesh worker cache at its shared budget", () => {
+  const mesh = createWorkerSource({ "effector-evaluate.js": "module.exports={createStageCache:max=>{budgets.push(max);return{get:()=>({}),forget:id=>forgotten.push(id)}},evaluateMesh:()=>({})};" });
+  const realm = warningsFor(mesh, "");
+  realm.sandbox.budgets = [];
+  realm.sandbox.forgotten = [];
+  realm.sandbox.structuredClone = structuredClone;
+  realm.sandbox.onmessage({ data: { forgetSourceId: 7 } });
+  realm.sandbox.onmessage({ data: { id: 1, input: {}, cacheBytes: 1234 } });
+  realm.sandbox.onmessage({ data: { forgetSourceId: 8 } });
+  assert.deepEqual(Array.from(realm.sandbox.budgets), [1234]);
+  assert.deepEqual(Array.from(realm.sandbox.forgotten), [8]);
+  assert.equal(realm.messages.at(-1).id, 1);
+});
 test("mesh and graph worker failures warn once and still post every job error", () => {
   const mesh = createWorkerSource({ "effector-evaluate.js": 'module.exports={createStageCache:()=>({}),evaluateMesh:()=>{throw new Error("bad mesh")}};' });
   const files = Object.fromEntries(GRAPH_MODULES.map(name => [name, ""]));
