@@ -95,6 +95,37 @@
     return object.objectType === 99 ? !object.customGeometry : !Object.keys(object.properties.geometryProperties || {}).length;
   }
 
+  // A newer version of a plugin can save settings that this version does not
+  // know. Keep them in the file. This only applies to a project from a newer
+  // version: an older one has settings that were converted on purpose.
+  const NEWER = "zoidiumNewerPlugins";
+  const newerProjects = new WeakMap();
+  function newerPlugins(data) {
+    const installed = new Map((PZ.zoidium.getDebugPlugins?.() || []).map(plugin => [plugin.id, Number(plugin.version)]));
+    const listed = (Array.isArray(data?.plugins) ? data.plugins : []).map(plugin => [plugin?.id, plugin?.version]);
+    const newer = {};
+    for (const [id, version] of [...Object.entries(isObject(data?.[NEWER]) ? data[NEWER] : {}), ...listed]) {
+      if (installed.has(id) && Number(version) > Math.max(installed.get(id), newer[id] || 0)) newer[id] = Number(version);
+    }
+    return Object.keys(newer).length ? newer : null;
+  }
+  function missingKeys(saved, written) {
+    const missing = {};
+    if (isObject(saved) && isObject(written)) for (const key of Object.keys(saved)) if (!Object.hasOwn(written, key)) missing[key] = saved[key];
+    return missing;
+  }
+  function keepNewerSettings(object, saved) {
+    if (object._zoidiumUnavailable || !isObject(saved)) return;
+    const own = Object.hasOwn(object, "toJSON") ? object.toJSON : null;
+    const read = () => clone((own || Object.getPrototypeOf(object).toJSON).call(object));
+    const written = read(), fields = missingKeys(saved, written), settings = missingKeys(saved.properties, written?.properties);
+    if (!Object.keys(fields).length && !Object.keys(settings).length) return;
+    Object.defineProperty(object, "toJSON", { configurable: true, enumerable: true, writable: true, value() {
+      const json = read();
+      return { ...clone(fields), ...json, ...(isObject(json.properties) ? { properties: { ...clone(settings), ...json.properties } } : {}) };
+    } });
+  }
+
   function guardedCreate(family, create) {
     return function (type) {
       let object, failure = null;
@@ -111,11 +142,17 @@
         if (owned) this.load = load;
         else delete this.load;
         if (failure) return makePlaceholder(this, family, data, failure);
+        const newer = ["effect", "material", "object3d"].includes(family) && newerProjects.has(projectOf(this)) ? dataOf(data) : null;
+        const settle = value => {
+          try { if (newer) keepNewerSettings(this, newer); }
+          catch (error) { console.warn("[Zoidium] Settings from a newer version could not be kept:", error); }
+          return value;
+        };
         try {
           const result = load.apply(this, arguments);
           if (family === "object3d" && unusable(this)) throw new Error("Unknown kind " + data?.objectType);
           return typeof result?.then === "function"
-            ? result.then(value => value, error => makePlaceholder(this, family, data, error)) : result;
+            ? result.then(settle).catch(error => makePlaceholder(this, family, data, error)) : settle(result);
         } catch (error) { return makePlaceholder(this, family, data, error); }
       };
       return object;
@@ -275,19 +312,23 @@
   // CM3 writes only the fields it knows. Keep the others, so a project from a
   // newer version does not lose them here. Plugins write their own fields.
   const extraFields = new WeakMap();
-  const OWNED = new Set(["assets", "media", "sequence", "plugins", "zoidiumAssets"]);
+  const OWNED = new Set(["assets", "media", "sequence", "plugins", "zoidiumAssets", NEWER]);
   const { load, toJSON } = PZ.project.prototype;
   PZ.project.prototype.load = function loadGuarded(data) {
     const extra = {};
     for (const key of Object.keys(isObject(data) ? data : {})) if (!OWNED.has(key)) extra[key] = clone(data[key] ?? null);
     if (Object.keys(extra).length) extraFields.set(this, extra);
+    const newer = newerPlugins(data);
+    if (newer) newerProjects.set(this, newer);
     loading.push(this);
     try { return guarded(() => load.apply(this, arguments)); }
     finally { loading.pop(); }
   };
   PZ.project.prototype.toJSON = function toJSONWithExtraFields() {
-    const json = toJSON.apply(this, arguments), extra = extraFields.get(this);
-    return extra && isObject(json) ? { ...clone(extra), ...json } : json;
+    const json = toJSON.apply(this, arguments), extra = extraFields.get(this), newer = newerProjects.get(this);
+    if (!isObject(json) || !extra && !newer) return json;
+    // The plugin list names the installed versions after a save.
+    return { ...(extra && clone(extra)), ...json, ...(newer && { [NEWER]: { ...newer } }) };
   };
   for (const method of ["undo", "redo"]) {
     const original = PZ.ui?.history?.prototype?.[method];

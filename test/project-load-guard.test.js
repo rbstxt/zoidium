@@ -176,3 +176,29 @@ test("project fields from a newer version survive a save", () => {
   project.load({ items: [], assets: {}, zoidiumAssets: { old: 1 }, future: { a: [1] } });
   assert.deepEqual(plain(project), { future: { a: [1] }, assets: {}, media: [], sequence: {}, items: [] });
 });
+
+test("settings from a newer version of a plugin survive every save", async () => {
+  const { PZ } = realm(async () => ({ ok: true, text: async () => `this.load = function (data) { this.value = data.properties.value; };
+    this.toJSON = function () { return { type: this.type, properties: { value: this.value } }; };` }));
+  PZ.zoidium.getDebugPlugins = () => [{ id: "glow", version: "4" }];
+  const items = [{ family: "effect", type: "glow", later: 1, properties: { value: 1, soft: 2 } }], kept = { type: "glow", later: 1, family: "effect", properties: { value: 5, soft: 2 } };
+  const open = async data => {
+    const project = new PZ.project();
+    project.load(data);
+    await Promise.all(project.items.map(item => item.loading));
+    project.items[0].value = 5;
+    return plain(project);
+  };
+  const first = await open({ items, plugins: [{ id: "glow", version: "5" }] });
+  assert.deepEqual(first.items, [kept]);
+  // The plugin list then names the installed version.
+  const second = await open({ ...first, items: [{ ...first.items[0] }], plugins: [{ id: "glow", version: "4" }] });
+  assert.deepEqual(second.items, [kept]);
+  // An older project can have settings that the plugin converted.
+  const older = await open({ items, plugins: [{ id: "glow", version: "3" }] });
+  assert.deepEqual(older.items, [{ type: "glow", properties: { value: 5 } }]);
+  assert.equal("zoidiumNewerPlugins" in older, false);
+  // After an update the mark goes away.
+  PZ.zoidium.getDebugPlugins = () => [{ id: "glow", version: "5" }];
+  assert.equal("zoidiumNewerPlugins" in await open(second), false);
+});
