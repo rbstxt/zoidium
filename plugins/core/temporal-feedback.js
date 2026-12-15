@@ -54,8 +54,6 @@
     if (!runtime.feedback) return;
     for (const scopes of runtime.feedback.values()) for (const history of scopes.values()) dispose(history);
     runtime.feedback = null;
-    runtime.feedbackCanvas?.removeEventListener?.("webglcontextrestored", runtime.feedbackRestored);
-    runtime.feedbackCanvas = runtime.feedbackRestored = null;
     runtimes.delete(runtime);
   }
   function release(effect) {
@@ -79,10 +77,6 @@
     if (!runtime.feedback) {
       runtime.feedback = new Map();
       runtimes.add(runtime);
-      // A restored context has empty textures.
-      runtime.feedbackCanvas = root.renderer.domElement;
-      runtime.feedbackRestored = () => clear(runtime);
-      runtime.feedbackCanvas?.addEventListener?.("webglcontextrestored", runtime.feedbackRestored);
     }
     let scopes = runtime.feedback.get(effect);
     if (!scopes) runtime.feedback.set(effect, scopes = new Map());

@@ -26,6 +26,16 @@
     return new Error(`Temporal sample failed for effect "${safeMessage(effect)}", clip "${safeMessage(clip)}", requested frame ${frame}: ${safeMessage(error)}`, { cause: error });
   }
   function checkPolicy(context) { context?.exportPolicy?.check?.(); context?.resourcePolicy?.check?.(); }
+  // A restored context has empty textures, so no kept sample is valid. Stop a
+  // running preparation as well, because it can hold samples from before the loss.
+  function watchContext(runtime, canvas) {
+    const restored = () => {
+      runtime.previewGeneration = (runtime.previewGeneration || 0) + 1;
+      registry.sampler.clearFrameSamplerTargets(runtime);
+    };
+    canvas?.addEventListener?.("webglcontextrestored", restored);
+    return () => canvas?.removeEventListener?.("webglcontextrestored", restored);
+  }
   // A live playback tick can select a comp's clips at the playhead while a tap
   // decodes. Select them again at the clock this capture evaluated.
   function settleCompTime(layer) {
@@ -309,6 +319,6 @@
     }
   }
 
-  registry.capture = { anchorInputClips, inputClip, frameSamplerAuthority, drawAuthority, prepareChildren, captureFrameSamplerInput, safeMessage, sampleError, checkPolicy,
+  registry.capture = { watchContext, anchorInputClips, inputClip, frameSamplerAuthority, drawAuthority, prepareChildren, captureFrameSamplerInput, safeMessage, sampleError, checkPolicy,
     reductionKey, cachedReduction, createReduction };
 })(typeof globalThis !== "undefined" ? globalThis : this);

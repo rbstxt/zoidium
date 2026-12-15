@@ -1,6 +1,12 @@
 "use strict";
 const vm = require("node:vm");
 const fs = require("node:fs");
+// Dispatches the context events and shows which listeners are left.
+class Canvas extends EventTarget {
+  listeners = new Set();
+  addEventListener(type, run) { this.listeners.add(type); super.addEventListener(type, run); }
+  removeEventListener(type, run) { this.listeners.delete(type); super.removeEventListener(type, run); }
+}
 function host(adjustment) {
   class Vector4 { set(x, y, z, w) { Object.assign(this, { x, y, z, w }); return this; } }
   class Vector2 { set(x, y) { this.x = x; this.y = y; return this; } }
@@ -113,7 +119,7 @@ function host(adjustment) {
     vm.runInContext(fs.readFileSync(relative, "utf8"), sandbox, { filename: relative });
   }
   const state = sandbox.ZOIDIUM_TEMPORAL;
-  const root = new Compositor({ setClearColor() {} }, 80, 40); root.sequence = sequence;
+  const root = new Compositor({ setClearColor() {}, domElement: new Canvas() }, 80, 40); root.sequence = sequence;
   root.renderSequence(30);
   const viewport = Object.create(sandbox.PZ.ui.viewport.prototype);
   viewport.compositor = root;

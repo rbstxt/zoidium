@@ -162,10 +162,10 @@ test("deletion, a resize, and unload release every history target", async () => 
   await h.render(20); h.root.unload(); assert.equal([...h.targets].length, before);
 });
 test("a restored graphics context starts an empty history", async () => {
-  const h = setup(), listeners = new Map();
-  h.root.renderer.domElement = { addEventListener: (name, run) => listeners.set(name, run), removeEventListener: name => listeners.delete(name) };
-  await h.render(8); listeners.get("webglcontextrestored")();
-  assert.equal(listeners.size, 0); h.model.steps = 0;
+  const h = setup();
+  await h.render(8); const { empty } = h.history();
+  h.root.renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
+  assert.equal(empty.disposed, true); h.model.steps = 0;
   assert.equal(await h.render(8), expected(8)); assert.equal(h.model.steps, 8);
 });
 test("export reports the frame of a failed history and stops on cancel", async () => {

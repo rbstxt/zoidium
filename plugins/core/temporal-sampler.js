@@ -135,6 +135,7 @@
     runtime.resolutionObservable = root._sequence?.properties?.resolution?.onChanged;
     runtime.resolutionWatcher = () => clearFrameSamplerTargets(runtime);
     runtime.resolutionObservable?.watch?.(runtime.resolutionWatcher);
+    runtime.unwatchContext = registry.capture.watchContext(runtime, root.renderer?.domElement);
     runtime.pluginWatcher = () => {
       disposeFrameSamplerRuntime(state, root);
       registerCompositor(state, root);
@@ -150,6 +151,7 @@
     if (runtime) {
       runtime.disposed = true;
       runtime.resolutionObservable?.unwatch?.(runtime.resolutionWatcher);
+      runtime.unwatchContext();
       if (typeof document !== "undefined") {
         document.removeEventListener?.("zoidium:plugin-state-change", runtime.pluginWatcher);
       }
