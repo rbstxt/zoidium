@@ -262,4 +262,23 @@ test("IndexedDB adapter retries after a blocked open and discards a late connect
   assert.equal(db.closed, false);
   await adapter.close();
   assert.equal(db.closed, true);
+
+  let raceOpens = 0, raceClosed = false;
+  const raceRequests = [];
+  const raceDb = { close() { raceClosed = true; }, transaction() {
+    let request; const tx = {};
+    tx.objectStore = () => ({ get() { request = { result: null }; queueMicrotask(() => { request.onsuccess?.(); tx.oncomplete?.(); }); return request; } });
+    return tx;
+  } };
+  const racing = createIndexedDBAdapter({ open() { raceOpens += 1; const request = {}; raceRequests.push(request); return request; } }, "racing");
+  const firstLoad = racing.load();
+  raceRequests[0].result = raceDb; raceRequests[0].onsuccess();
+  await firstLoad;
+  const closing = racing.close();
+  const secondLoad = racing.load();
+  assert.equal(raceOpens, 2, "a load during close opens a fresh connection");
+  raceRequests[1].result = raceDb; raceRequests[1].onsuccess();
+  await secondLoad;
+  await closing;
+  assert.equal(raceClosed, true);
 });

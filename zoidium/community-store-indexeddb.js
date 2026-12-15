@@ -59,7 +59,7 @@
     return {
       load: () => transaction("readonly"),
       commit: (revision, next) => transaction("readwrite", revision, next),
-      async close() { if (opening) (await opening).close(); opening = null; },
+      async close() { const current = opening; opening = null; if (current) (await current).close(); },
     };
   }
   const api = { createIndexedDBAdapter };
