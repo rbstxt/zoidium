@@ -208,4 +208,6 @@ The lattice is capped at 200,000 points. Strings draw as one-pixel lines; String
 
 Form audio follows project-frame time. An active reactor scales its target with the audio level; with no active reactor, targets stay unchanged.
 
+A point is never drawn smaller than one pixel. When the points are that small, **Size Random** and **Size Curve** have little visible effect. To see them, raise **Size**, move the camera closer, or choose a higher preview quality.
+
 Related suite tools: [Trapcode Particular](/docs/3d/trapcode-particular/), [Plexus](/docs/3d/plexus/), and [Lights](/docs/3d/lights/).

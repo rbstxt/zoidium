@@ -238,4 +238,6 @@ CPU simulation clamps time to 600 seconds and particle life to 30 seconds. Each 
 
 Offset and trim values are seconds. Reactors with the same target multiply their modulation. Outside the audio window, the level is 0.
 
+A point is never drawn smaller than one pixel. When the points are that small, **Size random** and **Size curve** have little visible effect. To see them, raise **Size**, move the camera closer, or choose a higher preview quality.
+
 Related suite tools: [Trapcode Form](/docs/3d/trapcode-form/), [Plexus](/docs/3d/plexus/), and [Lights](/docs/3d/lights/).

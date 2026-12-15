@@ -208,4 +208,6 @@ Rotation は Particle パネルと Form Designer の両方に表示されます�
 
 Form の音声はプロジェクトのフレーム時刻に従います。有効なリアクターは対象を音声レベルに応じて拡大縮小します。リアクターが無効な場合、対象は変わりません。
 
+点は 1 ピクセルより小さく描かれません。点がそこまで小さいときは、**Size Random** と **Size Curve** の効果がほとんど見えません。効果を見るには、**Size** を上げるか、カメラを近づけるか、プレビューの画質を上げます。
+
 関連するスイート機能: [Trapcode Particular](/docs/ja/3d/trapcode-particular/)、[Plexus](/docs/ja/3d/plexus/)、[ライト](/docs/ja/3d/lights/)。
