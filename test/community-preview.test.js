@@ -48,9 +48,10 @@ test("paused scheduled draws do not start any community or native preparation", 
 });
 test("seek, project replacement, and cleanup cancel a pending preview draw", async () => {
   for (const change of [h => { h.viewport.editor.playback.currentFrame++; },
-    h => { h.viewport.editor.project = {}; }, h => { h.remove(); }]) {
+    h => { h.viewport.editor.project = {}; }, h => { h.viewport.editor = null; }, h => { h.remove(); }]) {
     const h = fixture(); h.viewport._render(); change(h); h.resume(); await tick();
-    assert.equal(h.counts().draws, 0); assert.equal(h.counts().nativePreparations, 0); h.remove();
+    assert.equal(h.counts().draws, 0); assert.equal(h.counts().nativePreparations, 0);
+    assert.deepEqual(h.reports, []); h.remove();
   }
 });
 test("a project revision change prepares again while a first-party frame forwards synchronously", async () => {
@@ -83,6 +84,8 @@ test("stacked instance and prototype bridges forward the completed draw exactly 
     sameStamp: (a, b) => a.frame === b.frame, viewport, PZ: { ui: { viewport: Viewport } } });
   viewport._render(); await tick();
   assert.equal(prepares, 1); assert.equal(draws, 1); remove();
+  assert.equal(Object.hasOwn(viewport, "_render"), false);
+  viewport._render(); assert.equal(draws, 2);
 });
 test("bypassed community effects do not start preview jobs", () => {
   const sequence = { videoTracks: [] }, project = { sequence };

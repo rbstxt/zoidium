@@ -69,8 +69,10 @@
         if (!jobs.length) return original.apply(this, arguments);
         if (jobs.length > 64) throw new Error("Community preview supports at most 64 effects per frame.");
         const baseline = stamp(jobs[0].effect, jobs[0].frame);
-        const isCurrent = () => active && enabled() && view.editor.project === project &&
-          view.editor.playback.currentFrame === frame && sameStamp(baseline, stamp(jobs[0].effect, jobs[0].frame));
+        const isCurrent = () => {
+          if (!active || !enabled() || view.editor?.project !== project || view.editor?.playback?.currentFrame !== frame) return false;
+          try { return sameStamp(baseline, stamp(jobs[0].effect, jobs[0].frame)); } catch (_detached) { return false; }
+        };
         function draw() {
           if (!isCurrent()) return;
           policy?.assertStage(sequence, {}, frame, true);
@@ -121,13 +123,17 @@
           if (!reported.has(message)) { reported.add(message); report(message); }
         }).finally(() => pending.delete(view));
       };
-      target._render = wrapped; patched.push({ target, original, wrapped });
+      const hadOwn = Object.hasOwn(target, "_render");
+      target._render = wrapped; patched.push({ target, original, wrapped, hadOwn });
     }
     patch(PZ?.ui?.viewport?.prototype);
     patch(viewport);
     return () => {
       if (!active) return; active = false;
-      for (const { target, original, wrapped } of patched) if (target._render === wrapped) target._render = original;
+      for (const { target, original, wrapped, hadOwn } of patched) if (target._render === wrapped) {
+        if (hadOwn) target._render = original;
+        else delete target._render;
+      }
     };
   }
   if (typeof module === "object" && module.exports) module.exports = { install };
