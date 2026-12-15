@@ -96,7 +96,7 @@ async function setup(options = {}) {
   };
   let gate = options.gate;
   const createRunner = async () => ({ binding: { packageId: manifest.id, packageHash: hash, runnerGeneration: 1 },
-    dispose() { disposals++; },
+    dispose() { disposals++; if (options.disposeThrows) throw new Error("dispose failed"); },
     async request(message) {
       requests++; if (gate) await gate(message);
       const result = await I.evaluate(options.source || source, message.operation, message.payload.input);
@@ -105,7 +105,7 @@ async function setup(options = {}) {
   });
   let releases = 0;
   const controller = E.createController({ store, runtimeSource: "fixed trusted runtime", PZ: h.PZ, ui: k.ui, createRunner,
-    makePass: (_template, gain) => { let closed = false; return { gain, release() { if (!closed) { closed = true; releases++; } } }; } });
+    makePass: (_template, gain) => { let closed = false; return { gain, release() { if (!closed) { closed = true; releases++; if (options.releaseThrows) throw new Error("release failed"); } } }; } });
   await controller.activate(manifest.id);
   const effect = h.PZ.effect.create(declaration.id);
   effect.parent = {}; effect.parentProject = h.project; effect.parentLayer = { properties: h.project.sequence.properties };
@@ -369,6 +369,19 @@ test("only preview startup loads staged trusted Worker data", async t => {
   assert.equal(network, 0);
 });
 
+test("teardown continues when a runner or shader pass release throws", async () => {
+  const h = await setup({ disposeThrows: true, releaseThrows: true });
+  assert.doesNotThrow(() => h.controller.dispose());
+  assert.equal(h.entries.length, 0);
+  assert.equal(h.effect.pass, null);
+  assert.equal(H.instances.size, 1);
+  h.effect.unload();
+  assert.equal(H.instances.size, 0);
+  const other = await setup({ releaseThrows: true });
+  assert.doesNotThrow(() => other.effect.unload());
+  assert.equal(other.effect.pass, null);
+  assert.equal(H.instances.size, 0);
+});
 test("transient preparation status never publishes a native project edit", async () => {
   const h = await setup();
   const property = h.effect.properties["community-status"];

@@ -73,15 +73,25 @@
       stop(session);
       void store.quarantine(session.id, String(error.message).slice(0, 4096), store.view().revision).catch(() => {});
     }
+    function releasePass(effect) {
+      try { effect.pass?.release(); } catch (_error) { /* Teardown must continue to the next effect. */ }
+      effect.pass = null;
+    }
+    function closeWindow(instance) {
+      try { instance?.window?.close(); } catch (_error) { /* The effect must still unsubscribe. */ }
+    }
     function stop(session) {
       if (session.closed) return;
-      session.closed = true; session.runner.dispose();
+      session.closed = true;
+      try { session.runner.dispose(); } catch (_error) { /* Cleanup below must still run. */ }
       for (const effect of session.effects) {
-        effect._community.temporal?.clear(); effect._community.receipt = null; effect._community.window?.close();
-        effect.pass?.release(); effect.pass = null;
+        effect._community.temporal?.clear();
+        if (effect._community) effect._community.receipt = null;
+        closeWindow(effect._community);
+        releasePass(effect);
       }
       const entries = PZ.ui.objectTypes.get(PZ.effect);
-      for (const entry of session.entries) { const i = entries.indexOf(entry); if (i >= 0) entries.splice(i, 1); }
+      if (entries) for (const entry of session.entries) { const i = entries.indexOf(entry); if (i >= 0) entries.splice(i, 1); }
       for (const d of session.bundle.manifest.effects) {
         if (PZ.effect.fnList[d.id] === session.factories.get(d.id)) {
           const promise = Promise.resolve(H.placeholder(d.id)); promise._zoidiumCommunity = true;
@@ -146,7 +156,7 @@
         };
         effect.load = async data => {
           if (instance.unloaded) return;
-          instance.generation++; effect.pass?.release(); effect.pass = null; instance.window?.close();
+          instance.generation++; releasePass(effect); closeWindow(instance);
           let project = null;
           try { project = effect.parentProject || null; } catch (_detached) { project = null; }
           if (!project) {
@@ -204,8 +214,11 @@
         effect.resize = () => temporal.clear();
         effect.unload = () => {
           if (instance.unloaded) return;
-          instance.unloaded = true; instance.generation++; temporal.clear(); instance.window?.close();
-          effect.pass?.release(); effect.pass = null; session.effects.delete(effect); H.instances.delete(effect);
+          instance.unloaded = true; instance.generation++;
+          try { temporal.clear(); } finally {
+            closeWindow(instance); releasePass(effect);
+            session.effects.delete(effect); H.instances.delete(effect);
+          }
         };
       };
     }
