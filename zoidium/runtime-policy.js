@@ -54,7 +54,9 @@
   // collision is reported with both owners instead of silently overwriting.
   // This layer loads before every other Zoidium script, so define() is
   // always available to later files.
-  var zoidiumNamespaceOwners = {};
+  // A null-prototype map, so a name such as "toString" or "__proto__" is
+  // never mistaken for an inherited entry.
+  var zoidiumNamespaceOwners = Object.create(null);
   PZ.zoidium = PZ.zoidium || {};
   function zoidiumOwnerLabel(owner) {
     return owner ? " (" + owner + ")" : "";
@@ -63,6 +65,11 @@
     PZ.zoidium.define = function (name, api, owner) {
       if (typeof name !== "string" || !name) {
         throw new Error("Zoidium namespace name must be a non-empty string");
+      }
+      // Assigning PZ.zoidium.__proto__ would replace the namespace's
+      // prototype instead of registering an entry.
+      if (name === "__proto__") {
+        throw new Error("Zoidium namespace name cannot be __proto__");
       }
       if (
         Object.prototype.hasOwnProperty.call(PZ.zoidium, name) &&
@@ -81,9 +88,7 @@
   }
   if (typeof PZ.zoidium.ownerOf !== "function") {
     PZ.zoidium.ownerOf = function (name) {
-      return Object.prototype.hasOwnProperty.call(zoidiumNamespaceOwners, name)
-        ? zoidiumNamespaceOwners[name]
-        : null;
+      return name in zoidiumNamespaceOwners ? zoidiumNamespaceOwners[name] : null;
     };
   }
 

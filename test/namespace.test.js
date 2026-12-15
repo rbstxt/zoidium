@@ -66,3 +66,22 @@ test("ownerOf is null for unknown names", () => {
   const { PZ } = loadPolicy();
   assert.equal(PZ.zoidium.ownerOf("missing"), null);
 });
+
+test("define rejects __proto__ and leaves the namespace prototype alone", () => {
+  const { PZ } = loadPolicy();
+  const before = Object.getPrototypeOf(PZ.zoidium);
+  const api = { injected: true };
+  assert.throws(() => PZ.zoidium.define("__proto__", api, "owner"), /__proto__/);
+  assert.equal(Object.getPrototypeOf(PZ.zoidium), before);
+  assert.equal(PZ.zoidium.injected, undefined);
+  assert.equal(PZ.zoidium.ownerOf("__proto__"), null);
+});
+
+test("ownerOf ignores inherited names", () => {
+  const { PZ } = loadPolicy();
+  for (const name of ["toString", "constructor", "hasOwnProperty"]) {
+    assert.equal(PZ.zoidium.ownerOf(name), null, name);
+  }
+  PZ.zoidium.define("constructor", { from: "plugin" }, "owner");
+  assert.equal(PZ.zoidium.ownerOf("constructor"), "owner");
+});
