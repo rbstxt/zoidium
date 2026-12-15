@@ -45,7 +45,7 @@ function setup() {
     store.attach(instance, data);
     return instance;
   }
-  return { store, object, objects, project };
+  return { store, object, objects, project, PZ };
 }
 
 test("untouched constraints omit their fields and insert rows after rotation order", () => {
@@ -128,4 +128,28 @@ test("teardown keeps detaching remaining constraint rows when a list listener th
     for (const key of [store.KEYS.id, ...store.ROW_KEYS]) assert.equal(item.properties[key], undefined, key);
   }
   assert.equal(objects.length, 2);
+});
+
+test("a failed attach removes the partially added constraint rows", () => {
+  const { store, objects, project, PZ } = setup();
+  const original = PZ.property.create;
+  PZ.property.create = (definition) => {
+    const property = original(definition);
+    if (definition.name === "Up axis") {
+      property.load = () => { throw new Error("load failed"); };
+    }
+    return property;
+  };
+  const instance = new PZ.object3d();
+  instance.parentProject = project;
+  try {
+    assert.throws(() => store.attach(instance), /load failed/);
+    assert.equal(store.isAttached(instance), false);
+    for (const key of [store.KEYS.id, ...store.ROW_KEYS]) assert.equal(instance.properties[key], undefined, key);
+  } finally {
+    PZ.property.create = original;
+  }
+  assert.equal(store.attach(instance), true);
+  assert.equal(store.isAttached(instance), true);
+  objects.push(instance);
 });

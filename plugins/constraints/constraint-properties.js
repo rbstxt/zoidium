@@ -397,6 +397,16 @@ function createPropertyStore(options) {
         }
         attached.add(object);
         syncVisibility(object, false);
+      } catch (error) {
+        for (const key of ALL_KEYS) {
+          if (properties[key] !== created[key]) continue;
+          try {
+            delete properties[key];
+          } catch (_deleteError) {
+            // Keep removing the rows that were added before the failure.
+          }
+        }
+        throw error;
       } finally {
         loading.delete(object);
       }
