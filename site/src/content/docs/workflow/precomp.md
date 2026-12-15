@@ -35,6 +35,12 @@ Opening a composition or returning to **Main** adds one **Undo** step.
 - **Redo** replays edits and composition switches in their original order.
 - Opening the already-open timeline adds no undo step. Closing the **Compositions** window does not switch timelines.
 
+## Markers and sequence settings
+
+- **Markers:** Each composition keeps its own timeline markers and marker groups, separate from **Main**. Markers you add in a composition are saved with that composition. New compositions and older projects without saved composition markers open with no markers instead of copying markers from **Main**. Duplicating a composition copies its markers as an independent set.
+- **Frame rate:** Changing **Frame rate** in **Sequence** rescales the stored markers of every composition together with its clips and keyframes. See [Timeline and frame rate](/docs/workflow/timeline/).
+- **Shared settings:** **Resolution**, **Frame rate**, **Motion blur**, **Motion blur samples**, and **Motion blur shutter** belong to the project and are shared across **Main** and every composition. Changes to these settings apply to all timelines and are saved with the project, even when you edit them while a composition is open.
+
 ## Edit a 3D Scene inside a composition
 
 1. Right-click a composition clip that contains a Scene clip.

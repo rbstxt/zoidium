@@ -14,7 +14,7 @@ When you change **Frame rate** in **Sequence**, Zoidium rescales supported clip 
 
 For example, a move that ends at frame 30 at 30 FPS moves to frame 60 at 60 FPS. Both finish at 1 second.
 
-- **Precomp+ compositions:** Every composition uses the sequence frame rate, including **Main** when another composition is open. Check nested compositions after a frame-rate change.
+- **Precomp+ compositions:** Every composition uses the sequence frame rate, including **Main** when another composition is open. A frame-rate change also rescales the markers saved with each composition. Check nested compositions after a frame-rate change.
 - **Expressions:** Expressions that read `frame` keep their per-frame meaning. Review them after changing FPS, or use `time` when you want seconds instead.
 - **Lowering FPS:** At a lower frame rate, keyframes and clip boundaries can land between whole frames. Keep those fractional positions to preserve timing and adjacent clip edges. The playhead displays the nearest whole frame.
 
@@ -83,6 +83,8 @@ Each change is one **Undo** step.
 - A frame holds one marker. If you drag or paste a marker onto a frame that has a hidden marker, the new marker replaces the hidden one. **Undo** restores it.
 
 Groups are saved with the project. A group ends when you remove its last marker. CM3 without Zoidium opens the project and shows every marker, but it drops the groups when it saves.
+
+In Precomp+, each composition keeps its own markers and groups, separate from **Main**. See [Precomp+ compositions](/docs/workflow/precomp/#markers-and-sequence-settings).
 
 ## Solo and lock tracks
 
