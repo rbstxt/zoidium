@@ -38,6 +38,11 @@
       "id": "precomp_engine",
       "type": "text",
       "source": "./plugins/precomp-plus/comps-engine.js?v=27"
+    },
+    {
+      "id": "precomp_nested",
+      "type": "text",
+      "source": "./plugins/precomp-plus/comps-nested.js?v=27"
     }
   ]
 }

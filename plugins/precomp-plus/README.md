@@ -76,7 +76,9 @@ muted, including inside compositions.
 - `comps-timeline.js` — timeline integration: timeline lookup, sequence
   application, history helpers and undo commands.
 - `comps-engine.js` — the engine: editing sessions, pre-compose and other
-  operations, nested rendering and scheduling, serialization helpers.
+  operations, serialization helpers.
+- `comps-nested.js` — nested rendering and scheduling: composition layers,
+  nested track and audio proxies, and video scheduling.
 - `comps.js` — the engine entry: host hooks and the `PZ.precomp` surface.
   The parts load from the bundle through the shared module loader
   (`ZoidiumPluginApis.modules.createRequire`); no runtime fetch is issued.
