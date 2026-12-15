@@ -104,4 +104,13 @@ test('sandbox Function is captured, iframe removed, then compilation starts', ()
   assert.equal(events.findIndex(v=>v==='remove')<events.findIndex(v=>v==='compile'),true);
   assert.deepEqual(events[0],['sandbox','allow-scripts allow-same-origin']);
 });
+test('Object.create and defineProperties guard accessor descriptors, symbol keys included', () => {
+  const K = '({}).constructor.getOwnPropertySymbols([].constructor.prototype)[0]';
+  for (const source of [
+    'var O=({}).constructor; O.create(null,{x:{get:sin.constructor}}).x',
+    `var O=({}).constructor; var k=${K}; var o={}; O.defineProperties(o,{[k]:{get:sin.constructor}}); o[k]`,
+  ]) assert.throws(() => evaluate(source), /Expression cannot call Function constructors or eval/, source);
+  assert.equal(evaluate(`var O=({}).constructor; var k=${K}; var o=O.defineProperties({},{[k]:{value:5}}); o[k]`), 5);
+  assert.equal(evaluate('var O=({}).constructor; O.create(null,{x:{get(){return 7}}}).x'), 7);
+});
 module.exports={evaluate};

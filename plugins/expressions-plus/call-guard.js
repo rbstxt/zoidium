@@ -104,10 +104,13 @@ function createCallGuard(limit = 10000000) {
       args = args.slice(); args[2] = { ...args[2] };
       for (const key of ["get", "set"]) if (typeof args[2][key] === "function") args[2][key] = wrap(args[2][key]);
     }
-    if (meta.native === "defineProperties" && args[1]) {
-      args = args.slice(); const descriptors = {};
-      for (const key of Object.keys(args[1])) {
-        descriptors[key] = { ...args[1][key] };
+    // Object.create takes the same descriptor map as defineProperties. Copy
+    // symbol keys too, so accessors stay guarded and none are dropped.
+    if ((meta.native === "defineProperties" || meta.native === "create") && args[1] != null) {
+      args = args.slice(); const source = Object(args[1]), descriptors = {};
+      for (const key of Reflect.ownKeys(source)) {
+        if (!Object.prototype.propertyIsEnumerable.call(source, key)) continue;
+        descriptors[key] = { ...source[key] };
         for (const k of ["get", "set"]) if (typeof descriptors[key][k] === "function") descriptors[key][k] = wrap(descriptors[key][k]);
       }
       args[1] = descriptors;
