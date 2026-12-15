@@ -156,6 +156,11 @@ function createControls(options) {
         entries.push({ value, label: entry.label });
         if (current && store.readId(entry.object) === current) selected = value;
       });
+      // The first part of a split target can be deleted. Follow then uses the rest.
+      if (follow && current && !selected) {
+        const index = candidates.findIndex((entry) => store.readSplitFrom(entry.object).includes(current));
+        if (index >= 0) selected = String(index);
+      }
       if (current && !selected) {
         entries.push({ value: "missing", label: MISSING_LABEL, disabled: true });
         selected = "missing";

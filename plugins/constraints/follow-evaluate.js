@@ -1,7 +1,7 @@
 "use strict";
 
 const graph = require("./constraint-graph.js");
-const { sequenceScenes, sceneFrame, outputFrame } = require("./follow-scenes.js");
+const { sequenceScenes, sceneFrame, outputFrame, partAtFrame } = require("./follow-scenes.js");
 const { createEvaluator } = require("./track-to-evaluate.js");
 
 function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = console.warn }) {
@@ -78,15 +78,19 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
     const absolute = outputFrame(scene, frame, PZ, sampleOffset);
     const entries = sequenceScenes(scene, PZ);
     const root = { objects: [], threeObj: new THREE.Object3D() };
-    const nodes = [], byHost = new Map(), byId = new Map();
+    const nodes = [], byHost = new Map(), byId = new Map(), parts = new Map();
     function add(host, parent, entry, time) {
       if (!host.threeObj) return;
       const nativeCamera = PZ.object3d.camera && host instanceof PZ.object3d.camera;
       const three = nativeCamera ? host.threeObj.clone(false) : new THREE.Object3D();
-      const node = { host, scene: entry.scene, frame: time, parent, threeObj: three, objects: [], properties: host.properties };
+      const node = { host, entry, scene: entry.scene, frame: time, parent, threeObj: three, objects: [], properties: host.properties };
       nodes.push(node); byHost.set(host, node); parent.objects.push(node); parent.threeObj.add(three);
       const id = store.readId(host);
       if (id) byId.set(id, node);
+      for (const origin of id ? [id, ...(store.readSplitFrom?.(host) || [])] : []) {
+        if (!parts.has(origin)) parts.set(origin, []);
+        parts.get(origin).push(node);
+      }
       three.position.fromArray(readVector(host, "position", time, [0, 0, 0]));
       const order = read(host, "eulerOrder", time, host.threeObj.rotation.order);
       three.rotation.set(...readVector(host, "rotation", time, [0, 0, 0]),
@@ -113,11 +117,15 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
     root.threeObj.updateMatrixWorld(true);
     const active = new Map();
     for (const node of nodes) {
-      const follow = byId.get(store.readFollow(node.host));
+      const link = store.readFollow(node.host);
+      let follow = byId.get(link);
+      // A split target goes on in another clip. A target in the scene of the
+      // follower is always drawn at the same time as the follower.
+      if (parts.has(link) && follow?.scene !== node.scene) follow = partAtFrame(parts.get(link), absolute);
       const track = byId.get(store.readTarget(node.host));
       // Track To retains its same-scene contract.
       const targets = { follow, track: track?.scene === node.scene ? track : null };
-      if (store.readFollow(node.host) && !follow) fallback(node);
+      if (link && !follow) fallback(node);
       if (targets.follow || targets.track) active.set(node, targets);
     }
     const parentOf = node => node?.parent === root ? null : node?.parent;

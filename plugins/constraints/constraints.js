@@ -14,6 +14,8 @@
 // - PZ.motionBlur.prototype.update: applies the constraints to the half-frame
 //   sample CM3 takes for its velocity buffer.
 // - PZ.ui.viewport.prototype._render: the editor-only relationship line.
+// - PZ.ui.timeline.tracks.prototype.createClip: links the halves of a split
+//   clip, so that Follow goes on in the second one.
 // - Property controls constraints/track-to, track-axis and up-axis.
 //
 // A project without constraints renders exactly as before: the pass finds
@@ -185,6 +187,15 @@ function install(context, teardown) {
       const result = original.apply(this, arguments);
       if (live) refreshFollowTargets(this.editor.project);
       return result;
+    }, teardown);
+  }
+
+  // Only a split passes the clip itself together with the frames to cut. A
+  // duplicate has no offset, and undo, redo and paste pass saved data.
+  if (PZ.ui?.timeline?.tracks?.prototype?.createClip) {
+    patchMethod(PZ.ui.timeline.tracks.prototype, "createClip", original => function createClipWithSplitOrigin(params) {
+      if (!live || params?.offset === undefined || !(params.data instanceof PZ.clip)) return original.apply(this, arguments);
+      return store.whileSplitting(params.data, () => original.apply(this, arguments));
     }, teardown);
   }
 

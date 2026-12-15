@@ -11,6 +11,9 @@ const FOLLOW_KEYS = Object.freeze({
   scaleOffset: "zoidiumFollowScaleOffset",
   fallback: "zoidiumFollowFallback",
 });
+// The ids that an object had before its clip was split, oldest first. A split
+// gives the second half new ids, and a Follow link names only one id.
+const SPLIT_FROM = "zoidiumSplitFrom";
 const FOLLOW_CONTROL = "constraints/follow";
 
 function followDefinitions(T, changed) {
@@ -33,4 +36,4 @@ function followDefinitions(T, changed) {
   };
 }
 
-module.exports = { FOLLOW_KEYS, FOLLOW_CONTROL, followDefinitions };
+module.exports = { FOLLOW_KEYS, SPLIT_FROM, FOLLOW_CONTROL, followDefinitions };

@@ -8,15 +8,16 @@
 //   zoidiumTrackAxis   "Track axis" OPTION +X..-Z
 //   zoidiumUpAxis      "Up axis"    OPTION X/Y/Z
 //   zoidiumInfluence   "Influence"  animatable NUMBER, percent
-// plus one hidden TEXT property, zoidiumId, which is the persistent identity
-// of an object once something targets it.
+// plus two hidden TEXT properties: zoidiumId, which is the persistent identity
+// of an object once something targets it, and zoidiumSplitFrom, the ids that it
+// had in the clip before a split.
 //
 // The properties serialize inside the object's `properties` record. A value
 // equal to its default is omitted, so objects without a constraint serialize
 // exactly as before. Older builds ignore the unknown property keys.
 
 const math = require("./track-to-math.js");
-const { FOLLOW_KEYS, FOLLOW_CONTROL, followDefinitions } = require("./follow-properties.js");
+const { FOLLOW_KEYS, SPLIT_FROM, FOLLOW_CONTROL, followDefinitions } = require("./follow-properties.js");
 
 const KEYS = Object.freeze({
   target: "zoidiumTrackTo",
@@ -24,10 +25,11 @@ const KEYS = Object.freeze({
   upAxis: "zoidiumUpAxis",
   influence: "zoidiumInfluence",
   id: "zoidiumId",
+  splitFrom: SPLIT_FROM,
   ...FOLLOW_KEYS,
 });
 const ROW_KEYS = [KEYS.target, KEYS.trackAxis, KEYS.upAxis, KEYS.influence, ...Object.values(FOLLOW_KEYS)];
-const ALL_KEYS = ROW_KEYS.concat([KEYS.id]);
+const ALL_KEYS = ROW_KEYS.concat([KEYS.id, KEYS.splitFrom]);
 const CONTROL_IDS = Object.freeze({
   target: "constraints/track-to",
   follow: FOLLOW_CONTROL,
@@ -137,6 +139,12 @@ function createPropertyStore(options) {
         type: T.TEXT,
         value: "",
       },
+      [KEYS.splitFrom]: {
+        visible: false,
+        name: "Constraint IDs before a split",
+        type: T.TEXT,
+        value: "",
+      },
     };
     Object.assign(definitions, followDefinitions(T, function () { handleChange(this, true); }));
     const entry = { definitions, defaults: {} };
@@ -212,6 +220,27 @@ function createPropertyStore(options) {
   function readId(object) {
     const value = readStatic(object, KEYS.id, "");
     return typeof value === "string" ? value : "";
+  }
+
+  function readSplitFrom(object) {
+    const value = readStatic(object, KEYS.splitFrom, "");
+    return typeof value === "string" ? value.split(" ").filter(Boolean) : [];
+  }
+
+  // A split copies the clip. While it does, every object with an id lists that
+  // id itself, so the copy knows where it comes from. Other copies do not.
+  function whileSplitting(clip, run) {
+    const marked = [];
+    clip.forEachItemOfType(PZ.object3d, (object) => {
+      const id = attached.has(object) ? readId(object) : "";
+      if (id) marked.push([object, readStatic(object, KEYS.splitFrom, ""), id]);
+    });
+    for (const [object, before, id] of marked) setRaw(object, KEYS.splitFrom, before ? `${before} ${id}` : id);
+    try {
+      return run();
+    } finally {
+      for (const [object, before] of marked) setRaw(object, KEYS.splitFrom, before);
+    }
   }
 
   function readTrackAxis(object) {
@@ -415,6 +444,7 @@ function createPropertyStore(options) {
     if (id && idTakenElsewhere(object, id)) {
       const next = createUuid(cryptoApi);
       setRaw(object, KEYS.id, next);
+      if (!readSplitFrom(object).includes(id)) setRaw(object, KEYS.splitFrom, "");
       if (batch) batch.remap.set(id, next);
     }
     if (batch) batch.objects.push(object);
@@ -514,6 +544,8 @@ function createPropertyStore(options) {
     readTarget,
     readFollow,
     readId,
+    readSplitFrom,
+    whileSplitting,
     readTrackAxis,
     readUpAxis,
     readInfluence,

@@ -41,4 +41,14 @@ function sceneFrame(entry, absolute, PZ) {
   return PZ.zoidium?.temporal?.mapLayerFrame?.(entry.scene, local)?.sourceFrame ?? local;
 }
 
-module.exports = { sequenceScenes, outputFrame, sceneFrame };
+// The parts of a split target in timeline order: the one under the frame, or the
+// one before it in a gap, or the first one.
+function partAtFrame(parts, absolute) {
+  const clipOf = part => part.entry.clip || { start: 0, length: Infinity };
+  const active = parts.find(part => absolute >= clipOf(part).start && absolute < clipOf(part).start + clipOf(part).length);
+  if (active || parts.length < 2) return active || parts[0];
+  const ordered = Array.from(parts).sort((a, b) => clipOf(a).start - clipOf(b).start);
+  return ordered.filter(part => clipOf(part).start <= absolute).pop() || ordered[0];
+}
+
+module.exports = { sequenceScenes, outputFrame, sceneFrame, partAtFrame };
