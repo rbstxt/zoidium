@@ -163,6 +163,16 @@ test("R2 GET and PUT sign the endpoint, payload and auto region without redirect
   await snapshot.transfer("https://example.test/snapshot", { env: { ZOIDIUM_CM3_SNAPSHOT_TOKEN: "example-token" }, fetchImpl: async (_, request) => { assert.equal(request.headers.authorization, "Bearer example-token"); return new Response("snapshot"); } });
 });
 
+test("R2 snapshot URLs require a key inside the bucket and cannot traverse out", async () => {
+  const env = { ZOIDIUM_R2_ACCOUNT_ID: "account123", ZOIDIUM_R2_ACCESS_KEY_ID: "example", ZOIDIUM_R2_SECRET_ACCESS_KEY: "secret" };
+  for (const source of ["r2://bucket", "r2://bucket/", "r2://../secret", "r2://./secret", "r2://bucket/\\..\\secret", "r2://bucket/a\\..\\..\\secret", "r2://bucket/a\\b"]) {
+    assert.throws(() => snapshot.remoteRequest(source, "GET", undefined, env), /r2:\/\/bucket\/key/, source);
+  }
+  let requests = 0;
+  await assert.rejects(snapshot.transfer("r2://bucket/\\..\\secret", { env, fetchImpl: async () => { requests += 1; return new Response("unused"); } }), /r2:\/\/bucket\/key/);
+  assert.equal(requests, 0);
+});
+
 test("schema 6 caches without raw pages remain valid and exportable", async (t) => {
   const f = await fixture(t);
   await fs.rm(path.join(f.cacheRoot, ".zoidium-source"), { recursive: true });

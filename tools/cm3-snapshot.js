@@ -45,7 +45,8 @@ function signV4({ url, method = "GET", body = Buffer.alloc(0), accessKeyId, secr
 function remoteRequest(source, method, body, env) {
   if (source.startsWith("r2://")) {
     const location = new URL(source);
-    if (!location.hostname || location.username || location.password || location.search || location.hash || location.pathname === "/") throw new Error("Use r2://bucket/key for a snapshot");
+    if (!location.hostname || location.username || location.password || location.search || location.hash ||
+        !location.pathname || location.pathname === "/" || location.pathname.includes("\\")) throw new Error("Use r2://bucket/key for a snapshot");
     // Pasted dashboard values often carry a trailing newline or space.
     env = Object.fromEntries(["ZOIDIUM_R2_ACCOUNT_ID", "ZOIDIUM_R2_ACCESS_KEY_ID", "ZOIDIUM_R2_SECRET_ACCESS_KEY"]
       .map((name) => [name, String(env[name] || "").trim()]));
@@ -53,7 +54,10 @@ function remoteRequest(source, method, body, env) {
       if (!env[name]) throw new Error(`Missing ${name} for the private CM3 snapshot`);
     }
     if (!/^[a-zA-Z0-9]+$/.test(env.ZOIDIUM_R2_ACCOUNT_ID)) throw new Error("Invalid R2 account ID");
-    const url = `https://${env.ZOIDIUM_R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${encode(location.hostname)}${location.pathname}`;
+    const bucket = encode(location.hostname);
+    const target = new URL(`https://${env.ZOIDIUM_R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${bucket}${location.pathname}`);
+    if (!target.pathname.startsWith(`/${bucket}/`)) throw new Error("Use r2://bucket/key for a snapshot");
+    const url = target.href;
     return { url, headers: signV4({ url, method, body, accessKeyId: env.ZOIDIUM_R2_ACCESS_KEY_ID, secretAccessKey: env.ZOIDIUM_R2_SECRET_ACCESS_KEY }).headers };
   }
   const url = new URL(source);
