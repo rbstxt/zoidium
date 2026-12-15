@@ -1,19 +1,68 @@
 "use strict";
 const { T } = require("./kinds.js");
 const copy = value => JSON.parse(JSON.stringify(value));
-function resetProperty(ops, property, value) {
-  const d = property.definition;
-  value = d.zoidiumShader?.default ?? value ?? d.value;
-  if (property.expression) ops.setExpression({ property: property.getAddress(), expression: null });
+// Preset custom properties can omit type.value and store their initial
+// values only in keyframes[0].value (dynamic) or value (static). Keep that
+// first loaded value outside the saved property JSON so Reset can find it.
+const initialDefaults = new WeakMap();
+function isShaderCustomProperty(PZ, property) {
+  let node = property?.parent;
+  for (let depth = 0; node && depth < 16; depth += 1, node = node.parent) {
+    if (node instanceof PZ.objectList && node.parent instanceof PZ.effect.shader && node.parent.customProperties === node) return true;
+  }
+  return false;
+}
+function captureDefault(PZ, property) {
+  if (initialDefaults.has(property) || property?.objects) return;
+  if (!isShaderCustomProperty(PZ, property)) return;
+  const value = property.keyframes ? property.keyframes[0]?.value : property.value;
+  if (value !== undefined) initialDefaults.set(property, copy(value));
+}
+function defaultFor(property, override) {
+  const d = property.definition || {}, shaderDefault = d.zoidiumShader?.default;
+  if (shaderDefault !== undefined && shaderDefault !== null) return shaderDefault;
+  if (override !== undefined) return override;
+  if (d.value !== undefined && d.value !== null) return d.value;
+  if (Object.prototype.hasOwnProperty.call(d, "value")) return d.value;
+  return initialDefaults.has(property) ? initialDefaults.get(property) : undefined;
+}
+function resetLeaf(ops, property, value) {
+  const address = property.getAddress();
+  if (property.expression) ops.setExpression({ property: address, expression: null });
+  if (property.keyframes) {
+    if (property.animated) {
+      for (let index = property.keyframes.length - 1; index > 0; index--) ops.deleteKeyframe({ property: address, frame: property.keyframes[index].frame });
+      ops.setAnimated({ property: address, animated: false });
+    }
+    if (property.keyframes.length) ops.moveKeyframe({ property: address, oldFrame: property.keyframes[0].frame, newFrame: 0 });
+  }
+  if (value !== undefined) ops.setValue({ property: address, frame: 0, value: property.definition.type === T.OPTION ? String(value) : copy(value) });
+  else ops.setValue({ property: address, frame: 0, value });
+}
+function resetShaderProperty(ops, property, override, fallback) {
+  const value = defaultFor(property, override);
   if (property.objects) {
-    property.objects.forEach((child, index) => resetProperty(ops, child, Array.isArray(value) ? value[index] : undefined));
+    if (property.expression) ops.setExpression({ property: property.getAddress(), expression: null });
+    property.objects.forEach((child, index) => resetShaderProperty(ops, child, Array.isArray(value) ? value[index] : undefined, fallback));
     return;
   }
-  ops.reset(property);
-  if (value !== undefined) ops.setValue({ property: property.getAddress(), frame: 0, value: d.type === T.OPTION ? String(value) : copy(value) });
+  if (typeof value === "function" && fallback) return fallback.call(ops, property);
+  resetLeaf(ops, property, value);
 }
+function resetProperty(ops, property, value) { resetShaderProperty(ops, property, value, null); }
 function installReset({ context, patch }) {
   const { PZ, editor: CM } = context;
+  for (const prototype of [PZ.property.dynamic.keyframes?.prototype, PZ.property.static?.prototype]) {
+    if (prototype && typeof prototype.load === "function") patch(prototype, "load", original => function () {
+      const result = original.apply(this, arguments);
+      captureDefault(PZ, this);
+      return result;
+    });
+  }
+  patch(PZ.ui.properties.prototype, "reset", original => function (property) {
+    if (!isShaderCustomProperty(PZ, property)) return original.apply(this, arguments);
+    resetShaderProperty(this, property, undefined, original);
+  });
   const shaderProperties = list => list instanceof PZ.propertyList && list.parent instanceof PZ.effect.shader && list.parent.properties === list;
   patch(PZ.ui.properties.prototype, "resetAll", original => function (list) {
     if (!shaderProperties(list)) return original.apply(this, arguments);
