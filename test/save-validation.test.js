@@ -429,3 +429,18 @@ test("without a save picker the valid project is delivered as a download, not an
   assert.ok(saved, "the save reports success");
   assert.equal(saved.detail.delivery, "download");
 });
+
+test("a file without some of its lists opens, and the repair sees it", async () => {
+  const harness = createHarness();
+  const repaired = [];
+  harness.PZ.zoidium.projectRepair = { repairArchive: async archive => { repaired.push(archive); } };
+  const documents = [{ sequence: { videoTracks: [] } }, { media: null, sequence: { audioTracks: [] } }, { media: [], sequence: {} }];
+  for (const document of documents) {
+    await harness.projectFiles.openValidatedArchive(archiveBlob(validProjectEntries(document)), "open");
+  }
+  assert.equal(repaired.length, documents.length);
+  await assert.rejects(harness.projectFiles.openValidatedArchive(archiveBlob(validProjectEntries({ sequence: {} })), "open"),
+    /no sequence or media list/);
+  await assert.rejects(harness.projectFiles.openValidatedArchive(archiveBlob(validProjectEntries({ media: [] })), "open"),
+    /no sequence or media list/);
+});
