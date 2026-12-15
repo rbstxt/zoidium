@@ -83,6 +83,18 @@ test("damaged assets, effects, objects and shapes do not reach the loader", () =
   assert.deepEqual(document.sequence.clipLinks, { seed: 7, links: { 6: { clips: [] } } });
 });
 
+test("a text layer with an unknown inner shape gets a new one, and the old one is kept", () => {
+  const styles = [{ type: 0 }, { type: 1 }];
+  for (const inner of [{ type: 9, operations: styles }, { operations: styles }, { type: 0, operations: [{ type: 0 }, { type: 9 }] }]) {
+    const document = project([clip(0, { type: 7, properties: { childProperties: { text: "Hi" } }, effects: [], objects: [inner] })]);
+    const given = JSON.parse(JSON.stringify(inner));
+    repair(document);
+    const { object } = document.sequence.videoTracks[0].clips[0];
+    assert.deepEqual([object.objects, object.properties], [[], { childProperties: { text: "Hi" } }]);
+    assert.deepEqual(document[FIELD], [{ path: "project.sequence.videoTracks.0.clips.0.object.objects", data: [given] }]);
+  }
+});
+
 // Reads an archive as CM3 does: it takes the entries out and converts old formats.
 function loader({ upgrade = () => {} } = {}) {
   const PZ = { compatibility: { CM2: { check: archive => archive.files.some(file => file.name === "objects") }, getCurrentVersion: () => "1.0.102" },

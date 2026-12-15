@@ -98,9 +98,12 @@
       } else if (data.type === 6) shapes(data, path);
       else if (data.type === 7 || data.type === 8) {
         shapes(data, path);
-        // These layers read the fill and the stroke of their first shape. They
-        // create both when the list is empty.
-        if (data.objects.length && data.objects[0].operations.length < 2) remove(path + ".objects", data.objects.splice(0));
+        // These layers use their first shape as a group with a fill and a
+        // stroke. They create all three when the list is empty.
+        const [group] = data.objects;
+        if (group && !(group.type === 0 && group.operations[0]?.type === 0 && group.operations[1]?.type === 1)) {
+          remove(path + ".objects", data.objects.splice(0));
+        }
       }
     }
     function shapes(owner, path) {
