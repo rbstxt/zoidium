@@ -37,7 +37,9 @@ function writeFileIfChangedAtomic(filePath, content, options) {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const next = typeof content === "string" ? Buffer.from(content, (options && options.encoding) || "utf8") : Buffer.from(content);
+  // fs accepts the encoding either as a string or as options.encoding.
+  const encoding = (typeof options === "string" ? options : options && options.encoding) || "utf8";
+  const next = typeof content === "string" ? Buffer.from(content, encoding) : Buffer.from(content);
   if (current !== null && current.equals(next)) return false;
   writeFileAtomic(resolved, content, options);
   return true;
