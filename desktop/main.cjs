@@ -833,7 +833,12 @@ async function createWindowOnce() {
       if (quitRequested && BrowserWindow.getAllWindows().length === 0) app.quit();
     });
   });
-  await window.loadURL(`http://127.0.0.1:${port}/`);
+  try {
+    await window.loadURL(`http://127.0.0.1:${port}/`);
+  } catch (error) {
+    if (!window.isDestroyed()) window.destroy();
+    throw error;
+  }
 }
 
 function closeHttpServer(localServer, timeoutMs = 2000) {

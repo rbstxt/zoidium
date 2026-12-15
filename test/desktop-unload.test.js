@@ -32,7 +32,7 @@ function waitFor(predicate, maxChecks = 2000) {
 // Loads desktop/main.cjs against a fake electron module. The process-level
 // listeners that main.cjs installs are removed again afterwards so they do not
 // leak into other tests.
-function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false } = {}) {
+function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false, loadReject = false } = {}) {
   const logDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "zoidium-unload-"));
   const processEvents = ["uncaughtException", "unhandledRejection", "exit"];
   const before = processEvents.map((name) => process.listeners(name));
@@ -83,14 +83,20 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
     constructor() {
       super();
       this.webContents = new FakeWebContents();
+      this.destroyed = false;
       windows.push(this);
       app.emit("browser-window-created", {}, this);
     }
     loadURL() {
-      return Promise.resolve();
+      return loadReject ? Promise.reject(new Error("load failed")) : Promise.resolve();
     }
     isDestroyed() {
-      return false;
+      return this.destroyed;
+    }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      this.emit("closed");
     }
     isMinimized() {
       return false;
@@ -331,6 +337,19 @@ test("an explicit quit resumes after Electron closes the last dirty window", asy
   } finally {
     main.app.emit("will-quit", createEvent());
     await waitFor(() => main.app.quitCalls >= 2);
+    main.cleanup();
+  }
+});
+
+test("a failed initial page load destroys the partial window", async () => {
+  const main = loadMainProcess({ loadReject: true });
+  try {
+    await waitFor(() => main.windows.length === 1 && main.windows[0].destroyed);
+    assert.equal(main.windows[0].destroyed, true);
+    await waitFor(() => main.app.quitCalls >= 1);
+  } finally {
+    main.app.emit("will-quit", createEvent());
+    await waitFor(() => main.app.quitCalls >= 2).catch(() => {});
     main.cleanup();
   }
 });
