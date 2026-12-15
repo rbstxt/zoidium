@@ -111,8 +111,9 @@ function readNum(effect, key, fallback) {
 }
 
 function effectInProject(effect) {
-  return !!(effect && effect.parent && (!("parentProject" in effect) ||
-    effect.parentProject === (state.editor && state.editor.project)));
+  if (!effect || !effect.parent) return false;
+  if (!("parentProject" in effect)) return true;
+  try { return effect.parentProject === (state.editor && state.editor.project); } catch (_detached) { return false; }
 }
 
 // Edit session for one effect: live writes for preview, one undoable commit

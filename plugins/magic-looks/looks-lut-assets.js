@@ -6,6 +6,9 @@ var Looks = Looks || {};
 (function (Looks) {
   function create(effect, PZ, THREE, registry) {
     var entries = new Map(), activeKey = null, textures = [], disposed = false;
+    function projectOf() {
+      try { return effect.parentProject || null; } catch (_error) { return null; }
+    }
     function key() {
       var property = effect.properties.lutData;
       return property && property.get() || null;
@@ -21,7 +24,9 @@ var Looks = Looks || {};
         }
         return cached;
       }
-      var asset = retainedAsset || effect.parentProject.assets.load(value);
+      var project = projectOf();
+      if (!retainedAsset && !(project && project.assets)) return null;
+      var asset = retainedAsset || project.assets.load(value);
       var entry = { asset: asset, atlas: importedAtlas || null, error: null };
       entries.set(value, entry);
       entry.loading = Promise.resolve().then(async function () {
@@ -35,11 +40,11 @@ var Looks = Looks || {};
     }
     function releaseUnused() {
       if (!registry?.retained) return;
-      const current = key();
+      const current = key(), project = projectOf();
       for (const [value, entry] of entries) {
         if (value === current || !registry.retained(value)) continue;
         entries.delete(value);
-        if (entry.asset) effect.parentProject.assets.unload(entry.asset);
+        if (entry.asset) project?.assets?.unload?.(entry.asset);
       }
     }
     function releaseTextures() {
@@ -99,8 +104,9 @@ var Looks = Looks || {};
       dispose: function () {
         disposed = true;
         releaseTextures();
+        var project = projectOf();
         entries.forEach(function (entry) {
-          if (entry.asset) effect.parentProject.assets.unload(entry.asset);
+          if (entry.asset) project?.assets?.unload?.(entry.asset);
         });
         entries.clear();
         effect._looksCubeAtlas = null;
@@ -108,7 +114,8 @@ var Looks = Looks || {};
       importFile: async function (file) {
         if (disposed) throw new Error("The effect has been unloaded.");
         if (file.size > Looks.cube.MAX_TEXT_LENGTH) throw new Error("The file is larger than 80 MB and cannot be imported.");
-        var project = effect.parentProject;
+        var project = projectOf();
+        if (!project) throw new Error("The effect has been unloaded.");
         var atlas = Looks.cube.buildAtlas(Looks.cube.parseCubeLut(await file.text()));
         if (disposed) throw new Error("The effect has been unloaded.");
         var asset = await project.assets.createFromFile(PZ.asset.type.MISC, file);

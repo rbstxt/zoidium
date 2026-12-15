@@ -254,3 +254,22 @@ test("looks instance runtime installs one pass, restores saved channels, and rem
   assert.ok(h.calls.unload.length >= 2, "previous pipeline stages unload");
   assert.deepEqual(h.effect.looksInstances, { version: 1, nextId: 2, order: [] });
 });
+
+test("looks instance stages tolerate a detached effect", () => {
+  const runtime = require("../plugins/magic-looks/looks-instance-runtime.js");
+  const h = createFakeEffect();
+  Object.defineProperty(h.effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  Object.defineProperty(h.effect, "parentLayer", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  runtime.install(h.effect, h.PZ, h.THREE, h.Looks, h.legacy);
+  h.effect.looksSetInstances({ version: 1, nextId: 2, order: [{ id: "i1", tool: "contrast" }] }, {});
+  let stage;
+  assert.doesNotThrow(() => { stage = h.effect._looksPipeline.editorStage("i1"); });
+  assert.equal(stage.parentProject, null);
+  assert.equal(stage.parentLayer, null);
+});

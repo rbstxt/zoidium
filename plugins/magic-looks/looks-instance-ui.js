@@ -22,8 +22,11 @@ function mount({ state, body, effect, session, view, custom }) {
     if (target === effect) view.selectedTool = model.selection(target.looksInstances, command.selected);
     CM.history.pushCommand(exchange, { ...command, data: before, selected });
   }
+  function inProject(project) {
+    try { return Boolean(effect.parent) && effect.parentProject === project; } catch (_detached) { return false; }
+  }
   function commit(schema, properties = snapshot(effect).properties, selected = view.selectedTool) {
-    if (!effect.parent || effect.parentProject !== CM.project || CM.history.operation !== null) return false;
+    if (!inProject(CM.project) || CM.history.operation !== null) return false;
     const before = snapshot(effect), previousSelection = view.selectedTool;
     if (JSON.stringify(before) === JSON.stringify({ schema, properties })) return false;
     CM.history.startOperation();
@@ -180,7 +183,9 @@ function mount({ state, body, effect, session, view, custom }) {
     propertyView = ui.properties({ target: effect, labelWidth: 0.46,
       keys: keys.map(mapKey).filter(key => effect.properties[key].definition.visible !== false) });
     section.body.appendChild(propertyView.element);
-    const projected = { properties: {}, parent: effect.parent, parentProject: effect.parentProject };
+    let parentProject = null;
+    try { parentProject = effect.parentProject; } catch (_detached) {}
+    const projected = { properties: {}, parent: effect.parent, parentProject };
     for (const key of keys) projected.properties[key] = effect.properties[mapKey(key)];
     const mappedSession = {
       live: (key, value) => session.live(mapKey(key), value),

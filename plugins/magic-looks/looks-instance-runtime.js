@@ -2,6 +2,14 @@
 const model = require("./looks-instances.js");
 const pipeline = require("./looks-passes.js");
 
+function projectOf(effect) {
+  try { return effect.parentProject || null; } catch (_error) { return null; }
+}
+
+function layerOf(effect) {
+  try { return effect.parentLayer || null; } catch (_error) { return null; }
+}
+
 function install(effect, PZ, THREE, Looks, legacy) {
   const tools = Looks.tools, base = { ...effect.propertyDefinitions };
   effect.looksInstances = model.empty();
@@ -29,7 +37,7 @@ function install(effect, PZ, THREE, Looks, legacy) {
     properties.enabled = { get: () => 1 };
     properties.chainOrder = { get: () => JSON.stringify([instance.tool]) };
     const stage = {
-      _zoidiumGetAsset: getAsset, properties, parentLayer: effect.parentLayer, parentProject: effect.parentProject,
+      _zoidiumGetAsset: getAsset, properties, parentLayer: layerOf(effect), parentProject: projectOf(effect),
       _looksDefaults: effect._looksDefaults, _looksPropMap: effect._looksPropMap,
       _looksToolIds: [instance.tool], update: legacy.update, prepare: legacy.prepare,
       unload() { legacy.unload.call(this); },

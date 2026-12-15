@@ -25,17 +25,17 @@ function harness() {
     removeIfUnused(value) { calls.push(["remove", value]); },
     unload(value) { calls.push(["unload", value]); },
   };
-  let attached = true, project = { assets };
+  let attached = true, project = { assets }, lutData = null;
   const effect = {
     get parentProject() {
       if (!attached) throw new TypeError("Cannot read properties of null (reading 'parentObject')");
       return project;
     },
-    properties: { lutData: { get: () => null } },
+    properties: { lutData: { get: () => lutData } },
   };
   const manager = Looks.lutAssets.create(effect, { asset: { type: { MISC: 9 } } }, {}, null);
   const file = { size: cube.length, text: async () => cube };
-  return { manager, assets, asset, file, calls, detach() { attached = false; }, setProject(value) { project = value; } };
+  return { manager, assets, asset, file, calls, detach() { attached = false; }, setProject(value) { project = value; }, setLut(value) { lutData = value; } };
 }
 
 test("LUT import after disposal and detachment releases the asset through its owning project", async () => {
@@ -79,4 +79,14 @@ test("attached LUT import returns the key and retains the parsed asset until dis
   assert.deepEqual(h.calls, [["create", 9, h.file], ["load", h.asset.key]]);
   h.manager.dispose();
   assert.deepEqual(h.calls.at(-1), ["unload", h.asset]);
+});
+
+test("preparing and disposing a detached LUT effect neither throws nor loads assets", async () => {
+  const h = harness();
+  await h.manager.importFile(h.file);
+  h.detach();
+  h.setLut("another-lut");
+  await assert.doesNotReject(h.manager.prepare(0));
+  assert.deepEqual(h.calls.filter(call => call[0] === "load"), [["load", h.asset.key]]);
+  assert.doesNotThrow(() => h.manager.dispose());
 });

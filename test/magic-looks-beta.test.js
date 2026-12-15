@@ -216,10 +216,28 @@ test("a window for a replaced project cannot write into the new project", () => 
   const session = createSession(effect);
   assert.doesNotThrow(() => session.live("value", 1));
   assert.equal(session.commit([{ key: "value", value: 1 }]), false);
-  effect.parentProject = null;
+  Object.defineProperty(effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
   assert.equal(effectInProject(effect), false);
   effect.parent = null;
   assert.equal(effectInProject(effect), false);
+});
+
+test("an effect detached while load awaits skips instance installation", async () => {
+  const { fakeThis: effect } = loadEffect();
+  let attached = true;
+  Object.defineProperty(effect, "parentProject", {
+    configurable: true,
+    get() {
+      if (!attached) throw new TypeError("Cannot read properties of null (reading 'parentObject')");
+      return {};
+    },
+  });
+  const loading = effect.load({ looksInstances: { version: 1, nextId: 1, order: [] } });
+  attached = false;
+  await assert.doesNotReject(loading);
 });
 
 test("Vignette Strength darkens corners with its default neutral tint", () => {

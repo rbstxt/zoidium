@@ -53,3 +53,31 @@ test("tool chain navigation ignores composing arrow keys", () => {
     } finally { dispose(); }
   } finally { global.document = previous; }
 });
+
+test("a detached effect still opens its instance panel without throwing", () => {
+  const previous = global.document, doc = { activeElement: null };
+  class Element extends FakeElement {
+    constructor(tag) { super(tag); this.ownerDocument = doc; }
+    append(...nodes) { nodes.forEach(node => this.appendChild(node)); }
+    querySelector(selector) { if (selector === ".zoidium-section-title span:last-child") return { textContent: "" }; return super.querySelector(selector); }
+  }
+  doc.createElement = tag => new Element(tag); global.document = doc;
+  try {
+    const makeControl = () => ({ element: new Element("div"), setDisabled() {} });
+    const controls = { button: makeControl, select: makeControl, text() { const x = makeControl(); x.element.querySelector = () => new Element("input"); return x; },
+      section() { const element = new Element("section"), title = new Element("div"), body = new Element("div"); title.className = "zoidium-section-title"; element.append(title, body); return { element, body }; } };
+    const tools = { GROUPS: [], TOOLS: [], PRESETS: [], byId: () => ({ name: "Tool" }), propMap: () => ({ tool: { enable: "on" } }) };
+    const properties = { ml_i1_on: { get: () => 1, frameOffset: 0, definition: {} }, enabled: { frameOffset: 0 } };
+    const effect = {
+      looksInstances: { version: 1, nextId: 2, order: [{ id: "i1", tool: "tool" }] },
+      properties, parent: {}, update() {}, _looksPipeline: { editorStage: () => null },
+      get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    };
+    const state = { ui: { controls, properties: () => ({ element: new Element("div"), dispose() {} }) },
+      editor: { project: {}, playback: { currentFrame: 0 }, history: { undoStack: [], redoStack: [] } }, Looks: { tools } };
+    const view = { selectedTool: "i1", filter: { text: "" } }, body = new Element("div");
+    let dispose;
+    assert.doesNotThrow(() => { dispose = require("../plugins/magic-looks/looks-instance-ui.js").mount({ state, body, effect, session: {}, view, custom: { buildWheels() {} } }); });
+    dispose();
+  } finally { global.document = previous; }
+});

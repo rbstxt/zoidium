@@ -444,6 +444,7 @@ this.load = async function (data) {
     }
     await looksLegacy.load.call(this, data);
     if (data && !data.looksInstances) return;
+    try { if ("parentProject" in this && !this.parentProject) return; } catch (_detached) { return; }
     var require = ZoidiumPluginApis.modules.createRequire(this._zoidiumGetAsset, {
         root: "./plugins/magic-looks/",
     });
