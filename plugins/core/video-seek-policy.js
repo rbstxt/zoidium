@@ -505,7 +505,10 @@
 
   // EBML walker for the audio probe. Returns false when a header or a declared
   // size crosses the buffer, so callers can treat the parse as unreadable.
-  function readEbml(bytes, start, end, visit) {
+  // openId names the one element (the Segment) that may run past a header
+  // window when the file itself continues: its children are walked up to the
+  // window end, and any child crossing it still reads as unreadable.
+  function readEbml(bytes, start, end, visit, openId = null) {
     let at = start;
     while (at < end) {
       const id = vint(bytes, at, true);
@@ -513,7 +516,8 @@
       const size = vint(bytes, at + id.length);
       if (!size) return false;
       const body = at + id.length + size.length;
-      const stop = size.unknown ? end : body + size.value;
+      let stop = size.unknown ? end : body + size.value;
+      if (body <= end && stop > end && id.value === openId) stop = end;
       if (body > end || stop > end) return false;
       if (visit(id.value, body, stop)) return true;
       if (size.unknown) return false;
@@ -522,7 +526,9 @@
     return true;
   }
 
-  function readWebmAudioTracks(bytes) {
+  // windowed: bytes are a header window of a longer file, so a Segment that
+  // runs past them is cut by the window, not by a truncated file.
+  function readWebmAudioTracks(bytes, windowed = false) {
     let found = false, audio = null;
     function readTracks(body, end) {
       let entries = 0, sound = 0, complete = true;
@@ -549,7 +555,7 @@
       if (id === EBML_SEGMENT) return readEbml(bytes, body, end, segmentChild);
       if (id === EBML_TRACKS) { audio = readTracks(body, end); found = true; return true; }
       return false;
-    });
+    }, windowed ? EBML_SEGMENT : null);
     return found ? audio : null;
   }
 
@@ -564,7 +570,7 @@
         const head = new Uint8Array(await file.slice(0, AUDIO_HEAD_BYTES).arrayBuffer());
         if (head.length < 8) return null;
         if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) {
-          return readWebmAudioTracks(head);
+          return readWebmAudioTracks(head, Number.isFinite(file.size) && file.size > head.length);
         }
         if (!ISO_TOP_LEVEL_BOXES.has(ascii(head, 4, 4))) return null;
         const inHead = readMp4AudioTracks(head);

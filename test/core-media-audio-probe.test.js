@@ -73,6 +73,16 @@ test("a truncated WebM Tracks element stays unknown", async () => {
   assert.equal(await probe(fakeFile(bytes.subarray(0, bytes.length - 8))), null);
 });
 
+test("a WebM whose Segment runs past the header window is still answered", async () => {
+  // Real files keep their Tracks near the start of a Segment that is far
+  // longer than the probe's 1 MiB window.
+  const clusterBytes = 2 * 1024 * 1024;
+  assert.equal(await probe(fakeFile(webm([1], { clusterBytes }))), false);
+  assert.equal(await probe(fakeFile(webm([1, 2], { clusterBytes }))), true);
+  // Without Tracks before the first cluster the answer stays unknown.
+  assert.equal(await probe(fakeFile(webm([], { includeTracks: false, clusterBytes }))), null);
+});
+
 test("a truncated MP4 header stays unknown", async () => {
   const bytes = mp4(["vide"]);
   assert.equal(await probe(fakeFile(bytes.subarray(0, 10))), null);

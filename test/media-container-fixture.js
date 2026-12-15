@@ -62,11 +62,13 @@ function trackEntry(type) {
 }
 
 // trackTypes: 1 video, 2 audio (EBML TrackType).
-function webm(trackTypes, { includeTracks = true } = {}) {
+// clusterBytes sizes the media cluster, so a Segment can run past the probe's
+// header window like a real file's does.
+function webm(trackTypes, { includeTracks = true, clusterBytes = 4 } = {}) {
   const header = ebml(EBML_HEADER, ebml([0x42, 0x86], Buffer.from("webm", "latin1")));
   const children = [];
   if (includeTracks) children.push(ebml(EBML_TRACKS, ...trackTypes.map(trackEntry)));
-  children.push(ebml(EBML_CLUSTER, Buffer.alloc(4)));
+  children.push(ebml(EBML_CLUSTER, Buffer.alloc(clusterBytes)));
   return Buffer.concat([header, ebml(EBML_SEGMENT, ...children)]);
 }
 
