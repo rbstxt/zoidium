@@ -44,7 +44,7 @@
   // expect the pass that their load() creates later. An error there stopped the
   // deletion halfway, so an object that was still loading could not be deleted
   // or undone, nor the clip that holds it.
-  function keepDeletionGoing(type) {
+  function keepDeletionGoing(type, release) {
     const prototype = type?.prototype;
     if (!prototype || Object.getOwnPropertyDescriptor(prototype, "unload")?.set) return;
     const inherited = prototype.unload;
@@ -57,13 +57,13 @@
           catch (error) {
             console.warn("[Zoidium] An object was deleted before all of it could be released:", error);
             return undefined;
-          }
+          } finally { release?.(this); }
         };
         Object.defineProperty(this, "unload", { configurable: true, enumerable: true, writable: true, value });
       },
     });
   }
-  keepDeletionGoing(PZ?.effect);
+  keepDeletionGoing(PZ?.effect, effect => PZ.zoidium?.releaseEffectPass?.(effect));
   keepDeletionGoing(PZ?.material);
   // Effect and material files arrive after the object is created, and the object
   // reads its settings later still. Until then the object has only defaults, so

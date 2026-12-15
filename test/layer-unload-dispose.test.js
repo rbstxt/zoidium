@@ -141,3 +141,24 @@ test("a rendered Displacement Map keeps CM3's original unload", async () => {
   instance.unload();
   assert.deepEqual(events, ["asset:map", "input", "asset:vert"]);
 });
+
+test("an unloaded effect releases every mesh and material of its pass, but no textures or targets", () => {
+  const { context, events } = install();
+  const material = name => ({ isMaterial: true, dispose: () => events.push(name) });
+  const mesh = name => ({ isMesh: true, geometry: { dispose: () => events.push(name + "-geometry") }, material: material(name + "-material") });
+  const quad = mesh("quad");
+  context.PZ.zoidium.releaseEffectPass({ pass: {
+    enabled: true, strength: 1, missing: null,
+    quad, material: quad.material, blurMaterials: [material("blur-0"), material("blur-1")],
+    scene: { isScene: true, children: [{ isCamera: true }, mesh("mask")] },
+    target: { isWebGLRenderTarget: true, dispose: () => events.push("target") },
+    uniforms: { tDiffuse: { value: { isTexture: true, dispose: () => events.push("texture") } } },
+  } });
+  assert.deepEqual([...new Set(events)].sort(), ["blur-0", "blur-1", "mask-geometry", "mask-material", "quad-geometry", "quad-material"]);
+});
+
+test("an effect that has not loaded its pass yet is left alone", () => {
+  const { context } = install();
+  context.PZ.zoidium.releaseEffectPass({});
+  context.PZ.zoidium.releaseEffectPass({ pass: null });
+});

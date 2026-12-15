@@ -91,6 +91,22 @@ test("clip deletion releases private light state when the tracked viewport provi
   assert.deepEqual(calls, ["delete", "states"]);
 });
 
+test("an effect releases its pass after its own unload, even when that unload fails", () => {
+  const events = [];
+  class Effect {}
+  const PZ = {
+    effect: Effect, object3d: class {}, ui: { edit: class { deleteObject() {} } },
+    zoidium: { releaseEffectPass: effect => events.push("release " + effect.name) },
+  };
+  vm.runInNewContext(source, { PZ, console: { warn() {} } });
+  const good = Object.assign(new Effect(), { name: "good" }), bad = Object.assign(new Effect(), { name: "bad" });
+  good.unload = () => { events.push("unload good"); return 1; };
+  bad.unload = () => { throw new Error("no pass"); };
+  assert.equal(good.unload(), 1);
+  bad.unload();
+  assert.deepEqual(events, ["unload good", "release good", "release bad"]);
+});
+
 test("an effect or material that fails to unload can still be deleted", () => {
   class Base { unload() { return "base"; } }
   class Effect extends Base {}

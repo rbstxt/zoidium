@@ -56,6 +56,26 @@
     return effect.pass && effect.pass.quad;
   });
 
+  // CM3's effect files release their shader text but not their pass, so each
+  // deleted effect kept its quad and materials. Textures and render targets
+  // can belong to other owners, so they are left to the effect itself.
+  function releaseEffectPass(effect) {
+    var pass = effect && effect.pass;
+    if (!pass || typeof pass !== "object") return;
+    function release(value) {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) value.forEach(release);
+      else if (value.isMaterial) value.dispose();
+      else if (value.isMesh) {
+        disposeGeometry(value);
+        release(value.material);
+      } else if (value.isScene) value.children.forEach(release);
+    }
+    Object.keys(pass).forEach(function (key) { release(pass[key]); });
+  }
+  PZ.zoidium = PZ.zoidium || {};
+  PZ.zoidium.releaseEffectPass = releaseEffectPass;
+
   // CM3's Displacement Map unload() disposes its input texture uniform
   // whenever a map image is set, but that uniform stays null until the
   // effect first renders. Unloading a never-rendered effect (a deleted clip,
