@@ -71,6 +71,12 @@ test("declining the explicit choice revokes a pending choice and never prepares 
   await assert.rejects(h.exporter().renderVideoFrame(new Uint8Array(4)), /Community effect export is unavailable/);
   assert.ok(!h.calls.includes("prepare"));
 });
+test("fallback choices tolerate malformed saved plugin lists", async () => {
+  const h = host();
+  h.data.plugins = { malformed: true };
+  assert.equal(await h.api.requestFallback(h.project), true);
+  assert.match(h.choices[0].message, new RegExp(manifest.id));
+});
 test("a stale confirmation cannot authorize changed project data", async () => {
   const h = host(); let finish;
   const choice = h.api.requestFallback(h.project, { confirm: () => new Promise(resolve => { finish = resolve; }) });

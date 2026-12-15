@@ -30,7 +30,8 @@
     const before = requirements(project);
     if (!before.records.length) return false;
     const ids = [...new Set(before.records.map(Projects.packageId).filter(Boolean))];
-    const names = ids.map(id => before.data.plugins?.find(plugin => plugin.id === id)?.name || id);
+    const plugins = Array.isArray(before.data.plugins) ? before.data.plugins : [];
+    const names = ids.map(id => plugins.find(plugin => plugin?.id === id)?.name || id);
     const approved = await ui.confirm({ title: "Export with missing or failed plugins?",
       message: `Community effects cannot be exported in this preview.\n\n${names.join("\n")}\n\n` +
         "The next video or image export bypasses every community effect at every frame, including effects in closed compositions. " +
