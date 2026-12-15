@@ -180,6 +180,18 @@ test("heartbeat keeps detecting hangs while quit is waiting for beforeunload", a
   assert.equal(run.window.destroyed, true);
   assert.equal(run.timeouts.size, 0);
 });
+test("debug log folder failures are logged instead of left unhandled", async () => {
+  const logged = [];
+  const openLogFolder = vm.runInNewContext(
+    source.slice(source.indexOf("function openLogFolder("), source.indexOf("function downloadRendererDebugLog(")) + "\nopenLogFolder",
+    { mainLogDirectory: "/tmp/logs", shell: { openPath: () => Promise.reject(new Error("denied")) },
+      logMain: (...args) => logged.push(args), errorDetails: error => ({ message: error.message }) },
+  );
+  openLogFolder();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0][0], "error");
+});
 test("failed recovery dialogs or reloads allow a later recovery attempt", async () => {
   const run = recovery();
   run.window.webContents.reload = () => { throw new Error("reload failed"); };

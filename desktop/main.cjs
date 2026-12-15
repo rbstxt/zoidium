@@ -173,7 +173,7 @@ function openLogFolder() {
   }
   shell.openPath(mainLogDirectory).then((errorMessage) => {
     if (errorMessage) logMain("error", "failed to open the debug log folder", { errorMessage });
-  });
+  }).catch((error) => logMain("error", "failed to open the debug log folder", errorDetails(error)));
 }
 
 function downloadRendererDebugLog() {
