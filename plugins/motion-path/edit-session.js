@@ -112,26 +112,52 @@ function createSession({ PZ, editor, path, easings }) {
     commit() {
       if (finished) return false;
       finished = true;
-      const final = changes();
-      if (!owned()) {
-        // CM3's history does not nest: another operation replaced this one.
-        // Never finish someone else's operation; keep what the preview shows.
-        return false;
+      try {
+        const final = changes();
+        if (!owned()) {
+          // CM3's history does not nest: another operation replaced this one.
+          // Never finish someone else's operation; keep what the preview shows.
+          return false;
+        }
+        if (!final.length) { restore(); history.discardOperation(); return false; }
+        restore();
+        for (const { axisIndex, change } of final) {
+          const address = axes[axisIndex].getAddress();
+          for (const item of change) apply(ops, address, item);
+        }
+        history.finishOperation();
+        return true;
+      } catch (error) {
+        // A property that vanished mid-gesture must not leave the edit session
+        // open: CM3 ignores Undo while history.operation is not null.
+        try {
+          restore();
+        } catch (restoreError) {
+          console.error("[Zoidium] motion-path: the edit could not be restored", restoreError);
+        }
+        try {
+          if (owned()) history.discardOperation();
+        } catch (discardError) {
+          console.error("[Zoidium] motion-path: the edit could not be discarded", discardError);
+          try { if (owned()) history.operation = null; } catch (_clearError) { /* Already closed. */ }
+        }
+        throw error;
       }
-      if (!final.length) { restore(); history.discardOperation(); return false; }
-      restore();
-      for (const { axisIndex, change } of final) {
-        const address = axes[axisIndex].getAddress();
-        for (const item of change) apply(ops, address, item);
-      }
-      history.finishOperation();
-      return true;
     },
     cancel() {
       if (finished) return;
       finished = true;
-      restore();
-      if (owned()) history.discardOperation();
+      try {
+        restore();
+      } catch (error) {
+        console.error("[Zoidium] motion-path: the edit could not be restored", error);
+      }
+      try {
+        if (owned()) history.discardOperation();
+      } catch (error) {
+        console.error("[Zoidium] motion-path: the edit could not be discarded", error);
+        try { if (owned()) history.operation = null; } catch (_clearError) { /* Already closed. */ }
+      }
     },
   };
 }

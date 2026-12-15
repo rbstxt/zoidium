@@ -120,3 +120,17 @@ test("an existing history operation is never nested or closed", () => {
   assert.equal(h.session(), null);
   assert.equal(h.history.operation, operation);
 });
+
+test("a failed commit restores the keys and closes its history operation", () => {
+  const h = host([{ keys: [key(0, 0), key(30, 90), key(60, 0)] }]);
+  const s = h.session();
+  s.ensure(0, [0, 30, 60]);
+  s.preview(edit.moveKeys([{ keys: s.base(0), animated: true, editable: true }], [30], [20]));
+  assert.equal(h.axes[0].getKeyframe(30).value, 110);
+  const lookup = h.editor.project.addressLookup;
+  h.editor.project.addressLookup = () => { throw new Error("detached property"); };
+  assert.throws(() => s.commit(), /detached property/);
+  assert.equal(h.history.operation, null, "a failed commit must close the history operation");
+  assert.equal(h.axes[0].getKeyframe(30).value, 90, "the preview is rolled back");
+  h.editor.project.addressLookup = lookup;
+});
