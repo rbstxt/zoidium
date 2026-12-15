@@ -285,6 +285,13 @@ function intersectRayPlane(ray, plane) {
     [plane.point[0] - ray.origin[0], plane.point[1] - ray.origin[1], plane.point[2] - ray.origin[2]],
     normal,
   ) / denom;
+  // A plane met only behind the ray origin is not under the pointer: the
+  // pointer looks away from it (above the horizon of a tilted plane).
+  if (t < 0)
+    return failure(
+      "behind-view",
+      "The pointer points away from the path plane, so the pointer cannot be placed on the path.",
+    );
   return {
     ok: true,
     point: [ray.origin[0] + direction[0] * t, ray.origin[1] + direction[1] * t, ray.origin[2] + direction[2] * t],

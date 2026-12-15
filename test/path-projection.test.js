@@ -246,6 +246,23 @@ test("edge-on rays fail without moving data", () => {
   assert.match(out.message, /edge-on/);
 });
 
+test("a plane behind the ray origin is not hit", () => {
+  const away = intersectRayPlane(
+    { origin: [1, 2, 5], direction: [0, 0, 1] },
+    { point: [0, 0, 0], normal: [0, 0, 1] },
+  );
+  assert.equal(away.ok, false);
+  assert.equal(away.reason, "behind-view");
+  assert.match(away.message, /away from the path plane/);
+  const out = screenToLocalOnPlane([30, 40], {
+    rayFor: (s) => ({ origin: [s[0], s[1], 10], direction: [0.2, 0, 1] }),
+    plane: { point: [0, 0, 0], normal: [0, 0, 1] },
+    worldFromLocal: [1, 0, 0, 1, 0, 0],
+  });
+  assert.equal(out.ok, false, "no mirrored point behind the camera");
+  assert.equal(out.reason, "behind-view");
+});
+
 test("degenerate planes and rays fail with explanations", () => {
   const flatPlane = screenToLocalOnPlane([0, 0], {
     rayFor: (s) => ({ origin: [s[0], s[1], 10], direction: [0, 0, -1] }),
