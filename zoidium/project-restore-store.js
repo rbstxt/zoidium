@@ -27,6 +27,14 @@
   var LEASE_MS = 120000;
   var activeLeaseToken = null;
 
+  // A lease is live only while its expiry is a real time within one lease
+  // length from now. A damaged record (missing or non-numeric expiry) or one
+  // written under a clock that was far ahead must not lock writers out.
+  function leaseLive(lease, now) {
+    var expiresAt = Number(lease && lease.expiresAt);
+    return expiresAt > now && expiresAt <= now + LEASE_MS;
+  }
+
   var sessionId = global.crypto && typeof global.crypto.randomUUID === "function"
     ? global.crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2);
 
@@ -93,7 +101,7 @@
       var owned = lease && lease.token === token;
       if (action === "release") {
         if (owned) store.delete(LEASE_ID);
-      } else if (owned || (action === "acquire" && (!lease || lease.expiresAt <= Date.now()))) {
+      } else if (owned || (action === "acquire" && !leaseLive(lease, Date.now()))) {
         acquired = true;
         store.put({ id: LEASE_ID, token: token, expiresAt: Date.now() + LEASE_MS });
       }
@@ -154,7 +162,7 @@
     var request = store.get(LEASE_ID);
     request.onsuccess = function () {
       var lease = request.result;
-      if (!lease || lease.token !== token || lease.expiresAt <= Date.now()) {
+      if (!lease || lease.token !== token || !leaseLive(lease, Date.now())) {
         outcome.error = new Error("The restore-point writer lease expired. Previous verified points were kept. Retry shortly.");
         transaction.abort();
         return;
