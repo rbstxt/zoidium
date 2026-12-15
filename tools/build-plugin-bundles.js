@@ -14,7 +14,7 @@
 const fs = require("fs");
 const path = require("path");
 const { createHash } = require("node:crypto");
-const { validateManifest } = require("./validate-plugin-manifests");
+const { validateManifest, validateUniqueRegistryEntries } = require("./validate-plugin-manifests");
 const { writeFileAtomic, writeFileIfChangedAtomic } = require("./atomic-write");
 
 const projectRoot = path.resolve(__dirname, "..");
@@ -430,6 +430,7 @@ function main() {
   if (registry.schemaVersion !== 1 || !Array.isArray(registry.plugins)) {
     throw new Error("Invalid plugin registry");
   }
+  validateUniqueRegistryEntries(registry);
 
   let changedBundles = 0;
   let changedManifests = 0;

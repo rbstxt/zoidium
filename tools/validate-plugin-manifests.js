@@ -134,12 +134,31 @@ function validateRegistryCategories(registry) {
   }
 }
 
+// Two registry entries for one id or one manifest would load the same plugin
+// twice, and the panel keys plugin state by id, so the later entry would
+// silently replace the earlier one.
+function validateUniqueRegistryEntries(registry) {
+  const ids = new Set();
+  const manifests = new Set();
+  for (const plugin of registry.plugins) {
+    if (!plugin || typeof plugin.id !== "string" || typeof plugin.manifest !== "string") continue;
+    if (ids.has(plugin.id)) throw new Error(`Duplicate registry plugin id: ${plugin.id}`);
+    ids.add(plugin.id);
+    const manifestPath = localPath(plugin.manifest);
+    if (manifests.has(manifestPath)) {
+      throw new Error(`Duplicate registry manifest: ${path.relative(projectRoot, manifestPath)}`);
+    }
+    manifests.add(manifestPath);
+  }
+}
+
 function validateRegisteredManifests() {
   const registry = readJson(registryPath);
   if (registry.schemaVersion !== 1 || !Array.isArray(registry.plugins)) {
     throw new Error("Invalid plugin registry");
   }
   validateRegistryCategories(registry);
+  validateUniqueRegistryEntries(registry);
 
   const registeredPaths = new Set();
   for (const plugin of registry.plugins) {
@@ -184,4 +203,5 @@ module.exports = {
   validateManifest,
   validateRegistryCategories,
   validateRegisteredManifests,
+  validateUniqueRegistryEntries,
 };
