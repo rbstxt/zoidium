@@ -88,6 +88,21 @@ test("parser accepts title, domain, comments, blanks and CRLF", () => {
   assert.equal(p.data.length, 8 * 3);
 });
 
+test("parser reads Resolve's LUT_3D_INPUT_RANGE as the domain", () => {
+  const cube = loadLooks().cube;
+  const rows = cubeText(2, IDENTITY).split("\n").slice(1).join("\n");
+  const p = cube.parseCubeLut("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0.0000000000 1.0000000000\n" + rows);
+  assert.deepEqual(p.dmin, [0, 0, 0]);
+  assert.deepEqual(p.dmax, [1, 1, 1]);
+  const wide = cube.parseCubeLut("LUT_3D_INPUT_RANGE -0.5 2\nLUT_3D_SIZE 2\n" + rows);
+  assert.deepEqual(wide.dmin, [-0.5, -0.5, -0.5]);
+  assert.deepEqual(wide.dmax, [2, 2, 2]);
+  assert.throws(() => cube.parseCubeLut("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0\n" + rows), /two numbers/);
+  assert.throws(() => cube.parseCubeLut("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 1 0\n" + rows), /DOMAIN_MIN/);
+  assert.throws(() => cube.parseCubeLut("LUT_3D_SIZE 2\nDOMAIN_MIN 0\nLUT_3D_INPUT_RANGE 0 1\n" + rows), /cannot be combined/);
+  assert.throws(() => cube.parseCubeLut("LUT_3D_SIZE 2\nLUT_3D_INPUT_RANGE 0 1\nDOMAIN_MAX 1\n" + rows), /cannot be combined/);
+});
+
 test("parser rejects 1D-only files with a clear message", () => {
   const Looks = loadLooks();
   assert.throws(() => Looks.cube.parseCubeLut("LUT_1D_SIZE 4\n0 0 0\n"), /1D LUT/);

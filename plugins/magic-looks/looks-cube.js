@@ -49,8 +49,17 @@ var Looks = Looks || {};
         size = Number(tokens[1]);
         if (size < 2 || size > 128) fail(lineNo, "LUT_3D_SIZE must be an integer 2..128");
         data = new Float32Array(size * size * size * 3);
+      } else if (head === "LUT_3D_INPUT_RANGE") {
+        // Resolve's form of the domain: one min/max pair for all channels.
+        if (seen[head]) fail(lineNo, "duplicate " + head);
+        if (seen.DOMAIN_MIN || seen.DOMAIN_MAX) fail(lineNo, head + " cannot be combined with DOMAIN_MIN/DOMAIN_MAX");
+        seen[head] = true;
+        if (tokens.length !== 3) fail(lineNo, head + " needs two numbers");
+        var lo = number(tokens[1], lineNo), hi = number(tokens[2], lineNo);
+        dmin = [lo, lo, lo]; dmax = [hi, hi, hi];
       } else if (head === "DOMAIN_MIN" || head === "DOMAIN_MAX") {
         if (seen[head]) fail(lineNo, "duplicate " + head);
+        if (seen.LUT_3D_INPUT_RANGE) fail(lineNo, head + " cannot be combined with LUT_3D_INPUT_RANGE");
         seen[head] = true;
         if (tokens.length !== 4 && tokens.length !== 2) fail(lineNo, head + " needs one or three numbers");
         var values = tokens.slice(1).map(function (v) { return number(v, lineNo); });
