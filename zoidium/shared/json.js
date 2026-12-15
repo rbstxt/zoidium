@@ -27,31 +27,35 @@
   }
 
   // Removes dangerous keys from a plain parsed object, in place, and returns
-  // it. Nested objects are cleaned recursively; arrays are walked; other
-  // values pass through.
+  // it. Nested objects are cleaned at every depth; arrays are walked; other
+  // values pass through. The walk uses its own stack, so deeply nested JSON
+  // that JSON.parse accepts cannot overflow the call stack here.
   function cleanParsed(value) {
-    if (Array.isArray(value)) {
-      value.forEach(cleanParsed);
-      return value;
-    }
-    if (value && typeof value === "object") {
-      Object.keys(value).forEach(function (key) {
-        if (!isSafeKey(key)) {
-          delete value[key];
-          return;
-        }
-        cleanParsed(value[key]);
-      });
+    var pending = [value];
+    while (pending.length) {
+      var current = pending.pop();
+      if (!current || typeof current !== "object") continue;
+      if (Array.isArray(current)) {
+        for (var index = 0; index < current.length; index += 1) pending.push(current[index]);
+        continue;
+      }
+      var keys = Object.keys(current);
+      for (var position = 0; position < keys.length; position += 1) {
+        var key = keys[position];
+        if (isSafeKey(key)) pending.push(current[key]);
+        else delete current[key];
+      }
     }
     return value;
   }
 
   // Parses JSON text and drops dangerous keys at every depth. Returns the
-  // fallback when parsing fails.
+  // fallback, untouched, when parsing fails.
   function parseJsonClean(text, fallback) {
-    var parsed = parseJsonSafe(text, arguments.length > 1 ? fallback : null);
-    if (parsed && typeof parsed === "object") cleanParsed(parsed);
-    return parsed;
+    var failed = {};
+    var parsed = parseJsonSafe(text, failed);
+    if (parsed === failed) return arguments.length > 1 ? fallback : null;
+    return cleanParsed(parsed);
   }
 
   // Assigns own enumerable entries of each source onto the target, skipping
