@@ -7,6 +7,12 @@ const { createEvaluator } = require("./track-to-evaluate.js");
 function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = console.warn }) {
   const warned = new WeakSet();
   const read = (host, key, frame, fallback) => host.properties?.[key]?.get?.(frame) ?? fallback;
+  function readVector(host, key, frame, fallback) {
+    const value = read(host, key, frame, fallback);
+    if (!Array.isArray(value)) return fallback.slice();
+    const result = [Number(value[0]), Number(value[1]), Number(value[2])];
+    return result.every(Number.isFinite) ? result : fallback.slice();
+  }
 
   function hasFollow(scene) {
     return sequenceScenes(scene, PZ).some(entry => {
@@ -31,9 +37,9 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
     const matrix = new THREE.Matrix4();
     if (local) matrix.copy(target.threeObj.matrix);
     else matrix.copy(target.threeObj.matrixWorld);
-    const p = read(host, store.KEYS.positionOffset, frame, [0, 0, 0]);
-    const r = read(host, store.KEYS.rotationOffset, frame, [0, 0, 0]);
-    const s = read(host, store.KEYS.scaleOffset, frame, [1, 1, 1]);
+    const p = readVector(host, store.KEYS.positionOffset, frame, [0, 0, 0]);
+    const r = readVector(host, store.KEYS.rotationOffset, frame, [0, 0, 0]);
+    const s = readVector(host, store.KEYS.scaleOffset, frame, [1, 1, 1]);
     if (r.some(value => value !== 0)) {
       matrix.decompose(position, rotation, scale);
       rotation.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, three.rotation.order)));
@@ -56,7 +62,10 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
   function fallback(node) {
     try {
       const pose = JSON.parse(read(node.host, store.KEYS.fallback, node.frame, ""));
-      if (![pose.p, pose.q, pose.s].every(Array.isArray) || ![...pose.p, ...pose.q, ...pose.s].every(Number.isFinite)) return;
+      if (!pose || !Array.isArray(pose.p) || pose.p.length < 3 ||
+          !Array.isArray(pose.q) || pose.q.length < 4 ||
+          !Array.isArray(pose.s) || pose.s.length < 3) return;
+      if (![...pose.p, ...pose.q, ...pose.s].every(Number.isFinite)) return;
       if (Number(read(node.host, store.KEYS.followPosition, node.frame, 1)) === 1) node.threeObj.position.fromArray(pose.p);
       if (Number(read(node.host, store.KEYS.followRotation, node.frame, 1)) === 1) node.threeObj.quaternion.fromArray(pose.q);
       if (Number(read(node.host, store.KEYS.followScale, node.frame, 1)) === 1) node.threeObj.scale.fromArray(pose.s);
@@ -78,9 +87,11 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
       nodes.push(node); byHost.set(host, node); parent.objects.push(node); parent.threeObj.add(three);
       const id = store.readId(host);
       if (id) byId.set(id, node);
-      three.position.fromArray(read(host, "position", time, [0, 0, 0]));
-      three.rotation.set(...read(host, "rotation", time, [0, 0, 0]), read(host, "eulerOrder", time, host.threeObj.rotation.order));
-      three.scale.fromArray(read(host, "scale", time, [1, 1, 1]));
+      three.position.fromArray(readVector(host, "position", time, [0, 0, 0]));
+      const order = read(host, "eulerOrder", time, host.threeObj.rotation.order);
+      three.rotation.set(...readVector(host, "rotation", time, [0, 0, 0]),
+        typeof order === "string" ? order : host.threeObj.rotation.order);
+      three.scale.fromArray(readVector(host, "scale", time, [1, 1, 1]));
       if (nativeCamera) {
         // Camera shake writes only to this detached camera. The live target
         // can belong to a scene that has never rendered at the requested time.
@@ -90,7 +101,7 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
       }
       if (store.classify(host) === "light") {
         three.target = new THREE.Object3D();
-        three.target.position.fromArray(read(host, "target", time, [0, 0, 0]));
+        three.target.position.fromArray(readVector(host, "target", time, [0, 0, 0]));
         root.threeObj.add(three.target);
       }
       for (const child of host.objects || []) add(child, node, entry, time);

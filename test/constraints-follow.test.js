@@ -201,3 +201,21 @@ test("live duplicate data does not mark omitted constraint defaults as saved", {
   const properties = JSON.parse(JSON.stringify(duplicate)).properties;
   for (const key of Object.values(store.KEYS)) assert.equal(Object.hasOwn(properties, key), false, key);
 });
+
+test("malformed Follow offsets and fallbacks keep the pass finite and running", { skip: !fs.existsSync(core) }, () => {
+  const { PZ, a, b, store, scenes, set, link, follow, update, warnings } = fixture();
+  const second = new PZ.object3d.group(); scenes[0].objects.push(second); second.load({ objects: [] }); store.attach(second);
+  set(b, "position", [12, 2, 0]);
+  link(a, b); link(second, b);
+  a.properties[store.KEYS.rotationOffset].get = () => 5;
+  assert.doesNotThrow(() => update(0, 20));
+  close(a.threeObj.position.toArray(), [12, 2, 0]);
+  close(second.threeObj.position.toArray(), [12, 2, 0]);
+  assert.deepEqual(warnings, []);
+
+  set(a, store.KEYS.fallback, JSON.stringify({ p: [1, 2, 3], q: [0, 0, 0], s: [1, 1, 1] }));
+  set(a, store.KEYS.follow, "missing-target");
+  assert.doesNotThrow(() => follow.applyScene(scenes[0], 20));
+  close(a.threeObj.position.toArray(), [0, 0, 0]);
+  assert.ok(a.threeObj.quaternion.toArray().every(Number.isFinite));
+});
