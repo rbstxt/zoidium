@@ -114,41 +114,60 @@
     }
 
     function tracks(sequence, key) {
-      const video = key === "videoTracks", type = video ? 0 : 1;
+      const type = key === "videoTracks" ? 0 : 1;
       const all = list(sequence, key, "project.sequence", isObject, () => ({ type, clips: [] }));
-      const moved = [];
-      all.forEach((track, trackIndex) => {
-        const path = "project.sequence." + key + "." + trackIndex;
-        const clips = list(track, "clips", path, clip => isObject(clip) && (!video || isObject(clip.object)));
-        for (const index of list.gone.slice().reverse()) moved.push([trackIndex, index]);
-        clips.forEach((clip, index) => {
-          const at = path + ".clips." + index, previous = clips[index - 1];
-          number(clip, "start", at, frames, previous ? previous.start + previous.length : 0);
-          const next = clips[index + 1]?.start - clip.start;
-          number(clip, "length", at, value => frames(value) && value >= 0, next > 0 && next <= MAX_FRAMES ? next : 1);
-          if (video) layer(clip.object, at + ".object");
-          // Old versions of CM3 saved audio clips without this object.
-          else if (clip.object === undefined) clip.object = {};
-          else object(clip, "object", at);
-        });
+      return all.flatMap((track, index) => clips(track, "project.sequence." + key + "." + index, type === 0).map(gone => [index, gone]));
+    }
+    // Returns the former places of the removed clips, the last one first.
+    function clips(track, path, video) {
+      const all = list(track, "clips", path, clip => isObject(clip) && (!video || isObject(clip.object)));
+      const gone = list.gone.slice().reverse();
+      all.forEach((clip, index) => {
+        const at = path + ".clips." + index, previous = all[index - 1];
+        number(clip, "start", at, frames, previous ? previous.start + previous.length : 0);
+        const next = all[index + 1]?.start - clip.start;
+        number(clip, "length", at, value => frames(value) && value >= 0, next > 0 && next <= MAX_FRAMES ? next : 1);
+        if (video) layer(clip.object, at + ".object");
+        // Old versions of CM3 saved audio clips without this object.
+        else if (clip.object === undefined) clip.object = {};
+        else object(clip, "object", at);
       });
-      return moved;
+      return gone;
+    }
+
+    // Precomp+ stores the tracks of a composition in its media item, in one list.
+    // The clip links count the video tracks and the audio tracks separately.
+    function composition(media, path) {
+      const { comp } = media;
+      if (comp !== undefined && comp !== null && typeof comp.id !== "string") {
+        remove(path + ".comp", comp);
+        delete media.comp;
+      }
+      if (!media.comp && media.isComp !== true) return;
+      const moved = [], counts = [0, 0];
+      list(media, "data", path, isObject, () => ({ type: 0, clips: [] })).forEach((track, index) => {
+        const kind = track.type === 1 ? 1 : 0, position = counts[kind]++;
+        for (const gone of clips(track, path + ".data." + index, kind === 0)) moved.push([kind + 1, position, gone]);
+      });
+      if (!media.comp) return;
+      clipLinks(media.comp, moved, path + ".comp");
+      if (media.comp.markers !== undefined) list(media.comp, "markers", path + ".comp", isObject);
     }
 
     // A clip address is [sequence, list of tracks, track, list of clips, clip].
     // Clips after a removed one have moved by one place.
-    function clipLinks(sequence, moved) {
+    function clipLinks(sequence, moved, path) {
       const links = sequence.clipLinks;
       if (links === null || links === undefined) return;
       if (!isObject(links) || !isObject(links.links)) {
-        remove("project.sequence.clipLinks", links);
+        remove(path + ".clipLinks", links);
         sequence.clipLinks = { seed: 0, links: {} };
         return;
       }
       for (const key of Object.keys(links.links)) {
         const link = links.links[key];
         if (!isObject(link) || !Array.isArray(link.clips)) {
-          remove("project.sequence.clipLinks.links." + key, link);
+          remove(path + ".clipLinks.links." + key, link);
           delete links.links[key];
           continue;
         }
@@ -162,7 +181,7 @@
       }
       if (!Number.isInteger(links.seed)) {
         links.seed = 1 + Math.max(0, ...Object.keys(links.links).map(Number).filter(Number.isInteger));
-        note("project.sequence.clipLinks.seed", "value");
+        note(path + ".clipLinks.seed", "value");
       }
     }
 
@@ -173,6 +192,7 @@
       const path = "project.media." + index;
       if (!isObject(media.properties) && media.properties !== undefined) object(media, "properties", path);
       list(media, "assets", path, value => typeof value === "string");
+      composition(media, path);
     });
     const sequence = object(document, "sequence", "project");
     const settings = object(sequence, "properties", "project.sequence");
@@ -191,7 +211,7 @@
     // The video tracks and the audio tracks are children 1 and 2 of a sequence.
     const moved = [...tracks(sequence, "videoTracks").map(entry => [1, ...entry]),
       ...tracks(sequence, "audioTracks").map(entry => [2, ...entry])];
-    clipLinks(sequence, moved);
+    clipLinks(sequence, moved, "project.sequence");
     number(sequence, "length", "project.sequence", value => frames(value) && value >= 0,
       Math.max(0, ...[...sequence.videoTracks, ...sequence.audioTracks].flatMap(track => track.clips.map(clip => clip.start + clip.length))));
     if (removed.length) document[FIELD] = [...(Array.isArray(document[FIELD]) ? document[FIELD] : []), ...removed];

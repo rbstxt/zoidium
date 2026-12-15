@@ -231,3 +231,38 @@ test("settings from a newer version of a plugin survive every save", async () =>
   PZ.zoidium.getDebugPlugins = () => [{ id: "glow", version: "5" }];
   assert.equal("zoidiumNewerPlugins" in await open(second), false);
 });
+
+test("parts that load after the project opened are guarded, and each problem is told once", async () => {
+  const { PZ, notes, opened, context } = realm(offline), timers = [];
+  context.setTimeout = run => { timers.push(run); };
+  const flush = () => { for (const run of timers.splice(0)) run(); };
+  const guard = PZ.zoidium.projectLoadGuard, project = new PZ.project();
+  const loadPart = (source, item, setting) => guard.loadPart(project, source, () => {
+    const object = PZ.object3d.create(item.type);
+    object.project = project;
+    object.loading = object.load(item);
+    if (setting) new PZ.property.static({ value: 1, type: 0 }).load("wrong");
+    return object;
+  });
+  project.load({ items: [] });
+  const object = loadPart("intro", { type: 42, later: 1 });
+  assert.deepEqual(plain(object), { type: 42, later: 1 });
+  guard.unavailable(project, "Composition \"gone\"");
+  opened(project); flush();
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].message, /3D object "42", Composition "gone"\. Saving keeps/);
+  // The same part loads again for another clip. Nothing is new.
+  loadPart("intro", { type: 42 });
+  guard.unavailable(project, "Composition \"gone\"");
+  flush();
+  assert.equal(notes.length, 1);
+  loadPart("outro", { type: 43 }, true); loadPart("outro", { type: 43 }, true);
+  flush();
+  assert.equal(notes.length, 2);
+  assert.match(notes[1].message, /^Not available here: 3D object "43"\. Saving keeps their data\. 1 damaged entry was/);
+  // A named type fails later, when its file does not arrive.
+  const named = loadPart("outro", { type: "missing" });
+  flush(); await named.loading; flush();
+  assert.match(notes[2].message, /3D object "missing"/);
+  assert.throws(() => PZ.object3d.create(42), TypeError, "the guard ends with the load");
+});

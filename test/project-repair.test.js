@@ -152,3 +152,36 @@ test("an error that no repair explains still reaches the user", async () => {
   const { archive, open } = loader({ upgrade: () => { throw new Error("broken conversion"); } });
   await assert.rejects(open(archive(project(), "1.0.20")), /broken conversion/);
 });
+
+const composition = (data, comp = {}) => ({ properties: { name: "Intro" }, assets: [], baseType: "track", data, isComp: true, comp: { id: "comp-1", clipLinks: null, ...comp } });
+
+test("the tracks of a composition are repaired like the tracks of the project", () => {
+  const broken = { start: 10, length: 10, properties: { name: "Broken" }, object: null };
+  const links = { seed: 3, links: { 1: { clips: [[0, 1, 1, 0, 1], [0, 1, 1, 0, 2], [0, 2, 0, 0, 0]] }, 2: 5 } };
+  const media = composition([null, { type: 1, clips: [{ start: 0, length: 5, properties: {} }] },
+    { type: 0, clips: [clip(0, { type: 4, properties: {}, effects: null, objects: [null, { type: 0 }] }), broken, clip("x"), clip(20)] }, { type: 0 }],
+  { clipLinks: links, markers: [null, { frame: 4, value: {} }] });
+  const document = project([clip(0)], { media: [media] });
+  repair(document);
+  const [empty, audio, video, noClips] = media.data;
+  assert.deepEqual([empty, noClips], [{ type: 0, clips: [] }, { type: 0, clips: [] }]);
+  assert.deepEqual(audio.clips[0].object, {});
+  assert.deepEqual(video.clips.map(entry => entry.start), [0, 10, 20]);
+  assert.deepEqual(video.clips[0].object, { type: 4, properties: {}, effects: [], objects: [{ type: 0 }] });
+  // The removed clip was number 1 of the second video track.
+  assert.deepEqual(media.comp.clipLinks.links, { 1: { clips: [[0, 1, 1, 0, 1], [0, 2, 0, 0, 0]] } });
+  assert.deepEqual(media.comp.markers, [{ frame: 4, value: {} }]);
+  assert.deepEqual(document[FIELD].find(entry => entry.path === "project.media.0.data.2.clips.1"), { path: "project.media.0.data.2.clips.1", data: broken });
+  assert.deepEqual(repair(document), [], "the result needs no second repair");
+});
+
+test("a composition without readable tracks or identity still opens, and other media stays as it is", () => {
+  const lost = composition({ later: 1 }), nameless = composition([], { id: 5 }), imported = { properties: {}, assets: [], data: null };
+  const intact = composition([{ type: 0, clips: [clip(0)], enabled: false }, { type: 1, clips: [] }]), before = JSON.stringify([imported, intact]);
+  const document = project([], { media: [lost, nameless, imported, intact] });
+  assert.equal(repair(document).length, 2);
+  assert.deepEqual(lost.data, []);
+  assert.equal(nameless.comp, undefined);
+  assert.deepEqual(document[FIELD].map(entry => entry.path), ["project.media.0.data", "project.media.1.comp"]);
+  assert.equal(JSON.stringify([imported, intact]), before);
+});

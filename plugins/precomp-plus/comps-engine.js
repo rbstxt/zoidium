@@ -133,7 +133,9 @@ function switchComp({ editor, id }) {
   else {
     const target = findComp(project, id);
     timeline.detachTracks(project.sequence);
-    applySequence(editor, sequenceFor(project, target));
+    const open = () => applySequence(editor, sequenceFor(project, target)), guard = PZ.zoidium?.projectLoadGuard;
+    if (guard?.loadPart) guard.loadPart(project, id + "/video", open);
+    else open();
   }
   if (id === null) session.mainJSON = null;
   editor.history.pushCommand(switchComp, { editor, id: previous });

@@ -15,6 +15,10 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const reports = new WeakMap();
   const loading = [];
+  // Parts of a project that load when it is already on screen, such as the
+  // tracks of a composition, and what the user was told about each project.
+  const late = new WeakSet(), told = new WeakMap(), waiting = new WeakSet();
+  let lateLoads = 0;
 
   function reportOf(project) {
     let report = reports.get(project);
@@ -59,6 +63,7 @@
     try { object.properties?.name?.set("Unavailable: " + label); } catch { /* the name is only a hint */ }
     const project = projectOf(object);
     if (project) reportOf(project).objects.push(label);
+    if (project && late.has(object)) announceLater(project);
     console.warn("[Zoidium] " + label + " could not be loaded. Its data stays in the project.", error);
   }
 
@@ -137,6 +142,7 @@
         object.type = type;
         failure = error;
       }
+      if (lateLoads) late.add(object);
       const owned = Object.hasOwn(object, "load"), load = object.load;
       object.load = function (data) {
         if (owned) this.load = load;
@@ -334,7 +340,8 @@
 
   function messageOf(project) {
     const report = reports.get(project) || { objects: [], settings: 0, repairs: 0 }, lines = [];
-    const newer = Object.keys(newerProjects.get(project) || {});
+    // One notice names the newer plugins. Later ones only add what failed since.
+    const newer = told.has(project) ? [] : Object.keys(newerProjects.get(project) || {});
     if (newer.length) {
       const names = new Map((PZ.zoidium.getDebugPlugins?.() || []).map(plugin => [plugin.id, plugin.name]));
       lines.push("The project comes from a newer version of " + newer.map(id => names.get(id) || id).join(", ") +
@@ -353,10 +360,49 @@
   // Objects can fail after the project is on screen, so report once at the end.
   function announce(project) {
     const message = messageOf(project), title = reports.has(project) ? "Some parts could not be read" : "Project from a newer version";
+    const seen = told.get(project) || new Set();
+    for (const label of reports.get(project)?.objects || []) seen.add(label);
+    told.set(project, seen);
     reports.delete(project);
     if (message) global.dispatchEvent(new global.CustomEvent("zoidium:notification", {
       detail: { title, message },
     }));
+  }
+  // Tells only what is new. Before the first notice, the open project waits for it.
+  function announceLater(project) {
+    if (!told.has(project) || waiting.has(project)) return;
+    waiting.add(project);
+    global.setTimeout(() => {
+      waiting.delete(project);
+      const report = reports.get(project);
+      if (!report) return;
+      report.objects = report.objects.filter(label => !told.get(project).has(label));
+      if (report.objects.length || report.settings || report.repairs) announce(project);
+      else reports.delete(project);
+    }, 0);
+  }
+
+  // Runs `work`, which loads saved data that is not part of the sequence. The
+  // same `source` can load many times; its settings count once.
+  const sources = new WeakMap();
+  function loadPart(project, source, work) {
+    const known = sources.get(project) || new Set(), settings = reports.get(project)?.settings || 0;
+    sources.set(project, known);
+    loading.push(project);
+    lateLoads += 1;
+    try { return guarded(work); }
+    finally {
+      lateLoads -= 1;
+      loading.pop();
+      const report = reports.get(project);
+      if (report && known.has(source)) report.settings = settings;
+      known.add(source);
+      if (report) announceLater(project);
+    }
+  }
+  // Names a part that the open project refers to but cannot show.
+  function unavailable(project, label) {
+    if (!told.has(project)) reportOf(project).objects.push(label);
   }
   global.addEventListener?.("zoidium:project-changed", event => {
     const reason = event.detail?.reason, project = event.detail?.editor?.project;
@@ -365,6 +411,8 @@
 
   PZ.zoidium.projectLoadGuard = {
     messageOf,
+    loadPart,
+    unavailable,
     addRepairs(project, count) { if (project && count) reportOf(project).repairs += count; },
   };
 })(typeof window !== "undefined" ? window : globalThis);

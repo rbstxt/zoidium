@@ -5,6 +5,7 @@ const model = require("./comps-model.js");
 const MAX_DEPTH = model.MAX_DEPTH;
 const clone = model.clone;
 const findComp = model.findComp;
+const compName = model.compName;
 const applyTrackSwitches = model.applyTrackSwitches;
 let activeEditor = null;
 const mediaWaits = new WeakMap();
@@ -82,6 +83,38 @@ function waitForMedia(project, media) {
   }, function () { /* The host reports media loading failures. */ });
 }
 
+function unavailable(project, label) {
+  PZ.zoidium?.projectLoadGuard?.unavailable(project, label);
+}
+
+function isInsideItself(layer) {
+  for (let parent = layer.parent; parent; parent = parent.parent) {
+    if (parent.compId === layer.compId && Object.getPrototypeOf(parent) === CompLayer) return true;
+  }
+  return false;
+}
+
+// A damaged track or object in a composition must not stop the timeline that
+// shows it. The editor refuses a composition inside itself, but a file can
+// have one, and its tracks would load without an end.
+function loadTracks(layer, project, media, kind) {
+  if (isInsideItself(layer)) {
+    unavailable(project, "Composition \"" + compName(media) + "\" inside itself");
+    return [];
+  }
+  function load() {
+    return (clone(media.data) || []).filter(json => (json.type === 1) === (kind === "audio")).map(function (json) {
+      const track = new PZ.track[kind]();
+      track.parent = layer;
+      track.load(json);
+      applyTrackSwitches(track, json);
+      return track;
+    });
+  }
+  const guard = PZ.zoidium?.projectLoadGuard;
+  return guard?.loadPart ? guard.loadPart(project, layer.compId + "/" + kind, load) : load();
+}
+
 Object.assign(CompLayer, {
   // Builds the composition's video tracks once per layer. Audio tracks are
   // built by nestedAudioTracks below and scheduled as proxies.
@@ -90,20 +123,15 @@ Object.assign(CompLayer, {
     const project = projectOf(this);
     if (!project) return EMPTY;
     const media = findComp(project, this.compId);
-    if (!media) return EMPTY;
+    if (!media) {
+      unavailable(project, "Composition \"" + this.compId + "\"");
+      return EMPTY;
+    }
     if (!media.loaded) {
       waitForMedia(project, media);
       return EMPTY;
     }
-    const tracks = [];
-    (clone(media.data) || []).forEach(function (json) {
-      if (json.type === 1) return;
-      const track = new PZ.track.video();
-      track.parent = this;
-      track.load(json);
-      applyTrackSwitches(track, json);
-      tracks.push(track);
-    }, this);
+    const tracks = loadTracks(this, project, media, "video");
     this.nested = tracks;
     return tracks;
   },
@@ -116,20 +144,15 @@ Object.assign(CompLayer, {
     const project = projectOf(this);
     if (!project) return EMPTY;
     const media = findComp(project, this.compId);
-    if (!media) return EMPTY;
+    if (!media) {
+      unavailable(project, "Composition \"" + this.compId + "\"");
+      return EMPTY;
+    }
     if (!media.loaded) {
       waitForMedia(project, media);
       return EMPTY;
     }
-    const tracks = [];
-    (clone(media.data) || []).forEach(function (json) {
-      if (json.type !== 1) return;
-      const track = new PZ.track.audio();
-      track.parent = this;
-      track.load(json);
-      applyTrackSwitches(track, json);
-      tracks.push(track);
-    }, this);
+    const tracks = loadTracks(this, project, media, "audio");
     this.nestedAudio = tracks;
     return tracks;
   },
