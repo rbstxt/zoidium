@@ -258,9 +258,20 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
 });
 
 // Match the existing native frame samplers: media preparation needs sequence
-// context even when CM3's layer.prepare() omits it.
-const prepare = effect.prepare;
+// context even when CM3's layer.prepare() omits it. A deleted effect's
+// parentProject getter throws, and an unloaded effect has nothing to prepare,
+// so neither may reach the frame sampler.
+const prepare = effect.prepare, load = effect.load, unload = effect.unload;
+let unloaded = false;
+effect.load = function () { unloaded = false; return load.apply(this, arguments); };
+effect.unload = function () { unloaded = true; return unload.apply(this, arguments); };
 effect.prepare = function (frame, context) {
-  return prepare.call(this, frame, context?.sequence ? context :
-    Object.assign({}, context, { sequence: this.parentProject.sequence }));
+  if (unloaded) return;
+  if (context?.sequence) return prepare.call(this, frame, context);
+  let project = null;
+  try {
+    project = typeof effect.tryGetParentOfType === "function" ? effect.tryGetParentOfType(PZ.project) : effect.parentProject;
+  } catch (_error) { return; }
+  if (!project?.sequence) return;
+  return prepare.call(this, frame, Object.assign({}, context, { sequence: project.sequence }));
 };
