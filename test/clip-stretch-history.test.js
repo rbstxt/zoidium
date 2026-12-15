@@ -28,3 +28,36 @@ test("undoing a clip stretch returns every keyframe to its exact frame", () => {
   }
   assert.ok(moved > 0);
 });
+
+test("moving the last clip of a track measures the project again, and undo restores the length", () => {
+  const context = host(), { PZ } = context;
+  vm.runInContext(fs.readFileSync("plugins/core/object-history.js", "utf8"), context);
+  const { project, track, clip } = fixture(context), editor = editorFor(PZ, project);
+  PZ.schedule.analyzeSequence = () => {}; clip.properties.load();
+  const second = new PZ.clip.video(6); second.start = 200; second.length = 50; track.clips.push(second); second.properties.load();
+  project.sequence.length = 250;
+  const tracks = Object.create(PZ.ui.timeline.tracks.prototype);
+  tracks.timeline = { sequence: project.sequence, editor }; tracks.sequence = project.sequence;
+  const before = JSON.stringify(project);
+  editor.history.startOperation();
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 1, newIdx: 0, start: 0, length: 50 });
+  editor.history.finishOperation();
+  assert.equal(project.sequence.length, 100);
+  editor.history.undo(); assert.equal(JSON.stringify(project), before);
+});
+
+test("undoing a trimmed start after a stretch returns the exact frames", () => {
+  const context = host(), { PZ } = context;
+  vm.runInContext(fs.readFileSync("plugins/core/object-history.js", "utf8"), context);
+  const { project, clip, layer } = fixture(context), editor = editorFor(PZ, project);
+  PZ.schedule.analyzeSequence = () => {}; clip.properties.load(); project.sequence.length = 100;
+  const tracks = Object.create(PZ.ui.timeline.tracks.prototype);
+  tracks.timeline = { sequence: project.sequence, editor }; tracks.sequence = project.sequence;
+  const x = layer.properties.position.objects[0]; x.animated = true;
+  x.keyframes.push(new PZ.keyframe(1, 0.55, 1), new PZ.keyframe(2, 4.666666666666667, 1));
+  const before = JSON.stringify(project);
+  editor.history.startOperation();
+  tracks.moveClip({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: 37, length: 63, offset: -37 });
+  editor.history.finishOperation();
+  editor.history.undo(); assert.equal(JSON.stringify(project), before);
+});

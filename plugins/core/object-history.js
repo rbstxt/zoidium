@@ -136,14 +136,20 @@
     wrapped.__zoidiumReleasesRenderLists = true;
     tracks.deleteClip = wrapped;
   }
-  // Undo of a stretched clip divides each keyframe frame by the scale again, and
-  // the rounding can leave 7.000000000000001 for 7. No edit finds that keyframe
-  // on its frame afterwards. Keep the frames themselves with the inverse command.
+  // Undo of a moved start or a stretch shifts or scales each keyframe frame back,
+  // and the rounding can leave 7.000000000000001 for 7. No edit finds that
+  // keyframe on its frame afterwards. Keep the frames with the inverse command.
   if (tracks?.moveClip && !tracks.moveClip.__zoidiumExactFrames) {
     const moveClip = tracks.moveClip;
     tracks.moveClip = function moveClipWithExactFrames(params) {
-      const { frames, scale } = params;
-      if (scale === undefined || scale === 1) return moveClip.apply(this, arguments);
+      const { frames, offset, scale } = params;
+      if (!offset && (scale === undefined || scale === 1)) {
+        const result = moveClip.apply(this, arguments);
+        // CM3 measures the project only when the clip arrives at the end of a
+        // track, not when it leaves one. Undo then kept the longer length.
+        this.updateSequenceLength();
+        return result;
+      }
       const sequence = this.timeline.sequence, operation = this.timeline.editor.history.operation;
       const clip = (params.type === 0 ? sequence.videoTracks : sequence.audioTracks)[params.oldTrackIdx].clips[params.oldIdx];
       const keys = [];
@@ -159,6 +165,7 @@
       });
       const inverse = operation?.[operation.length - 1]?.params;
       if (inverse) inverse.frames = before;
+      this.updateSequenceLength();
       return result;
     };
     tracks.moveClip.__zoidiumExactFrames = true;

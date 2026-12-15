@@ -52,6 +52,53 @@
     Properties.prototype.reset.__zoidiumComputedDefaults = true;
   }
 
+  // An expression makes its property count as animated, also in the saved data.
+  // A property that only had an expression came back as animated after the clip
+  // was restored or the project reopened. Save its own state instead, and store
+  // that state for undo.
+  const Keyframes = global.PZ?.property?.dynamic?.keyframes?.prototype;
+  if (Keyframes && !Keyframes.toJSON.__zoidiumOwnAnimated) {
+    const { toJSON, load } = Keyframes;
+    Keyframes.toJSON = function toJSONWithOwnAnimated() {
+      const data = toJSON.apply(this, arguments);
+      if (this.expression) data.animated = Boolean(this._animated);
+      return data;
+    };
+    Keyframes.toJSON.__zoidiumOwnAnimated = true;
+    Keyframes.load = function loadOwnAnimated(data) {
+      const result = load.apply(this, arguments);
+      // Undo can pass a deleted property, and older projects hold the text of
+      // the expression as the animated state.
+      const own = data instanceof global.PZ.property.dynamic.keyframes ? data._animated : this._animated;
+      if (this._animated && this._animated !== own || own && own !== true) this._animated = Boolean(own);
+      return result;
+    };
+    const setAnimated = Properties?.prototype?.setAnimated;
+    if (setAnimated) Properties.prototype.setAnimated = function setOwnAnimated(command) {
+      const before = this.editor.project.addressLookup(command.property)._animated;
+      const result = setAnimated.apply(this, arguments);
+      const operation = this.editor.history.operation, inverse = operation?.[operation.length - 1]?.params;
+      if (inverse && before !== undefined) inverse.animated = Boolean(before);
+      return result;
+    };
+  }
+
+  // Resetting the properties of a layer or a clip also reset the ones that the
+  // panel does not show. The layer's resolution became zero, so the layer
+  // disappeared, and an image layer, a model or a clip lost its file.
+  const resetAll = Properties?.prototype?.resetAll;
+  if (typeof resetAll === "function" && !resetAll.__zoidiumShownOnly) {
+    Properties.prototype.resetAll = function resetShownProperties(list) {
+      const PZ = global.PZ, owner = PZ.propertyList && list instanceof PZ.propertyList ? list.parentObject : null;
+      if (![PZ.clip, PZ.layer, PZ.object3d].some(Type => typeof Type === "function" && owner instanceof Type)) {
+        return resetAll.apply(this, arguments);
+      }
+      return resetAll.call(this, Array.from(list).filter(property => property === list.name
+        || property.definition.visible !== false && !property.definition.readOnly));
+    };
+    Properties.prototype.resetAll.__zoidiumShownOnly = true;
+  }
+
   // Undo and redo run their commands inside an open operation. A command that
   // throws leaves it open, and then neither of them works again. Take the partial
   // step back and keep the entry for another try: the object it edits may still be

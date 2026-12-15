@@ -80,3 +80,32 @@ test("resetting a name that has a computed default restores the old name on undo
   roundTrip(s, () => s.ops.resetAll([name]));
   assert.equal(name.get(), s.PZ.effect.getName(effect));
 });
+test("a property with only an expression stays not animated after a reload or a restore", () => {
+  const s = setup(), { PZ } = s, p = s.group.objects[0];
+  p.keyframes.splice(1, 1); p.animated = false;
+  roundTrip(s, () => s.ops.setExpression({ property: p.getAddress(), expression: "5" }));
+  const data = JSON.parse(JSON.stringify(p));
+  assert.equal(data.animated, false);
+  for (const source of [data, p]) {
+    const copy = PZ.property.create(p.definition); copy.load(source);
+    copy.expression = null;
+    assert.equal(copy.animated, false);
+  }
+  const old = PZ.property.create(p.definition); old.load({ ...data, animated: "5" });
+  assert.equal(old._animated, true, "older projects keep their animated state");
+});
+test("undoing a reset of a property with only an expression keeps it not animated", () => {
+  const s = setup(), p = s.group.objects[0];
+  p.keyframes.splice(1, 1); p.keyframes[0].value = 3; p.animated = false; p.expression = new s.PZ.expression("5");
+  roundTrip(s, () => s.ops.resetAll([p]));
+  s.editor.history.undo();
+  assert.equal(p._animated, false);
+});
+test("resetting the properties of a layer keeps its resolution and the hidden ones", () => {
+  const s = setup(), layer = s.project.sequence.videoTracks[0].clips[0].object;
+  layer.properties.resolution.set([320, 180]);
+  layer.properties.opacity.keyframes[0].value = 0.5;
+  roundTrip(s, () => s.ops.resetAll(layer.properties));
+  assert.deepEqual(layer.properties.resolution.get(), [320, 180]);
+  assert.equal(layer.properties.opacity.get(0), 1);
+});
