@@ -144,3 +144,18 @@ test("diff lists created keys and changed fields", () => {
   assert.deepEqual(d.create.map(k => k.frame), [15]);
   assert.deepEqual(d.change, [{ frame: 0, fields: { value: 4 } }]);
 });
+
+test("zero-length neighbouring segments never become non-finite handles", () => {
+  const keys = [key(0, 0), key(10, 0, 1), key(10, 10, 1)];
+  const copy = c.cloneKeys(keys);
+  assert.equal(c.convertToBezier(copy, 1, 1, easings), false);
+  for (const entry of copy) {
+    assert.ok(entry.controlPoints.every((point) => point.every(Number.isFinite)));
+  }
+  const [toggled] = e.toggleKey([{ animated: true, editable: true, keys }], 10, easings);
+  if (toggled) {
+    for (const entry of toggled) {
+      assert.ok(entry.controlPoints.every((point) => point.every(Number.isFinite)));
+    }
+  }
+});

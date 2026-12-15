@@ -176,7 +176,7 @@ function handleComponent(keys, index, side, easings) {
 // the straight line, so the channel keeps its values until a handle moves.
 function convertToBezier(keys, index, side, easings) {
   const seg = segment(keys, index, side);
-  if (!seg || segmentKind(seg.right.tween, easings) !== "linear") return false;
+  if (!seg || !(seg.length > 0) || segmentKind(seg.right.tween, easings) !== "linear") return false;
   const slope = (seg.right.value - seg.left.value) / seg.length;
   const leftDt = timeOffset(seg.left, 1, seg.length), rightDt = timeOffset(seg.right, 0, seg.length);
   seg.left.controlPoints[1] = [leftDt, slope * leftDt];
