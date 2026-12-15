@@ -288,6 +288,7 @@ function createTextParentObjectClass(PZ, definition) {
   TextParentObject.prototype.defaultName = definition.name;
   TextParentObject.prototype.zoidiumTextPlusObject = true;
   TextParentObject.prototype.zoidiumTextPlusMode = definition.mode;
+  TextParentObject.prototype.zoidiumClipClock = true;
   return TextParentObject;
 }
 

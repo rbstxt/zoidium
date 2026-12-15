@@ -113,6 +113,18 @@ test("delay evaluates properties and expressions at explicit delayed frames", ()
   h.dispose();
 });
 
+test("a cut keeps the delayed frames that are before the new clip start", () => {
+  const h = setup();
+  h.p.mode.set(1); h.p.delayPerCharacter.set(3); h.p.charRotation.expression = "frame * 2";
+  assert.equal(h.layer.zoidiumClipClock, true);
+  Object.defineProperty(h.layer.properties, "zoidiumClockOffset", { value: 5, configurable: true });
+  const rotation = frame => getTextPlusControls(controlSource(h.p), frame, 2, 3).rotation[2];
+  assert.equal(rotation(4), -4, "frame 9 of the whole clip reads frame 3");
+  assert.equal(rotation(0), -10, "frame 5 of the whole clip reads its frame 0");
+  h.dispose();
+  assert.equal(h.layer.zoidiumClipClock, undefined);
+});
+
 test("selection counts native glyph slots, including spaces, and delays only selected slots", () => {
   const h = setup();
   h.p.mode.set(4); h.p.characterNumbers.set("1,3"); h.p.delayPerCharacter.set(2);

@@ -11,6 +11,7 @@ function install(context) {
   const layerRefs = new WeakMap();
   const collectedLayers = new FinalizationRegistry(reference => layers.delete(reference));
   let live = true;
+  proto.zoidiumClipClock = true;
   function attach(layer, reload = false) {
     if (states.has(layer) && !reload) return states.get(layer);
     const saved = layer.zoidiumTextPlus2D;
@@ -89,6 +90,7 @@ function install(context) {
     }
     layers.clear();
     for (const undo of restore.reverse()) undo();
+    delete proto.zoidiumClipClock;
     refreshPanels();
   };
 }

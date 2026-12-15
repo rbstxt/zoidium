@@ -49,6 +49,9 @@ test("transform delays properties while shake offsets its user-controlled phase"
   const shakeControls = _test.getCharacterShakeControls(shake, 10, 2, 4);
 
   assert.equal(transformControls.transformFrame, 4);
+  transform.properties.zoidiumClockOffset = 5; // The clip lost 5 frames at its start.
+  assert.equal(_test.getCharacterTransformControls(transform, 2, 2, 4).transformFrame, -4);
+  assert.equal(_test.getCharacterTransformControls(transform, 0, 2, 4).transformFrame, -5);
   assert.deepEqual(transformControls.position, [4, 0, 0]);
   assert.equal(transformControls.shake, 0);
   assert.equal(transformControls.pivot, "text");

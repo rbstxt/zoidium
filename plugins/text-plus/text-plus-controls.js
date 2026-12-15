@@ -50,7 +50,8 @@ function getDelayedFrame(
   count,
   delayName,
   orderName,
-  seedName
+  seedName,
+  firstFrame = 0
 ) {
   const delay = getConfiguredCharacterOffset(
     properties,
@@ -61,7 +62,7 @@ function getDelayedFrame(
     orderName,
     seedName
   );
-  return Math.max(0, numberValue(frame, 0) - delay);
+  return Math.max(firstFrame, numberValue(frame, 0) - delay);
 }
 
 function neutralCharacterControls(frame) {
@@ -88,7 +89,10 @@ function getCharacterTransformControls(textPlus, frame, index, count) {
     count,
     "delayPerCharacter",
     "delayOrder",
-    "randomSeed"
+    "randomSeed",
+    // Below 0 when a cut or a start trim took frames from the clip
+    // (clip-keyframe-shift.js in Core).
+    0 - (textPlus.properties?.zoidiumClockOffset || 0)
   );
   const read = (name, fallback) =>
     propertyValue(properties[name], transformFrame, fallback);

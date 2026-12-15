@@ -160,7 +160,8 @@ function controlSource(list) {
       ? { get: frame => [0, 0, property.get(frame)] }
       : property;
   }
-  return { zoidiumTextPlusMode: MODES[mode], characterProperties: properties };
+  return { zoidiumTextPlusMode: MODES[mode], characterProperties: properties,
+    properties: list.parent?.properties };
 }
 
 module.exports = { MODES, MODE_LABELS, GROUPS, MAX_STACK, definitions2D, createCharacters,
