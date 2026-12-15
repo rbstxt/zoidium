@@ -150,6 +150,15 @@
       .replace(/[．，,]/g, ".");
   }
 
+  // Typed numbers accept full-width digits and a decimal comma. An empty or
+  // non-numeric entry gives the fallback, never 0.
+  function readTypedNumber(value, fallback) {
+    var text = normalizeDecimalText(value);
+    if (!text) return fallback;
+    var number = Number(text);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
   function readFrameRate(value, fallback) {
     var text = normalizeDecimalText(value);
     if (!text) return fallback;
@@ -482,7 +491,7 @@
           return String(Math.round(state.settings.hue));
         },
         set: function (value) {
-          var hue = Number(value);
+          var hue = readTypedNumber(value, NaN);
           if (!Number.isFinite(hue)) return;
           state.settings.themeId = null;
           state.settings.theme = "custom";
@@ -507,7 +516,7 @@
           return String(Math.round(clampSaturation(state.settings.saturation)));
         },
         set: function (value) {
-          var saturation = Number(value);
+          var saturation = readTypedNumber(value, NaN);
           if (!Number.isFinite(saturation)) return;
           state.settings.themeId = null;
           state.settings.theme = "custom";

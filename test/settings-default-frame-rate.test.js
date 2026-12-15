@@ -174,3 +174,18 @@ test("the Settings row edit path accepts the same values", () => {
   assert.equal(h.api.getDefaultFrameRate(), 59.94);
   h.close();
 });
+
+test("clearing the hue or saturation field keeps the stored value", () => {
+  const h = harness(JSON.stringify({ theme: "custom", hue: 40, saturation: 120 }));
+  for (const empty of ["", "   ", "abc"]) {
+    h.rowSet("Hue shift", empty);
+    h.rowSet("Saturation", empty);
+  }
+  assert.equal(h.settings().hue, 40, "an empty hue entry is not read as 0");
+  assert.equal(h.settings().saturation, 120, "an empty saturation entry is not read as 0");
+  h.rowSet("Hue shift", "－１５".replace("－", "-"));
+  h.rowSet("Saturation", "８０，５");
+  assert.equal(h.settings().hue, -15, "full-width digits are read like the frame rate field");
+  assert.equal(h.settings().saturation, 80.5);
+  h.close();
+});
