@@ -61,6 +61,7 @@ test("toolbar centering ignores a toolbar whose play button is gone", async () =
   const document = makeDocument();
   const toolbar = new FakeElement("div");
   toolbar.clientWidth = 1000;
+  toolbar.isConnected = true;
   const matchPlay = node => node && node.title === "play (space)";
   const before = new FakeElement("span");
   const after = new FakeElement("span");
