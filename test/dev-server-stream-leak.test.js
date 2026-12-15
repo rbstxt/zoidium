@@ -46,8 +46,13 @@ async function withServer(useStreams, run) {
 }
 
 async function settle() {
-  for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  let previous = -1, stable = 0;
+  for (let turn = 0; turn < 1000 && stable < 5; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+    const current = openHandles();
+    if (current === previous) stable += 1;
+    else { previous = current; stable = 0; }
+  }
 }
 
 async function leakedAfterRevalidations(useStreams, count) {

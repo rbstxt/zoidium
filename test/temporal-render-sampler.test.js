@@ -5,11 +5,11 @@ const assert = require("node:assert/strict");
 const { host } = require("./helpers/temporal-sampler-host.cjs");
 
 async function waitUntil(predicate, label) {
-  const started = Date.now();
-  while (!predicate()) {
-    if (Date.now() - started > 5000) throw new Error("Timed out waiting for " + label);
+  for (let turn = 0; turn < 10000; turn += 1) {
+    if (predicate()) return;
     await new Promise(resolve => setImmediate(resolve));
   }
+  throw new Error("Timed out waiting for " + label);
 }
 
 for (const adjustment of [false, true]) {

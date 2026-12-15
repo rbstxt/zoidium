@@ -17,7 +17,7 @@ function pickPort() {
   return 40000 + Math.floor(Math.random() * 20000);
 }
 
-function waitFor(predicate, maxChecks = 400) {
+function waitFor(predicate, maxChecks = 2000) {
   let checks = 0;
   return new Promise((resolve, reject) => {
     const check = () => {
@@ -165,7 +165,7 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
 }
 
 async function waitUntilServing(port) {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
     if ((await requestStatus(port)) === 200) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

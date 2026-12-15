@@ -118,14 +118,19 @@ test("unreadable assets can be recovered partially, while damaged project JSON c
 });
 
 test("slow nested loading is awaited on open instead of failing a valid project", async () => {
-  const h = createHarness({ setTimeout: fastTimers });
+  const timers = [];
+  const h = createHarness({
+    setTimeout(callback, ms) { timers.push({ callback, ms }); return timers.length; },
+    clearTimeout() {},
+  });
   const editor = h.makeEditor();
   let finish;
   const child = { defaultName: "Texture object", loading: new Promise(resolve => { finish = resolve; }) };
   editor.loadedProject = { children: [child] };
   const loading = editor.loadProject({});
-  // Well past the 10 s save deadline (100 ms under fastTimers).
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise(resolve => setImmediate(resolve));
+  // Fire any save-style deadline to prove the open still waits for the object.
+  for (const timer of timers.filter(timer => timer.ms === 10000)) timer.callback();
   finish();
   assert.equal(await loading, editor.loadedProject);
 });
@@ -325,7 +330,7 @@ test("a slow asset read in a user save asks to keep waiting and closes the quest
     confirm(options) {
       prompts.push(options);
       // The user leaves the question open; the read finishes meanwhile.
-      if (prompts.length === 1) setTimeout(() => finishRead(new Uint8Array([1, 2, 3, 4]).buffer), 150);
+      if (prompts.length === 1) queueMicrotask(() => finishRead(new Uint8Array([1, 2, 3, 4]).buffer));
       return new Promise(resolve => options.signal.addEventListener("abort", () => resolve(false)));
     },
   };

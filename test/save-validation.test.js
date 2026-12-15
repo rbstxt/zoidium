@@ -217,7 +217,7 @@ test("a missing project entry is refused, for example when a save wrapper finish
   const harness = createHarness({
     projectSave(archive) {
       // A wrapper that returns before the project data is written.
-      setTimeout(() => validProjectEntries().forEach((entry) => archive.addFile(entry.name, new Blob([entry.data]))), 50);
+      setImmediate(() => validProjectEntries().forEach((entry) => archive.addFile(entry.name, new Blob([entry.data]))));
       return Promise.resolve();
     },
   });

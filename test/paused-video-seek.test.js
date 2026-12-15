@@ -84,11 +84,11 @@ function makeHost(schedules, { frame = 10, speed = 0 } = {}) {
 }
 
 function waitFor(predicate, label) {
-  const started = Date.now();
+  let checks = 0;
   return new Promise((resolve, reject) => {
     const check = () => {
       if (predicate()) return resolve();
-      if (Date.now() - started > 5000) return reject(new Error("Timed out waiting for " + label));
+      if (++checks >= 1000) return reject(new Error("Timed out waiting for " + label));
       setTimeout(check, 5);
     };
     check();

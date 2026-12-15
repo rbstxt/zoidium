@@ -34,7 +34,8 @@ function writeFile(root, relativePath, content) {
 }
 
 function waitFor(condition, { timeoutMs = 5000, intervalMs = 25 } = {}) {
-  const started = Date.now();
+  const maxChecks = Math.max(1, Math.ceil(timeoutMs / intervalMs));
+  let checks = 0;
   return new Promise((resolve, reject) => {
     const check = () => {
       let done = false;
@@ -48,7 +49,8 @@ function waitFor(condition, { timeoutMs = 5000, intervalMs = 25 } = {}) {
         resolve();
         return;
       }
-      if (Date.now() - started > timeoutMs) {
+      checks += 1;
+      if (checks >= maxChecks) {
         reject(new Error("Timed out waiting for condition"));
         return;
       }
@@ -464,7 +466,7 @@ test("request gate bounds concurrency and drains in order", async () => {
   await Promise.all(Array.from({ length: 5 }, (_, index) => gate.run(async () => {
     active += 1;
     peak = Math.max(peak, active);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => setImmediate(resolve));
     order.push(index);
     active -= 1;
     return index;

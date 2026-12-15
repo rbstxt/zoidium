@@ -71,8 +71,7 @@ test("abandoned prepared materials release idle graph workers and Blob URLs", as
     }
     assert.deepEqual(counts, [0, 0, 0]);
     // Collection and FinalizationRegistry cleanup run in separate jobs.
-    const deadline = Date.now() + 5000;
-    while (workers.size && Date.now() < deadline) {
+    for (let attempt = 0; attempt < 1000 && workers.size; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 10));
       queryObjects(class CollectionTrigger {});
     }

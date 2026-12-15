@@ -270,7 +270,7 @@ test("settleWithin with a zero limit still absorbs a rejecting promise", async (
   process.on("unhandledRejection", onUnhandled);
   try {
     await settleWithin(Promise.reject(new Error("late boom")), 0);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(unhandled, null, "zero-limit settleWithin must not leak unhandled rejections");
   } finally {
     process.off("unhandledRejection", onUnhandled);

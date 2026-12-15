@@ -100,7 +100,7 @@ test("load decodes an asset once and shares the pending promise", async () => {
       }
       decodeAudioData(data, resolve) {
         decodes++;
-        setTimeout(() => resolve(sineBuffer(880, 0.4, 1)), 0);
+        queueMicrotask(() => resolve(sineBuffer(880, 0.4, 1)));
       }
     },
   };

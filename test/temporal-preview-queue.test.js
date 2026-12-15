@@ -10,9 +10,9 @@ const { host } = require("./helpers/temporal-sampler-host.cjs");
 
 async function drainFrames(h, frame) {
   const runtime = () => h.state.frameSamplerRuntimes.get(h.root);
-  const started = Date.now();
+  let turn = 0;
   while (h.root.frames.at(-1) !== frame || runtime()?.previewPending !== false) {
-    if (Date.now() - started > 5000) throw new Error("Timed out waiting for preview frame " + frame);
+    if (++turn >= 10000) throw new Error("Timed out waiting for preview frame " + frame);
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(h.root.frames.at(-1), frame);
