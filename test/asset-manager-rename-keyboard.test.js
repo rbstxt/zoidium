@@ -63,3 +63,53 @@ test("asset table disposal releases document drag listeners across repeated open
     }
   } finally { global.Node = previous; }
 });
+
+test("a failed asset rename restores the row instead of leaving the editor open", () => {
+  class Element extends FakeElement {
+    append(...nodes) { nodes.forEach(node => this.appendChild(node)); }
+    replaceWith(node) { this.replacement = node; }
+  }
+  const previousCSS = global.CSS;
+  global.CSS = { escape: value => value };
+  try {
+    const doc = { createElement: tag => new Element(tag) };
+    const table = createTable(doc, () => {}, { sort: { column: "name", direction: "asc" } }, {});
+    const text = new Element("span");
+    table.body.querySelector = () => ({ querySelector: () => text });
+    table.startItemRename("item", "Old", () => { throw new Error("rename failed"); });
+    const input = text.replacement;
+    input.value = "New";
+    assert.doesNotThrow(() => input.dispatch("keydown", { key: "Enter" }));
+    assert.equal(input.replacement, text, "the row text is restored");
+  } finally { global.CSS = previousCSS; }
+});
+
+test("asset drag handlers ignore detached properties and failed assignments", () => {
+  class Element extends FakeElement { append(...nodes) { nodes.forEach(node => this.appendChild(node)); } }
+  const previous = global.Node; global.Node = Element;
+  try {
+    const doc = new Element("document"); doc.createElement = tag => new Element(tag);
+    let mode = "throw";
+    const notices = [];
+    const registry = {
+      propertyAt() {
+        if (mode === "throw") throw new TypeError("detached property");
+        return { address: ["p"], name: "Source", kind: null };
+      },
+      assign() { throw new Error("assign failed"); },
+    };
+    const table = createTable(doc, () => new Element("span"), { sort: { column: "name", direction: "asc" } },
+      { selectedId: () => "item", registry: () => registry, notify: detail => notices.push(detail) });
+    table.render({ items: [{ id: "item", name: "Item", kind: "image", status: "ready" }] });
+    table.body.children[0].dispatch("dragstart", { dataTransfer: { setData() {} } });
+    const target = new Element("li");
+    const transfer = { types: ["application/x-zoidium-assets"], setData() {}, dropEffect: "" };
+    assert.doesNotThrow(() => doc.dispatch("dragover", { target, dataTransfer: transfer }));
+    mode = "property";
+    assert.doesNotThrow(() => doc.dispatch("dragover", { target, dataTransfer: transfer }));
+    assert.doesNotThrow(() => doc.dispatch("drop", { target, dataTransfer: transfer }));
+    assert.equal(notices.length, 1);
+    assert.match(notices[0].message, /assign failed/);
+    table.dispose();
+  } finally { global.Node = previous; }
+});

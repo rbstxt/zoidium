@@ -258,7 +258,16 @@ function createTable(doc, icon, view, hooks) {
       if (done) return;
       done = true;
       const name = input.value.trim();
-      if (!(apply && name && name !== current && commit(name) !== false)) input.replaceWith(text);
+      let committed = false;
+      if (apply && name && name !== current) {
+        try {
+          committed = commit(name) !== false;
+        } catch (error) {
+          console.warn("[Assets] could not rename the item:", error);
+          committed = false;
+        }
+      }
+      if (!committed) input.replaceWith(text);
       wrap.focus({ preventScroll: true });
     };
     input.addEventListener("keydown", (event) => {
@@ -348,7 +357,14 @@ function createTable(doc, icon, view, hooks) {
     if (!isOurs(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!api().moveItems(dragging.ids, folderId)) {
+    let moved = false;
+    try {
+      moved = api().moveItems(dragging.ids, folderId);
+    } catch (error) {
+      hooks.notify({ title: "Move", message: (error && error.message) || "The items could not be moved." });
+      return;
+    }
+    if (!moved) {
       hooks.notify({ title: "Move", message: "A folder cannot move into itself." });
     }
   }
@@ -363,7 +379,11 @@ function createTable(doc, icon, view, hooks) {
     if (!isOurs(event) || event.target.closest("tr.zam-folder")) return;
     event.preventDefault();
     event.stopPropagation();
-    api().moveItems(dragging.ids, null);
+    try {
+      api().moveItems(dragging.ids, null);
+    } catch (error) {
+      hooks.notify({ title: "Move", message: (error && error.message) || "The items could not be moved." });
+    }
   });
 
   let propertyTarget = null;
@@ -376,7 +396,13 @@ function createTable(doc, icon, view, hooks) {
   function propertyAt(event) {
     const registry = api();
     if (!dragging || !registry || !registry.propertyAt || wrap.contains(event.target)) return null;
-    const found = registry.propertyAt(event.target);
+    let found = null;
+    try {
+      found = registry.propertyAt(event.target);
+    } catch (error) {
+      console.warn("[Assets] could not inspect the drop target:", error);
+      return null;
+    }
     if (!found) return null;
     const item = dragging.entry.item;
     return found.kind && item && found.kind !== item.kind ? null : found;
@@ -404,7 +430,12 @@ function createTable(doc, icon, view, hooks) {
     event.preventDefault();
     event.stopPropagation();
     const item = dragging.entry.item;
-    const result = api().assign(item.id, found.address, null);
+    let result = null;
+    try {
+      result = api().assign(item.id, found.address, null);
+    } catch (error) {
+      result = { ok: false, error: (error && error.message) || "The item could not be assigned." };
+    }
     if (!result || !result.ok) {
       hooks.notify({
         title: "Assign " + item.name,
