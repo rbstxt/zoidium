@@ -186,6 +186,19 @@ test("the sampler request follows the Quality level", () => {
   definition.lifecycle.unload.call(sandbox);
 });
 
+test("Previous still reads the frame before a cut", () => {
+  const { definition, sandbox } = loadDefinition();
+  definition.lifecycle.load.call(sandbox, { properties: {} });
+  sandbox._smbDebugSettings = { quality: 0 };
+  const frames = frame => Array.from(definition.getRequest(sandbox, frame).frames);
+  assert.deepEqual(frames(0), [1], "the first frame of a clip has no frame before it");
+  sandbox.properties.zoidiumClockOffset = 40;
+  assert.equal(sandbox.zoidiumClipClock, true);
+  assert.deepEqual(frames(0), [-1]);
+  assert.equal(definition.getRequest(sandbox, 0).enabled, true);
+  definition.lifecycle.unload.call(sandbox);
+});
+
 for (const [quality, label] of ["Full", "1/2", "1/4", "1/8"].entries()) {
   test(`ZSMB captures every tracked Scene at ${label} using the shared Camera+ at each tap`, () => {
     const { definition, sandbox: effect, properties } = loadDefinition();

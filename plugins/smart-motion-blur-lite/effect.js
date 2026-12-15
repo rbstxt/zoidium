@@ -177,6 +177,7 @@ function draw(renderer,write,read){
   p.renderToScreen=effect.pass.renderToScreen;p.render(renderer,write,null,true);
 }
 
+effect.zoidiumClipClock=true;
 ZoidiumPluginApis.defineFrameSampler.call(effect, {
   displayName: "ZSMB (beta 1.1)",
   properties: {
@@ -189,8 +190,10 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
   },
   getRequest(_effect, frame) {
     const c = settings(frame),reduced=c.quality>0;
-    const offset=c.trackFrame===1||frame===0?1:-1;
-    return { enabled: c.enabled && c.sensitivity > 0 && (offset>0||frame>0) && (c.debugVectors > 0 || (c.strength > 0 && c.radius > 0)), preserveInputRGB: true, lockCurrentFrame: true, reuseCurrentInput:reduced, frames: reduced?[offset,0]:[offset],decodeMedia:reduced?effect._smbDecodeMedia:null };
+    // After a cut the frame before the clip start is still readable.
+    const past=frame+(effect.properties.zoidiumClockOffset||0);
+    const offset=c.trackFrame===1||past===0?1:-1;
+    return { enabled: c.enabled && c.sensitivity > 0 && (offset>0||past>0) && (c.debugVectors > 0 || (c.strength > 0 && c.radius > 0)), preserveInputRGB: true, lockCurrentFrame: true, reuseCurrentInput:reduced, frames: reduced?[offset,0]:[offset],decodeMedia:reduced?effect._smbDecodeMedia:null };
   },
   lifecycle: {
     load(data) {
