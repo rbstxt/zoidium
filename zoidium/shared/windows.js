@@ -50,7 +50,9 @@
       var store = storage || (global.localStorage || null);
       var raw = store && store.getItem(GEOMETRY_KEY);
       var parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === "object" ? parsed : {};
+      // An array or other non-map value would silently drop every key that
+      // is written into it, so geometry could never be saved again.
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch (_error) {
       return {};
     }
