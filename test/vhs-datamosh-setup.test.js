@@ -571,3 +571,49 @@ for (const [type, label, key] of [["vhs", "Signal Strength", "signalStrength"], 
     });
   }
 }
+
+// One slider notch (0.01) is smaller than the preset-matching tolerance, but
+// it is still a real edit: it must reach history and the window must show it.
+test("vhs: a one-notch slider change is still one undoable step", () => {
+  const h = setupHarness("vhs-setup.js", "effects/vhs.js", "vhs");
+  mountWindow(openFromEditor(h, "VHS Setup", h.effect));
+  const slider = findControl(h.created, "Flicker");
+  slider.options.onInput(0.09);
+  slider.options.onChange(0.09);
+  assert.deepEqual(h.editor.log, [
+    "start",
+    { set: "flicker", value: 0.09, oldValue: 0.08 },
+    "finish",
+  ]);
+});
+
+test("vhs: the window follows a one-notch external change", () => {
+  const h = setupHarness("vhs-setup.js", "effects/vhs.js", "vhs");
+  mountWindow(openFromEditor(h, "VHS Setup", h.effect));
+  const slider = findControl(h.created, "Signal Strength");
+  h.effect.properties.signalStrength.set(0.26);
+  h.timers[0]();
+  assert.equal(slider.get(), 0.26);
+});
+
+test("datamosh: a one-notch slider change is still one undoable step", () => {
+  const h = setupHarness("datamosh-setup.js", "effects/datamosh.js", "datamosh");
+  mountWindow(openFromEditor(h, "Datamosh Setup", h.effect));
+  const slider = findControl(h.created, "Amount");
+  slider.options.onInput(0.99);
+  slider.options.onChange(0.99);
+  assert.deepEqual(h.editor.log, [
+    "start",
+    { set: "amount", value: 0.99, oldValue: 1 },
+    "finish",
+  ]);
+});
+
+test("datamosh: the window follows a one-notch external change", () => {
+  const h = setupHarness("datamosh-setup.js", "effects/datamosh.js", "datamosh");
+  mountWindow(openFromEditor(h, "Datamosh Setup", h.effect));
+  const slider = findControl(h.created, "Amount");
+  h.effect.properties.amount.set(0.99);
+  h.timers[0]();
+  assert.equal(slider.get(), 0.99);
+});

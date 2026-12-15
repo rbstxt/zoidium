@@ -58,6 +58,12 @@ function sameValue(a, b) {
   return Math.abs(Number(a) - Number(b)) < 0.015;
 }
 
+// Edits and window syncing compare stored values closely instead: one slider
+// notch (0.01) is inside the preset tolerance but is still a real change.
+function sameStoredValue(a, b) {
+  return Math.abs(Number(a) - Number(b)) < 1e-6;
+}
+
 // Deterministic 0-1 hash of (seed, index) from exact integer math, so a
 // stored seed reproduces the same Glitch! result on every machine. Never
 // Math.random: playback must not change the stored values. Shared helper
@@ -103,7 +109,7 @@ module.exports = {
     // One history step for every change. Each change goes through CM3's
     // property operations, so undo and redo replay the stored previous value.
     function recordChanges(changes) {
-      const pending = changes.filter((change) => !sameValue(change.previous, change.value));
+      const pending = changes.filter((change) => !sameStoredValue(change.previous, change.value));
       if (pending.length === 0) return;
       const ops = CM.propertyOps || new PZ.ui.properties(CM);
       CM.history.startOperation();
@@ -157,7 +163,7 @@ module.exports = {
         if (!valid()) return;
         rows.forEach((row) => {
           const value = readValue(row.property);
-          if (!sameValue(row.control.get(), value)) row.control.set(value);
+          if (!sameStoredValue(row.control.get(), value)) row.control.set(value);
         });
         const id = matchPreset(effect);
         if (presetControl.get() !== id) presetControl.set(id);
