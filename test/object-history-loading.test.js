@@ -175,3 +175,24 @@ for (const target of ["effect", "clip", "track"]) {
     assert.equal(restored.properties.name.get(), "My glow");
   });
 }
+
+test("holding Undo and Redo while an effect loads keeps the edits of the effect", async () => {
+  const s = setup(), list = s.layer.effects, { history } = s.editor, { console } = s.context;
+  vm.runInContext(fs.readFileSync("plugins/core/property-history.js", "utf8"), s.context);
+  s.context.console = { ...console, error() {} }; // each refused step is reported
+  const ops = new s.PZ.ui.properties(s.editor);
+  s.script.resolve(s.body); s.shader.resolve();
+  s.operation(() => s.edit.createObject({ newParentAddress: list.getAddress(), baseType: list.type, subType: "slow", data: s.data }));
+  await settle();
+  s.operation(() => ops.setValue({ property: list[0].properties.amount.getAddress(), frame: 3, value: 7 }));
+  const repeat = step => { for (let i = 0; i < 5; i++) history[step](); };
+  repeat("undo"); assert.equal(list.length, 0);
+  repeat("redo"); await settle();
+  assert.deepEqual(s.amount(list[0]), [[3, 4], [18, 9]]);
+  assert.equal(history.redoStack.length, 1, "the edit waits for the effect");
+  repeat("redo"); assert.deepEqual(s.amount(list[0]), [[3, 7], [18, 9]]);
+  // A step that fails for another reason is tried twice, and then makes room.
+  s.operation(() => history.pushCommand(() => { throw new Error("broken step"); }));
+  history.undo(); history.undo(); history.undo();
+  assert.deepEqual(s.amount(list[0]), [[3, 4], [18, 9]]);
+});

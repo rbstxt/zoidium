@@ -69,7 +69,7 @@
   // reads its settings later still. Until then the object has only defaults, so
   // deleting, copying or saving it lost its settings. Give out the data that it
   // is still going to read.
-  const unreadSettings = new WeakMap();
+  const unreadSettings = new WeakMap(), loadingObjects = new Set();
   let servedUnread = false;
   const isPlain = value => {
     const prototype = value && typeof value === "object" ? Object.getPrototypeOf(value) : undefined;
@@ -117,12 +117,15 @@
       const removed = () => used && !inProject(this);
       const loading = load.call(this, data);
       if (typeof loading?.then !== "function") { read(); return loading; }
+      loadingObjects.add(this);
       return loading.then(result => {
+        loadingObjects.delete(this);
         // An object that was deleted in the meantime can stop before it reads
         // its settings. They stay unread, because undo can still ask for them.
         if (!removed()) read();
         return result;
       }, error => {
+        loadingObjects.delete(this);
         // Other objects look for their project and fail. Nothing waits for a
         // deleted object any more.
         if (removed()) return undefined;
@@ -154,6 +157,8 @@
   }
   keepUnreadSettings(PZ?.effect);
   keepUnreadSettings(PZ?.material);
+  // Tells undo and redo that a step can fail because an object has no properties yet.
+  if (PZ?.ui?.history?.prototype) PZ.ui.history.prototype.zoidiumIsLoading = () => Array.from(loadingObjects).some(inProject);
   const tracks = PZ?.ui?.timeline?.tracks?.prototype;
   if (tracks?.deleteClip && !tracks.deleteClip.__zoidiumReleasesRenderLists) {
     const deleteClip = tracks.deleteClip;

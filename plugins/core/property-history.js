@@ -125,18 +125,19 @@
   // throws leaves it open, and then neither of them works again. Take the partial
   // step back and keep the entry for another try: the object it edits may still be
   // loading. An entry that fails twice is dropped, so it cannot block older steps.
+  // A held key tries again within milliseconds, so those tries do not count while
+  // an object loads, unless the loading never ends.
   const History = global.PZ?.ui?.history;
-  const failedOnce = new WeakSet();
+  const firstFailure = new WeakMap(), longestLoading = 5000;
   function recoverHistory(history, stack, entry, method, error) {
     const partial = history.operation || [];
     history.operation = [];
     try { for (let index = partial.length - 1; index >= 0; index--) partial[index].execute(); }
     catch (_rollbackError) { /* The original failure is the one to report. */ }
     history.operation = null;
-    if (!failedOnce.has(entry)) {
-      failedOnce.add(entry);
-      stack.push(entry);
-    }
+    const now = Date.now(), first = firstFailure.get(entry);
+    if (first === undefined) firstFailure.set(entry, now);
+    if (first === undefined || now - first < longestLoading && history.zoidiumIsLoading?.()) stack.push(entry);
     console.error(`[Zoidium] ${method} failed:`, error);
   }
   for (const [method, stackName] of [["undo", "undoStack"], ["redo", "redoStack"]]) {
