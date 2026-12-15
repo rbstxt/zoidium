@@ -86,7 +86,7 @@ ZoidiumPluginApis.defineFrameSampler.call(this, {
                 THREE, ZoidiumPluginApis.gl, smartMotionBlurGetAsset,
               );
               // Release optical-flow scratch storage after changing modes.
-              effect._smartMotionBlur.dispose();
+              effect._smartMotionBlur?.dispose?.();
               effect._smartMotionBlur = null;
             }
             effect._smartMotionBlurShutter.render(

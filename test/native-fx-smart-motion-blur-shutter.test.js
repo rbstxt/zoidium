@@ -159,6 +159,51 @@ test("native entry requests fractional scene taps and disposes scratch on mode s
   assert.equal(counts.shutterDisposed, 1);
 });
 
+test("a failed flow rebuild does not stop a later switch to shutter samples", () => {
+  class Scene {}
+  const settings = { amount: 1, sensitivity: 70, smoothness: 100,
+    maxDisplacement: 151, analysis: 1, quality: 0, view: 0, reconstruction: 2 };
+  const effect = {
+    _zoidiumGetAsset() {}, parentLayer: new Scene(),
+    _zoidiumFrameSamplerFrame: 7, parentProject: { sequence: {} },
+    properties: Object.fromEntries(Object.keys(settings).map(key => [key, { get: () => settings[key] }])),
+  };
+  effect.properties.load = () => {};
+  effect.parentLayer.properties = { resolution: { get: () => [1920, 1080] } };
+  let flows = 0, rendered;
+  const factories = {
+    flow: { create() {
+      if (++flows === 2) throw new Error("context lost");
+      return { render() { rendered = "flow"; }, dispose() {} };
+    } },
+    shutter: { create: () => ({ render() { rendered = "shutter"; }, dispose() {} }) },
+  };
+  const PZ = {
+    layer: { scene: Scene }, clip: class {}, property: { type: { NUMBER: 0, OPTION: 1 } },
+    zoidium: { temporal: { resolveFrameSamples: () => [] } },
+  };
+  const api = {
+    gl: {}, modules: { createRequire: () => name => name === "./math.js" ? math
+      : factories[name === "./shutter.js" ? "shutter" : "flow"] },
+    installFrameSamplerContext,
+    defineFrameSampler(value) { Object.assign(this, value.lifecycle); },
+  };
+  const THREE = { Vector2: class { constructor(x, y) { this.x = x; this.y = y; } } };
+  new Function("PZ", "THREE", "ZoidiumPluginApis", fs.readFileSync(require.resolve(
+    "../plugins/native-fx/effects/smartmotionblur.js"), "utf8")).call(effect, PZ, THREE, api);
+  effect.load({});
+  const input = { width: 1024, height: 1024 };
+  effect.pass.render({}, {}, input);
+  assert.equal(rendered, "shutter");
+  settings.reconstruction = 1;
+  assert.throws(() => effect.pass.render({}, {}, input), /context lost/);
+  settings.reconstruction = 2;
+  rendered = null;
+  effect.pass.render({}, {}, input);
+  assert.equal(rendered, "shutter");
+  effect.unload();
+});
+
 test("streamed eight-tap means preserve the original reduction tree and active UV scale", () => {
   for (const count of [32, 64]) {
     const probe = shutterProbe(), output = { texture: {} };
