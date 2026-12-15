@@ -7,6 +7,7 @@ const fs = require("node:fs"), path = require("node:path"), vm = require("node:v
 const { host, fixture, editorFor } = require("./helpers/editor-identity-host.cjs");
 const { installEngine } = require("../plugins/expressions-plus/engine.js");
 const root = path.resolve(__dirname, "..");
+const cache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(root, ".zoidium-resources");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const START = 10, text = value => JSON.stringify(value);
 
@@ -40,7 +41,7 @@ function setup() {
     tracks.splitClips(row.children.filter(e => frame > e.pz_object.start && frame < e.pz_object.start + e.pz_object.length));
     editor.history.finishOperation();
   };
-  return { ...f, PZ, editor, tracks, splitAt };
+  return { ...f, c, PZ, editor, tracks, splitAt };
 }
 const opacity = clip => clip.object.properties.opacity;
 const at = (track, frame) => {
@@ -96,4 +97,43 @@ test("a start trim keeps an expression, and the way back gives the old data", ()
   assert.equal(text(track), before);
   move({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: 50 });
   assert.equal(text(track).includes("zoidium"), false, "a plain move saves nothing");
+});
+
+// CM3's effect scripts with a plain object instead of the shader pass.
+function nativeEffect(c, layer, type, THREE) {
+  const script = vm.runInContext(`(function () { ${fs.readFileSync(path.join(cache, `effect/${type}.js`), "utf8")}\n})`, c);
+  c.PZ.effect.fnList[type] = Promise.resolve(function () {
+    script.call(this);
+    this.resize = () => {};
+    this.load = async data => {
+      this.pass = { quad: new THREE.Object3D(), camera: new THREE.Object3D(), material: { defines: {} },
+        uniforms: Object.fromEntries(["size", "amount", "time"].map(key => [key, { value: 0 }])) };
+      this.properties.load(data?.properties);
+    };
+  });
+  const effect = c.PZ.effect.create(type);
+  layer.effects.push(effect);
+  return effect;
+}
+
+test("the native camera shake, Shake and Static keep their time after a cut", async () => {
+  const { c, PZ, layer } = setup(), { THREE } = c;
+  layer.composite = { group: new THREE.Object3D() }; layer.threeObj = new THREE.Object3D(); layer.pass = {};
+  const pose = object => [...object.position.toArray(), ...object.rotation.toArray()].map(String);
+  const camera = data => {
+    const object = new PZ.object3d.camera(); object.parent = layer; object.load({ objectType: 1, properties: data });
+    object.properties.shakeAmplitude.set(2);
+    return frame => { object.update(frame); return pose(object.threeObj); };
+  };
+  const effect = async (type, data) => {
+    const item = nativeEffect(c, layer, type, THREE);
+    await item.load({ properties: data });
+    return frame => { item.update(frame); return type === "static" ? item.pass.uniforms.time.value : pose(item.pass.camera); };
+  };
+  for (const make of [camera, data => effect("shake", data), data => effect("static", data)]) {
+    const whole = await make(undefined), part = await make({ zoidiumClockOffset: 40 });
+    assert.notDeepEqual(whole(7), whole(47));
+    assert.deepEqual(part(7), whole(47));
+    assert.deepEqual(whole(7), (await make(undefined))(7));
+  }
 });

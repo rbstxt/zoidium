@@ -319,6 +319,11 @@ test("surface runtime update writes every uniform and honours string options and
   donor.update(30);
   assert.deepEqual(donor.pzUniforms.uPzProjScale.value.values, [2, 3, 4]);
   assert.equal(donor.pzUniforms.uPzFresnelPower.value, 3, "a graph Fresnel node wins over channel controls");
+
+  const time = donor.pzTime;
+  donor.properties.zoidiumClockOffset = 30; // The clip lost 30 frames at its start.
+  donor.update(0);
+  assert.equal(donor.pzTime, time);
 });
 
 test("surface runtime accepts detached materials and defaults the project rate to 30", () => {

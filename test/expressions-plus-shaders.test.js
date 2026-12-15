@@ -26,6 +26,7 @@ test('native shader hook preserves raw source and binds local time, frame and ab
  const effect=Object.assign(new Shader(),{parent:clip,dirty:true,properties:{fragShader:p(raw)},pass:{uniforms:{},material:{}},onShaderError:{update:e=>errors.push(e)}});
  assert.equal(effect.update(30),30);assert.deepEqual(errors,[]);assert.equal(effect.properties.fragShader.get(),raw);assert.match(effect.pass.material.fragmentShader,/float zNoise/);
  assert.equal(effect.pass.uniforms.zFps.value,30);assert.equal(effect.pass.uniforms.zTime.value,2);assert.equal(effect.pass.uniforms.zFrame.value,30);assert.equal(effect.pass.uniforms.ctl_Amount.value,40);assert.equal(effect.pass.uniforms.ctl_Point.value.toArray().join(','),'1,2,3');
+ effect.properties.zoidiumClockOffset=40;effect.update(30);assert.equal(effect.pass.uniforms.zFrame.value,70,'zFrame keeps its count after a cut');assert.equal(effect.pass.uniforms.zTime.value,2);
  effect.update(7.5);assert.equal(effect.pass.uniforms.zFps.value,30);assert.equal(effect.pass.uniforms.zTime.value,.5);
  const plain='void main(){gl_FragColor=vec4(1.0);}';effect.properties.fragShader=p(plain);effect.dirty=true;effect.update(4);assert.equal(effect.pass.material.fragmentShader,plain);assert.deepEqual(Object.keys(effect.pass.uniforms),['tDiffuse']);
 });

@@ -81,6 +81,22 @@ test("ASCII option state accepts string keys", async () => {
   }
 });
 
+test("ASCII scroll, noise and glitch keep their time after a cut", async () => {
+  const { fakeThis } = loadEffectThis();
+  assert.equal(fakeThis.zoidiumClipClock, true);
+  const inst = { properties: constantProps(fakeThis.propertyDefinitions, {}) };
+  await fakeThis.load.call(inst, {});
+  const at = (frame) => {
+    fakeThis.update.call(inst, frame);
+    return JSON.parse(JSON.stringify(inst.pass.asciiState));
+  };
+  const whole = at(47);
+  assert.notDeepEqual(at(7), whole);
+  inst.properties.zoidiumClockOffset = 40;
+  assert.deepEqual(at(7), whole);
+  fakeThis.unload.call(inst, {});
+});
+
 // Recording 2D context and renderer, enough for the overlay pass.
 function recordingEnvironment(footageAt) {
   const calls = [];
