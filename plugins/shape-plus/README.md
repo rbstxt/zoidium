@@ -463,6 +463,7 @@ renderVersion 1. A project without new items retains its original evaluator.
   samples. Closed contours wrap the spatial lattice. Temporal/spatial phase
   are degrees; frequency is wiggles per second. Time is the requested local
   frame divided by project rate, including fractional and negative frames.
+  After a split or a start trim, it still counts from the old clip start.
   No wall clock, mutable random stream or previous frame enters evaluation.
 - **Wiggle Transform** uses the same noise for anchor, position, scale-percent
   and rotation offsets. Before a Repeater, each copy resolves its own seeded

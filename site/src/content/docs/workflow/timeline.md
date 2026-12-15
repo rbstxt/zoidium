@@ -131,6 +131,16 @@ One **Undo** restores all trimmed clips together.
 - Each trim handle is at least `8` px wide. Short clips keep at least one third of their width in the middle for moving.
 - Trimming the left edge of a masked **Scene** or **Adjustment** clip shifts its clip-local mask keyframes together with the clip start so they stay at the same project frames.
 
+## Split or trim a clip without a jump
+
+Splitting a clip, or trimming its left edge, does not change the picture of the part that stays.
+Noise, shake, particles, time effects, and expressions keep their count from the old start of the clip.
+
+- Time effects such as **Time Remap** and **Echo** still read frames from the other side of the cut.
+- Trimming the left edge back to its old place, or using **Undo**, gives the exact old project data.
+- Moving a clip without a trim does not change its clock.
+- To start such an animation again at the cut, add a new clip or a new effect. Its clock starts at the start of that clip.
+
 ## Path and mask keyframe rows
 
 When a single **Scene**, **Adjustment**, or **Shape+** clip is selected, the timeline keyframes panel shows logical path rows (**Masks > `<mask name>` > Mask Path** and **Shape+ > `<path name>` > Path**). Click a diamond to move the playhead, `Shift`-click to select multiple diamonds on a row, drag to retime them in one **Undo** step, or press `Delete` to remove selected keys. For full path and mask editing details, see [Shape+ and layer masks](/docs/2d-and-text/shape-plus/).

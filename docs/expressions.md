@@ -62,8 +62,10 @@ starts a fresh stream. No stream state survives into the next frame.
 
 ## Values and navigation
 
-`frame` is CM3's property-local frame. `time` retains the owning clip's Time
-property, in seconds, including time remapping.
+`frame` is CM3's property-local frame. After a split or a start trim of the
+clip, `frame`, key times, `wiggle()` and seeded `random()` still count from the
+old start of the clip, so the result does not jump at the cut. `time` retains
+the owning clip's Time property, in seconds, including time remapping.
 In the clip's Time expression, `time` is that property's value before its expression.
 `fps` is the owning sequence's frame rate, including at frame zero.
 An export frame rate override changes sampling.
@@ -246,8 +248,12 @@ library has `zHash(float/vec2/vec3)`, `zNoise(vec2/vec3)`, `zSrgbToLinear(vec3)`
 operate on RGB and leave alpha to the shader author.
 
 Declare `uniform float zTime;` and `uniform float zFrame;` to receive the
-owning clip's Time in seconds and effect-local frame. Scalar `int` uniforms
-are also accepted and truncate toward zero. `uniform float zFps;` receives the sequence frame rate. Export frame rate overrides do not change `zFps`. These uniforms bind only when declared. Declare `ctl_<Name>` as float,
+owning clip's Time in seconds and effect-local frame. Like `frame` in an
+expression, `zFrame` keeps its count after a split or a start trim. Scalar
+`int` uniforms are also accepted and truncate toward zero.
+`uniform float zFps;` receives the sequence frame rate. Export frame rate
+overrides do not change `zFps`. These uniforms bind only when declared.
+Declare `ctl_<Name>` as float,
 int, vec2, vec3 or vec4 to bind a Sequence Control. Non-ASCII/space/punctuation
 characters in names become `_`; colliding normalized names report an error.
 The control's dimension must match. Color binds RGB as vec3 or opaque RGBA as vec4; Point 2D/3D bind

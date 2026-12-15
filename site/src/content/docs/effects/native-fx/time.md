@@ -15,6 +15,7 @@ On a **Precomp+** composition clip, or an **Adjustment** layer above it, the tim
 
 **Echo**, **Time Displacement**, **CC Wide Time**, and **Time Difference** explicitly capture their input at requested times.
 Their sample plans clamp to the owning clip's start and just before its end, including on procedural layers.
+After a split or a trim of the left edge, these limits stay at the start and end that the clip had before.
 Repeated boundary samples keep their weights. They do not wrap or discard out-of-range requests.
 Each capture includes earlier effects, but not the layer's own transform.
 On an **Adjustment** layer, captures include the composite from lower tracks at the sampled time.
@@ -83,6 +84,7 @@ In remap mode, **Remap source time** starts off for the same reason.
 Set it to on before you set a source time.
 
 Speed mode integrates the speed from the effect's clip start for every output frame.
+After a split or a left trim, it still counts from the old start of the clip. See [Split or trim a clip without a jump](/docs/workflow/timeline/#split-or-trim-a-clip-without-a-jump).
 The source time depends only on the output frame and the curve, not on playback order.
 A zero section holds the frame it reached.
 A negative section runs backwards.

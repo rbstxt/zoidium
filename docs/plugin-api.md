@@ -417,6 +417,33 @@ editing behavior. Keep nested extension data in its own field; the manager does
 not merge missing items into host arrays or restore removed host objects.
 Unknown object/effect/material types use their separate missing-type adapters.
 
+### Objects that count time from the clip start
+
+CM3 passes a frame that counts from the start of the clip. A split or a start
+trim moves that start. If an object computes motion from the frame and not only
+from keyframes, the motion jumps at the cut.
+
+To keep the motion, set `zoidiumClipClock = true` on the effect, layer, 3D
+object, or material before its `properties.load()` runs. Then add the offset to
+the clock:
+
+```js
+this.zoidiumClipClock = true;
+// in update(frame)
+const clock = frame + (this.properties.zoidiumClockOffset || 0);
+const radius = this.properties.radius.get(frame);
+```
+
+- `zoidiumClockOffset` is the number of frames cut from the start of the clip.
+  Core changes it on each split, start trim, undo, and redo.
+- Use the clock only for computed motion. Keyframes move with the cut, so read
+  properties at `frame`.
+- Core saves the value in the `properties` data, and only when it is not 0. An
+  object with its own `properties.toJSON` must write the field itself.
+- To read earlier frames of the clip, stop at `-zoidiumClockOffset`, not at 0.
+
+Do not set the flag if the motion must start again at the cut.
+
 ## Security and future community plugins
 
 Outside Developer Mode, only first-party bundles listed in the shipped registry
