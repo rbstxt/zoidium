@@ -180,3 +180,29 @@ test("heartbeat keeps detecting hangs while quit is waiting for beforeunload", a
   assert.equal(run.window.destroyed, true);
   assert.equal(run.timeouts.size, 0);
 });
+test("failed recovery dialogs or reloads allow a later recovery attempt", async () => {
+  const run = recovery();
+  run.window.webContents.reload = () => { throw new Error("reload failed"); };
+  run.window.emit("unresponsive");
+  run.answer(0);
+  await settle();
+  assert.equal(run.calls.filter(call => call && call.title === "Editor is not responding").length, 1);
+  run.window.emit("unresponsive");
+  assert.equal(run.calls.filter(call => call && call.title === "Editor is not responding").length, 2);
+  run.answer(1);
+  await settle();
+
+  const failed = recovery();
+  const original = failed.context.dialog.showMessageBox;
+  let failOnce = true;
+  failed.context.dialog.showMessageBox = (parent, options) => {
+    if (failOnce) { failOnce = false; failed.calls.push(options); return Promise.reject(new Error("dialog failed")); }
+    return original(parent, options);
+  };
+  failed.window.emit("unresponsive");
+  await settle();
+  failed.window.emit("unresponsive");
+  assert.equal(failed.calls.filter(call => call && call.title === "Editor is not responding").length, 2);
+  failed.answer(1);
+  await settle();
+});

@@ -601,6 +601,7 @@ function installRendererRecovery(window) {
       window.webContents.reload();
     } catch (error) {
       expectedTermination = false;
+      unresponsiveReported = false;
       logMain("error", "could not recover the renderer", errorDetails(error));
     } finally {
       prompt = null;
@@ -615,6 +616,7 @@ function installRendererRecovery(window) {
           if (quitRequested) window.destroy();
           else window.webContents.reload();
         } catch (error) {
+          unresponsiveReported = false;
           logMain("error", "could not reload after stopping the renderer", errorDetails(error));
         }
       }
