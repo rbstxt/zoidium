@@ -59,7 +59,7 @@ function installShaders({ PZ, THREE, store, engine, patch, pipeline = pipelineCo
           if (uniform.size !== 1) throw new Error("zFps must be a scalar shader uniform");
           value = sequence?.properties.rate.get() || 30;
         } else if (uniform.name === "zFrame") {
-          if (uniform.size !== 1) throw new Error("zFrame must be a scalar shader uniform");value = frame;
+          if (uniform.size !== 1) throw new Error("zFrame must be a scalar shader uniform");value = frame + (this.properties.zoidiumClockOffset || 0);
         } else {
           const control = names.get(uniform.name.slice(4));
           if (!control) throw new Error("Shader control was not found: " + uniform.name);

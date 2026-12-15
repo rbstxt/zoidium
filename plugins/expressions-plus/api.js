@@ -88,16 +88,19 @@ function createAPI(options) {
   if (options.needs?.full === false) {
     return createLegacyAPI(options.methods, options.needs, options.frame, options.base, options.property, options.wiggleMethods);
   }
-  const { PZ, owner, property, frame, time, base, read, baseAt } = options;
+  const { PZ, owner, property, frame, clockOffset = 0, time, base, read, baseAt } = options;
   const is = type => n => typeof type === "function" && n instanceof type;
   const clip = ancestor(owner, is(PZ.clip));
   const sequence = ancestor(owner, is(PZ.sequence)) || options.sequence;
   const rate = sequence?.properties?.rate?.get?.() || 30;
   const absolute = frame + (clip?.start || 0);
   const worldCache = new Map();
+  // Times in this clip count from its old start after a cut, like `frame`.
+  const offsetOf = p => clockOffset && ancestor(p, is(PZ.clip)) === clip ? clockOffset : 0;
   const localFrame = (p, at = absolute) => at - (ancestor(p, is(PZ.clip))?.start || 0);
   function propertyHandle(p) {
     if (!p) throw new Error("Expression property was not found");
+    const offset = offsetOf(p);
     const get = at => copy(read(p, localFrame(p, at)));
     let keys;
     const grouped = !p.keyframes;
@@ -112,7 +115,7 @@ function createAPI(options) {
       // Sample only the selected grouped key. Retain a private copy so key
       // records cannot mutate later reads or the native interpolation result.
       if (grouped && !Object.hasOwn(k, "value")) k.value = copy(baseAt(p, k.frame));
-      return record({ index, time: k.frame / rate, value: copy(k.value) });
+      return record({ index, time: (k.frame + offset) / rate, value: copy(k.value) });
     };
     const derivative = () => {
       const dt = 1 / 100, f = localFrame(p);
@@ -122,13 +125,14 @@ function createAPI(options) {
     };
     const handle = record({
       name: p.definition?.name || named(p),
-      valueAtTime: t => p === property ? copy(baseAt(p, Number(t) * rate)) : get(Number(t) * rate + (ancestor(p, is(PZ.clip))?.start || 0)),
+      valueAtTime: t => p === property ? copy(baseAt(p, Number(t) * rate - offset)) : get(Number(t) * rate - offset + (ancestor(p, is(PZ.clip))?.start || 0)),
       key,
       nearestKey(t) {
         const keys = keyMetadata();
         if (!keys.length) throw new Error("Expression property has no keys");
         let best = 0;
-        keys.forEach((k, i) => { if (Math.abs(k.frame / rate - t) < Math.abs(keys[best].frame / rate - t)) best = i; });
+        const distance = k => Math.abs((k.frame + offset) / rate - t);
+        keys.forEach((k, i) => { if (distance(k) < distance(keys[best])) best = i; });
         return key(best + 1);
       },
     });
@@ -248,7 +252,7 @@ function createAPI(options) {
   // sampling is reset for every property evaluation and has no frame history.
   overrides.set(nativeRandom, function (...args) {
     if (args.length || !seeded) return nativeRandom.apply(methods, args);
-    const n = seed + (timeless ? 0 : frame) * 17.173 + randomIndex++ * 71.137;
+    const n = seed + (timeless ? 0 : frame + clockOffset) * 17.173 + randomIndex++ * 71.137;
     return nativeRandom ? nativeRandom.call(methods, n) : (Math.sin(n) * 10000 + 10000) % 1;
   });
   for (const name of ["linear", "ease", "easeIn", "easeOut"]) {
@@ -258,7 +262,7 @@ function createAPI(options) {
   }
   const oldClamp = methods.clamp;
   overrides.set(oldClamp, (v, a, b) => Array.isArray(v) || options.extended === false ? oldClamp.call(options.methods, v, a, b) : Math.min(Math.max(v, a), b));
-  const privateContext = Object.assign(Object.create(options.methods), { currentFrame: frame, currentValue: base, currentProperty: property });
+  const privateContext = Object.assign(Object.create(options.methods), { currentFrame: frame + clockOffset, currentValue: base, currentProperty: property });
   for (const [name, fn] of Object.entries(options.wiggleMethods || {})) {
     if (typeof fn === "function") privateContext[name] = fn;
   }

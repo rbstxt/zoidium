@@ -17,6 +17,9 @@
   // Set on the first half of a split clip: where the source ended before the
   // cut, on the same clock. Time effects can still read up to that frame.
   const END = "zoidiumClockEnd";
+  // The place of a property when its clip was split. `wiggle()` makes its random
+  // seed from the place, and the second half has another one.
+  const SEED = "zoidiumExpressionSeed";
   const NATIVE_CLOCKS = new Set(["shake", "static"]);
 
   function setField(list, key, value) {
@@ -35,9 +38,14 @@
   }
 
   // The data of an object that has not read it yet. An object without a clock
-  // ignores the value.
+  // ignores the value. A property with an expression keeps its own value.
   function moveUnreadClocks(value, offset) {
     if (!value || typeof value !== "object") return;
+    if (value.expression) {
+      const next = (value[OFFSET] || 0) - offset;
+      if (next) value[OFFSET] = next;
+      else delete value[OFFSET];
+    }
     if ((value.type ?? value.kind) !== undefined && value.properties && !Array.isArray(value.properties)) {
       const next = (value.properties[OFFSET] || 0) - offset;
       if (next) value.properties[OFFSET] = next;
@@ -65,8 +73,29 @@
       for (const key of [OFFSET, END]) if (this[key]) result[key] = this[key];
       return result;
     };
+    installExpressionClock(PZ);
+    // A shader can read `zFrame` (Expressions+).
+    if (PZ.effect?.shader) PZ.effect.shader.prototype.zoidiumClipClock = true;
     if (PZ.clip?.video) PZ.clip.video.prototype.zoidiumClipClock = true;
     installNativeClocks(PZ);
+  }
+
+  // An expression counts `frame` from the start of the clip. Expressions+ adds
+  // the offset, so the result does not jump after a cut.
+  function installExpressionClock(PZ) {
+    const prototype = PZ.property?.dynamic?.prototype;
+    if (typeof prototype?.load !== "function") return;
+    const { load, toJSON } = prototype;
+    prototype.load = function loadWithClock(data) {
+      setField(this, OFFSET, data?.expression && Number.isFinite(data[OFFSET]) ? data[OFFSET] : 0);
+      setField(this, SEED, data?.expression && typeof data[SEED] === "string" ? data[SEED] : "");
+      return load.apply(this, arguments);
+    };
+    prototype.toJSON = function clockToJSON() {
+      const result = toJSON.apply(this, arguments);
+      for (const key of [OFFSET, SEED]) if (this.expression && this[key]) result[key] = this[key];
+      return result;
+    };
   }
 
   // CM3's own clocks: the noise of the Static effect, and the shake of the Shake
@@ -125,7 +154,7 @@
   // under its own properties too, so CM3 moved those keyframes twice. Objects
   // that keep frame numbers outside dynamic properties have a
   // `zoidiumMoveFrames(offset, scale)` method.
-  function moveKeyframesOnce(clip, offset, scale, move) {
+  function moveKeyframesOnce(PZ, clip, offset, scale, move) {
     const { forEachItemOfType } = clip || {};
     if (typeof forEachItemOfType !== "function") return move();
     let moved = false;
@@ -137,6 +166,12 @@
           if (offset && hasClock(node)) moveClock(node.properties, offset);
         });
         if (offset && hasClock(this)) moveClock(this.properties, offset);
+        const { dynamic } = PZ.property || {};
+        if (offset && dynamic) {
+          const expressions = new Set();
+          forEachItemOfType.call(this, dynamic, item => { if (item.expression) expressions.add(item); });
+          for (const item of expressions) moveClock(item, offset);
+        }
       }
       const seen = new Set();
       forEachItemOfType.call(this, type, item => {
@@ -181,7 +216,7 @@
       const { offset, scale } = params, sequence = this.timeline.sequence;
       const tracks = params.type === 0 ? sequence.videoTracks : sequence.audioTracks;
       if (!offset && !scale) return moveClip.apply(this, arguments);
-      const result = moveKeyframesOnce(tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
+      const result = moveKeyframesOnce(PZ, tracks[params.oldTrackIdx]?.clips[params.oldIdx], offset || 0, scale || 1,
         () => moveClip.apply(this, arguments));
       const clip = tracks[params.newTrackIdx]?.clips[params.newIdx];
       const data = unread.get(clip);
@@ -202,7 +237,17 @@
           const end = (clip.properties?.[OFFSET] || 0) + clip.length;
           return { clip, length: clip.length, end };
         });
-        const result = splitClips.apply(this, arguments);
+        // The second half is a copy of the clip, so the copy carries the seeds.
+        const seeded = new Set();
+        for (const { clip } of ends) {
+          if (PZ.property?.dynamic) clip.forEachItemOfType(PZ.property.dynamic, property => {
+            if (!property[SEED] && /wiggle/i.test(property.expression?.source || "")) seeded.add(property);
+          });
+        }
+        for (const property of seeded) setField(property, SEED, property.getAddress().join("."));
+        let result;
+        try { result = splitClips.apply(this, arguments); }
+        finally { for (const property of seeded) setField(property, SEED); }
         for (const { clip, length, end } of ends) {
           if (clip.length < length && hasClock(clip) && !clip.properties[END]) setSourceEnd.call(this, { clip: clip.getAddress(), end });
         }

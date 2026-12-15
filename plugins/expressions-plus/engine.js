@@ -122,13 +122,16 @@ function installEngine(options) {
     if (wiggle && names) for (let i = 0; i < names.length && !usesWiggle; i += 1) usesWiggle = methods[names[i]] === wiggle;
     const needBase = !legacy || isTime || usesWiggle;
     const base = needBase ? baseAt(property, frame) : undefined;
+    // `frame` still counts from the old start after a cut or a start trim of
+    // the clip (clip-keyframe-shift.js in Core). Keyframes use the clip frame.
+    const clockOffset = property?.zoidiumClockOffset || 0, clock = frame + clockOffset;
     try {
       const time = clip ? isTime ? base : read(clip.properties.time, frame) : 0;
       // Legacy programs only observe methods, the frame, the base and the
       // property, so they skip the full context object (and its allocation).
       const context = legacy
-        ? createLegacyAPI(methods, result.needs, frame, base, property, options.wiggleMethods)
-        : createAPI({ PZ, owner, property, frame, time, base, read, baseAt,
+        ? createLegacyAPI(methods, result.needs, clock, base, property, options.wiggleMethods)
+        : createAPI({ PZ, owner, property, frame, clockOffset, time, base, read, baseAt,
           methods, wiggleMethods: options.wiggleMethods,
           controls: options.controls, world: options.world, extended: result.extended, needs: result.needs });
       const pure = result.fn.zoidiumPure;
@@ -140,7 +143,7 @@ function installEngine(options) {
         : { ...guard, api: context.api, pure };
       previousOverrides = guard.swapOverrides(context.overrides);
       const custom = expression.getCustomProperties(frame, owner);
-      const value = result.fn(frame, time, context.methods, custom, pure.Math, helpers);
+      const value = result.fn(clock, time, context.methods, custom, pure.Math, helpers);
       const error = unusableResult(expression, property, value);
       report(expression, property, error);
       // Custom properties can expose helper functions to other expressions.

@@ -14,6 +14,13 @@ var PZ = PZ || {};
     PZ.trapcode = PZ.trapcode || {};
     var T = PZ.trapcode;
 
+    // A split clip keeps the place of the whole clip (clip-keyframe-shift.js in
+    // Core), so that its wiggle does not change.
+    function propertyPlace(property) {
+        return (property && property.zoidiumExpressionSeed) ||
+            (property && property.getAddress ? property.getAddress().join(".") : "0");
+    }
+
     // OpenZoid expression methods missing from stock CM3, transcribed
     // verbatim. Installed onto PZ.expression.methods (missing keys only)
     // by the suite runtime so wiggle() and friends work on any property,
@@ -79,7 +86,7 @@ var PZ = PZ || {};
             return x2 + w2;
         },
         _propertySeed: function (e) {
-            var i = e && e.getAddress ? e.getAddress().join(".") : "0";
+            var i = propertyPlace(e);
             var a = 0;
             for (var s = 0; s < i.length; s++) {
                 a = (a * 31 + i.charCodeAt(s)) | 0;
@@ -87,7 +94,7 @@ var PZ = PZ || {};
             return Math.abs(a);
         },
         _wiggleVector: function (e, t, r) {
-            var i = e && e.getAddress ? e.getAddress().join(".") : "0";
+            var i = propertyPlace(e);
             var a = 0;
             for (var s = 0; s < i.length; s++) {
                 a = (a * 31 + i.charCodeAt(s)) | 0;

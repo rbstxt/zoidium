@@ -1,0 +1,99 @@
+"use strict";
+// Splits a clip with CM3's own timeline commands. The two halves must give the
+// values of the whole clip, and undo must give the exact old data.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+const { host, fixture, editorFor } = require("./helpers/editor-identity-host.cjs");
+const { installEngine } = require("../plugins/expressions-plus/engine.js");
+const root = path.resolve(__dirname, "..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const START = 10, text = value => JSON.stringify(value);
+
+function setup() {
+  const c = host(), { PZ } = c;
+  c.DOMAIN = "";
+  c.fetch = () => new Promise(() => {}); // New layers ask for their shader files.
+  vm.runInContext(read("plugins/core/clip-keyframe-shift.js"), c);
+  vm.runInContext(read("plugins/trapcode-suite/trapcode-expressions.js"), c);
+  const document = { body: { appendChild() {} }, createElement() {
+    const realm = vm.createContext({});
+    return { setAttribute() {}, remove() {}, contentWindow: { Function: vm.runInContext("Function", realm) } };
+  } };
+  installEngine({ PZ, document, wiggleMethods: PZ.trapcode.expressionMethods,
+    patch(holder, key, make) { holder[key] = make(holder[key]); } });
+  const f = fixture(c), editor = editorFor(PZ, f.project);
+  f.clip.properties.load(); f.clip.start = START;
+  f.clip.object.properties.resolution.set([1920, 1080]);
+  f.project.sequence.length = START + 100;
+  const tracks = Object.create(PZ.ui.timeline.tracks.prototype);
+  tracks.timeline = { sequence: f.project.sequence, editor };
+  Object.defineProperty(tracks, "sequence", { value: f.project.sequence });
+  tracks.linkAfterCreation = () => {};
+  const splitAt = frame => {
+    const clips = f.track.clips, list = { children: [{}], parentElement: null };
+    tracks.videoContainer = list;
+    const row = list.children[0]; row.parentElement = list;
+    row.children = Array.from(clips, clip => ({ pz_object: clip, parentElement: row }));
+    editor.playback.currentFrame = frame;
+    editor.history.startOperation();
+    tracks.splitClips(row.children.filter(e => frame > e.pz_object.start && frame < e.pz_object.start + e.pz_object.length));
+    editor.history.finishOperation();
+  };
+  return { ...f, PZ, editor, tracks, splitAt };
+}
+const opacity = clip => clip.object.properties.opacity;
+const at = (track, frame) => {
+  const clip = track.clips.find(c => frame >= c.start && frame < c.start + c.length);
+  return opacity(clip).get(frame - clip.start);
+};
+
+const expressions = ["frame / 200", "time * 0.1", "value + wiggle(0.3, 0.2) - value", "wiggle(0.1, 0.4)",
+  "thisProperty.valueAtTime(time - 0.5)", "thisProperty.key(2).time", "thisProperty.nearestKey(time).index",
+  "seedRandom(4), random()"];
+for (const source of expressions) {
+  test(`a cut keeps the expression ${source}`, () => {
+    const { PZ, track, clip, editor, splitAt } = setup();
+    const property = opacity(clip);
+    property.load({ animated: true, expression: source,
+      keyframes: [{ frame: 0, value: 0, tween: 1 }, { frame: 80, value: 1, tween: 1 }] });
+    while (property.keyframes.length > 2) property.keyframes.splice(0, 1);
+    const frames = [10, 25, 39, 40, 41, 69, 70, 71, 109];
+    const values = () => frames.map(f => Math.round(at(track, f) * 1e9) / 1e9);
+    const expected = values(), before = text(track);
+    assert.ok(new Set(expected).size > 1 || source.includes("key(2)"));
+    splitAt(40);
+    assert.deepEqual(values(), expected, "split");
+    splitAt(70);
+    assert.equal(track.clips.length, 3);
+    assert.deepEqual(values(), expected, "second split");
+    const reopened = new PZ.track.video(); reopened.parent = track.parent;
+    const saved = JSON.parse(text(track));
+    for (const data of saved.clips) {
+      const copy = new PZ.clip.video(6); reopened.clips.push(copy); copy.load(data);
+    }
+    assert.equal(text(reopened.clips), text(track.clips), "save and reopen");
+    const cut = text(track);
+    editor.history.undo(); editor.history.undo();
+    assert.equal(text(track), before, "undo");
+    editor.history.redo(); editor.history.redo();
+    assert.deepEqual(values(), expected, "redo");
+    assert.equal(text(track), cut, "redo gives the same data");
+  });
+}
+
+test("a start trim keeps an expression, and the way back gives the old data", () => {
+  const { track, clip, tracks, editor } = setup();
+  opacity(clip).load({ animated: false, expression: "frame / 200", keyframes: [] });
+  const before = text(track), value = at(track, 60);
+  const move = data => {
+    editor.history.startOperation(); tracks.moveClip(data); editor.history.finishOperation();
+  };
+  const trim = { type: 0, oldTrackIdx: 0, oldIdx: 0, start: 30, length: 80, offset: -20 };
+  move(trim);
+  assert.equal(at(track, 60), value);
+  move({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: START, length: 100, offset: 20 });
+  assert.equal(text(track), before);
+  move({ type: 0, oldTrackIdx: 0, oldIdx: 0, start: 50 });
+  assert.equal(text(track).includes("zoidium"), false, "a plain move saves nothing");
+});
