@@ -43,3 +43,18 @@ test("array-valued keyframes follow defaults only when unchanged", () => {
     assert.deepEqual(update(kind, after, modified).keyframes[0].value, edited);
   }
 });
+
+test("array-valued defaults leave keyframes untouched behind a group expression", () => {
+  for (const [kind, type, before, after] of [
+    [1, 4, [1, .5, .25], [.2, .3, .4]],
+    [2, 1, [.2, .3], [.8, .9]],
+  ]) {
+    const base = { type: { type, zoidiumDefault: before }, properties: { name: "ne_parameter" },
+      expression: "time", animated: false,
+      objects: before.map(value => ({ animated: false, keyframes: [{ value, frame: 0 }] })) };
+    const result = update(kind, after, base);
+    assert.equal(result.expression, "time");
+    assert.deepEqual(result.objects.map(leaf => leaf.keyframes[0].value), before);
+    assert.deepEqual(result.type.zoidiumDefault, after);
+  }
+});

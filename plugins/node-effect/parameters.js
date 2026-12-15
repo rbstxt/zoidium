@@ -13,7 +13,7 @@ function records(compiled,previous=[]) {
    saved.type.zoidiumLabel=p.label;
    if(!p.time && JSON.stringify(saved.type.zoidiumDefault)!==JSON.stringify(p.value)) {
     const grouped=Array.isArray(saved.objects),leaves=grouped?saved.objects:[saved];
-    if(leaves.every((v,i)=>!v.expression&&!v.animated&&v.keyframes?.length===1 &&
+    if(!saved.expression&&!saved.animated&&leaves.every((v,i)=>!v.expression&&!v.animated&&v.keyframes?.length===1 &&
       JSON.stringify(v.keyframes[0].value)===JSON.stringify(grouped?saved.type.zoidiumDefault?.[i]:saved.type.zoidiumDefault))) {
      leaves.forEach((v,i)=>{v.keyframes[0].value=clone(grouped?p.value[i]:p.value);});
     }
