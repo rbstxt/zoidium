@@ -172,3 +172,12 @@ test("node text field retains its text when composition is cancelled", () => {
   assert.equal(blurs, 1);
   editor.destroy();
 });
+
+test("a number field with a very small step keeps its decimals", () => {
+  const { nodeEditor } = loadEditor();
+  const types = { fine: { title: "Fine", params: [{ id: "amount", label: "Amount", control: "number", step: 1e-7, default: 0.0000025 }] } };
+  const editor = nodeEditor({ nodeTypes: types, graph: { nodes: [{ id: "n", type: "fine", x: 0, y: 0, params: {} }], links: [] } });
+  const input = editor.element.querySelector(".zoidium-node-editor-number");
+  assert.equal(input.value, "0.000003", "a 1e-7 step shows six decimals instead of rounding to a whole number");
+  editor.destroy();
+});

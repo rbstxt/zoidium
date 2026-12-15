@@ -101,11 +101,14 @@
     return null;
   }
 
+  // Small steps print in exponent form ("1e-7"), so count the mantissa's
+  // decimals and add the exponent rather than reading digits after a dot.
   function decimalsFor(step) {
-    if (!(step > 0)) return 3;
-    var text = String(step);
-    var dot = text.indexOf(".");
-    return dot < 0 ? 0 : Math.min(6, text.length - dot - 1);
+    if (!(step > 0) || !Number.isFinite(step)) return 3;
+    var match = /^\d+(?:\.(\d+))?(?:e([+-]\d+))?$/i.exec(String(step));
+    if (!match) return 3;
+    var places = (match[1] ? match[1].length : 0) - (match[2] ? Number(match[2]) : 0);
+    return Math.max(0, Math.min(6, places));
   }
 
   function colorFor(type) {
