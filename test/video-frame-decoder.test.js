@@ -578,3 +578,61 @@ test("a cancelled prefetch does not make the next request skip frames", async ()
   assert.equal(entry.frame.timestamp, 0.2);
   pool.dispose();
 });
+
+// Closing a source rejects the step that is waiting on it, as mediabunny does
+// for a disposed input.
+async function interruptedStep(start) {
+  const blob = new Blob(["interrupted"]);
+  let fail, waiting;
+  const reached = new Promise(resolve => { waiting = resolve; });
+  let armed = true;
+  const tracks = new Map([[blob, {
+    id: "interrupted",
+    frames: makeFrames(12, 0.1),
+    stepDelay(index) {
+      if (index !== 1 || !armed) return undefined;
+      armed = false;
+      waiting();
+      return new Promise((_resolve, reject) => { fail = () => reject(new Error("Input has been disposed.")); });
+    },
+  }]]);
+  const { bunny, events } = createFakeMediabunny(tracks), diagnostics = [];
+  const pool = createDecoderPool({ scope: createFakeScope(), loadBunny: async () => bunny, onDiagnostic: detail => diagnostics.push(detail) });
+  const media = { sha256: "interrupted-key", file: blob };
+  const pending = start(pool, media);
+  await reached;
+  pool.clear();
+  fail();
+  return { pool, media, events, diagnostics, result: await pending };
+}
+
+test("a project change during a decode does not mark the video unsupported", async () => {
+  const f = await interruptedStep((pool, media) => pool.getFrame(media, 0, { streamId: "play" }));
+  assert.equal(f.result, null);
+  assert.equal(f.events.samplesClosed, 1, "the held sample is closed");
+  assert.equal(f.pool.isUnsupported(f.media), false);
+  assert.deepEqual(f.diagnostics, []);
+  assert.equal(f.pool.stats.fallbacks, 0);
+  const entry = await f.pool.getFrame(f.media, 0.2, { streamId: "play" });
+  assert.equal(entry.pts, 0.2, "the same file still decodes in the next project");
+  f.pool.dispose();
+});
+
+test("a project change during a prefetch does not mark the video unsupported", async () => {
+  const f = await interruptedStep((pool, media) => pool.prefetchAhead(media, "play", 0, 2, 0.1));
+  assert.equal(f.result, 0);
+  assert.equal(f.pool.isUnsupported(f.media), false);
+  f.pool.dispose();
+});
+
+test("a decode error still closes the held sample and marks the video unsupported", async () => {
+  const blob = new Blob(["corrupt"]), frames = makeFrames(3, 0.1);
+  frames[1].throwError = new Error("corrupt packet");
+  const { bunny, events } = createFakeMediabunny(new Map([[blob, { id: "corrupt", frames }]]));
+  const pool = createDecoderPool({ scope: createFakeScope(), loadBunny: async () => bunny });
+  const media = { sha256: "corrupt-key", file: blob };
+  assert.equal(await pool.getFrame(media, 0, { streamId: "play" }), null);
+  assert.equal(events.samplesClosed, 1);
+  assert.equal(pool.isUnsupported(media), true);
+  pool.dispose();
+});

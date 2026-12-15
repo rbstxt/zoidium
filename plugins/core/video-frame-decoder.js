@@ -438,29 +438,36 @@
 
       let sample = stream.peek;
       stream.peek = null;
-      if (!sample) {
-        const first = await stream.iterator.next();
-        if (isCancelled()) { if (!first.done) safeClose(first.value); abandonIterator(stream); return null; }
-        if (first.done || !first.value) { stream.iterator = null; return null; }
-        sample = first.value;
-      }
+      try {
+        if (!sample) {
+          const first = await stream.iterator.next();
+          if (isCancelled()) { if (!first.done) safeClose(first.value); abandonIterator(stream); return null; }
+          if (first.done || !first.value) { stream.iterator = null; return null; }
+          sample = first.value;
+        }
 
-      for (;;) {
-        const next = await stream.iterator.next();
-        if (isCancelled()) { safeClose(sample); if (!next.done) safeClose(next.value); abandonIterator(stream); return null; }
-        if (next.done || !next.value) {
-          const duration = Number.isFinite(sample.duration) && sample.duration > 0 ? sample.duration : DEFAULT_FRAME_DURATION;
-          stream.iterator = null;
-          stream.streamTime = Math.max(targetTime, sample.timestamp);
-          return { sample, pts: sample.timestamp, end: sample.timestamp + duration, coverStart: Math.min(sample.timestamp, targetTime), isLast: true };
+        for (;;) {
+          const next = await stream.iterator.next();
+          if (isCancelled()) { safeClose(sample); if (!next.done) safeClose(next.value); abandonIterator(stream); return null; }
+          if (next.done || !next.value) {
+            const duration = Number.isFinite(sample.duration) && sample.duration > 0 ? sample.duration : DEFAULT_FRAME_DURATION;
+            stream.iterator = null;
+            stream.streamTime = Math.max(targetTime, sample.timestamp);
+            return { sample, pts: sample.timestamp, end: sample.timestamp + duration, coverStart: Math.min(sample.timestamp, targetTime), isLast: true };
+          }
+          if (next.value.timestamp > targetTime + PTS_EPSILON) {
+            stream.peek = next.value;
+            stream.streamTime = Math.max(targetTime, sample.timestamp);
+            return { sample, pts: sample.timestamp, end: next.value.timestamp, coverStart: Math.min(sample.timestamp, targetTime), isLast: false };
+          }
+          safeClose(sample);
+          sample = next.value;
         }
-        if (next.value.timestamp > targetTime + PTS_EPSILON) {
-          stream.peek = next.value;
-          stream.streamTime = Math.max(targetTime, sample.timestamp);
-          return { sample, pts: sample.timestamp, end: next.value.timestamp, coverStart: Math.min(sample.timestamp, targetTime), isLast: false };
-        }
+      } catch (error) {
+        // Closing a source rejects the pending step. The iterator is finished.
         safeClose(sample);
-        sample = next.value;
+        abandonIterator(stream);
+        throw error;
       }
     }
 
@@ -527,6 +534,9 @@
           if (schedule) pin(schedule, entry);
           return entry;
         } catch (error) {
+          // A step that fails because its source was closed or replaced says
+          // nothing about the file, so the file stays supported.
+          if (isSuperseded() || source.generation !== openGen) return null;
           const info = sourceInfo(key);
           markUnsupported(key, source);
           counters.fallbacks += 1;
@@ -603,7 +613,7 @@
           }
           return decodedCount;
         } catch (_error) {
-          markUnsupported(key, source);
+          if (!isCancelled()) markUnsupported(key, source);
           return decodedCount;
         } finally {
           stream.prefetchActive = false;
