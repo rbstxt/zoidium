@@ -149,10 +149,15 @@ module.exports.install=function(effect,PZ,THREE,apis){
   }
   state.effects.add(effect);
   effect._sglowEnsureSequence=()=>state.ensureSequence?.();
+  // Release once. A second unload must not remove a newer effect from the set
+  // or the hooks that a later install placed on the shared prototype.
+  let released=false;
   return ()=>{
+    if(released)return;
+    released=true;
     state.effects.delete(effect);
     delete effect._sglowEnsureSequence;
-    if(!state.effects.size){
+    if(!state.effects.size&&proto[key]===state){
       if(proto.renderLayer===state.layerHook)proto.renderLayer=state.layer;
       if(state.ui&&state.ui.generateListItem===state.rowHook)state.ui.generateListItem=state.row;
       state.releaseSequence?.();

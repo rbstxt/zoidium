@@ -493,6 +493,8 @@ float simplex(vec3 v){
     
     this.load = async function(data) {
       timeReady=false;appliedTimeMode=null;timeDisposed=false;
+      // An unloaded effect that loads again needs its compositor support back.
+      if(support&&!this.releaseSupport)this.releaseSupport=support.install(this,PZ,THREE,ZoidiumPluginApis);
       const makeMat = (fs, uniforms) => new THREE.ShaderMaterial({
         uniforms, vertexShader: vertex, fragmentShader: fs,
         transparent: true, premultipliedAlpha: true,
@@ -938,9 +940,9 @@ float simplex(vec3 v){
     };
         this.unload=function(){
           timeDisposed=true;
-          this.releaseSupport?.();
-          this.borderResources?.dispose();
-          this.previewResources?.dispose();
+          this.releaseSupport?.();this.releaseSupport=null;
+          this.borderResources?.dispose();this.borderResources=null;
+          this.previewResources?.dispose();this.previewResources=null;
           this.aeFine?.dispose();
           if(this.aeTargets)for(const target of this.aeTargets)target.dispose();
           if(this.aeCoarseTargets)for(const target of this.aeCoarseTargets)target.dispose();
