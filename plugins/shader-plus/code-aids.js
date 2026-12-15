@@ -72,7 +72,9 @@ function installAids({ input, pane, body, toolbar, node, global, entries, change
   function findNext(backwards = false) {
     if (!search.value) { count.textContent = ""; return; }
     const value = input.value, term = search.value;
-    let at = backwards ? value.lastIndexOf(term, input.selectionStart - 1) : value.indexOf(term, input.selectionEnd);
+    // lastIndexOf treats a negative start as 0, which would find the match
+    // at the very start again instead of wrapping to the last one.
+    let at = backwards ? (input.selectionStart > 0 ? value.lastIndexOf(term, input.selectionStart - 1) : -1) : value.indexOf(term, input.selectionEnd);
     if (at < 0) at = backwards ? value.lastIndexOf(term) : value.indexOf(term);
     const total = value.split(term).length - 1;
     count.textContent = total ? total + (total === 1 ? " match" : " matches") : "No matches";

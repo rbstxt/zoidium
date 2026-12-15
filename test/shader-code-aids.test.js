@@ -57,3 +57,22 @@ test("editor undo is isolated, tracks selections, supports redo and resets on ex
   assert.deepEqual(h.undo(), { text: "a", start: 0, end: 1 }); assert.equal(h.redo().text, "b");
   h.reset({ text: "applied", start: 0, end: 0 }); assert.equal(h.undo(), null);
 });
+test("find Previous from the first match wraps to the last one", () => {
+  const input = new FakeElement("textarea"), body = new FakeElement("div"), pane = new FakeElement("div"), toolbar = new FakeElement("div");
+  input.value = "x a x"; input.selectionStart = input.selectionEnd = 0;
+  input.setSelectionRange = (start, end) => { input.selectionStart = start; input.selectionEnd = end; };
+  input.dispatchEvent = () => {};
+  body.appendChild(toolbar);
+  function node(tag, cls, text, parent = body) { const el = new FakeElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el; }
+  const global = { Event: class { constructor(type) { this.type = type; } } };
+  const aids = installAids({ input, pane, body, toolbar, node, global, entries: () => [], changed() {} });
+  const find = body.querySelector(".zsp-code-find");
+  const button = label => find.children.find(child => child.textContent === label);
+  find.children.find(child => child.placeholder === "Find" || child.getAttribute?.("aria-label") === "Find text").value = "x";
+  input.setSelectionRange(4, 5);
+  button("Previous").onclick();
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [0, 1]);
+  button("Previous").onclick();
+  assert.deepEqual([input.selectionStart, input.selectionEnd], [4, 5], "the search wraps instead of staying on the first match");
+  aids.dispose();
+});
