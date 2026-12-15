@@ -117,3 +117,20 @@ test("changing a node default preserves an edited unanimated parameter",()=>{
  const changed=records(compile(graph("parameter",{kind:2,x:.8,y:.9})),[point])[0];
  assert.deepEqual(changed.objects.map(axis=>axis.keyframes[0].value),[.2,.6]);
 });
+
+test("zero-valued parameter defaults survive compilation and native records",()=>{
+ const scalar=compile(graph("parameter",{name:"Zero",value:0}));
+ assert.equal(scalar.parameters[0].value,0);
+ const saved=records(scalar)[0];
+ assert.equal(saved.type.value,0);assert.equal(saved.type.zoidiumDefault,0);
+ const point=compile(graph("parameter",{kind:2,x:0,y:0}));
+ assert.deepEqual(point.parameters[0].value,[0,0]);
+ assert.deepEqual(records(point)[0].type.zoidiumDefault,[0,0]);
+ const color=compile(graph("parameter",{kind:1,color:"#000000"}));
+ assert.deepEqual(color.parameters[0].value,[0,0,0]);
+});
+test("malformed embedded graph JSON is rejected by extract",()=>{
+ const base=compile(model.initialGraph()).shader,markerIndex=base.lastIndexOf("\n"+model.MARKER);
+ const malformed=base.slice(0,markerIndex+1+model.MARKER.length)+"{broken";
+ assert.throws(()=>model.extract(malformed));
+});
