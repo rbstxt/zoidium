@@ -84,6 +84,26 @@ test("file targets use retained deduplicating import; kind mismatch never import
   f.api.dispose();
 });
 
+test("a file the browser cannot decode never replaces working footage", async () => {
+  const f = retainedFixture(), old = await f.add("old.png", "image/png");
+  const { prop } = owner(f, "Image", old.key), media = f.PZ.ui.media.prototype;
+  media.importFile = async function (file) {
+    const asset = await f.project.assets.createFromFile(0, file);
+    return { data: [], assets: [asset.key] };
+  };
+  const create = media.createMedia;
+  media.createMedia = function (change) { create.call(this, change); f.project.media[change.address[1]].data = change.data.data; };
+  const broken = f.file("broken.png", "broken", "image/png");
+  // The second attempt finds the entry that the first one added.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await f.api.replace(old.key, { file: broken });
+    assert.equal(result.ok, false); assert.equal(result.reason, "import");
+    assert.match(result.error, /cannot decode broken\.png/);
+    assert.equal(prop.get(), old.key);
+  }
+  f.api.dispose();
+});
+
 test("builtInFonts follows the native dropdown order without creating items; missing fonts replace and undo together", async () => {
   const f = retainedFixture(); f.PZ.asset.font.preset = ["second", "first"];
   f.project.assets.createFromPreset = (_type, key) => f.asset(key, { source: 3, filename: null, url: key, references: 0, mediaReferences: 0, file: null });

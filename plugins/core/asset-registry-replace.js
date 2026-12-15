@@ -80,6 +80,7 @@
         if (target.file) {
           const imported = await edits.importFiles([target.file]);
           if (!imported.ok) return result(false, { skipped, reason: "import", error: imported.errors.map(entry => entry.message).join(" ") });
+          if (imported.items[0]?.undecoded) return result(false, { skipped, reason: "import", error: "This browser cannot decode " + target.file.name + ". The file is retained in the project." });
           next = current().items.find(entry => entry.id === imported.items[0]?.id);
         } else if (builtin && !next) {
           const asset = project.assets.createFromPreset(PZ.asset.type.FONT, builtin.key);

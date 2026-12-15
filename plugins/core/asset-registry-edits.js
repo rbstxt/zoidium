@@ -199,6 +199,8 @@
               mediaOps.createMedia({ address: [1, index], data });
               await project.media[index].loading;
             }
+            // A file that the browser cannot decode keeps an entry with no clips.
+            if (project.media.some(media => mediaHolds(media, new Set([key])) && media.data?.length === 0)) items.at(-1).undecoded = true;
           } catch (error) {
             errors.push({ name: file.name, message: error?.message || String(error) });
             if (editor.project !== project) break;
