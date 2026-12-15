@@ -95,6 +95,18 @@ test("a light or a shape of an unknown kind becomes inactive", () => {
   assert.deepEqual(plain(project).items, [{ type: 3, objectType: 1 }, items[1], { type: 4, objectType: 1 }, items[3]]);
 });
 
+test("a shape or a shape style of an unknown type can be drawn", () => {
+  const { PZ } = realm(offline), project = new PZ.project();
+  for (const family of ["shape", "draw"]) {
+    const Base = PZ[family] = class { load() {} toJSON() { return { type: this.type }; } };
+    Base.create = type => Object.assign(type === 0 ? new class extends Base {}() : new Base(), { type });
+    const items = [{ family, type: 0 }, { family, type: "zoidium:future/shape", later: 1 }];
+    project.load({ items });
+    assert.deepEqual(plain(project).items, [{ type: 0 }, items[1]]);
+    assert.doesNotThrow(() => project.items[1].draw(0, {}));
+  }
+});
+
 test("create() outside of a load still refuses an unknown type, and undo keeps it", () => {
   const { PZ } = realm(offline);
   assert.throws(() => PZ.object3d.create(42));
@@ -139,6 +151,10 @@ test("settings of the wrong type take the default, valid ones pass unchanged", (
   for (const data of [null, "x", {}, []]) assert.equal(read(PZ.property.static, number, data), undefined);
   assert.equal(read(PZ.property.static, { type: T.OPTION, value: 0 }, "BLEND"), "BLEND");
   assert.equal(read(PZ.property.static, { type: T.NUMBER, value: null }, null), null);
+  const text = { type: T.TEXT, value: "Text" };
+  for (const data of ["", "x", 7, { value: "x" }]) assert.equal(read(PZ.property.static, text, data), data);
+  for (const data of [null, {}, []]) assert.equal(read(PZ.property.static, text, data), undefined);
+  assert.equal(read(PZ.property.static, { type: T.TEXT, value: null }, null), null);
   assert.deepEqual(plain(read(PZ.property.static, pair, [9, null])), [9, 2]);
   assert.equal(read(PZ.property.static, pair, "x"), undefined);
 });

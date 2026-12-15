@@ -28,7 +28,7 @@
 
   // ---- Objects -------------------------------------------------------------
 
-  const FAMILIES = { layer: "Layer", effect: "Effect", material: "Material", object3d: "3D object", shape: "Shape" };
+  const FAMILIES = { layer: "Layer", effect: "Effect", material: "Material", object3d: "3D object", shape: "Shape", draw: "Shape style" };
 
   // Undo can pass a deleted object instead of its data.
   function dataOf(source, type) {
@@ -79,10 +79,11 @@
     };
   }
 
-  // CM3 has numbers for its own types. Another version can have more of them.
+  // CM3 has numbers for its own types. For another type it creates an object of
+  // the base class, which cannot draw.
   function unknownType(object, family, type) {
-    if (family !== "layer" || Object.hasOwn(object, "load")) return false;
-    return Object.getPrototypeOf(object) === PZ.layer.prototype && !(typeof type === "string" && type.startsWith("zoidium:"));
+    if (!["layer", "shape", "draw"].includes(family) || Object.hasOwn(object, "load")) return false;
+    return Object.getPrototypeOf(object) === PZ[family].prototype && !(family === "layer" && typeof type === "string" && type.startsWith("zoidium:"));
   }
 
   // CM3 loads a light or a shape of an unknown kind without its settings, and
@@ -200,6 +201,9 @@
       // An option can store a name in place of a number.
       if (property.definition.type === Property.type.OPTION && typeof value === "string") return data;
       return unreadable(property);
+    }
+    if (typeof standard === "string" && property.definition.type === Property.type.TEXT) {
+      return value === null || typeof value === "object" ? unreadable(property) : data;
     }
     if (Array.isArray(standard) && standard.length && standard.every(Number.isFinite)) {
       if (!Array.isArray(value)) return unreadable(property);

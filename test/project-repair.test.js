@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { repair, repairArchive, repairCount, FIELD } = require("../plugins/core/project-repair.js");
+const { repair, repairCount, installLoader, FIELD } = require("../plugins/core/project-repair.js");
 
 const scene = (objects = []) => ({ type: 4, properties: {}, effects: [], objects });
 const clip = (start, object = scene(), length = 10) => ({ start, length, properties: {}, object });
@@ -83,20 +83,60 @@ test("damaged assets, effects, objects and shapes do not reach the loader", () =
   assert.deepEqual(document.sequence.clipLinks, { seed: 7, links: { 6: { clips: [] } } });
 });
 
-test("an archive changes only when its project needs a repair", async () => {
-  const archive = document => {
-    const entry = { name: "project", data: new TextEncoder().encode(JSON.stringify(document)) };
-    return { files: [entry], peekFile(name) { return this.files.find(file => file.name === name); } };
-  };
-  const decode = async data => new TextDecoder().decode(data);
-  const intact = archive(project()), entry = intact.files[0];
-  await repairArchive(intact, decode);
-  assert.equal(intact.files[0], entry);
+// Reads an archive as CM3 does: it takes the entries out and converts old formats.
+function loader({ upgrade = () => {} } = {}) {
+  const PZ = { compatibility: { CM2: { check: archive => archive.files.some(file => file.name === "objects") }, getCurrentVersion: () => "1.0.102" },
+    project: { async load(archive) {
+      const version = JSON.parse(archive.getFileString("meta")).version, document = JSON.parse(archive.getFileString("project"));
+      if (parseInt((version ?? "1.0.21").split(".")[2], 10) < 102) upgrade(document);
+      return document;
+    } } };
+  installLoader(PZ);
+  const archive = (document, version = "1.0.102", extra = []) => ({
+    files: [["meta", { version }], ["project", document], ...extra].map(([name, value]) => ({ name, data: new TextEncoder().encode(JSON.stringify(value)) })),
+    getFileString(name) {
+      const index = this.files.findIndex(file => file.name === name);
+      return new TextDecoder().decode(this.files.splice(index, 1)[0].data);
+    },
+  });
+  return { archive, open: async file => {
+    const { warn } = console;
+    console.warn = () => {};
+    try { return await PZ.project.load(file); } finally { console.warn = warn; }
+  } };
+}
+
+test("loading repairs a damaged project and leaves an intact one alone", async () => {
+  const { archive, open } = loader();
+  const intact = archive(project(), undefined, [["font", {}]]), damaged = archive(project([null]));
+  assert.deepEqual(await open(intact), project());
   assert.equal(repairCount(intact), 0);
-  const warn = console.warn;
-  console.warn = () => {};
-  const damaged = archive(project([null]));
-  try { await repairArchive(damaged, decode); } finally { console.warn = warn; }
+  assert.deepEqual(intact.files.map(file => file.name), ["font"]);
+  assert.deepEqual((await open(damaged)).sequence.videoTracks[0].clips, []);
   assert.equal(repairCount(damaged), 1);
-  assert.deepEqual(JSON.parse(await decode(damaged.files[0].data)).sequence.videoTracks[0].clips, []);
+});
+
+test("an old project is converted before the repair looks at it", async () => {
+  const upgrade = document => {
+    for (const { object } of document.sequence.videoTracks[0].clips) { object.objects = object.group.objects; delete object.group; }
+  };
+  const { archive, open } = loader({ upgrade }), objects = [{ type: 0 }];
+  const old = archive(project([clip(0, { type: 4, properties: {}, effects: [], group: { objects } })]), "1.0.20");
+  assert.deepEqual((await open(old)).sequence.videoTracks[0].clips[0].object, { type: 4, properties: {}, effects: [], objects });
+  assert.equal(repairCount(old), 0);
+  // The conversion itself fails on a null clip, so this project is repaired first.
+  const damaged = archive(project([null, clip(0, { type: 4, properties: {}, effects: [], group: { objects } })]), "1.0.20");
+  assert.deepEqual((await open(damaged)).sequence.videoTracks[0].clips[0].object.objects, objects);
+  assert.equal(repairCount(damaged) > 0, true);
+});
+
+test("a version of the wrong type counts as the current one", async () => {
+  const { archive, open } = loader({ upgrade: () => assert.fail("no conversion") }), file = archive(project(), 7, [["font", {}]]);
+  assert.deepEqual(await open(file), project());
+  assert.deepEqual(file.files.map(entry => entry.name), ["font"]);
+});
+
+test("an error that no repair explains still reaches the user", async () => {
+  const { archive, open } = loader({ upgrade: () => { throw new Error("broken conversion"); } });
+  await assert.rejects(open(archive(project(), "1.0.20")), /broken conversion/);
 });

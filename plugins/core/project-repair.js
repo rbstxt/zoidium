@@ -195,25 +195,51 @@
     return repairs;
   }
 
-  // Only the in-memory "project" entry changes; the saved file stays as it is.
   const counts = new WeakMap();
-  async function repairArchive(archive, decode) {
-    const entry = archive.peekFile("project");
-    if (!entry || entry.data == null) return;
-    const document = JSON.parse(await decode(entry.data));
-    const repairs = repair(document);
-    if (!repairs.length) return;
-    counts.set(archive, repairs.length);
-    archive.files[archive.files.indexOf(entry)] = { name: "project", data: new TextEncoder().encode(JSON.stringify(document)) };
-    console.warn("[Zoidium] Repaired " + repairs.length + " damaged project entries: " +
-      repairs.slice(0, 8).map(item => item.path + " (" + item.problem + ")").join(", "));
-  }
   const repairCount = archive => counts.get(archive) || 0;
 
-  const api = { repair, repairArchive, repairCount, FIELD };
+  // CM3 reads the project from the archive and converts an old format. Old
+  // formats have another structure, so the repair comes after the conversion.
+  // Only a project that CM3 cannot convert is repaired first.
+  function installLoader(PZ) {
+    const { load } = PZ.project || {};
+    if (typeof load !== "function") return;
+    const legacy = archive => ["CM2", "BG4"].some(name => PZ.compatibility?.[name]?.check?.(archive));
+    PZ.project.load = async function loadRepaired(archive) {
+      if (legacy(archive)) return load.apply(this, arguments);
+      // CM3 takes the entries that it reads out of the archive.
+      const files = archive.files.slice(), repairs = [];
+      let document;
+      try { document = await load.apply(this, arguments); }
+      catch (error) {
+        const take = name => { archive.files = files.slice(); return JSON.parse(archive.getFileString(name)); };
+        const meta = files.some(file => file.name === "meta") ? take("meta") : null, saved = take("project");
+        repairs.push(...repair(saved));
+        const named = meta === null || meta.version == null || typeof meta.version === "string";
+        if (named && !repairs.length) throw error;
+        if (!named) {
+          repairs.push({ path: "meta.version", problem: "value" });
+          meta.version = PZ.compatibility.getCurrentVersion();
+        }
+        const entry = (name, value) => ({ name, data: new TextEncoder().encode(JSON.stringify(value)) });
+        archive.files = files.map(file => file.name === "project" ? entry("project", saved) : file.name === "meta" ? entry("meta", meta) : file);
+        document = await load.apply(this, arguments);
+      }
+      repairs.push(...repair(document));
+      if (repairs.length) {
+        counts.set(archive, repairs.length);
+        console.warn("[Zoidium] Repaired " + repairs.length + " damaged project entries: " +
+          repairs.slice(0, 8).map(item => item.path + " (" + item.problem + ")").join(", "));
+      }
+      return document;
+    };
+  }
+
+  const api = { repair, repairCount, installLoader, FIELD };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (global.PZ) {
     global.PZ.zoidium = global.PZ.zoidium || {};
     global.PZ.zoidium.projectRepair = api;
+    installLoader(global.PZ);
   }
 })(typeof window !== "undefined" ? window : globalThis);

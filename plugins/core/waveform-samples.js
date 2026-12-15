@@ -42,12 +42,12 @@
     finally { await audio.close(); }
   };
 
-  // An audio clip can be without a media file, for example when its project file
-  // names none. CM3 read the file anyway, and the error ended every timeline
-  // update before the other clips were drawn.
+  // An audio clip can lose its media or its asset, for example when a project
+  // file names none. CM3 read the asset anyway, and the error ended every
+  // timeline update before the other clips were drawn.
   const { renderClip } = prototype;
-  if (typeof renderClip === "function") prototype.renderClip = function (context, element) {
-    if (!element.classList.contains("proxy") && !element.pz_object?.media) return undefined;
+  if (typeof renderClip === "function") prototype.renderClip = function (_context, element) {
+    if (!element?.classList?.contains?.("proxy") && !element?.pz_object?.media?.asset) return undefined;
     return renderClip.apply(this, arguments);
   };
 

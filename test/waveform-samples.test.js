@@ -165,3 +165,11 @@ test("an audio clip without a media file does not stop the waveforms of the othe
   render();
   assert.deepEqual(analyzed, [asset]);
 });
+
+test("an audio clip without media does not stop the waveforms of the other clips", () => {
+  const context = host(), prototype = context.PZ.ui.waveform.prototype, drawn = [];
+  prototype.renderClip = (_context, element) => { drawn.push(element.pz_object.media.asset); };
+  vm.runInContext(patch, context);
+  for (const media of [null, undefined, {}, { asset: "a" }]) prototype.renderClip({}, { pz_object: { media } });
+  assert.deepEqual(drawn, ["a"]);
+});

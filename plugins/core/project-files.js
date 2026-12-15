@@ -355,8 +355,6 @@
       await archiveIO.bounded(validateProjectArchive(archive, mode), "Validating the project file",
         archiveIO.budget(source.size, 60000), undefined, onSlow);
       await sanitizeProjectArchive(archive);
-      // CM2 and BG4 archives have their own loaders.
-      if (mode !== "save" && !isLegacyArchive(archive)) await PZ.zoidium.projectRepair?.repairArchive(archive, decodeEntryText);
       return archive;
     });
   }
@@ -864,7 +862,6 @@
           if (!approved) throw error;
           archive = error.partialArchive;
           await sanitizeProjectArchive(archive);
-          if (!isLegacyArchive(archive)) await PZ.zoidium.projectRepair?.repairArchive(archive, decodeEntryText);
           dispatch("zoidium:notification", { title: "Opened readable parts", message: error.message.replace(" Nothing was replaced.", "") + " Reattach the unavailable assets before saving. The source file and previous restore points are unchanged." });
         }
         var metadata = decodeArchiveMetadata(archive);
