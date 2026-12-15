@@ -106,7 +106,15 @@ module.exports = function createRender(state, deps) {
       compositor.setSize(width, height);
     }
     if (compositor._sequence !== sequence) compositor.sequence = sequence;
-    compositor.ratio = runtime.root.ratio || width / (sequence.properties.resolution.get()[0] || width);
+    let resolutionWidth = width;
+    try {
+      const resolution = sequence?.properties?.resolution?.get?.();
+      const value = Array.isArray(resolution) ? Number(resolution[0]) : 0;
+      if (Number.isFinite(value) && value > 0) resolutionWidth = value;
+    } catch (_error) {
+      // A detached sequence keeps the capture sized to the parent buffer.
+    }
+    compositor.ratio = runtime.root.ratio || width / (resolutionWidth || width);
     return compositor;
   }
 
@@ -136,6 +144,7 @@ module.exports = function createRender(state, deps) {
     const mode = deps.normalizeSourceMode(sourceMode);
     const width = root.readBuffer.width;
     const height = root.readBuffer.height;
+    if (!(width > 0) || !(height > 0)) return null;
     const key = `${deps.trackToken(track)}|${mode}|${frameKey(projectFrame)}|${width}x${height}`;
     if (runtime.cache.has(key)) return runtime.cache.get(key);
     if (runtime.inProgress.has(key)) {
@@ -144,14 +153,29 @@ module.exports = function createRender(state, deps) {
       return null;
     }
 
-    const clip = track.getCurrentClip?.(projectFrame);
+    let clip = null;
+    try {
+      clip = track.getCurrentClip?.(projectFrame);
+    } catch (error) {
+      console.error("[Layer Input] failed to render source track:", error);
+      runtime.cache.set(key, null);
+      return null;
+    }
     if (!clip?.object) {
       runtime.cache.set(key, null);
       return null;
     }
 
-    const target = getSourceTarget(runtime, track, width, height, mode);
-    const capture = getCaptureCompositor(runtime, parentContext.depth + 1, width, height, root._sequence);
+    let target = null;
+    let capture = null;
+    try {
+      target = getSourceTarget(runtime, track, width, height, mode);
+      capture = getCaptureCompositor(runtime, parentContext.depth + 1, width, height, root._sequence);
+    } catch (error) {
+      console.error("[Layer Input] failed to render source track:", error);
+      runtime.cache.set(key, null);
+      return null;
+    }
     if (!capture) {
       runtime.cache.set(key, null);
       return null;
@@ -177,7 +201,8 @@ module.exports = function createRender(state, deps) {
       };
       pushContext(context);
       try {
-        clip.object.update(projectFrame - clip.start);
+        const clipStart = Number.isFinite(clip.start) ? clip.start : 0;
+        clip.object.update(projectFrame - clipStart);
         capture.renderLayer(clip.object, 0, false);
       } finally {
         popContext();
@@ -271,6 +296,15 @@ module.exports = function createRender(state, deps) {
     );
   }
 
+  function clipStartOf(consumer) {
+    try {
+      const clip = consumer?.tryGetParentOfType?.(state.PZ?.clip);
+      return clip && Number.isFinite(clip.start) ? clip.start : null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
   function resolveMaterial(material, localFrame) {
     let source = "";
     try {
@@ -283,8 +317,8 @@ module.exports = function createRender(state, deps) {
     if (!context) return null;
     const track = deps.getConsumerTrack(material);
     if (!track) return null;
-    const clip = material?.tryGetParentOfType?.(state.PZ?.clip);
-    const frame = clip && Number.isFinite(localFrame) ? clip.start + localFrame : context.frame;
+    const start = clipStartOf(material);
+    const frame = start !== null && Number.isFinite(localFrame) ? start + localFrame : context.frame;
     return renderTrackSource(context.root, track, frame, context);
   }
 
@@ -293,8 +327,8 @@ module.exports = function createRender(state, deps) {
     if (!context) return null;
     const track = deps.getConsumerTrack(shader, sourceProperty);
     if (!track) return null;
-    const clip = shader?.tryGetParentOfType?.(state.PZ?.clip);
-    const projectFrame = clip && Number.isFinite(frame) ? clip.start + frame : context.frame;
+    const start = clipStartOf(shader);
+    const projectFrame = start !== null && Number.isFinite(frame) ? start + frame : context.frame;
     return renderTrackSource(
       context.root,
       track,

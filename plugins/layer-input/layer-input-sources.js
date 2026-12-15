@@ -513,9 +513,18 @@ module.exports = function createSources(state, deps) {
 
   function getConsumerFrame(consumer, context) {
     const localFrame = consumer?._zoidiumLocalFrame;
-    const clip = consumer?.tryGetParentOfType?.(state.PZ?.clip);
-    if (Number.isFinite(localFrame) && clip && Number.isFinite(clip.start)) {
-      return clip.start + localFrame;
+    let clip = null;
+    try {
+      clip = consumer?.tryGetParentOfType?.(state.PZ?.clip);
+    } catch (_error) {
+      clip = null;
+    }
+    try {
+      if (Number.isFinite(localFrame) && clip && Number.isFinite(clip.start)) {
+        return clip.start + localFrame;
+      }
+    } catch (_error) {
+      // A detached clip falls back to the context frame.
     }
     return context?.frame || 0;
   }
