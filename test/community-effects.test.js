@@ -393,3 +393,15 @@ test("an explicit fallback export never prepares active community guests or chan
   assert.equal(h.effect._zoidiumFrameSampler.getRequest(h.effect, 0.125, { exportPolicy: { communityBypass: true } }), null);
   assert.equal(h.requests(), 0); assert.equal(JSON.stringify(h.project), saved);
 });
+
+test("detached community effects stop preparing and reloading without throwing", async () => {
+  const h = await setup();
+  Object.defineProperty(h.effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  assert.doesNotThrow(() => h.effect.prepare(0));
+  await assert.doesNotReject(h.effect.load());
+  assert.throws(() => E.frameStamp(h.effect, 0), /Community effect has no project/);
+  h.controller.dispose(); h.effect.unload();
+});

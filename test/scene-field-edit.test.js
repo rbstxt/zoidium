@@ -127,3 +127,42 @@ test("composition and editable Escape leave viewport field editing active", () =
     installed.dispose();
   } finally { globalThis.CM = previous.CM; globalThis.ZoidiumUI = previous.ui; }
 });
+
+test("observable callbacks clear a detached field edit owner without throwing", () => {
+  const { installFieldEdit } = require("../plugins/scene-plus/scene-field-edit.js");
+  const { FakeElement } = require("./fake-dom.js");
+  const previous = { CM: globalThis.CM, ui: globalThis.ZoidiumUI };
+  function observable() {
+    return {
+      listeners: new Set(), watch(fn) { this.listeners.add(fn); }, unwatch(fn) { this.listeners.delete(fn); },
+      update() { for (const fn of [...this.listeners]) fn(); },
+    };
+  }
+  const doc = new FakeElement("document"), win = new FakeElement("window"), canvas = new FakeElement("canvas");
+  doc.defaultView = win; doc.createElement = tag => new FakeElement(tag); canvas.ownerDocument = doc;
+  const owner = { properties: {}, threeObj: { __zoidiumEffectorOwner: true } };
+  owner.properties.fieldPosition = { parentObject: owner };
+  const objects = [owner];
+  const viewport = { renderMode: true, canvas, helper3d: { objects }, widget3d: { controls: { visible: true } },
+    onEditChanged: observable() };
+  const editor = { mainViewport: viewport, history: { operation: null }, onProjectChanged: observable() };
+  const PZ = { ui: { controls: { generateInput3: () => ({ append() {} }) }, properties: class {} } };
+  let setEnabled;
+  globalThis.CM = editor; globalThis.ZoidiumUI = { controls: { checkbox(options) {
+    setEnabled = options.onChange;
+    return { element: { style: {}, querySelector: () => ({ style: {} }), remove() {} }, set() {} };
+  } } };
+  try {
+    const installed = installFieldEdit(PZ, {});
+    PZ.ui.controls.generateInput3(owner.properties.fieldPosition);
+    setEnabled(true);
+    assert.equal(installed.isEditing(owner), true);
+    Object.defineProperty(owner, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    assert.doesNotThrow(() => editor.onProjectChanged.update());
+    assert.equal(installed.isEditing(owner), false);
+    installed.dispose();
+  } finally { globalThis.CM = previous.CM; globalThis.ZoidiumUI = previous.ui; }
+});

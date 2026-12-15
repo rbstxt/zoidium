@@ -556,12 +556,16 @@
     if (material) material[assetKey] = null;
     if (uniform) uniform.value = null;
     var texture = uniform ? uniform.value : null;
-    if (asset && material.parentProject && material.parentProject.assets) {
-      try {
-        material.parentProject.assets.unload(asset);
-      } catch (error) {
-        if (global.console && global.console.error) {
-          global.console.error("ZoidiumPluginApis could not unload a material asset", error);
+    var project = null;
+    if (asset && material) {
+      try { project = material.parentProject || null; } catch (_error) { project = null; }
+      if (project && project.assets) {
+        try {
+          project.assets.unload(asset);
+        } catch (error) {
+          if (global.console && global.console.error) {
+            global.console.error("ZoidiumPluginApis could not unload a material asset", error);
+          }
         }
       }
     }

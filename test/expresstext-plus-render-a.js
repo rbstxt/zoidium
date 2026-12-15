@@ -549,3 +549,64 @@ test("render path wires rows through to mesh transforms", () => {
   }
 });
 
+
+test("render path tolerates a detached text without a project", () => {
+  const THREE = recordingThree();
+  const fontData = {
+    resolution: 1000,
+    boundingBox: { yMax: 1000, yMin: 0 },
+    glyphs: {
+      A: { ha: 500, o: "m 0 0 l 500 0 l 500 500 l 0 500" },
+      B: { ha: 500, o: "m 0 0 l 500 0 l 500 500 l 0 500" },
+    },
+  };
+  const added = [];
+  const sourceMesh = {
+    material: "mat",
+    geometry: { parameters: { options: { depth: 4 } } },
+    parent: recordingParent(added),
+  };
+  const container = {
+    zoidiumExpressTextObject: true,
+    expressProperties: T.staticProps({ rotationOrder: "XYZ" }),
+    customProperties: [fakeSection("Plain", {
+      plainEnable: 1, plainLetters: "", plainStrength: 100,
+      plainPosition: [10, 0, 0], plainRotation: [0, 0, 0], plainScale: [1, 1, 1],
+      plainDelay: 0, plainDelayOrder: 0, plainField: 0,
+    })],
+  };
+  const textObject = {
+    threeObj: sourceMesh,
+    font: { font3d: { data: fontData } },
+    properties: {
+      text: { get: () => "AB" },
+      size: { get: () => [20, 3] },
+      spacing: { get: () => 0 },
+      positionMode: { get: () => 0 },
+    },
+    parentObject: container,
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  };
+  class FakeGroup {
+    constructor() { this.objects = { name: "" }; this.children = []; }
+  }
+  class FakePropertyList {
+    constructor(definitions) { this.definitions = definitions; }
+    load() {}
+  }
+  function TextObject() {}
+  TextObject.prototype.update = function () {};
+  const PZ = {
+    property: { type: { NUMBER: 1, OPTION: 2, TEXT: 3, VECTOR3: 5, LIST: 6 } },
+    propertyList: FakePropertyList,
+    object3d: { group: FakeGroup, text: TextObject, eulerOrders: "XYZ" },
+  };
+  mod.activate({ PZ, editor: null, window: { THREE }, object3d: { registerClass: () => () => {} } });
+  try {
+    const layers = T.collectExpressObjects(textObject);
+    const splitState = T.getSplitState(textObject);
+    assert.doesNotThrow(() => T.updateExpressRendering(textObject, splitState, layers, 0));
+    assert.equal(splitState.entries.length, 2);
+    assert.ok(splitState.renderRoot);
+  } finally { mod.deactivate(); }
+});

@@ -94,3 +94,14 @@ test("bypassed community effects do not start preview jobs", () => {
     sameStamp: () => false, viewport, PZ: { zoidium: { effectBypass: { bypassed: e => e.zoidiumBypassed } } } });
   viewport._render(); assert.equal(draws, 1); remove();
 });
+
+test("detached community effects are ignored during rendering", () => {
+  const h = fixture();
+  Object.defineProperty(h.effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  assert.doesNotThrow(() => h.viewport._render());
+  assert.deepEqual(h.counts(), { prepares: 0, draws: 1, nativePreparations: 0 });
+  h.remove();
+});

@@ -23,7 +23,8 @@
   }
   function frameStamp(effect, frame, context = {}) {
     P.finite(frame);
-    const project = effect.parentProject;
+    let project = null;
+    try { project = effect.parentProject || null; } catch (_detached) { project = null; }
     if (!project) throw new Error("Community effect has no project.");
     // This signature stays in host memory. The guest receives only its own
     // properties and numeric frame metadata, never project or asset data.
@@ -63,8 +64,9 @@
     const removePreview = Preview.install({ PZ, stamp, sameStamp, enabled: previewEnabled,
       getEffects: () => [...sessions.values()].filter(s => !s.closed).flatMap(s => [...s.effects]) });
     function valid(effect, session) {
-      return !disposed && !session.closed && previewEnabled() && !effect._community?.unloaded &&
-        !effect._communityOpaque && Boolean(effect.parent) && effect.parentProject === effect._community.project;
+      if (disposed || session.closed || !previewEnabled() || effect._community?.unloaded ||
+          effect._communityOpaque || !effect.parent) return false;
+      try { return effect.parentProject === effect._community.project; } catch (_detached) { return false; }
     }
     function fail(session, error) {
       if (session.closed) return;
@@ -145,7 +147,16 @@
         effect.load = async data => {
           if (instance.unloaded) return;
           instance.generation++; effect.pass?.release(); effect.pass = null; instance.window?.close();
-          instance.project = effect.parentProject; temporal.clear();
+          let project = null;
+          try { project = effect.parentProject || null; } catch (_detached) { project = null; }
+          if (!project) {
+            instance.unloaded = true;
+            temporal.clear();
+            session.effects.delete(effect);
+            H.instances.delete(effect);
+            return;
+          }
+          instance.project = project; temporal.clear();
           const record = data || { type: effect.type };
           H.instances.add(effect); session.effects.add(effect);
           try {

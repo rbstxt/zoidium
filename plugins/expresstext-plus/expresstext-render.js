@@ -617,7 +617,7 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
   const sharedPivot = textPivot ? center || [0, 0, 0] : null;
   let sequence;
   try { sequence = textObject.getParentOfType?.(state.PZ?.sequence); } catch (_detached) {}
-  sequence ||= textObject.parentProject?.sequence;
+  if (!sequence) { try { sequence = textObject.parentProject?.sequence || null; } catch (_detached) {} }
   const aux = {
     rate: propertyValue(sequence?.properties?.rate, frame, 30),
     extent: run.extent,

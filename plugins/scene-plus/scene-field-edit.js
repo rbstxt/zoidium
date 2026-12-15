@@ -131,7 +131,13 @@ function installFieldEdit(PZ, THREE) {
     if (drag) finish(true); else setOwner(null);
     consume(event);
   }
-  function changed() { if (owner && (!isEditing(owner) || owner.parentProject !== editor.project)) setOwner(null); }
+  function changed() {
+    if (!owner) return;
+    if (!isEditing(owner)) { setOwner(null); return; }
+    let project = null;
+    try { project = owner.parentProject; } catch (_detached) {}
+    if (project !== editor.project) setOwner(null);
+  }
   function blur() { finish(true); }
   // Capture before native camera and object controls. With the toggle off,
   // every event follows CM3's untouched path.
