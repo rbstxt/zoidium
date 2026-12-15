@@ -21,25 +21,29 @@
     const fallbackButton = section.querySelector("[data-community-fallback]");
     const warnings = section.querySelector("[data-community-project-warnings]");
     const status = section.querySelector('[role="status"]'), list = section.querySelector(".zoidium-plugin-category-list");
-    let store, state, controller, busy = false;
+    let store, state, controller, busy = false, disposed = false;
     function buttonsDisabled(disabled) {
       section.querySelectorAll("button").forEach(button => { button.disabled = disabled; });
       if (fallbackButton) fallbackButton.disabled = busy || !root.ZoidiumCommunityProjects?.enabled();
     }
     async function run(action) {
-      if (busy) return;
+      if (busy || disposed) return;
       busy = true; buttonsDisabled(true);
       try {
-        state = await action();
+        const result = await action();
+        if (disposed) return;
+        state = result;
         await controller?.reconcile();
+        if (disposed) return;
         if (controller) state = store.view();
         if (state) render();
       }
       catch (error) {
+        if (disposed) return;
         if (store && state) { state = store.view(); render(); }
         status.textContent = error.message || "Community storage is unavailable.";
       }
-      finally { busy = false; buttonsDisabled(!store); }
+      finally { busy = false; if (!disposed) buttonsDisabled(!store); }
     }
     function button(parent, label, action) {
       const element = document.createElement("button"); element.type = "button"; element.textContent = label;
@@ -123,6 +127,7 @@
       store = root.ZoidiumCommunityStore.createStore({ occupied: registry.plugins.map(p => p.id) });
       try {
         const view = await store.open({ reload: true });
+        if (disposed) { try { await store.close(); } catch (_) { /* The panel already closed. */ } return null; }
         controller = root.ZoidiumCommunityEffects?.createController({ store });
         return view;
       }
@@ -131,9 +136,17 @@
         store = null; throw error;
       }
     });
-    return { initialized, section, dispose() { controller?.dispose(); store?.close(); section.remove?.();
-      root.removeEventListener?.("zoidium:project-changed", renderWarnings);
-      root.document?.removeEventListener?.("zoidium:project-load-complete", renderWarnings); } };
+    return { initialized, section, dispose() {
+      if (disposed) return;
+      disposed = true;
+      try { controller?.dispose(); } finally {
+        try { void Promise.resolve(store?.close()).catch(() => { /* Closing the panel cannot report errors. */ }); }
+        catch (_) { /* A synchronous close failure is also ignored during teardown. */ }
+        section.remove?.();
+        root.removeEventListener?.("zoidium:project-changed", renderWarnings);
+        root.document?.removeEventListener?.("zoidium:project-load-complete", renderWarnings);
+      }
+    } };
   }
   manager.mountCommunityPanel = mountCommunityPanel;
 })(window);
