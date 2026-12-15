@@ -1,10 +1,11 @@
 "use strict";
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const {createHostContext}=require("./helpers/host-context.js");
 const {installEngine}=require("../plugins/expressions-plus/engine");
 const cache=process.env.ZOIDIUM_RESOURCE_DIR||path.join(__dirname,"../.zoidium-resources");
 const core=path.join(cache,"core-1.0.102.js");
 function nativeHost(){
- const c=vm.createContext({PZ:{},ISNODE:true,console:{log(){},warn(){},error(){}},setTimeout,clearTimeout,performance,TextEncoder,TextDecoder,URL});
+ const c=createHostContext({PZ:{},ISNODE:true,console:{log(){},warn(){},error(){}},setTimeout,clearTimeout,performance,TextEncoder,TextDecoder,URL});
  vm.runInContext(fs.readFileSync(path.join(cache,'three.r91.min.js'),'utf8'),c);vm.runInContext(fs.readFileSync(core,'utf8'),c);
  const PZ=c.PZ,originals=[];
  const document={body:{appendChild(){}},createElement(){const realm=vm.createContext({});return {setAttribute(){},remove(){},contentWindow:{Function:vm.runInContext('Function',realm)}};}};

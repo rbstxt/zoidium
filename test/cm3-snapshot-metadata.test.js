@@ -16,15 +16,25 @@ const videoEditorSourcePageUrl = "https://example.test/cm3/videoeditor.html";
 const page = (layout) => `<html><head><script src="core-1.js"></script><script src="${layout}-1.js"></script><script>PZ.ui.ads.init(); initTool();</script></head></html>`;
 const options = { sourcePageUrl, videoEditorSourcePageUrl };
 
+const fetchImpl = async (url) => new Response(url === sourcePageUrl ? page("clipmaker") : url === videoEditorSourcePageUrl ? page("videoeditor") : "// CM3 fixture");
+// A stage holds a copy of every project runtime file. Build it once for the
+// file; each test gets its own snapshot.
+let built;
+test.after(async () => { if (built) await fs.rm((await built).root, { force: true, recursive: true }); });
+async function build() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "zoidium-snapshot-meta-test-"));
+  const cacheRoot = path.join(root, "cache"), file = path.join(root, "snapshot.zcs");
+  await runtime.buildResourceStage(cacheRoot, sourcePageUrl, { videoEditorSourcePageUrl, fetchImpl });
+  await snapshot.exportSnapshot({ ...options, cacheRoot, output: file });
+  return { root, cacheRoot, file };
+}
 async function fixture(t) {
+  const shared = await (built ||= build());
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "zoidium-snapshot-meta-test-"));
   t.after(() => fs.rm(root, { force: true, recursive: true }));
-  const cacheRoot = path.join(root, "cache");
-  const fetchImpl = async (url) => new Response(url === sourcePageUrl ? page("clipmaker") : url === videoEditorSourcePageUrl ? page("videoeditor") : "// CM3 fixture");
-  await runtime.buildResourceStage(cacheRoot, sourcePageUrl, { videoEditorSourcePageUrl, fetchImpl });
   const file = path.join(root, "snapshot.zcs");
-  await snapshot.exportSnapshot({ ...options, cacheRoot, output: file });
-  return { root, cacheRoot, file, fetchImpl };
+  await fs.copyFile(shared.file, file);
+  return { root, file };
 }
 
 async function mutateHeader(file, change) {

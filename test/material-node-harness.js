@@ -1,12 +1,13 @@
 "use strict";
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { createHostContext } = require("./helpers/host-context.js");
 function pluginApis() {
-  const context = { PZ: {}, console };
+  const context = createHostContext({ PZ: {}, console });
   for (const name of ["random", "props", "color", "gl", "json", "windows"]) {
-    vm.runInNewContext(fs.readFileSync("zoidium/shared/" + name + ".js", "utf8"), context);
+    vm.runInContext(fs.readFileSync("zoidium/shared/" + name + ".js", "utf8"), context);
   }
-  vm.runInNewContext(fs.readFileSync("zoidium/plugin-apis.js", "utf8"), context);
+  vm.runInContext(fs.readFileSync("zoidium/plugin-apis.js", "utf8"), context);
   return context.ZoidiumPluginApis;
 }
 function harness() {

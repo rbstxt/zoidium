@@ -1,9 +1,10 @@
 "use strict";
 const fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
+const { createHostContext } = require("./host-context.js");
 const root = path.resolve(__dirname, "../..");
 const cache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(root, ".zoidium-resources");
 function host() {
-  const c = vm.createContext({ PZ: {}, ISNODE: true, console, setTimeout, clearTimeout,
+  const c = createHostContext({ PZ: {}, ISNODE: true, console, setTimeout, clearTimeout,
     setInterval, clearInterval, TextEncoder, TextDecoder, performance, URL, Image: class {},
     CSS: { supports: () => true }, navigator: {}, document: {}, addEventListener() {} });
   c.window = { addEventListener() {} };

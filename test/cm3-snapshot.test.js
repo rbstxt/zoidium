@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const { constants } = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -12,15 +13,28 @@ const sourcePageUrl = "https://example.test/cm3/clipmaker.html";
 const videoEditorSourcePageUrl = "https://example.test/cm3/videoeditor.html";
 const page = (layout) => `<html><head><script src="core-1.js"></script><script src="${layout}-1.js"></script><script>PZ.ui.ads.init(); initTool();</script></head></html>`;
 const options = { sourcePageUrl, videoEditorSourcePageUrl };
-async function fixture(t) {
+const fetchImpl = async (url) => new Response(url === sourcePageUrl ? page("clipmaker") : url === videoEditorSourcePageUrl ? page("videoeditor") : "// CM3 fixture");
+// A stage holds a copy of every project runtime file. Build it once for the
+// file; each test gets its own snapshot, and its own cache when it changes or exports one.
+let built;
+test.after(async () => { if (built) await fs.rm((await built).root, { force: true, recursive: true }); });
+async function build() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "zoidium-snapshot-test-"));
+  const cacheRoot = path.join(root, "cache"), file = path.join(root, "snapshot.gz");
+  await runtime.buildResourceStage(cacheRoot, sourcePageUrl, { videoEditorSourcePageUrl, fetchImpl });
+  await snapshot.exportSnapshot({ ...options, cacheRoot, output: file });
+  return { root, cacheRoot, file };
+}
+async function fixture(t, { cache = false } = {}) {
+  const shared = await (built ||= build());
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "zoidium-snapshot-test-"));
   t.after(() => fs.rm(root, { force: true, recursive: true }));
-  const cacheRoot = path.join(root, "cache");
-  const fetchImpl = async (url) => new Response(url === sourcePageUrl ? page("clipmaker") : url === videoEditorSourcePageUrl ? page("videoeditor") : "// CM3 fixture");
-  await runtime.buildResourceStage(cacheRoot, sourcePageUrl, { videoEditorSourcePageUrl, fetchImpl });
   const file = path.join(root, "snapshot.gz");
-  await snapshot.exportSnapshot({ ...options, cacheRoot, output: file });
-  return { root, cacheRoot, file, fetchImpl };
+  await fs.copyFile(shared.file, file);
+  if (!cache) return { root, file };
+  const cacheRoot = path.join(root, "cache");
+  await fs.cp(shared.cacheRoot, cacheRoot, { recursive: true, mode: constants.COPYFILE_FICLONE });
+  return { root, cacheRoot, file };
 }
 function rewrite(bytes, change) {
   const unpacked = zlib.gunzipSync(bytes);
@@ -47,7 +61,7 @@ function changeMetadata(bytes, change) {
 }
 
 test("snapshot round trip includes only declared CM3 files and refreshes project files", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   const decoded = snapshot.decodeSnapshot(await fs.readFile(f.file));
   assert.ok(decoded.files.has(".zoidium-source/clipmaker.html"));
   assert.ok(!decoded.files.has("zoidium/runtime-loader.js"));
@@ -70,7 +84,7 @@ test("snapshot rejects tampered hashes, sizes, traversal, absolute and protected
 });
 
 test("invalid restore leaves the existing target intact", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   const broken = changeMetadata(await fs.readFile(f.file), (metadata) => { metadata.index.sha256 = "0".repeat(64); });
   // Remove raw pages so invalid metadata cannot be repaired offline.
   const withoutRaw = rewrite(broken, (h, payload) => {
@@ -108,12 +122,12 @@ test("ensureResourceCache uses env snapshot and explicit refresh uses page fetch
   const cacheRoot = path.join(f.root, "env-cache");
   await runtime.ensureResourceCache({ ...options, cacheRoot, fetchImpl: () => { throw new Error("No page fetch allowed"); } });
   let calls = 0;
-  await runtime.ensureResourceCache({ ...options, cacheRoot, force: true, fetchImpl: (url) => { calls++; return f.fetchImpl(url); } });
+  await runtime.ensureResourceCache({ ...options, cacheRoot, force: true, fetchImpl: (url) => { calls++; return fetchImpl(url); } });
   assert.ok(calls >= 2);
 });
 
 test("saved page import uses local bytes, reports identical pages and rejects challenges", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   const pageHtml = path.join(f.root, "clip.html");
   const videoEditorHtml = path.join(f.root, "video.html");
   await fs.writeFile(pageHtml, page("clipmaker"));
@@ -122,7 +136,7 @@ test("saved page import uses local bytes, reports identical pages and rejects ch
   const log = console.log;
   console.log = (message) => messages.push(message);
   try {
-    await runtime.ensureResourceCache({ ...options, cacheRoot: f.cacheRoot, force: true, pageHtml, videoEditorHtml, fetchImpl: (url) => { assert.ok(!url.endsWith(".html")); return f.fetchImpl(url); } });
+    await runtime.ensureResourceCache({ ...options, cacheRoot: f.cacheRoot, force: true, pageHtml, videoEditorHtml, fetchImpl: (url) => { assert.ok(!url.endsWith(".html")); return fetchImpl(url); } });
   } finally { console.log = log; }
   assert.ok(messages.some((message) => /identical to the cached version/.test(message)));
   await fs.writeFile(pageHtml, "<title>Just a moment...</title>");
@@ -174,7 +188,7 @@ test("R2 snapshot URLs require a key inside the bucket and cannot traverse out",
 });
 
 test("schema 6 caches without raw pages remain valid and exportable", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   await fs.rm(path.join(f.cacheRoot, ".zoidium-source"), { recursive: true });
   assert.equal((await runtime.inspectResourceCache({ ...options, cacheRoot: f.cacheRoot })).valid, true);
   await snapshot.exportSnapshot({ ...options, cacheRoot: f.cacheRoot, output: f.file });
@@ -184,7 +198,7 @@ test("schema 6 caches without raw pages remain valid and exportable", async (t) 
 });
 
 test("a changed index patch rebuilds even with a valid schema and matching hashes", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   const oldIndex = Buffer.from(`${runtime.patchIndexHtml(page("clipmaker"))}\n<!-- older patch -->`);
   const metadataPath = path.join(f.cacheRoot, runtime.cacheMetadataName);
   const metadata = JSON.parse(await fs.readFile(metadataPath));
@@ -223,7 +237,7 @@ test("offline rebuild refuses newly discovered URLs absent from the snapshot", a
 });
 
 test("raw page hash failures and source mismatch are rejected", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { cache: true });
   const raw = path.join(f.cacheRoot, ".zoidium-source/clipmaker.html");
   await fs.appendFile(raw, "tampered");
   assert.match((await runtime.inspectResourceCache({ ...options, cacheRoot: f.cacheRoot })).reason, /raw clipmaker page/);

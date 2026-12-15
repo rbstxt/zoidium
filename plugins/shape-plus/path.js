@@ -7,7 +7,17 @@ function split(c, t = .5) {
   const e = mix(a, b, t), f = mix(b, d, t), p = mix(e, f, t);
   return [[c[0].slice(), a, e, p], [p.slice(), f, d, c[3].slice()]];
 }
-function evaluate(c, t) { return split(c, t)[0][3]; }
+// The point where split(c, t) cuts, with the same arithmetic and no arrays in between.
+function evaluate(c, t) {
+  const point = [0, 0];
+  for (let k = 0; k < 2; k++) {
+    const p = c[1][k], q = c[2][k];
+    const a = c[0][k] + (p - c[0][k]) * t, b = p + (q - p) * t, d = q + (c[3][k] - q) * t;
+    const e = a + (b - a) * t, f = b + (d - b) * t;
+    point[k] = e + (f - e) * t;
+  }
+  return point;
+}
 function derivative(c, t) {
   const u = 1 - t;
   return [0, 1].map(k => 3 * (u * u * (c[1][k] - c[0][k]) + 2 * u * t * (c[2][k] - c[1][k]) + t * t * (c[3][k] - c[2][k])));

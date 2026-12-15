@@ -9,6 +9,26 @@ const test = require("node:test"),
 const g = require("../plugins/shape-plus/editor-geometry.js");
 const { distance, evaluate, verticesToCubics } = require("../plugins/shape-plus/path.js");
 
+// The nearest point of every span does not depend on the scale or the handle
+// options, so the checks of one path solve it once per query point.
+function nearestOnce(points, closed) {
+  const cubics = verticesToCubics(points, closed), solved = new Map();
+  return (point) => {
+    const key = `${point[0]},${point[1]}`;
+    if (!solved.has(key)) solved.set(key, cubics.map((c) => g.nearest(c, point)));
+    return solved.get(key);
+  };
+}
+
+// A result is null or one flat record. The message is built for a difference only.
+function assertSameHit(actual, expected, message) {
+  const same = actual && expected
+    ? Object.keys(actual).length === Object.keys(expected).length &&
+      Object.keys(expected).every((key) => Object.is(actual[key], expected[key]))
+    : actual === expected;
+  if (!same) assert.fail(`${message()}: old=${JSON.stringify(expected)} new=${JSON.stringify(actual)}`);
+}
+
 function oldHit(
   points,
   closed,
@@ -16,6 +36,7 @@ function oldHit(
   scale,
   handles = true,
   endpointHandles = false,
+  nearestOf = nearestOnce(points, closed),
 ) {
   const radius = 8 / scale;
   if (handles)
@@ -38,8 +59,7 @@ function oldHit(
     if (distance(point, points[i].point) <= radius)
       return { kind: "anchor", index: i };
   let best = null;
-  verticesToCubics(points, closed).forEach((c, index) => {
-    const found = g.nearest(c, point);
+  nearestOf(point).forEach((found, index) => {
     if (found.distance <= radius && (!best || found.distance < best.distance))
       best = { kind: "segment", index, ...found };
   });
@@ -128,13 +148,12 @@ function checkPath(points, closed, label) {
       const on = evaluate(c, i / 4);
       exact.push([on[0] + 8 + 1e-6, on[1]]);
     }
+  const nearestOf = nearestOnce(points, closed);
   const check = (q, scale, endpointHandles) => {
-    const a = oldHit(points, closed, q, scale, true, endpointHandles);
+    const a = oldHit(points, closed, q, scale, true, endpointHandles, nearestOf);
     const b = g.hit(points, closed, q, scale, true, endpointHandles);
-    assert.deepEqual(
-      b,
-      a,
-      `${label} closed=${closed} scale=${scale} endpointHandles=${endpointHandles} point=${q}: old=${JSON.stringify(a)} new=${JSON.stringify(b)}`,
+    assertSameHit(b, a, () =>
+      `${label} closed=${closed} scale=${scale} endpointHandles=${endpointHandles} point=${q}`,
     );
   };
   // The grid runs at one scale; curve and boundary points run the full
@@ -147,9 +166,9 @@ function checkPath(points, closed, label) {
   for (const q of exact) check(q, 1, true);
   // Handle checks disabled, as in hover without handle targets.
   for (const q of grid) {
-    const a = oldHit(points, closed, q, 1, false);
+    const a = oldHit(points, closed, q, 1, false, false, nearestOf);
     const b = g.hit(points, closed, q, 1, false);
-    assert.deepEqual(b, a, `${label} handles=false point=${q}`);
+    assertSameHit(b, a, () => `${label} handles=false point=${q}`);
   }
 }
 
@@ -176,10 +195,10 @@ test("hit bounds rejection matches on seeded random paths", () => {
     for (const scale of [0.5, 1, 3]) {
       for (let q = 0; q < 300; q++) {
         const p = [(rand() - 0.5) * 460, (rand() - 0.5) * 460];
-        assert.deepEqual(
+        assertSameHit(
           g.hit(points, closed, p, scale),
           oldHit(points, closed, p, scale),
-          `seeded path ${path} closed=${closed} scale=${scale} point=${p}`,
+          () => `seeded path ${path} closed=${closed} scale=${scale} point=${p}`,
         );
       }
       // Boundary points at exactly the hit radius from sampled curve points.
@@ -191,10 +210,10 @@ test("hit bounds rejection matches on seeded random paths", () => {
             [on[0] + r, on[1]],
             [on[0], on[1] - r],
           ])
-            assert.deepEqual(
+            assertSameHit(
               g.hit(points, closed, q, scale),
               oldHit(points, closed, q, scale),
-              `seeded boundary path ${path} scale=${scale} point=${q}`,
+              () => `seeded boundary path ${path} scale=${scale} point=${q}`,
             );
         }
     }

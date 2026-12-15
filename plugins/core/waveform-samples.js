@@ -2,6 +2,9 @@
   "use strict";
   const prototype = global.PZ?.ui?.waveform?.prototype;
   if (!prototype || prototype.__zoidiumWaveformSamples) return;
+  // Keep the sample loop free of global lookups: a five-minute track has
+  // 13 million samples per channel.
+  const { min: smaller, max: larger } = Math;
 
   function clearRemuxDelay(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -70,7 +73,7 @@
       for (let sample = start; sample < end; sample++) {
         let value = 0;
         for (const channel of channels) value += channel[sample] * weight;
-        min = Math.min(min, value); max = Math.max(max, value);
+        min = smaller(min, value); max = larger(max, value);
       }
       low[point] = Math.min(low[point], 127 * min);
       high[point] = Math.max(high[point], 127 * max);
