@@ -54,3 +54,52 @@ test("recomputing from the rounded layout it produced gives the same widths", ()
     assert.deepEqual(again, first);
   }
 });
+
+test("toolbar centering ignores a toolbar whose play button is gone", async () => {
+  const PlayerPlus = require("../plugins/player-plus/player-plus.js");
+  const { makeDocument, FakeElement } = require("./fake-dom.js");
+  const document = makeDocument();
+  const toolbar = new FakeElement("div");
+  toolbar.clientWidth = 1000;
+  const matchPlay = node => node && node.title === "play (space)";
+  const before = new FakeElement("span");
+  const after = new FakeElement("span");
+  const play = new FakeElement("button");
+  play.title = "play (space)";
+  const compare = el => node => {
+    if (!node) throw new TypeError("compareDocumentPosition needs a node");
+    return 4;
+  };
+  before.compareDocumentPosition = compare(before);
+  after.compareDocumentPosition = compare(after);
+  play.compareDocumentPosition = compare(play);
+  toolbar.appendChild(before);
+  toolbar.appendChild(play);
+  toolbar.appendChild(after);
+  toolbar.querySelector = selector => selector === 'button[title="play (space)"]' ? (matchPlay(play) && play.parentElement === toolbar ? play : null) : null;
+  document.getElementById = () => null;
+  document.querySelectorAll = selector => selector === "canvas" ? [] : selector === ".toolbarpanel" ? [toolbar] : [];
+  const frames = [];
+  class MutationObserver { observe() {} disconnect() {} }
+  const window = {
+    Node: { DOCUMENT_POSITION_FOLLOWING: 4 },
+    MutationObserver,
+    requestAnimationFrame(fn) { frames.push(fn); return frames.length; },
+    cancelAnimationFrame() {},
+    localStorage: null,
+  };
+  let renders = 0;
+  class Viewport { _render() { renders += 1; } resize() {} }
+  await PlayerPlus.activate({
+    editor: { playback: { speed: 0, frameRate: 30, onSpeedChanged: { watch() {}, unwatch() {} } } },
+    window, document,
+    PZ: { ui: { viewport: Viewport, generateIcon: () => new FakeElement("svg"), switchIcon() {} } },
+  });
+  try {
+    assert.ok(frames.length >= 1);
+    play.remove();
+    assert.doesNotThrow(() => frames[0]());
+  } finally {
+    PlayerPlus.deactivate();
+  }
+});

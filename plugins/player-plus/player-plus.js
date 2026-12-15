@@ -728,10 +728,11 @@ const PlayerPlus = (() => {
     if (state.overflow?.layout()) { scheduleCentering(); return; }
     const children = Array.from(toolbar.children);
     const play = children.find(el => el.tagName === "BUTTON" && el.title === "play (space)");
+    if (!play) return;
     const spans = children.filter(el => el.tagName === "SPAN");
     const before = spans.filter(el => el.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-    const after = spans.find(el => play && play.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-    if (!play || !before || !after) return;
+    const after = spans.find(el => play.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (!before || !after) return;
     let right = 0;
     for (const el of children) if (el.offsetParent) right = Math.max(right, el.offsetLeft + el.offsetWidth);
     const widths = playSpaces({ width: toolbar.clientWidth, right, before: before.offsetWidth, after: after.offsetWidth,
