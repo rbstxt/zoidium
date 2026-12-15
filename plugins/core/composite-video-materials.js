@@ -113,16 +113,24 @@
     if (known?.clip === clip && known.lead === lead) return known.view;
     const source = clip.properties.time;
     const line = () => (source.animated === false && !source.expression && source.keyframes?.length === 2 ? source.keyframes : null);
-    const read = frame => {
+    // The media frames between the end of the wait and the start of this item.
+    // Earlier frames show the first frame of the media, as without a cut.
+    const head = () => (material.properties.zoidiumClockOffset || 0) - lead;
+    const read = at => {
+      const frame = Math.max(at, -head()) - lead;
       const keys = frame < 0 || frame > clip.length ? line() : null;
       if (!keys || !(keys[1].frame > keys[0].frame)) return source.get(frame);
       return keys[0].value + (frame - keys[0].frame) * (keys[1].value - keys[0].value) / (keys[1].frame - keys[0].frame);
     };
     const time = Object.create(source, {
-      get: { value: frame => read(frame - lead) },
-      keyframes: { get: () => (line() ? [0, clip.length].map(frame => ({ frame, value: read(frame - lead) })) : source.keyframes) },
+      get: { value: read },
+      keyframes: { get: () => (line() ? [0, clip.length].map(frame => ({ frame, value: read(frame) })) : source.keyframes) },
     });
-    const view = Object.create(clip, { properties: { value: Object.create(clip.properties, { time: { value: time } }) } });
+    // Time effects read frames outside the cut (temporal-layers.js).
+    const { properties: list } = clip;
+    const properties = Object.create(list, { time: { value: time }, zoidiumClockOffset: { get: head },
+      zoidiumClockEnd: { get: () => list.zoidiumClockEnd && list.zoidiumClockEnd - (list.zoidiumClockOffset || 0) + head() } });
+    const view = Object.create(clip, { properties: { value: properties }, zoidiumViewOf: { value: clip } });
     shifted.set(material, { clip, lead, view });
     return view;
   }

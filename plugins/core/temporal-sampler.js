@@ -411,9 +411,9 @@
     const inputs = [];
     for (const schedule of sequence.videoSchedules || []) {
       const found = findScheduleItemAtFrame(schedule, stage?.selectionFrame ?? projectFrame)?.item;
-      const item = activeClips.has(found?.clip) ? found : schedule.items?.find?.(candidate =>
-        candidate?.clip === stage?.clip && layers.readsPastCut(candidate, projectFrame)) || found;
-      if (item?.clip && activeClips.has(item.clip) && item.media) inputs.push({ schedule, item });
+      const item = activeClips.has(layers.getItemClip(found)) ? found : schedule.items?.find?.(candidate =>
+        layers.getItemClip(candidate) === stage?.clip && layers.readsPastCut(candidate, projectFrame)) || found;
+      if (item?.clip && activeClips.has(layers.getItemClip(item)) && item.media) inputs.push({ schedule, item });
       else if (stage) {
         const nested = layers.findNestedMediaInput(sequence, schedule, stage, projectFrame, allTracks, activeClips, scoped);
         if (nested) inputs.push(nested);

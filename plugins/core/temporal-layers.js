@@ -69,6 +69,12 @@
     return first.value + (local - first.frame) * (last.value - first.value) / (last.frame - first.frame);
   }
 
+  // The clip of the timeline that a schedule item belongs to. A cut Video
+  // material reads its clip through a view (composite-video-materials.js).
+  function getItemClip(item) {
+    return item?.clip?.zoidiumViewOf || item?.clip;
+  }
+
   // True when the item belongs to a cut clip and the project frame lies outside
   // its window. A schedule lookup at that frame would find a neighbour clip.
   function readsPastCut(item, projectFrame) {
@@ -857,6 +863,7 @@
     getClipRange,
     getClipMediaTime,
     getItemMediaTime,
+    getItemClip,
     readsPastCut,
     getSequenceForLayer: getSequenceForLayer,
     getClipForLayer: getClipForLayer,

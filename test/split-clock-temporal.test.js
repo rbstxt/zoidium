@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { host } = require("./helpers/temporal-sampler-host.cjs");
 const speedMath = require("../plugins/native-fx/time-remap/math.js");
+const { installStartOffset } = require("../plugins/core/composite-video-materials.js");
 
 const START = 10, CUT = 30, LENGTH = 100;
 const near = (actual, expected, message) =>
@@ -119,4 +120,46 @@ test("a start moved to the left continues a speed ramp backwards", () => {
   const at = speed => speedMath.speedMap(speed, { offset: -10, cache: { signature: null, prefix: [0] } });
   near(at(row(() => 50, null)).map(4), 7, "constant");
   near(at(row(f => f <= 10 ? 50 : 100, [{ frame: 10, value: 50 }, { frame: 20, value: 100 }])).map(4), 7, "curve");
+});
+
+// A Video material on an object in the clip. CM3 schedules it by its Start offset.
+function materialProject(half, startOffset, mediaStart = 0) {
+  const h = project(half), from = half === "right" ? CUT : 0, schedule = h.sequence.videoSchedules[0];
+  h.clip.properties.time = clipTime(from + mediaStart, h.clip.length);
+  const PZ = { clip: h.PZ.clip, schedule: { scheduleItem(_sequence, _schedules, item) { schedule.items.push(item); } } };
+  installStartOffset(PZ);
+  schedule.items = [];
+  for (const clip of h.sequence.videoTracks[0].clips || [h.clip]) {
+    const list = { startOffset: { value: startOffset }, zoidiumClockOffset: clip.properties.zoidiumClockOffset };
+    const obj = { properties: list, threeObj: {}, tryGetParentOfType: () => clip };
+    if (clip.length > startOffset || list.zoidiumClockOffset) PZ.schedule.scheduleItem(h.sequence, [], {
+      start: clip.start + startOffset, length: clip.length - startOffset, media: clip.media, clip, obj });
+  }
+  // CM3 loads the video 60 frames early and shows its first frame until then.
+  schedule.padding = 60;
+  h.PZ.schedule.prototype.update = function update(frame) {
+    this.currentItem = this.items.find(i => frame >= i.start - 60 && frame < i.start + i.length) || null;
+  };
+  return h;
+}
+
+test("a cut keeps the Video material frames that Echo and similar effects read", async () => {
+  // The last tap of the second request falls into the wait of the Start offset.
+  for (const request of [{ count: 3, offsetFrames: -7, startOpacity: 1, decay: 1 }, { frames: [-40, -4, 5, 25] }]) {
+    for (const startOffset of [0, 12, 45]) {
+      for (const [half, frame] of [["right", 42], ["right", 70], ["left", 35]]) {
+        if (frame < START + startOffset) continue;
+        const results = [];
+        for (const part of ["whole", half]) {
+          const h = materialProject(part, startOffset, 20);
+          h.effect._zoidiumFrameSampler.getRequest = () => ({ enabled: true, ...request });
+          h.decoded.length = 0;
+          await h.state.prepareFrameSamples(h.effect, frame - h.clip.start, {});
+          results.push(h.decoded.map(f => Math.round(f * 1e6) / 1e6));
+        }
+        assert.ok(results[0].length);
+        assert.deepEqual(results[1], results[0], `${half} half at ${frame}, start offset ${startOffset}`);
+      }
+    }
+  }
 });

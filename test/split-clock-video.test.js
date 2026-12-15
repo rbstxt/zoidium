@@ -5,6 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const { host, editorFor } = require("./helpers/editor-identity-host.cjs");
+const { getItemClip, getItemMediaTime } = require("../plugins/core/temporal-layers.js");
 const root = path.resolve(__dirname, "..");
 const cache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(root, ".zoidium-resources");
 const START = 10, LENGTH = 60, KEY = "a".repeat(32);
@@ -108,4 +109,19 @@ test("a cut Video material can clock the playback like the whole clip", async ()
   assert.ok(Math.abs(first.value - 18 / 30) < 1e-9 && Math.abs(last.value - 48 / 30) < 1e-9);
   PZ.schedule.analyzeSequence(project.sequence);
   assert.equal(find().clip, item.clip, "a new analysis keeps the clip object, so the video element stays");
+});
+
+test("each part of a cut Video material reads the media on both sides of the cut", async () => {
+  for (const time of [undefined, ramp, { animated: false, keyframes: [{ frame: 0, value: 1, tween: 1 }, { frame: LENGTH, value: 3, tween: 1 }] }]) {
+    const { project, splitAt, settle } = await setup(12, time);
+    const items = () => project.sequence.videoSchedules.flatMap(schedule => schedule.items).filter(item => item.obj);
+    const read = item => Array.from({ length: LENGTH }, (_, i) => Math.round(getItemMediaTime(item, START + i) * 1e6) / 1e6 || 0);
+    const [whole] = items(), expected = read(whole);
+    for (const frame of [40, 60]) { splitAt(frame); await settle(); }
+    const parts = items();
+    assert.equal(parts.length, 3);
+    assert.deepEqual(Array.from(parts, item => project.sequence.videoTracks[0].clips.indexOf(getItemClip(item))).sort(), [0, 1, 2]);
+    // The frames before the Start offset show the first frame of the media.
+    for (const item of parts) assert.deepEqual(read(item), expected, "part at " + item.start);
+  }
 });
