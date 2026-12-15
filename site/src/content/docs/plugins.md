@@ -62,6 +62,10 @@ Find any plugin from the **Plugins** panel and jump straight to its guide and co
 **Zoidium Core** always runs and does not appear in the **Plugins** panel.
 It provides editor layouts, themes, pop-out windows, preview cache, restore points, [typed timeline seeking](/docs/workflow/timeline/), [per-effect bypass](/docs/effects/bypass/), linked-clip cleanup, multi-clip trimming, frame-rate timing preservation, single frame capture, and custom export resolutions.
 
+## Your own plugins
+
+The **Developer Mode** section at the end of the **Plugins** panel loads plugin files from your device. It is off by default, and its plugins run without a sandbox. See [Developer Mode and local plugins](/docs/development/developer-mode/).
+
 ## Reading control tables
 
 Defaults in this documentation describe newly created objects, effects, or controls.

@@ -17,6 +17,19 @@ staging tools copy as a directory. The implementation is split by responsibility
 - `plugin-manager-projects.js` hooks project loading, saving, and field preservation.
 - `plugin-manager-panel.js` builds the Plugins page and handles plugin/group toggles.
 
+Developer Mode adds four files after these overlays. `plugins/plugin-manager.js`
+mounts them after every first-party plugin has started:
+
+- `local-plugin-package.js` reads and checks a picked file, and adapts a script to the module contract.
+- `local-plugin-store.js` keeps one IndexedDB record for each file.
+- `local-plugins.js` owns the Developer Mode switch, safe mode, and the life cycle of local plugins.
+- `local-plugin-panel.js` builds the **Developer Mode** section of the Plugins page.
+
+A local plugin has an ordinary entry in `pluginStates` with a `local` field.
+That field supplies the package and stores the enabled choice, so activation,
+rollback, usage locks, and project hooks use the same code as first-party
+plugins. A stopped plugin has no entry, so a project cannot ask to enable it.
+
 The overlays share `window.ZoidiumPluginManagerInternals`. This is an internal
 implementation table, not a plugin API. Immutable bindings are captured from
 that table. Mutable startup flags and the picker observer are read from the table

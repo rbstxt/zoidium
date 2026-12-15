@@ -419,8 +419,11 @@ Unknown object/effect/material types use their separate missing-type adapters.
 
 ## Security and future community plugins
 
-Only first-party bundles listed in the shipped registry with matching SHA-256
-integrity digests can activate through the plugin manager today. The builder
+Outside Developer Mode, only first-party bundles listed in the shipped registry
+with matching SHA-256 integrity digests can activate through the plugin manager.
+Developer Mode is an opt-in exception for files that the user loads from their
+own device. Those files have no digest and no sandbox. See
+[Developer Mode and local plugins](developer-mode.md). The builder
 hashes the exact UTF-8 bundle.json bytes, including its trailing newline, and
 records `sha256-<base64>` in the registry. Check mode rejects stale digests.
 The manager fetches text, verifies it with Web Crypto, then parses the bundle.

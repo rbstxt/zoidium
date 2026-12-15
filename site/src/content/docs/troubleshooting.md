@@ -62,6 +62,19 @@ Install or repair the missing package for a complete export.
 2. For missing or failed files, follow the repair steps in [Assets and project files](/docs/workflow/assets/). Reconnect the files before exporting or saving a new archive.
 3. Save the repaired project as a new `.pz` archive and keep the earlier archive until you verify the copy.
 
+## The editor does not start correctly after you load a local plugin
+
+**Cause:** A plugin that you loaded in **Developer Mode** runs with full access and can break the editor.
+
+**Fix:**
+
+1. Add `?zoidium-safe-mode=1` to the editor address and open it. No local plugin runs.
+2. Open **Plugins**, and find the plugin in **Developer Mode**.
+3. Disable or remove the plugin.
+4. Open the editor without `?zoidium-safe-mode=1`.
+
+For the desktop app, see [Developer Mode and local plugins](/docs/development/developer-mode/).
+
 ## The editor is slow or runs out of GPU memory
 
 **Cause:** The viewport redraws a heavy scene at full resolution on every change.

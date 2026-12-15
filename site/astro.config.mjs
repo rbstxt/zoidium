@@ -117,6 +117,7 @@ export default defineConfig({
         { label: 'Getting started', translations: { ja: 'はじめかた' }, slug: 'getting-started' },
         { label: 'Plugin index', translations: { ja: 'プラグイン一覧' }, slug: 'plugins' },
         { label: 'Plugin manager', translations: { ja: 'プラグインマネージャー' }, slug: 'development/plugin-manager' },
+        { label: 'Developer Mode', translations: { ja: 'Developer Mode' }, slug: 'development/developer-mode' },
         { label: 'Saving and restore points', translations: { ja: '保存と復元ポイント' }, slug: 'development/project-saving' },
         { label: 'Desktop app', translations: { ja: 'デスクトップアプリ' }, slug: 'development/desktop-app' },
         { label: 'Troubleshooting', translations: { ja: 'トラブルシューティング' }, slug: 'troubleshooting' },
@@ -184,6 +185,7 @@ export default defineConfig({
         { label: 'Shader reference', translations: { ja: 'シェーダーリファレンス' }, slug: 'reference/shader' },
       ] },
       { label: 'Plugin development', translations: { ja: 'プラグイン開発' }, collapsed: true, items: [
+        { label: 'Write a local plugin', translations: { ja: 'ローカルプラグインを書く' }, slug: 'development/local-plugins' },
         { label: 'Plugin API', translations: { ja: 'プラグイン API' }, slug: 'development/plugin-api' },
         { label: 'Plugin UI', translations: { ja: 'プラグイン UI' }, slug: 'development/plugin-ui' },
         { label: 'Saved rendering compatibility', translations: { ja: '保存プロジェクトの描画互換性' }, slug: 'development/project-compatibility' },

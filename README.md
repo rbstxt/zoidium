@@ -45,7 +45,7 @@ startup also stage the static docs for offline reading. `pnpm run web` stages
 the docs before serving the editor, so in-app links work locally too. Electron excludes
 `site/` sources and dependencies.
 
-The site loads the eight developer guides directly from `docs/` at build time.
+The site loads the developer guides directly from `docs/` at build time.
 It generates the shader reference from `plugins/shader-plus/reference.js`.
 Keep those sources canonical. `docs/research` and `docs/investigations` remain
 outside the site. New feature guides live in `site/src/content/docs/`.

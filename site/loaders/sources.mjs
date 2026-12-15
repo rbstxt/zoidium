@@ -6,6 +6,7 @@ export const developerDocs = [
   'plugin-api', 'plugin-ui', 'expressions', 'shader-properties',
   'project-compatibility', 'project-saving', 'project-saving-internals',
   'desktop-app', 'plugin-manager', 'plugin-manager-internals',
+  'developer-mode', 'local-plugins',
 ];
 export const pluginRoutes = {
   'shape-plus': '2d-and-text/shape-plus/',
