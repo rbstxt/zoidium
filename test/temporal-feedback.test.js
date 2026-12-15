@@ -83,6 +83,11 @@ test("checkpoints bound the work of a seek and the number of kept outputs", asyn
   assert.equal(await h.render(60), expected(60));
   assert.ok(h.model.steps < 35, h.model.steps + " steps");
 });
+test("checkpoints spread over a long clip", async () => {
+  const h = setup();
+  await h.render(200); h.model.steps = 0;
+  assert.equal(await h.render(100), expected(100)); assert.ok(h.model.steps < 40, h.model.steps + " steps");
+});
 test("an edit of the effect or of its input draws the history again in the same targets", async () => {
   const h = setup();
   await h.render(10); const targets = new Set(h.targets);
@@ -169,6 +174,29 @@ test("export reports the frame of a failed history and stops on cancel", async (
   h.edit();
   policy.check = () => { if (h.model.steps >= 8) throw new Error("cancelled"); };
   await assert.rejects(h.effect.prepare(9, { sequence: h.sequence, frameSamplerRoot: h.root, exportPolicy: policy }), /cancelled/);
+});
+test("an output that a prepared export sample reads is never overwritten", async () => {
+  const h = setup();
+  await h.render(1);
+  const runtime = h.state.frameSamplerRuntimes.get(h.root), pins = runtime.exportPins = new Set();
+  await h.render(2);
+  const pinned = h.history().outputs.get(1).target, { value } = pinned;
+  assert.ok(pins.has(pinned));
+  // Keep only this pin, and then need far more outputs than the history holds.
+  pins.clear(); pins.add(pinned); runtime.exportPins = { has: target => pins.has(target), add() {} };
+  await h.render(90);
+  assert.equal(pinned.value, value); assert.equal(h.history().outputs.get(1)?.target, pinned);
+});
+test("a transparent export never keeps the output that it drew", async () => {
+  const h = setup(), kept = [];
+  for (const transparentBackground of [false, true]) {
+    const exportPolicy = { check() {}, transparentBackground };
+    h.edit(); await h.effect.prepare(4, { sequence: h.sequence, frameSamplerRoot: h.root, exportPolicy });
+    h.root.__zoidiumExportPolicy = exportPolicy;
+    h.root.renderSequence(START + 4);
+    kept.push(h.history().outputs.has(4));
+  }
+  assert.deepEqual(kept, [true, false]);
 });
 test("a paused viewport stops a history for a frame that it left", async () => {
   const h = setup(); let time = 0;
