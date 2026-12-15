@@ -121,8 +121,15 @@ module.exports = {
       let data;
       try {
         data = new THREE.TTFLoader().parse(bytes);
-      } catch (_error) {
-        data = JSON.parse(new host.TextDecoder().decode(bytes));
+      } catch (fontError) {
+        try {
+          data = JSON.parse(new host.TextDecoder().decode(bytes));
+        } catch (_jsonError) {
+          // A WOFF2 or damaged font fails both parsers. The JSON error ("Unexpected
+          // token") says nothing about the font, so report the font parser's.
+          throw new Error("The file could not be read as a TTF/OTF font or a typeface JSON file" +
+            (fontError?.message ? " (" + fontError.message + ")" : "") + ".");
+        }
       }
       if (!data || typeof data.familyName !== "string" || !data.glyphs ||
           typeof data.glyphs !== "object" || Array.isArray(data.glyphs) ||

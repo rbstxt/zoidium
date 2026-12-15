@@ -112,6 +112,16 @@ for (const [name, file, stage] of [
   assert.equal(f.notifications.length, 1);
 });
 
+test("a file neither parser reads reports the font error, not a JSON token error", async () => {
+  // WOFF2 is offered by the font pickers but not read by the font parser.
+  const f = fixture(), font = new f.Font(f.asset({ bytes: "wOF2\u0000\u0001binary" }));
+  assert.equal(await font.get3DFont(), null);
+  const error = font.data.zoidiumFont3dError;
+  assert.equal(error.stage, "font parse");
+  assert.equal(error.message, "The file could not be read as a TTF/OTF font or a typeface JSON file (Invalid TTF).");
+  assert.doesNotMatch(f.notifications[0].message, /JSON input|Unexpected token|not valid JSON/);
+});
+
 test("valid TTF shares one parse and its native family name", async () => {
   const f = fixture(), asset = f.asset(), first = new f.Font(asset), second = new f.Font(asset);
   const a = first.get3DFont(), b = second.get3DFont();
