@@ -3,6 +3,11 @@
   const parts = global.ZoidiumAssetRegistryParts;
   parts.rebuildConsumers = async function (PZ, project, asset, kind) {
     const jobs = [];
+    // A browser recording can have no duration in its header. Its element then
+    // reports Infinity, so keep the length that the import measured.
+    function updateLength(element) {
+      if (Number.isFinite(element.duration)) asset.length = element.duration;
+    }
     project.sequence?.traverse?.(node => {
       if (node.font?.asset === asset) { node.fontNeedsUpdate = true; node.geometryNeedsUpdate = true; node.shapesNeedUpdate = true; }
       if (node.customGeometry?.asset === asset) node.generatePresetGeometry?.();
@@ -37,7 +42,7 @@
             if (error) reject(error); else resolve();
           };
           const ready = () => {
-            asset.length = element.duration;
+            updateLength(element);
             element.currentTime = time;
             if (schedule.texture) schedule.texture.needsUpdate = true;
             finish();
@@ -57,7 +62,7 @@
             error ? reject(error) : resolve();
           };
           const timer = global.setTimeout(() => finish(new Error("The media decoder timed out.")), 30000);
-          element.onloadedmetadata = () => { asset.length = element.duration; finish(); };
+          element.onloadedmetadata = () => { updateLength(element); finish(); };
           element.onerror = () => finish(new Error("This browser cannot decode the " + kind + "."));
           element.preload = "metadata"; element.src = asset.url;
         }));

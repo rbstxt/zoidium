@@ -169,6 +169,20 @@ for (const kind of ["video", "audio"]) test(kind + " Reload rebinds the native s
   assert.equal(statuses.get(asset), "ready"); assert.equal(f.api.snapshot().items[0].status, "ready");
 });
 
+for (const used of [true, false]) test("Reload keeps the known length of a recording with no header duration, " + (used ? "used" : "unused"), async () => {
+  // Chrome reports Infinity for such a file until it has read to the end.
+  const listeners = new Map();
+  const el = { currentTime: 0, duration: Infinity, addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: key => listeners.delete(key),
+    removeAttribute() {}, load() { queueMicrotask(() => listeners.get("loadeddata")?.()); }, set src(value) { queueMicrotask(() => this.onloadedmetadata?.()); } };
+  const f = decodedFixture({ document: { createElement: () => el } });
+  const asset = f.asset("rec", { filename: "recording.webm", length: 2.5, file: new Blob(["bytes"], { type: "video/webm" }) });
+  f.project.sequence.videoSchedules = used ? [{ el, texture: {}, items: [{ media: asset }], currentItem: { media: asset } }] : [];
+  const result = await f.api.reload("rec");
+  assert.equal(result.ok, true, result.error);
+  assert.equal(asset.length, 2.5);
+  assert.equal(f.api.snapshot().items[0].info.duration, 2.5);
+});
+
 test("reference adapter Reload reports statuses to subscribers and concurrent native Reload shares one operation", async () => {
   const f = decodedFixture(); f.asset("image");
   let calls = 0, finish;
