@@ -411,3 +411,33 @@ test("Escape from the setup popup cancels main-viewport placement and releases b
   assert.equal(h.edits.length, edits); assert.equal(win.subtitle, "");
   cleanup(); windows.deactivate(); delete globalThis.window;
 });
+
+test("a damaged color channel shows as a valid swatch color instead of #NaN", () => {
+  const defs = effectDefinitions("ascii.js");
+  const effect = makeEffect(defs, "ascii");
+  effect.properties.backgroundColor.set([Number.NaN, 0.5, "x"], 0);
+  const h = makeHarness(defs, effect);
+  const windows = loadWindows();
+  windows.activate(h.context);
+  openFromEditor(h, "ASCII Setup", effect);
+  const { cleanup } = mountWindow(h, 0);
+  const swatch = h.made.find((r) => r.kind === "color" && r.opts.label === "Background color");
+  assert.equal(swatch.opts.value, "#008000");
+  assert.equal(swatch.sets.at(-1), "#008000");
+  cleanup();
+  windows.deactivate();
+});
+
+test("layerPercentAt refuses a non-finite camera or layer transform", () => {
+  const { windows, stubs, effect, cleanup } = placementSetup();
+  const at = windows.layerPercentAt;
+  const elements = effect.parent.composite.quad.matrixWorld.elements.slice();
+  effect.parent.composite.quad.matrixWorld.elements[12] = Number.NaN;
+  assert.equal(at(stubs.viewport, effect.parent, 100 + 1095 / 2, 50 + 616 / 2), null, "NaN layer position");
+  effect.parent.composite.quad.matrixWorld.elements = elements;
+  stubs.viewport.compositor.camera.left = Number.NaN;
+  assert.equal(at(stubs.viewport, effect.parent, 100 + 1095 / 2, 50 + 616 / 2), null, "NaN camera");
+  cleanup();
+  windows.deactivate();
+  delete globalThis.window;
+});

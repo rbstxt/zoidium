@@ -310,7 +310,9 @@ function hexToRgb(hex) {
 function rgbToHex(rgb) {
   if (!Array.isArray(rgb) || rgb.length < 3) return "#ffffff";
   return "#" + rgb.slice(0, 3).map(function (channel) {
-    const n = Math.max(0, Math.min(255, Math.round(Number(channel) * 255)));
+    // A damaged channel (NaN, undefined, text) reads as 0; "#NaN..." is not a
+    // color the swatch can show or write back.
+    const n = Math.max(0, Math.min(255, Math.round(Number(channel) * 255))) || 0;
     return (n < 16 ? "0" : "") + n.toString(16);
   }).join("");
 }
@@ -483,6 +485,8 @@ function layerPercentAt(viewport, layer, clientX, clientY) {
   const dy = wy - m[13];
   const lx = (m[5] * dx - m[4] * dy) / det;
   const ly = (-m[1] * dx + m[0] * dy) / det;
+  // A non-finite camera or layer transform must not write NaN into X/Y.
+  if (!Number.isFinite(lx) || !Number.isFinite(ly)) return null;
   return { x: roundPercent((lx + 0.5) * 100), y: roundPercent((0.5 - ly) * 100) };
 }
 
