@@ -118,9 +118,10 @@ module.exports = {
     context.lifecycle.onDispose(notices.installNotices(session));
     // Notices and other plugins can open the window on an item:
     // ZoidiumAssetsPanel.open({ select: assetKey, filter: "problems" }).
-    host.ZoidiumAssetsPanel = { open: (options) => assetsWindow.open(options) };
+    const panelApi = { open: (options) => assetsWindow.open(options) };
+    host.ZoidiumAssetsPanel = panelApi;
     context.lifecycle.onDispose(() => {
-      if (host.ZoidiumAssetsPanel && host.ZoidiumAssetsPanel.open) delete host.ZoidiumAssetsPanel;
+      if (host.ZoidiumAssetsPanel === panelApi) delete host.ZoidiumAssetsPanel;
     });
   },
 };
