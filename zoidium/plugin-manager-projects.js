@@ -93,7 +93,12 @@
         confirmLabel: "Enable",
         cancelLabel: "Cancel",
       });
-      if (approved) await enablePlugin(state, true);
+      if (!approved) continue;
+      await enablePlugin(state, true);
+      if (!pluginIsEnabled(state)) ZoidiumUI.notify({
+        title: "Plugin unavailable",
+        message: `"${state.plugin.name}" could not be loaded. Its parts of the project are inactive, and saving keeps them. Enable the plugin again to retry.`,
+      });
     }
     project._zoidiumPluginActivationPending = null;
   }
