@@ -48,7 +48,8 @@ function installControlsUI({ context, store, patch }) {
     ];
     if (p.definition.zoidiumControlKind === "Slider") items.push({ label: "Slider settings…", action: () => inline(row,
       ["min", "max", "step"].map(key => ({ label: key, value: p.definition[key], type: "number" })), values => edit(sequence, () => {
-        const [min, max, step] = values.map(Number);
+        // An empty field would read as 0 and silently replace the range.
+        const [min, max, step] = values.map(value => String(value).trim() === "" ? NaN : Number(value));
         if (![min, max, step].every(Number.isFinite) || max < min || step <= 0) throw new Error("Use a finite range and a positive step");
         Object.assign(p.definition, { min, max, step });
       })) });
