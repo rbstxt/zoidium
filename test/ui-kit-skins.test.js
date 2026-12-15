@@ -98,3 +98,49 @@ test("keyframes inside @media resolve against the skin namespace", () => {
   assert.ok(out.includes("@keyframes zui-suite_media-spin{"), out);
   assert.ok(out.includes("animation-name: zui-suite_media-spin;"), out);
 });
+
+test("escaped, unclosed and image-set fetches are dropped too", () => {
+  const { api, css } = loadKit();
+  api.registerSkin("suite:escapes", [
+    ".escaped { background: \\75 rl(https://tracker.example/e.png); }",
+    '.set { background-image: image-set("https://tracker.example/s.png" 1x); }',
+    '.webkit { background-image: -webkit-image-set("https://tracker.example/w.png" 1x); }',
+    '.src { background: src("https://tracker.example/f.png"); }',
+    '.typed { background: image-set(url(data:image/png;base64,AA==) type("image/png") 1x); }',
+    ".open { color: red; background: url(https://tracker.example/u.png",
+  ].join("\n"));
+  const out = css();
+  assert.ok(!out.includes("tracker.example"), "no remote fetch survives: " + out);
+  assert.ok(out.includes('type("image/png")'), "a data: image-set with a type hint survives: " + out);
+});
+
+test("statement at-rules cannot unscope the rule after them", () => {
+  const { api, css } = loadKit();
+  api.registerSkin("suite:statements", [
+    "@layer one, two;",
+    ".first { color: red; }",
+    "@\\69mport url(https://evil.example/x.css);",
+    ".second { color: blue; }",
+  ].join("\n"));
+  const out = css();
+  const scope = '.zoidium-window[data-zui-skin="suite:statements"]';
+  assert.ok(out.includes(scope + " .first{"), out);
+  assert.ok(out.includes(scope + " .second{"), out);
+  assert.ok(!out.includes("evil.example"), out);
+  assert.ok(!/(^|\n)\.(first|second)\{/.test(out), "no rule is left unscoped: " + out);
+});
+
+test("rules inside @layer, @scope and other grouping at-rules are scoped", () => {
+  const { api, css } = loadKit();
+  api.registerSkin("suite:groups", [
+    "@layer base { body { display: none; } }",
+    "@scope (.panel) { .row { color: red; } }",
+    "@starting-style { .card { opacity: 0; } }",
+  ].join("\n"));
+  const out = css();
+  const scope = '.zoidium-window[data-zui-skin="suite:groups"]';
+  assert.ok(out.includes("@layer base{" + scope + "{"), out);
+  assert.ok(out.includes(scope + " .row{"), out);
+  assert.ok(out.includes(scope + " .card{"), out);
+  assert.ok(!/\{\s*(body|\.row|\.card)\s*\{/.test(out), "nothing escapes the window scope: " + out);
+});

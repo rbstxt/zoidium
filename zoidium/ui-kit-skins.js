@@ -88,16 +88,65 @@
     return parts;
   }
 
-  // True when a declaration value fetches anything but an embedded data: URL.
+  // CSS escapes can spell a function name or a URL ("\\75 rl(" is url(), so
+  // checks run on the unescaped text. The declaration itself is kept as
+  // written.
+  function unescapeCss(text) {
+    return text.replace(/\\([0-9a-fA-F]{1,6})[ \t\n\r\f]?|\\([\s\S])/g, function (_match, hex, ch) {
+      if (!hex) return ch === "\n" ? "" : ch;
+      var code = parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : "�";
+    });
+  }
+
+  // Reads the argument of a url-like function opened at `start` (just past
+  // its "("). Returns null when the function is never closed.
+  function urlArgument(text, start) {
+    var index = start;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    var quote = text[index] === '"' || text[index] === "'" ? text[index] : null;
+    if (quote) {
+      var endQuote = text.indexOf(quote, index + 1);
+      if (endQuote < 0) return null;
+      return text.indexOf(")", endQuote) < 0 ? null : text.slice(index + 1, endQuote).trim();
+    }
+    var close = text.indexOf(")", index);
+    return close < 0 ? null : text.slice(index, close).trim();
+  }
+
+  // Image sources given as plain strings directly inside image-set(); a
+  // string nested deeper, as in type("image/png"), is not a source.
+  function imageSetSources(text, start) {
+    var sources = [];
+    var depth = 1;
+    for (var index = start; index < text.length && depth > 0; index += 1) {
+      var ch = text[index];
+      if (ch === '"' || ch === "'") {
+        var end = text.indexOf(ch, index + 1);
+        if (end < 0) end = text.length;
+        if (depth === 1) sources.push(text.slice(index + 1, end).trim());
+        index = end;
+      } else if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+    }
+    return sources;
+  }
+
+  // True when a declaration value could fetch anything but an embedded
+  // data: URL: url() and src() arguments, image-set() strings, and any of
+  // these left unclosed fail closed.
   function hasRemoteUrl(value) {
-    var pattern = /url\(\s*("[^"]*"|'[^']*'|[^)"']*)\s*\)/gi;
+    var text = unescapeCss(value);
+    var remote = function (target) { return target === null || !/^data:/i.test(target); };
+    var pattern = /(url|src|image-set)\(/gi;
     var match;
-    while ((match = pattern.exec(value)) !== null) {
-      var target = match[1].trim();
-      if (target.charAt(0) === '"' || target.charAt(0) === "'") {
-        target = target.slice(1, -1).trim();
+    while ((match = pattern.exec(text)) !== null) {
+      var start = match.index + match[0].length;
+      if (match[1].toLowerCase() === "image-set") {
+        if (imageSetSources(text, start).some(remote)) return true;
+      } else if (remote(urlArgument(text, start))) {
+        return true;
       }
-      if (!/^data:/i.test(target)) return true;
     }
     return false;
   }
@@ -157,7 +206,11 @@
     while (index < source.length) {
       var open = source.indexOf("{", index);
       if (open < 0) break;
-      var prelude = source.slice(index, open).trim();
+      // Statement at-rules (@layer a, b; @charset; an escaped @import) end
+      // at ";" and have no block, so they would fold into this prelude and
+      // leave the rule unscoped. Only the text after the last one is kept.
+      var statements = splitDeclarations(source.slice(index, open));
+      var prelude = statements[statements.length - 1].trim();
       // Find the matching closing brace.
       var depth = 1;
       var cursor = open + 1;
@@ -183,6 +236,11 @@
         if (!body) return;
         prelude = prelude.replace(name, table[name]);
       } else if (/^@(media|supports|container)\b/i.test(prelude)) {
+        body = scopeCss(rule.block, scope, skinId, table);
+        if (!body) return;
+      } else if (prelude.charAt(0) === "@" && rule.block.indexOf("{") >= 0) {
+        // Any other at-rule that holds rules (@layer, @scope,
+        // @starting-style, an escaped @media) scopes them too.
         body = scopeCss(rule.block, scope, skinId, table);
         if (!body) return;
       } else if (prelude.charAt(0) === "@") {
