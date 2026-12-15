@@ -1,10 +1,18 @@
 // Camera layers and deterministic shared-camera tracking. Based on Davidium's
 // camera-layer.js and sequence-tracking.js; no render-history buffers are used.
 parts.sharedShutterOffset = function (sample, count, shutter, direction) {
-  if (count <= 1) return 0;
+  // A shutter that is not a finite number samples the authored frame only.
+  if (!(count > 1) || !Number.isFinite(shutter)) return 0;
   direction = Number(direction);
   const start = direction === 1 ? -shutter : direction === 2 ? 0 : -.5 * shutter;
   return start + sample / count * shutter;
+};
+// Sequence sample count: 1 when motion blur is off or the samples value is
+// not a finite number, otherwise 1 to 128 whole samples.
+parts.sharedSampleCount = function (enabled, samples) {
+  if (Number(enabled) === 0) return 1;
+  const count = Math.floor(Number(samples));
+  return Number.isFinite(count) ? Math.max(1, Math.min(128, count)) : 1;
 };
 parts.shared = function (options) {
   const { PZ, THREE, apis, teardown, patchMethod, migrateCameraData, syncScene, findActiveCamera, nativeCameraObjectOf } = options;
@@ -388,9 +396,9 @@ parts.shared = function (options) {
   const renderSequence = PZ.compositor.prototype.renderSequence;
   function renderSharedSequence(frame) {
     const sequence = this._sequence;
-  ensureSequence(sequence);
+    ensureSequence(sequence);
     const properties = sequence.properties;
-    const count = Number(properties.motionBlur.get()) === 0 ? 1 : Math.max(1, Math.min(128, Math.floor(properties.motionBlurSamples.get(frame))));
+    const count = parts.sharedSampleCount(properties.motionBlur.get(), properties.motionBlurSamples.get(frame));
     const shutter = properties.motionBlurShutter.get(frame) * properties.motionBlurSensitivity.get(frame) * .01;
     const direction = properties.motionBlurTrackFrame.get(frame);
     this.ratio = this.readBuffer.width / properties.resolution.get()[0];
@@ -403,8 +411,9 @@ parts.shared = function (options) {
           const layer = track.layer;
           if (!layer || track.enabled === false || layer instanceof CameraLayer || layer instanceof PZ.layer.composite && !layer.objects.length) continue;
           const local = frame - layer.parent.start;
-          const amount = layer.properties.motionBlurAmount?.get(local) ?? 1;
-          const offset = parts.sharedShutterOffset(sample, count, shutter, direction) * amount;
+          const amount = Number(layer.properties.motionBlurAmount?.get(local) ?? 1);
+          // A broken per-layer amount keeps that layer on the authored frame.
+          const offset = Number.isFinite(amount) ? parts.sharedShutterOffset(sample, count, shutter, direction) * amount : 0;
           layer.update(local + offset);
           this.renderLayer(layer, 0, false);
         }
