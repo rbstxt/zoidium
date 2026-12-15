@@ -129,6 +129,84 @@ test("a pixel subarray encodes the same GIF at any byte offset", () => {
   decode(expected);
 });
 
+test("one-pixel and odd-sized frames round-trip exactly", () => {
+  for (const [width, height] of [[1, 1], [3, 5], [7, 1], [1, 9]]) {
+    for (const transparent of [false, true]) {
+      const source = picture(width, height, (x, y) => [x * 30 + 10, y * 20 + 5, 60, 255]);
+      const encoder = createGifEncoder({ width, height, transparent });
+      encoder.addFrame(source, 4);
+      const gif = decode(bytesOf(encoder.finish()));
+      assert.deepEqual([gif.width, gif.height, gif.frames.length], [width, height, 1],
+        `${width}x${height} transparent=${transparent}`);
+      assert.deepEqual(gif.frames[0].pixels, new Uint8Array(source),
+        `${width}x${height} pixels transparent=${transparent}`);
+    }
+  }
+});
+
+test("a single frame and an empty stream produce valid GIF files", () => {
+  const empty = decode(bytesOf(createGifEncoder({ width: 2, height: 3 }).finish()));
+  assert.deepEqual([empty.width, empty.height, empty.loops, empty.frames.length], [2, 3, 0, 0]);
+  const source = picture(2, 3, (x, y) => [x * 90, y * 70, 15, 255]);
+  const encoder = createGifEncoder({ width: 2, height: 3 });
+  encoder.addFrame(source, 4);
+  const single = decode(bytesOf(encoder.finish()));
+  assert.deepEqual(single.frames.map(frame => frame.delay), [4]);
+  assert.deepEqual(single.frames[0].pixels, new Uint8Array(source));
+});
+
+test("all-transparent frames and transparent palettes over 256 colors stay transparent", () => {
+  const blank = createGifEncoder({ width: 4, height: 3, transparent: true });
+  const clear = picture(4, 3, () => [0, 0, 0, 0]);
+  blank.addFrame(clear, 4);
+  blank.addFrame(clear, 4);
+  const empty = decode(bytesOf(blank.finish()));
+  assert.deepEqual(empty.frames.map(frame => frame.delay), [8]);
+  assert.ok(empty.frames[0].pixels.every(value => value === 0), "every cleared pixel is transparent");
+
+  const source = picture(32, 32, (x, y) => (x + y) % 19 === 0 ? [0, 0, 0, 0]
+    : [(x * 8) & 255, (y * 8 + x) & 255, (x * y + y * 7) & 255, 255]);
+  const distinct = new Set();
+  for (let i = 0; i < source.length; i += 4) {
+    if (source[i + 3]) distinct.add(source[i] << 16 | source[i + 1] << 8 | source[i + 2]);
+  }
+  assert.ok(distinct.size > 256, "the test frame needs a quantized palette");
+  const encoder = createGifEncoder({ width: 32, height: 32, transparent: true });
+  encoder.addFrame(source, 4);
+  const { pixels } = decode(bytesOf(encoder.finish())).frames[0];
+  let error = 0, opaque = 0;
+  for (let i = 0; i < source.length; i += 4) {
+    if (!source[i + 3]) {
+      assert.equal(pixels[i + 3], 0, "transparent pixels stay transparent");
+      continue;
+    }
+    assert.equal(pixels[i + 3], 255);
+    error += Math.abs(pixels[i] - source[i]) + Math.abs(pixels[i + 1] - source[i + 1]) +
+      Math.abs(pixels[i + 2] - source[i + 2]);
+    opaque += 3;
+  }
+  assert.ok(error / opaque < 20, "mean palette error " + error / opaque);
+});
+
+test("fractional frame rates round stored delays to an exact total duration", () => {
+  assert.deepEqual([0, 1, 2].map(i => gifDelay(i, i + 1, 30)), [3, 4, 3]);
+  for (const rate of [23.976, 29.97, 48, 50, 59.94, 60, 120, 240]) {
+    const step = gifFrameStep(rate), totalFrames = 300;
+    const encoder = createGifEncoder({ width: 1, height: 1 });
+    let encoded = 0;
+    for (let frame = 0; frame < totalFrames; frame += step) {
+      encoder.addFrame(picture(1, 1, () => [frame & 255, frame >> 8, 0, 255]),
+        gifDelay(frame, Math.min(totalFrames, frame + step), rate));
+      encoded += 1;
+    }
+    const frames = decode(bytesOf(encoder.finish())).frames;
+    assert.equal(frames.length, encoded, "stored frames at " + rate);
+    assert.ok(frames.every(frame => frame.delay >= 2), "delay floor at " + rate);
+    assert.equal(frames.reduce((sum, frame) => sum + frame.delay, 0),
+      Math.round(totalFrames * 100 / rate), "total duration at " + rate);
+  }
+});
+
 test("delays keep the total time and frames above 50 fps are skipped", () => {
   assert.deepEqual([24, 30, 50, 51, 60, 120, 240].map(gifFrameStep), [1, 1, 1, 2, 2, 3, 5]);
   for (const rate of [24, 29.97, 30, 50]) {
