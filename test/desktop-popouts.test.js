@@ -32,3 +32,19 @@ test("child navigation keeps the local URL boundary", () => {
   navigate(event, "https://example.com/"); assert.equal(prevented, 1);
   assert.deepEqual(external, ["https://example.com/"]);
 });
+test("the real local URL policy still denies unnamed about:blank popups", () => {
+  const localStart = source.indexOf("function isLocalUrl("), localEnd = source.indexOf("// Only web and mail links", localStart);
+  const policyStart = source.indexOf("function installPopupPolicy("), policyEnd = source.indexOf("async function createWindow()", policyStart);
+  const external = [];
+  const { installPopupPolicy } = vm.runInNewContext(
+    source.slice(localStart, localEnd) + "\n" + source.slice(policyStart, policyEnd) + "\n({ installPopupPolicy })",
+    { URL, serverOrigin: "http://127.0.0.1:17823", openExternal: url => external.push(url) },
+  );
+  let open; installPopupPolicy({ setWindowOpenHandler: handler => { open = handler; }, on() {} });
+  assert.equal(open({ url: "about:blank", frameName: "other" }).action, "deny");
+  assert.equal(open({ url: "about:blank", frameName: "" }).action, "deny");
+  assert.equal(open({ url: "about:blank", frameName: "zoidium-popout-graph" }).action, "allow");
+  assert.equal(open({ url: "http://127.0.0.1:17823/index.html" }).action, "allow");
+  assert.equal(open({ url: "https://example.com/" }).action, "deny");
+  assert.deepEqual(external, ["https://example.com/"]);
+});

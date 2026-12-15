@@ -734,13 +734,16 @@ function createRendererConsoleLogger() {
 // bridge or Node access. All child navigations use the same local URL policy.
 function installPopupPolicy(contents) {
   contents.setWindowOpenHandler(({ url, frameName }) => {
-    if (url === "about:blank" && String(frameName || "").startsWith("zoidium-popout-")) return {
-      action: "allow",
-      overrideBrowserWindowOptions: { webPreferences: {
-        contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
-        preload: "",
-      } },
-    };
+    if (url === "about:blank") {
+      if (!String(frameName || "").startsWith("zoidium-popout-")) return { action: "deny" };
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: { webPreferences: {
+          contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+          preload: "",
+        } },
+      };
+    }
     if (isLocalUrl(url)) return { action: "allow" };
     openExternal(url);
     return { action: "deny" };
