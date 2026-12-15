@@ -116,8 +116,10 @@
   function warmClip(object, sequence) {
     var timer;
     var warmed = Promise.resolve().then(function () {
+      var project = null;
+      try { project = sequence.parentProject; } catch (_detached) {}
       return PZ.zoidium.projectResources
-        ? PZ.zoidium.projectResources.prepare(sequence.parentProject, function () { return object.prepare(0, { sequence: sequence }); })
+        ? PZ.zoidium.projectResources.prepare(project, function () { return object.prepare(0, { sequence: sequence }); })
         : object.prepare(0, { sequence: sequence });
     }).then(function () { return true; }, function (error) {
       if (global.console) global.console.warn("[Zoidium] Clip content could not be prepared; it opens with what is available.", error);

@@ -51,6 +51,7 @@
   var getTemporalLayerFrame = layers.getTemporalLayerFrame;
   var findScheduleItemAtFrame = layers.findScheduleItemAtFrame;
   var getScheduleSourceFrame = layers.getScheduleSourceFrame;
+  var getSequenceForClip = layers.getSequenceForClip;
   var isClipActiveAtProjectFrame = layers.isClipActiveAtProjectFrame;
   var getAdjustmentEffectFrame = layers.getAdjustmentEffectFrame;
   var registerCompositor = sampler.registerCompositor;
@@ -357,7 +358,7 @@
         if (found?.item?.clip) {
           const clip = found.item.clip;
           const layer = clip?.object;
-          const sequence = clip?.parentProject?.sequence || null;
+          const sequence = getSequenceForClip(clip);
           const localFrame = projectFrame - finiteNumber(clip.start, 0);
           const mapped = layer ? getTemporalLayerFrame(layer, localFrame, sequence) : null;
           const isProceduralSchedule =

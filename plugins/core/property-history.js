@@ -189,9 +189,11 @@
     if (row.closest?.("ul")?.pz_controls) return false;
     const { editor, propertyOps } = edit.controls;
     if (!editor?.history?.operation || !propertyOps) return false;
-    if (property.parentProject !== editor.project) return false;
+    let inProject = false;
+    try { inProject = property.parentProject === editor.project; } catch (_detached) {}
     const frame = row.pz_frame, oldValue = row.pz_oldValue;
     delete row.pz_frame; delete row.pz_oldValue; delete row.pz_normalized;
+    if (!inProject) { editor.history.discardOperation(); return true; }
     propertyOps.setValue({ property: property.getAddress(), frame, oldValue });
     if (unchanged) editor.history.discardOperation();
     else editor.history.finishOperation();

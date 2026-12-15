@@ -60,6 +60,20 @@ test("retirement waits for preparation and preserves model arrays", async () => 
   assert.equal(objects.length, 2);
 });
 
+test("schedule preparation ignores a retained detached clip", async () => {
+  const h = setup(), work = deferred();
+  const clip = {
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  };
+  const schedule = new h.Schedule();
+  schedule.currentItem = { clip };
+  schedule.items = [{ clip }];
+  const pending = schedule.prepare(0, { work: work.promise });
+  assert.equal(pending, work.promise);
+  work.resolve();
+  await pending;
+});
+
 test("native schedule work holds the old project until rejection settles", async () => {
   const h = setup(), work = deferred(), gpu = geometry(), old = h.project({ gpu });
   const sequence = { parentProject: old };
@@ -122,6 +136,22 @@ test("a timed-out warm-up keeps its underlying preparation reservation", async (
   work.resolve();
   await h.tick();
   assert.equal(gpu.disposed, 1);
+});
+
+test("clip warm-up still prepares when the sequence project link is detached", async () => {
+  const h = setup(), old = h.project();
+  let prepared = 0;
+  const sequence = {
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    videoTracks: [{ clips: [{ object: { prepare() { prepared += 1; return Promise.resolve(); } } }] }],
+  };
+  const timers = [];
+  Object.assign(h.context, { setTimeout(fn) { timers.push(fn); return timers.length; }, clearTimeout() {}, console: { warn() {} } });
+  vm.runInNewContext(shared, h.context);
+  const warm = h.context.PZ.zoidium.projectFilesShared.warmProjectClips({ sequence, ...old });
+  await h.tick();
+  await warm;
+  assert.equal(prepared, 1);
 });
 
 test("retirement skips DOM and getters, and releases render targets once", async () => {

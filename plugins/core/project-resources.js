@@ -234,12 +234,16 @@
   // Schedule.prepare is also called directly by temporal and frame-cache
   // preparation. Its context identifies private snapshots without depending
   // on the currently visible editor project.
+  function projectOf(object) {
+    try { return object?.parentProject || null; } catch (_error) { return null; }
+  }
   const schedule = PZ.schedule?.prototype;
   if (typeof schedule?.prepare === "function") {
     const original = schedule.prepare;
     schedule.prepare = function (frame, context) {
-      const sequence = context?.sequence;
-      const project = sequence?.parentProject || this.currentItem?.clip?.parentProject || this.items?.[0]?.clip?.parentProject;
+      const project = projectOf(context?.sequence)
+        || projectOf(this.currentItem?.clip)
+        || projectOf(this.items?.[0]?.clip);
       const args = arguments;
       return prepare(project, () => original.apply(this, args));
     };

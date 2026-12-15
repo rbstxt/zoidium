@@ -101,6 +101,19 @@ test("procedural prepare settles the mapped resources without evaluating content
   assert.deepEqual(h.content.updates, [18]);
 });
 
+test("schedule preparation tolerates a retained clip detached from its project", async () => {
+  const h = host();
+  const clip = h.sequence.videoTracks[0].clips[0];
+  clip.prepare = async () => {};
+  Object.defineProperty(clip, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  const schedule = new h.Schedule();
+  schedule.items = [{ start: 0, length: 100, clip }];
+  await assert.doesNotReject(schedule.prepare(13, {}));
+});
+
 test("an editor update reads the playhead on demand and never changes a later rendered frame", () => {
   const h = host();
   h.root.renderSequence(13);
