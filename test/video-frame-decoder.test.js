@@ -488,6 +488,43 @@ test("verifyParity caches per-(sourceKey, renderer) verdict and disposes tempora
   assert.equal(disposed.passes, 1);
 });
 
+test("verifyParity keeps no verdict from a lost graphics context", () => {
+  const red = [255, 0, 0, 255], blue = [0, 0, 255, 255];
+  const { THREE, gl, renderer } = makeParityMocks(tex => tex.image.pixel);
+  const read = renderer.readRenderTargetPixels;
+  const pool = createDecoderPool({ scope: createFakeScope(), gl });
+  const compare = (key, pixel) => pool.verifyParity(key, renderer, new THREE.Texture({ pixel: red }),
+    { displayWidth: 4, displayHeight: 4, pixel }, null, THREE);
+  let lost = false, loseAfter = Infinity;
+  renderer.context = { isContextLost: () => lost };
+  // WebGL leaves the array as it is when the context is lost.
+  renderer.readRenderTargetPixels = function (...args) {
+    if (!lost) read.apply(this, args);
+    if (this.readCalls >= loseAfter) lost = true;
+  };
+
+  // Two empty readbacks are equal, and one empty readback differs.
+  for (const [key, pixel, after, verdict] of [["mismatch", blue, 0, false], ["match", red, 1, true]]) {
+    lost = after === 0; loseAfter = renderer.readCalls + after;
+    assert.equal(compare(key, pixel), false);
+    assert.equal(lost, true);
+    assert.equal(pool.getParityVerdict(key, renderer), undefined);
+    lost = false; loseAfter = Infinity;
+    assert.equal(compare(key, pixel), verdict);
+    assert.equal(pool.getParityVerdict(key, renderer), verdict);
+  }
+
+  // An error during the loss says nothing either. Without a loss it does.
+  renderer.readRenderTargetPixels = () => { throw new Error("no framebuffer"); };
+  lost = true;
+  assert.equal(compare("error", red), false);
+  assert.equal(pool.getParityVerdict("error", renderer), undefined);
+  lost = false;
+  assert.equal(compare("error", red), false);
+  assert.equal(pool.getParityVerdict("error", renderer), false);
+  pool.dispose();
+});
+
 test("decoder exceptions report one diagnostic with source, codec, support, and pool stats", async () => {
   const blob = new Blob(["diagnostic"]);
   const frames = makeFrames(3, 0.1);

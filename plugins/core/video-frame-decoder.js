@@ -650,6 +650,12 @@
       const height = Number.isFinite(decodedFrame.displayHeight) && decodedFrame.displayHeight > 0 ? decodedFrame.displayHeight : decodedFrame.height;
       if (!(width > 0 && height > 0)) return setParityVerdict(sourceKey, renderer, false);
 
+      // A lost context reads nothing back, so it says nothing about the file.
+      // The native frame serves this request, and the next one compares again.
+      const decide = verdict => {
+        const context = renderer.context || renderer.getContext?.();
+        return context?.isContextLost?.() ? false : setParityVerdict(sourceKey, renderer, verdict);
+      };
       let tempTexture = null;
       try {
         tempTexture = new THREE.Texture(decodedFrame);
@@ -685,11 +691,11 @@
         renderer.readRenderTargetPixels(resource.target, 0, 0, width, height, decodedPixels);
 
         for (let i = 0; i < nativePixels.length; i++) {
-          if (nativePixels[i] !== decodedPixels[i]) return setParityVerdict(sourceKey, renderer, false);
+          if (nativePixels[i] !== decodedPixels[i]) return decide(false);
         }
-        return setParityVerdict(sourceKey, renderer, true);
+        return decide(true);
       } catch (_error) {
-        return setParityVerdict(sourceKey, renderer, false);
+        return decide(false);
       } finally {
         tempTexture?.dispose?.();
       }
