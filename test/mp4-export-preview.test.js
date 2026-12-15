@@ -157,11 +157,15 @@ test("dispose releases the canvas and stops every later update", () => {
 
 function progressHarness({ format = "mp4_h264" } = {}) {
   const { activate } = require("../plugins/mp4-export/mp4-export.js");
-  let generation = 0, finishJob, back;
+  let generation = 0, finishJob, back, unloads = 0;
   const disposers = [];
   class Export {
-    constructor() { generation += 1; this.framesRendered = 0; this.totalFrames = 2; }
-    unload() {}
+    constructor() { generation += 1; this.framesRendered = 0; this.totalFrames = 2; this.unloaded = false; }
+    unload() {
+      if (this.unloaded) return;
+      this.unloaded = true;
+      unloads += 1;
+    }
   }
   const control = () => ({ pz_update() {} });
   const PZ = {
@@ -202,6 +206,7 @@ function progressHarness({ format = "mp4_h264" } = {}) {
     settled: () => new Promise(resolve => setImmediate(resolve)),
     cancel: () => back(),
     finish: (error = new Error("cancelled")) => { if (finishJob) finishJob(error); },
+    unloadCount: () => unloads,
     dispose: () => { for (const fn of disposers.splice(0)) fn(); },
   };
 }
@@ -239,6 +244,33 @@ test("finish and cancel dispose the preview canvas and stop its timer", async ()
     assert.equal(cancelledCanvas.parentElement.parentElement.removed, true);
   } finally {
     run.finish();
+    run.dispose();
+    global.document = originalDocument;
+    global.localStorage = originalStorage;
+  }
+});
+
+test("cancel releases the preview and unloads the exporter while the job is still pending", async () => {
+  const document = previewDocument();
+  const originalDocument = global.document;
+  const originalStorage = global.localStorage;
+  global.document = document;
+  global.localStorage = memoryStorage();
+  const run = progressHarness();
+  try {
+    run.start();
+    await run.settled();
+    const canvas = document.canvases[0];
+    assert.ok(canvas, "the progress page creates a preview canvas");
+    run.cancel();
+    assert.equal(canvas.width, 1, "the preview canvas is released on cancel");
+    assert.equal(canvas.height, 1);
+    assert.equal(canvas.parentElement.parentElement.removed, true);
+    assert.equal(run.unloadCount(), 1, "the exporter is unloaded before the job settles");
+  } finally {
+    run.finish();
+    await run.settled();
+    assert.equal(run.unloadCount(), 1, "cleanup of the late job settlement stays idempotent");
     run.dispose();
     global.document = originalDocument;
     global.localStorage = originalStorage;

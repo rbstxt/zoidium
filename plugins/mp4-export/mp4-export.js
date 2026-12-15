@@ -128,6 +128,7 @@ function install(context) {
     const { extension, format, filename } = fileOf(this.params);
     const controls = PZ.ui.controls.legacy;
     let cancelled = false, settled = false, job = null, timer = null, finished = false, createdExports = 0;
+    let exporter = null, preview = null;
     // One release per render: Back can finish it before the job's own promise
     // settles, and the finally block then finds the work already done.
     function finishExport() {
@@ -138,8 +139,14 @@ function install(context) {
       settled = true;
     }
     const page = this.export.createPage("Rendering " + format + "...", true, () => {
-      if (!settled) { cancelled = true; job?.cancel(); }
-      else owner.renderCleanUp();
+      if (!settled) {
+        cancelled = true;
+        job?.cancel();
+        // A job stuck behind a stalled decode or muxer never reaches its
+        // finally block, so release the visible resources here.
+        try { preview?.dispose(); } catch (_previewError) { /* The page is leaving. */ }
+        try { exporter?.unload(); } catch (_unloadError) { /* The export is ending anyway. */ }
+      } else owner.renderCleanUp();
       clearInterval(timer);
       // Cancelling must restore the editor even when the job's own promise is
       // stuck behind a stalled decode or muxer.
@@ -157,8 +164,6 @@ function install(context) {
     // Begin after returning the page to CM3, including failures constructing
     // the renderer or loading the bundled writer.
     Promise.resolve().then(async () => {
-      let exporter = null;
-      let preview = null;
       const started = performance.now();
       try {
         if (cancelled) return;
