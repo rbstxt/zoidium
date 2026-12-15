@@ -260,3 +260,18 @@ test("static source pickers refresh their track catalogue when opened", () => {
   select.onpointerdown();
   assert.equal(select.children.length, 2);
 });
+
+test("Time Displacement releases a detached source image without throwing", async () => {
+  const f = fixture();
+  const consumer = f.effect("plugins/native-fx/effects/timedisplacement.js", "Time Displacement");
+  await consumer.load({ properties: {} });
+  consumer.properties.sourceImage.set("texture.png");
+  assert.ok(consumer._zoidiumSourceImage);
+  Object.defineProperty(consumer, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  assert.doesNotThrow(() => consumer.properties.sourceImage.set(null));
+  assert.equal(consumer._zoidiumSourceImage, null);
+  assert.doesNotThrow(() => consumer.unload());
+});

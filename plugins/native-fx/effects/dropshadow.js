@@ -1,10 +1,13 @@
+var zoidiumProjectOf = function (effect) {
+  try { return effect.parentProject || null; } catch (_error) { return null; }
+};
 (this.defaultName = "Drop Shadow"),
   (this.shaderUrl = "/assets/shaders/fragment/fx_boxblur.glsl"),
-  (this.vertShader = this.parentProject.assets.createFromPreset(
+  (this.vertShader = zoidiumProjectOf(this)?.assets.createFromPreset(
     PZ.asset.type.SHADER,
     "/assets/shaders/vertex/common.glsl"
   )),
-  (this.fragShader = this.parentProject.assets.createFromPreset(
+  (this.fragShader = zoidiumProjectOf(this)?.assets.createFromPreset(
     PZ.asset.type.SHADER,
     this.shaderUrl
   )),
@@ -61,8 +64,10 @@
   }),
   this.properties.addAll(this.propertyDefinitions, this),
   (this.load = async function (data) {
-    this.vertShader = new PZ.asset.shader(this.parentProject.assets.load(this.vertShader));
-    this.fragShader = new PZ.asset.shader(this.parentProject.assets.load(this.fragShader));
+    const project = zoidiumProjectOf(this);
+    if (!project) return;
+    this.vertShader = new PZ.asset.shader(project.assets.load(this.vertShader));
+    this.fragShader = new PZ.asset.shader(project.assets.load(this.fragShader));
 
     const blurMaterial = new THREE.ShaderMaterial({
       uniforms: {
@@ -237,8 +242,11 @@
     return { type: this.type, properties: this.properties };
   }),
   (this.unload = function () {
-    this.parentProject.assets.unload(this.vertShader);
-    this.parentProject.assets.unload(this.fragShader);
+    const project = zoidiumProjectOf(this);
+    if (project) {
+      project.assets.unload(this.vertShader);
+      project.assets.unload(this.fragShader);
+    }
     if (this.shadowBuffer) this.shadowBuffer.dispose();
     if (this.blurBuffer) this.blurBuffer.dispose();
     if (this.blurMaterial_h) this.blurMaterial_h.dispose();

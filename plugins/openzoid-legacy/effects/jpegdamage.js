@@ -4,7 +4,10 @@
 // retain their absolute value, including custom expressions and keyframes.
 function effectTime(effect, frame) {
     const props = effect.properties;
-    const rate = Number(effect.parentProject?.sequence?.properties?.rate?.get?.()) || 30;
+    let rate = 30;
+    try {
+        rate = Number(effect.parentProject?.sequence?.properties?.rate?.get?.()) || 30;
+    } catch (_error) { /* Detached effects use the default project rate. */ }
     const value = Number(props.time.get(frame));
     const clock = Number.isFinite(value) ? value : 0;
     return props.timeMode.get() === 0 ? clock : Number(frame || 0) / rate + clock;
@@ -117,11 +120,23 @@ async function jpegBuildPass(effect, data, generation) {
     if (typeof fragSource !== "string") {
         throw new Error("Jpeg Damage shader is missing from the plugin bundle.");
     }
-    var vertPreset = effect.parentProject.assets.createFromPreset(PZ.asset.type.SHADER, JPEG_VERTEX_PRESET);
-    var vertShader = new PZ.asset.shader(effect.parentProject.assets.load(vertPreset));
+    var project = null;
+    try { project = effect.parentProject || null; } catch (_error) {}
+    if (!project) return;
+    var vertPreset = project.assets.createFromPreset(PZ.asset.type.SHADER, JPEG_VERTEX_PRESET);
+    var vertShader = new PZ.asset.shader(project.assets.load(vertPreset));
     effect._vertShader = vertShader;
     var vertSource = await vertShader.getShader();
     if (effect._jpegGeneration !== generation) return;
+    var attached = false;
+    try { attached = effect.parentProject === project; } catch (_error) {}
+    if (!attached) {
+        if (effect._vertShader === vertShader) {
+            project.assets.unload(vertShader);
+            effect._vertShader = null;
+        }
+        return;
+    }
     var material = new THREE.ShaderMaterial({
         defines: { JPEG_STAGE: 3 },
         depthTest: false,
@@ -343,7 +358,9 @@ this.unload = function () {
     this._loading = null;
     if (pass) pass.dispose();
     if (this._vertShader) {
-        this.parentProject.assets.unload(this._vertShader);
+        let project = null;
+        try { project = this.parentProject || null; } catch (_error) {}
+        if (project) project.assets.unload(this._vertShader);
         this._vertShader = null;
     }
 };

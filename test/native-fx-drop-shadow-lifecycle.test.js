@@ -46,3 +46,20 @@ test("Drop Shadow releases the GPU resources created by each load", async () => 
   assert.ok(resources.every((resource) => resource.disposed === 1),
     `undisposed resources: ${resources.filter((resource) => !resource.disposed).length}`);
 });
+
+test("Drop Shadow ignores a detached project on evaluation, load and unload", async () => {
+  const PZ = {
+    property: { type: { OPTION: 1, COLOR: 2, NUMBER: 3 } },
+    asset: { type: { SHADER: 1 } },
+  };
+  const effect = {
+    properties: { addAll() {} },
+    get parentProject() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  };
+  const context = vm.createContext({ THREE: {}, PZ, effect, ZoidiumPluginApis: {} });
+  const source = fs.readFileSync(path.join(__dirname, "../plugins/native-fx/effects/dropshadow.js"), "utf8");
+  new vm.Script("(function () { " + source + "\n}).call(effect);").runInContext(context);
+  assert.equal(effect.vertShader, undefined);
+  await assert.doesNotReject(effect.load());
+  assert.doesNotThrow(() => effect.unload());
+});

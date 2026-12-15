@@ -52,7 +52,9 @@ const MIX_FRAGMENT = [
 // Builds the blend pass. The pass is assigned only after both shaders exist;
 // prepare() waits for this promise so no frame is rendered against a
 // half-built effect.
-async function buildEchoPass(data) {
+let echoLoadGeneration = 0;
+
+async function buildEchoPass(data, generation) {
   const getAsset = echo._zoidiumGetAsset;
   const stepFragment =
     typeof getAsset === "function"
@@ -61,12 +63,21 @@ async function buildEchoPass(data) {
   if (typeof stepFragment !== "string") {
     throw new Error("Echo (Legacy) blend shader is missing from the plugin bundle.");
   }
-  const vertPreset = echo.parentProject.assets.createFromPreset(
+  let project = null;
+  try { project = echo.parentProject || null; } catch (_error) {}
+  if (!project) return;
+  const vertPreset = project.assets.createFromPreset(
     PZ.asset.type.SHADER,
     "/assets/shaders/vertex/common.glsl",
   );
-  const vertShader = new PZ.asset.shader(echo.parentProject.assets.load(vertPreset));
+  const vertShader = new PZ.asset.shader(project.assets.load(vertPreset));
   const vertexShader = await vertShader.getShader();
+  let attached = false;
+  try { attached = echo.parentProject === project; } catch (_error) {}
+  if (generation !== echoLoadGeneration || !attached) {
+    project.assets.unload(vertShader);
+    return;
+  }
 
   const stepMaterial = new THREE.ShaderMaterial({
     uniforms: {
@@ -247,7 +258,8 @@ ZoidiumPluginApis.defineFrameSampler.call(echo, {
   },
   lifecycle: {
     load(data) {
-      echo._zoidiumLoading = buildEchoPass(data);
+      const generation = ++echoLoadGeneration;
+      echo._zoidiumLoading = buildEchoPass(data, generation);
       return echo._zoidiumLoading;
     },
     update(frame) {
@@ -282,6 +294,7 @@ ZoidiumPluginApis.defineFrameSampler.call(echo, {
       }
     },
     unload() {
+      echoLoadGeneration += 1;
       const state = echo._zoidiumEcho;
       if (state) {
         for (const target of state.targets) target.dispose();

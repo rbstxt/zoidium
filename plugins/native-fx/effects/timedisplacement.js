@@ -99,9 +99,13 @@ async function timeDisplacementShaderText(fetchAsset) {
   );
 }
 
+function timeDisplacementProject(effect) {
+  try { return effect.parentProject || null; } catch (_error) { return null; }
+}
+
 function timeDisplacementReleaseImage(effect) {
   if (effect._zoidiumSourceImage) {
-    effect.parentProject.assets.unload(effect._zoidiumSourceImage);
+    timeDisplacementProject(effect)?.assets?.unload?.(effect._zoidiumSourceImage);
     effect._zoidiumSourceImageTexture?.dispose?.();
   }
   effect._zoidiumSourceImage = null;
@@ -110,8 +114,9 @@ function timeDisplacementReleaseImage(effect) {
 
 function timeDisplacementLoadImage(effect, value) {
   timeDisplacementReleaseImage(effect);
-  if (!value) return;
-  const image = new PZ.asset.image(effect.parentProject.assets.load(value));
+  const project = timeDisplacementProject(effect);
+  if (!value || !project) return;
+  const image = new PZ.asset.image(project.assets.load(value));
   effect._zoidiumSourceImage = image;
   const texture = image.getTexture(true);
   texture.minFilter = texture.magFilter = THREE.LinearFilter;

@@ -197,6 +197,65 @@ test("jpeg damage takes its vertex shader from the host asset pipeline", async (
   await env.effect.prepare();
 });
 
+test("datamosh update uses the default rate for a detached effect", () => {
+  const { apis, PZ } = loadPluginApis();
+  const datamosh = fakeEffect({});
+  new Function("PZ", "THREE", "ZoidiumPluginApis", read("effects/datamosh.js")).call(
+    datamosh, PZ, { Pass: class {} }, apis
+  );
+  const names = ["algorithm", "hold", "speed", "time", "amount", "blend", "intensity", "acceleration",
+    "threshold", "blockSize", "motionMode", "frameIndex", "segment", "seed"];
+  datamosh.pass = { blockSize: 12, enabled: true,
+    warpUniforms: Object.fromEntries(names.map(name => [name, { value: 0 }])) };
+  Object.defineProperty(datamosh, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  assert.doesNotThrow(() => datamosh.update(12));
+  assert.ok(Math.abs(datamosh.pass.warpUniforms.time.value - 12 / 30) < 1e-9);
+});
+
+test("echo legacy load ignores a detached effect", async () => {
+  const { apis, PZ } = loadPluginApis();
+  const echo = evaluateEffect("effects/echo-legacy.js", fakeEffect({}), apis, PZ);
+  echo._zoidiumGetAsset = () => "void main() {}";
+  Object.defineProperty(echo, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  await assert.doesNotReject(echo.load({}));
+  assert.equal(echo.pass, undefined);
+  assert.doesNotThrow(() => echo.unload());
+});
+
+test("jpeg damage load and update ignore a detached effect", async () => {
+  const { apis } = loadPluginApis();
+  const detached = fakeJpegEnvironment();
+  new Function("PZ", "THREE", "ZoidiumPluginApis", read("effects/jpegdamage.js")).call(
+    detached.effect, detached.PZ, detached.THREE, apis
+  );
+  Object.defineProperty(detached.effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  await assert.doesNotReject(detached.effect.load({}));
+  assert.equal(detached.effect.pass, null);
+  assert.equal(detached.created.length, 0);
+  assert.doesNotThrow(() => detached.effect.unload());
+
+  const env = fakeJpegEnvironment();
+  new Function("PZ", "THREE", "ZoidiumPluginApis", read("effects/jpegdamage.js")).call(
+    env.effect, env.PZ, env.THREE, apis
+  );
+  await env.effect.load({});
+  Object.defineProperty(env.effect, "parentProject", {
+    configurable: true,
+    get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+  });
+  assert.doesNotThrow(() => env.effect.update(12));
+  assert.doesNotThrow(() => env.effect.unload());
+});
+
 test("jpeg damage disposes its material and geometry on unload", async () => {
   const env = fakeJpegEnvironment();
   const { apis } = loadPluginApis();
