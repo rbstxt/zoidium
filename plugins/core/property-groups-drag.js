@@ -68,7 +68,14 @@
         else if (!event.altKey) api.move(this.ctx.editor, list, moving, target, after);
       }
       if (!this.item.zpg && !this.moved) return end.apply(this, arguments);
-      if (this.item.zpg && this.moved) this.item.addEventListener("click", event => { event.preventDefault(); event.stopImmediatePropagation(); }, { capture: true, once: true });
+      if (this.item.zpg && this.moved) {
+        // Releasing over the heading would click its toggle. A release
+        // elsewhere sends no click to it, so drop the guard after this event;
+        // a kept guard would swallow the next click on the heading's buttons.
+        const heading = this.item, guard = click => { click.preventDefault(); click.stopImmediatePropagation(); };
+        heading.addEventListener("click", guard, { capture: true, once: true });
+        if (event.type !== "keydown") global.setTimeout(() => heading.removeEventListener("click", guard, { capture: true }), 0);
+      }
       this.zpgDrop = null; return;
     }
     if (nativeBlocked(this)) cancel(this);
