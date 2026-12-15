@@ -146,6 +146,9 @@ function parsePath(text) {
       return relative ? add(origin, p) : p;
     };
     if (kind !== "M" && !contour) throw Error("SVG path must begin with Move");
+    // SVG: a drawing command right after Z starts a new subpath at the
+    // closed subpath's initial point instead of extending the closed one.
+    if (kind !== "M" && kind !== "Z" && contour.closed) begin(start);
     if (kind === "M") {
       begin(point());
       command = relative ? "l" : "L";
