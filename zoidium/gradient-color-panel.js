@@ -39,7 +39,12 @@
     const numbers = ["R", "G", "B"].map((label, i) => {
       const line = node("label"); line.textContent = label;
       const input = node("input", "pz-inputbox"); input.type = "number"; input.min = 0; input.max = 255; input.step = "any"; input.setAttribute("aria-label", label);
-      input.onchange = () => options.run(() => { const c = value.slice(); c[i] = M.clamp(Number(input.value)/255); emit(c); });
+      // A cleared or invalid entry restores the shown value instead of reading as 0.
+      input.onchange = () => {
+        const text = String(input.value).trim(), number = Number(text);
+        if (!text || !Number.isFinite(number)) { update(value); return; }
+        options.run(() => { const c = value.slice(); c[i] = M.clamp(number/255); emit(c); });
+      };
       line.append(input); fields.append(line); return input;
     });
     panel.append(sv, hue, fields, alpha);
