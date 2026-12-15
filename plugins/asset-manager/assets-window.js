@@ -74,7 +74,10 @@ function createAssetsWindow(session) {
     rename: (item, commit) => parts && parts.table.startItemRename(item.id, item.name, commit),
     select: (id) => {
       pendingSelect = id;
-      if (snapshot && snapshot.items.some((item) => item.id === id)) select(id, true);
+      if (snapshot && snapshot.items.some((item) => item.id === id)) {
+        pendingSelect = null;
+        select(id, true);
+      }
     },
   });
   const resolveFonts = createResolveFonts({
