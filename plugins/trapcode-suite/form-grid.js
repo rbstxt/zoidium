@@ -98,9 +98,13 @@ var PZ = PZ || {};
         }
         var value = norm > 0 ? sum / norm : 0;
         value = value - params.addSubtract;
-        if (params.gamma !== 1) {
+        // Gamma has no lower bound in the panel, and a value of 0 or below
+        // would turn noise near zero into huge or infinite displacement.
+        var gamma = params.gamma;
+        if (gamma !== 1 && Number.isFinite(gamma)) {
+            if (gamma < 0.01) gamma = 0.01;
             var sign = value < 0 ? -1 : 1;
-            value = sign * Math.pow(Math.abs(value), params.gamma);
+            value = sign * Math.pow(Math.abs(value), gamma);
         }
         var range = params.max - params.min;
         if (range !== 0) value = value * range * 0.5 + (params.max + params.min) * 0.5;

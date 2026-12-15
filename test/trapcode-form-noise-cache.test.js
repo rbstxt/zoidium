@@ -44,3 +44,18 @@ test("Form cache reuses corners while recomputing interpolation for each fractio
     noise(1.2,0.3,0.4,28.9); assert.equal(calls,24);
   } finally { random.formHash3 = original; }
 });
+
+test("Form fractal Gamma at or below zero keeps the noise in its Min to Max range", () => {
+  const { PZ } = loadSuite(["trapcode-common.js", "particular.js", "form.js"]);
+  const fbm = PZ.trapcode.formSampling.fbm;
+  const base = { complexity: 3, octaveMultiplier: 0.5, octaveScale: 1.5, flowEvolution: 0,
+    flowX: 0, flowY: 0, flowZ: 0, seed: 4, sum: 0, addSubtract: 0, min: -1, max: 1 };
+  for (const gamma of [0, -1, -3]) {
+    for (let i = 0; i < 400; i++) {
+      const value = fbm(i * 0.37, i * 0.11, i * 0.05, Object.assign({}, base, { gamma }), 0);
+      assert.ok(Number.isFinite(value) && Math.abs(value) <= 1, `gamma ${gamma} sample ${i} gave ${value}`);
+    }
+  }
+  const plain = fbm(0.3, 0.4, 0.5, Object.assign({}, base, { gamma: 1 }), 0);
+  assert.equal(fbm(0.3, 0.4, 0.5, Object.assign({}, base, { gamma: NaN }), 0), plain, "a non-numeric Gamma leaves the noise as is");
+});
