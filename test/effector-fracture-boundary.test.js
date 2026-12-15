@@ -295,8 +295,18 @@ function oracle() {
 function exact(actual, expected) {
   if (ArrayBuffer.isView(actual)) {
     assert.equal(actual.constructor.name, expected.constructor.name);
-    assert.deepEqual(Buffer.from(actual.buffer, actual.byteOffset, actual.byteLength),
-      Buffer.from(expected.buffer, expected.byteOffset, expected.byteLength));
+    const actualBytes = Buffer.from(actual.buffer, actual.byteOffset, actual.byteLength);
+    const expectedBytes = Buffer.from(expected.buffer, expected.byteOffset, expected.byteLength);
+    if (actualBytes.equals(expectedBytes)) return;
+    // Different JIT tiers can store distinct quiet-NaN payloads in float arrays.
+    if (actual instanceof Float32Array || actual instanceof Float64Array) {
+      assert.equal(actual.length, expected.length);
+      for (let i = 0; i < actual.length; i++) {
+        if (!Object.is(actual[i], expected[i])) assert.deepEqual(actualBytes, expectedBytes);
+      }
+      return;
+    }
+    assert.deepEqual(actualBytes, expectedBytes);
   } else if (actual && typeof actual === "object") {
     assert.deepEqual(Object.keys(actual), Object.keys(expected));
     for (const key of Object.keys(actual)) exact(actual[key], expected[key]);

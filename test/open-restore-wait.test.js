@@ -13,14 +13,25 @@ const { loadRestore, seedAutomaticSnapshots } = require("./restore-database.test
 function fakeClock() {
   let now = 0, next = 0;
   const timers = new Map();
+  const waiters = [];
   return {
     setTimeout(callback, delay) {
+      const ms = Number(delay) || 0;
       const id = ++next;
-      timers.set(id, { callback, at: now + (Number(delay) || 0) });
+      timers.set(id, { callback, delay: ms, at: now + ms });
+      for (let i = waiters.length - 1; i >= 0; i -= 1) {
+        if (ms === waiters[i].delay) waiters.splice(i, 1)[0].resolve();
+      }
       return id;
     },
     clearTimeout(id) { timers.delete(id); },
     pending() { return timers.size; },
+    waitForTimer(delay) {
+      for (const timer of timers.values()) {
+        if (timer.delay === delay) return Promise.resolve();
+      }
+      return new Promise((resolve) => { waiters.push({ delay, resolve }); });
+    },
     async advance(ms) {
       now += ms;
       for (let fired = true; fired;) {
@@ -120,7 +131,7 @@ test("a restore point that never finishes asks after 8 seconds and offers three 
   };
 
   const opening = editor.open(source.blob);
-  await flush();
+  await clock.waitForTimer(8000);
   assert.equal(prompts.length, 0, "the first question waits for the deadline");
   await clock.advance(8000);
   assert.equal(prompts.length, 1);
@@ -150,7 +161,7 @@ test("Continue without backup opens the new project", async () => {
   };
 
   const opening = editor.open(source.blob);
-  await flush();
+  await clock.waitForTimer(8000);
   await clock.advance(8000);
   assert.equal(prompts.length, 1);
   await opening;
@@ -177,7 +188,7 @@ test("Continue without backup leaves the running write alone", async () => {
   };
 
   const opening = editor.open(source.blob);
-  await flush();
+  await clock.waitForTimer(8000);
   await clock.advance(8000);
   await opening;
   assert.equal(cancelled, 0, "the backup promise is never aborted");
@@ -200,9 +211,10 @@ test("Keep waiting asks again after another 20 seconds", async () => {
   };
 
   const opening = editor.open(source.blob);
-  await flush();
+  await clock.waitForTimer(8000);
   await clock.advance(8000);
   assert.equal(prompts.length, 1);
+  await clock.waitForTimer(20000);
   await clock.advance(8000);
   assert.equal(prompts.length, 1, "the next question waits 20 seconds");
   await clock.advance(12000);
