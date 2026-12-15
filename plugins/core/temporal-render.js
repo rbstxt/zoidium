@@ -350,7 +350,7 @@
           const { item, source } = nested;
           this.update(item.start, args[0]?.sequence?.properties?.rate?.get?.());
           if (this.currentItem === item && this.el) {
-            await this.decodeFrame(item.clip.path.at(-1).properties.time.get(source), args[0]);
+            await this.decodeFrame(layers.getClipMediaTime(item.clip.path.at(-1), source), args[0]);
           }
           return await item.clip.prepare(item.clip.origin + source, args[0]);
         }
@@ -394,6 +394,14 @@
               // Preview can render the available procedural content.
             }
             return;
+          }
+          if (mapped && layers.readsPastCut(found.item, mapped.projectFrame)) {
+            // A time effect reads a frame that a cut gave to another clip.
+            this.update(found.item.start, args[0]?.sequence?.properties?.rate?.get?.());
+            if (this.currentItem === found.item && this.el) {
+              await this.decodeFrame(layers.getItemMediaTime(found.item, mapped.projectFrame), args[0]);
+            }
+            return await clip.prepare(mapped.projectFrame, args[0]);
           }
           if (mapped) {
             return await state.originalSchedulePrepare.call(this, mapped.projectFrame, ...args);

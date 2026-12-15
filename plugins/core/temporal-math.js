@@ -33,16 +33,18 @@
 
   // Canonical frame helpers shared by temporal effects (A10). Older local
   // names below stay as aliases so existing callers keep working.
-  function clampFrame(frame, clipLength, extrapolate) {
+  // `head` is the number of frames that a cut removed before the clip start and
+  // that stay readable (see getClipRange in temporal-layers.js).
+  function clampFrame(frame, clipLength, extrapolate, head) {
     const value = finiteNumber(frame, 0);
     if (extrapolate) return value;
-    const clamped = Math.max(0, value);
+    const clamped = Math.max(0 - (head || 0), value);
     if (!(clipLength > 0)) return clamped;
     return Math.min(clamped, Math.max(0, clipLength - EPSILON));
   }
 
-  function clampLocalFrame(frame, clipLength, extrapolate) {
-    return clampFrame(frame, clipLength, extrapolate);
+  function clampLocalFrame(frame, clipLength, extrapolate, head) {
+    return clampFrame(frame, clipLength, extrapolate, head);
   }
 
   // The media clamp stops EPSILON before the out point so that schedule lookups
@@ -54,19 +56,22 @@
       ? Math.max(0, Math.ceil(length) - 1) : frame;
   }
 
-  function quantizeFrame(localFrame, projectRate, targetRate, extrapolate) {
+  // `clockOffset` is the number of frames cut from the start of the clip. The
+  // steps stay where they were before the cut.
+  function quantizeFrame(localFrame, projectRate, targetRate, extrapolate, clockOffset, head) {
     const rate = finiteNumber(projectRate, 30);
     const fps = finiteNumber(targetRate, 0);
-    const input = finiteNumber(localFrame, 0);
-    if (!(rate > 0) || !(fps > 0)) return extrapolate ? input : Math.max(0, input);
+    const input = clampFrame(localFrame, 0, extrapolate, head);
+    if (!(rate > 0) || !(fps > 0)) return input;
 
-    const seconds = (extrapolate ? input : Math.max(0, input)) / rate;
+    const offset = finiteNumber(clockOffset, 0);
+    const seconds = (input + offset) / rate;
     const quantizedSeconds = Math.floor(seconds * fps + EPSILON) / fps;
-    return quantizedSeconds * rate;
+    return quantizedSeconds * rate - offset;
   }
 
-  function quantizeLocalFrame(localFrame, projectRate, targetRate, extrapolate) {
-    return quantizeFrame(localFrame, projectRate, targetRate, extrapolate);
+  function quantizeLocalFrame(localFrame, projectRate, targetRate, extrapolate, clockOffset, head) {
+    return quantizeFrame(localFrame, projectRate, targetRate, extrapolate, clockOffset, head);
   }
 
   function offsetFrame(frame, offsetFrames) {
@@ -84,14 +89,14 @@
     return Number.isFinite(value) && value > 0 ? value : fallback;
   }
 
-  function applyTemporalOperators(localFrame, projectRate, operators, clipLength, extrapolate) {
-    let result = clampLocalFrame(localFrame, clipLength, extrapolate);
+  function applyTemporalOperators(localFrame, projectRate, operators, clipLength, extrapolate, head) {
+    let result = clampLocalFrame(localFrame, clipLength, extrapolate, head);
     for (const operator of operators || []) {
       if (!operator || operator.enabled === false) continue;
       if (operator.kind === "time-offset") {
         result += finiteNumber(operator.offsetFrames, 0);
       } else if (operator.kind === "posterize-time") {
-        result = quantizeLocalFrame(result, projectRate, operator.fps, extrapolate);
+        result = quantizeLocalFrame(result, projectRate, operator.fps, extrapolate, operator.clockOffset, head);
       } else if (operator.kind === "time-remap") {
         // The operator owns its mapping (speed integral or keyed source time)
         // and stays pure: the same input frame always gives the same output.
@@ -101,7 +106,7 @@
           result = finiteNumber(operator.map(result, finiteNumber(operator.anchor, 0)), result);
         }
       }
-      result = clampLocalFrame(result, clipLength, extrapolate);
+      result = clampLocalFrame(result, clipLength, extrapolate, head);
     }
     return result;
   }
@@ -112,13 +117,13 @@
   // operator is not a translation or an idempotent quantizer: the sampler's
   // control frame is already its output, so replaying it would warp the tap a
   // second time. Only offsets and quantizers are replayed.
-  function mapFrameSamplerInputFrame(frame, projectRate, operators, clipLength, extrapolate) {
+  function mapFrameSamplerInputFrame(frame, projectRate, operators, clipLength, extrapolate, head) {
     const active = (operators || []).filter(operator => operator && operator.enabled !== false);
     if (!active.some(operator => operator.kind === "posterize-time")) return frame;
     const replay = active.filter(operator => operator.kind !== "time-remap");
     const translation = replay.reduce((offset, operator) => offset +
       (operator.kind === "time-offset" ? finiteNumber(operator.offsetFrames, 0) : 0), 0);
-    return applyTemporalOperators(frame - translation, projectRate, replay, clipLength, extrapolate);
+    return applyTemporalOperators(frame - translation, projectRate, replay, clipLength, extrapolate, head);
   }
 
   function clampUnit(value, fallback) {
@@ -213,6 +218,7 @@
     clipLength,
     clipStart,
     extrapolate,
+    head,
   ) {
     const start = finiteNumber(clipStart, 0);
     const sourceLocalFrame = applyTemporalOperators(
@@ -221,6 +227,7 @@
       operators,
       clipLength,
       extrapolate,
+      head,
     );
     const sourceProjectFrame = applyTemporalOperators(
       start + sourceLocalFrame,
@@ -229,7 +236,7 @@
       undefined,
       extrapolate,
     );
-    return clampLocalFrame(sourceProjectFrame - start, clipLength, extrapolate);
+    return clampLocalFrame(sourceProjectFrame - start, clipLength, extrapolate, head);
   }
 
   registry.math = {

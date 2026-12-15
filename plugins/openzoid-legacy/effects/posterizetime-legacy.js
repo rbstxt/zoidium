@@ -31,11 +31,12 @@ ZoidiumPluginApis.defineTemporal.call(this, {
   },
   getOperator(effect, frame) {
     const fps = Number(effect.properties.frameRate.get(frame));
+    const clockOffset = effect.properties.zoidiumClockOffset || 0;
     return {
       kind: "posterize-time",
       enabled: Number(effect.properties.enabled.get(frame)) === 1,
       fps: Number.isFinite(fps) && fps >= 1 ? fps : 1,
-      clockOffset: effect.properties.zoidiumClockOffset || 0,
+      ...(clockOffset && { clockOffset }),
     };
   },
 });

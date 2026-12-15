@@ -391,3 +391,27 @@ test("frame mix tap planning clamps requests at both clip boundaries", () => {
   assert.deepEqual(planned(59.75), [59, 60 - temporal.EPSILON]);
   assert.deepEqual(planned(60.25), [60 - temporal.EPSILON, 60 - temporal.EPSILON]);
 });
+
+test("a cut clip keeps its speed integral and its source time", () => {
+  // The second half of a clip that was cut at frame 30. Its keys moved with it.
+  const cut = values => {
+    const effect = loadEffect(values);
+    effect.properties.zoidiumClockOffset = 30;
+    return effect;
+  };
+  for (const [whole, half] of [
+    [{ speed: 50 }, { speed: 50 }],
+    [{ speed: property(0, { keyframes: [keyframe(0, 0), keyframe(60, 200)] }) },
+      { speed: property(0, { keyframes: [keyframe(-30, 0), keyframe(30, 200)] }) }],
+    [{ mode: 1, remap: 1, sourceTime: 2.5 }, { mode: 1, remap: 1, sourceTime: 2.5 }],
+  ]) {
+    const before = loadEffect(whole), after = cut(half);
+    assert.equal(after.zoidiumClipClock, true);
+    for (const frame of [30, 41, 59.5]) {
+      const expected = operator(before, frame).map(frame) - 30;
+      assert.ok(Math.abs(operator(after, frame - 30).map(frame - 30) - expected) < 1e-9);
+      // The same in the project time of an adjustment layer that starts at 100.
+      assert.ok(Math.abs(operator(after, frame - 30).map(frame + 70, 100) - (expected + 100)) < 1e-9);
+    }
+  }
+});

@@ -42,7 +42,7 @@
     // prefix quantizers or bounding the adjustment scope to this sampler.
     if (math.temporalMode(stage.effect) === "legacy") return [];
     return layers.readTemporalOperatorsBeforeIndex(stage.layer, stage.effectIndex,
-      projectFrame - finiteNumber(stage.clip.start, 0));
+      projectFrame - finiteNumber(stage.clip.start, 0), isAdjustmentLayer(stage.layer) ? 0 : undefined);
   }
 
   function hasFrameSamplerQuantizer(operators) {
@@ -52,12 +52,11 @@
   function getFrameSamplerInputFrame(stage, projectFrame) {
     const start = finiteNumber(stage.clip.start, 0);
     const adjustment = isAdjustmentLayer(stage.layer);
-    const frame = adjustment ? projectFrame : projectFrame - start;
+    const frame = adjustment ? projectFrame : projectFrame - start, range = layers.getClipRange(stage.clip);
     const mapped = math.mapFrameSamplerInputFrame(frame,
       getProjectRate(stage.layer, getSequenceForLayer(stage.layer)),
       getFrameSamplerPrefix(stage, projectFrame),
-      adjustment ? undefined : finiteNumber(stage.clip.length, 0),
-      layers.isExtrapolatableLayer(stage.layer));
+      adjustment ? undefined : range.length, layers.isExtrapolatableLayer(stage.layer), range.head);
     return adjustment ? mapped : start + mapped;
   }
 
@@ -187,10 +186,11 @@
   // (count/offsetFrames/startOpacity/decay) or, when `request.frames` is a
   // non-empty array of frame offsets, an explicit per-tap plan. Plans clamp
   // to the clip bounds unless an explicit request opts into extrapolation.
-  function planRequestSamples(request, controlFrame, maximum) {
+  function planRequestSamples(request, controlFrame, clip) {
+    const { head, length } = layers.getClipRange(clip), maximum = Math.max(0, length - EPSILON);
     if (request && Array.isArray(request.frames) && request.frames.length > 0) {
       return planExplicitFrameSamples(controlFrame, request.frames,
-        request.extrapolate === true ? -Infinity : 0, request.extrapolate === true ? Infinity : maximum);
+        request.extrapolate === true ? -Infinity : 0 - head, request.extrapolate === true ? Infinity : maximum);
     }
     return buildFrameSamplePlan(
       controlFrame,
@@ -198,7 +198,7 @@
       request.offsetFrames,
       request.startOpacity,
       request.decay,
-      0,
+      0 - head,
       maximum,
     );
   }
@@ -401,12 +401,15 @@
     for (let index = start; index < end; index += 1) {
       const track = tracks[index];
       if (!track || track.enabled === false || global.ZoidiumTrackSwitches?.excludedBySolo(track, tracks)) continue;
-      const clip = registry.capture.inputClip(stage, track, index, projectFrame);
+      const owner = !allTracks && index === stage.trackIndex && !stage.nested;
+      const clip = owner ? stage.clip : registry.capture.inputClip(stage, track, index, projectFrame);
       if (clip) activeClips.add(clip);
     }
     const inputs = [];
     for (const schedule of sequence.videoSchedules || []) {
-      const item = findScheduleItemAtFrame(schedule, stage?.selectionFrame ?? projectFrame)?.item;
+      const found = findScheduleItemAtFrame(schedule, stage?.selectionFrame ?? projectFrame)?.item;
+      const item = activeClips.has(found?.clip) ? found : schedule.items?.find?.(candidate =>
+        candidate?.clip === stage?.clip && layers.readsPastCut(candidate, projectFrame)) || found;
       if (item?.clip && activeClips.has(item.clip) && item.media) inputs.push({ schedule, item });
       else if (stage) {
         const nested = layers.findNestedMediaInput(sequence, schedule, stage, projectFrame, allTracks, activeClips, scoped);
@@ -447,11 +450,11 @@
       registry.capture.checkPolicy(context);
       context?.resourcePolicy?.assertMedia(item.media);
       // Retain the output-selected clip, then decode its content at the tap clock.
-      isolated.update(stage?.selectionFrame ?? sourceFrame, getProjectRate(stage.layer, sequence));
+      isolated.update(stage?.selectionFrame ?? (layers.readsPastCut(item, sourceFrame) ? item.start : sourceFrame), getProjectRate(stage.layer, sequence));
       if (isolated.currentItem) {
         context?.resourcePolicy?.assertMedia(item.media);
-        const time = nested ? item.clip.path.at(-1).properties.time.get(source)
-          : item.clip.properties.time.get(math.holdLastMediaFrame(sourceFrame - item.start, item.length));
+        const time = nested ? layers.getClipMediaTime(item.clip.path.at(-1), source)
+          : layers.getItemMediaTime(item, sourceFrame);
         if (!context?.exportPolicy && typeof context?.frameSamplerDecode === "function") {
           // A preview decoder can return the exact sample without seeking the
           // visible element. Unsupported media returns nothing and falls back.
@@ -574,8 +577,7 @@
     if (!request || request.enabled === false) return;
     stage = registry.capture.anchorInputClips(stage, sequence, request, projectFrame);
 
-    const maximum = Math.max(0, finiteNumber(clip.length, 0) - EPSILON);
-    const plan = planRequestSamples(request, controlFrame, maximum);
+    const plan = planRequestSamples(request, controlFrame, clip);
     if (plan.length === 0) return;
 
     const changedLayers = new Set();
@@ -809,8 +811,7 @@
     if (!request || request.enabled === false) return [];
     stage = registry.capture.anchorInputClips(stage, sequence, request, outputFrame);
 
-    const maximum = Math.max(0, finiteNumber(stage.clip.length, 0) - EPSILON);
-    const plan = planRequestSamples(request, controlFrame, maximum);
+    const plan = planRequestSamples(request, controlFrame, stage.clip);
     if (plan.length === 0) return [];
 
     const runtime = getFrameSamplerRuntime(state, root);

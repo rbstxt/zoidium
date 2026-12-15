@@ -5,6 +5,7 @@
 // keyframeable source time. Frame blending optionally mixes the two source
 // frames around a fractional clock with the host frame sampler.
 const timeRemapEffect = this;
+timeRemapEffect.zoidiumClipClock = true;
 if (typeof timeRemapEffect._zoidiumGetAsset !== "function") {
   throw new Error("[Zoidium] Time Remap requires bundled assets.");
 }
@@ -259,11 +260,13 @@ ZoidiumPluginApis.defineTemporal.call(timeRemapEffect, {
   },
   getOperator(effect, frame) {
     if (timeRemapOption(effect.properties.enabled, frame, 1) !== 1) return null;
+    const offset = effect.properties.zoidiumClockOffset || 0;
     if (timeRemapOption(effect.properties.mode, frame, 0) === 0) {
       const mapper = timeRemapMath.speedMap(effect.properties.speed, {
         cache: timeRemapSpeedCache(effect),
         memo: timeRemapSpeedMemo(effect),
         token: timeRemapEvaluationToken(),
+        offset,
       });
       // The default row is exactly identity: no operator, no extra clock work.
       if (mapper.constant !== null && Math.abs(mapper.constant - timeRemapMath.IDENTITY_SPEED) < 1e-9) {
@@ -280,7 +283,7 @@ ZoidiumPluginApis.defineTemporal.call(timeRemapEffect, {
       kind: "time-remap",
       enabled: true,
       mode: "remap",
-      map: (_frame, anchor) => timeRemapMath.finiteNumber(anchor, 0) + source,
+      map: (_frame, anchor) => timeRemapMath.finiteNumber(anchor, 0) - offset + source,
     };
   },
   lifecycle: timeRemapLifecycle,

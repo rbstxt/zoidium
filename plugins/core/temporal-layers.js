@@ -47,6 +47,41 @@
     }
   }
 
+  // The frames that a time effect can read. Normally this is the clip. A cut
+  // clip also keeps the frames that the cut removed (clip-keyframe-shift.js):
+  // `head` frames before its start, and those up to `length` after its end.
+  function getClipRange(clip) {
+    const length = finiteNumber(clip?.length, 0);
+    const offset = finiteNumber(clip?.properties?.zoidiumClockOffset, 0);
+    const end = finiteNumber(clip?.properties?.zoidiumClockEnd, 0);
+    return { head: Math.max(0, offset), length: end ? Math.max(length, end - offset) : length };
+  }
+
+  // The media time of a frame in that range. A time row without an animation
+  // has one key at each end of the clip and holds its value outside them.
+  function getClipMediaTime(clip, frame) {
+    const time = clip.properties.time, range = getClipRange(clip);
+    const keys = time.animated === false && !time.expression && (frame < 0 || frame > clip.length) &&
+      (range.head || range.length !== clip.length) ? time.keyframes : null;
+    if (keys?.length !== 2 || !(keys[1].frame > keys[0].frame)) return time.get(frame);
+    const [first, last] = keys;
+    const local = Math.min(range.length, Math.max(-range.head, frame));
+    return first.value + (local - first.frame) * (last.value - first.value) / (last.frame - first.frame);
+  }
+
+  // True when the item belongs to a cut clip and the project frame lies outside
+  // its window. A schedule lookup at that frame would find a neighbour clip.
+  function readsPastCut(item, projectFrame) {
+    const range = getClipRange(item?.clip);
+    return Boolean(item) && (range.head > 0 || range.length !== finiteNumber(item.clip?.length, 0)) &&
+      (projectFrame < item.start || projectFrame >= item.start + item.length);
+  }
+
+  function getItemMediaTime(item, projectFrame) {
+    const { clip } = item, past = getClipRange(clip).length - finiteNumber(clip.length, 0);
+    return getClipMediaTime(clip, math.holdLastMediaFrame(projectFrame - item.start, item.length + past));
+  }
+
   function isTopLevelClipLayer(layer, clip) {
     return Boolean(layer && clip && clip.object === layer);
   }
@@ -218,7 +253,8 @@
   // `anchor` is the frame offset of the clock the operators are applied to.
   // Clip-local operators use 0. Operators read from an adjustment layer are
   // applied to project time, so they carry that layer's clip start and a remap
-  // reads its curve in the adjustment's own local frames.
+  // reads its curve in the adjustment's own local frames. A cut does not move
+  // project time, so steps in project time ignore the adjustment's clock offset.
   function readTemporalOperatorsInRange(layer, start, end, controlFrame, anchor) {
     const effects = layer?.effects;
     if (!effects || typeof effects.length !== "number") return [];
@@ -230,7 +266,7 @@
       if (!descriptor || typeof descriptor.getOperator !== "function") continue;
       try {
         const operator = descriptor.getOperator(effect, controlFrame);
-        if (operator) operators.push(anchor ? Object.assign({}, operator, { anchor }) : operator);
+        if (operator) operators.push(anchor === undefined ? operator : Object.assign({}, operator, { anchor, clockOffset: 0 }));
       } catch (error) {
         console.error("[Zoidium] temporal effect evaluation failed:", error);
       }
@@ -242,8 +278,8 @@
     return readTemporalOperatorsInRange(layer, 0, Infinity, controlFrame, anchor);
   }
 
-  function readTemporalOperatorsBeforeIndex(layer, index, controlFrame) {
-    return readTemporalOperatorsInRange(layer, 0, index, controlFrame);
+  function readTemporalOperatorsBeforeIndex(layer, index, controlFrame, anchor) {
+    return readTemporalOperatorsInRange(layer, 0, index, controlFrame, anchor);
   }
 
   function readTemporalOperatorsAfterIndex(layer, index, controlFrame, anchor) {
@@ -363,17 +399,19 @@
     if (operators.length === 0 && scopeOperators.length === 0) return null;
 
     const extrapolate = isExtrapolatableLayer(layer);
+    const range = getClipRange(clip);
     const mappedFrame = mapTemporalFrameWithScopes(
       rawLocalFrame,
       projectRate,
       operators,
       scopeOperators,
-      finiteNumber(clip.length, 0),
+      range.length,
       finiteNumber(clip.start, 0),
       extrapolate,
+      range.head,
     );
     const sourceFrame = clip.media && !extrapolate
-      ? math.holdLastMediaFrame(mappedFrame, clip.length) : mappedFrame;
+      ? math.holdLastMediaFrame(mappedFrame, range.length) : mappedFrame;
     return {
       clip,
       localFrame: outputLocalFrame,
@@ -396,7 +434,7 @@
       const clip = path[index], layer = clip.object;
       if (!(local >= 0 && local < finiteNumber(clip.length, 0))) return null;
       const source = math.holdLastMediaFrame(stageClip && index === first ? local
-        : getTemporalLayerFrame(layer, local, sequence)?.sourceFrame ?? local, clip.length);
+        : getTemporalLayerFrame(layer, local, sequence)?.sourceFrame ?? local, getClipRange(clip).length);
       if (index === path.length - 1) return source;
       local = source + finiteNumber(layer.offset, 0) - finiteNumber(path[index + 1].start, 0);
     }
@@ -816,6 +854,10 @@
     usesSingleEvaluation,
     hasNestedFrameSampler,
     installSingleEvaluation,
+    getClipRange,
+    getClipMediaTime,
+    getItemMediaTime,
+    readsPastCut,
     getSequenceForLayer: getSequenceForLayer,
     getClipForLayer: getClipForLayer,
     getSequenceForClip: getSequenceForClip,

@@ -131,15 +131,18 @@ function tokenCache(memo, token) {
 // the frame offset of the clock being mapped: 0 for clip-local frames and the
 // clip start when an adjustment layer's operator is applied to project time.
 // The host clamps the result to the clip range like every other operator.
+// `options.offset` is the number of frames cut from the start of the clip. The
+// integral still begins at the old start. Keyframes are in local frames.
 function speedMap(property, options) {
-  const signature = propertySignature(property);
+  const offset = finiteNumber(options?.offset, 0);
+  const signature = propertySignature(property) + (offset ? "|offset:" + offset : "");
   const constant = constantSpeed(property);
   if (constant !== null) {
     return {
       signature,
       constant,
       map(frame, anchor) {
-        const base = finiteNumber(anchor, 0);
+        const base = finiteNumber(anchor, 0) - offset;
         return base + (constant * finiteNumber(finiteNumber(frame, 0) - base, 0)) / 100;
       },
     };
@@ -147,13 +150,16 @@ function speedMap(property, options) {
   const cache = hasExpression(property)
     ? tokenCache(options?.memo, options?.token)
     : options?.cache || null;
-  const speedAt = frame => speedPercent(property, frame);
+  const speedAt = frame => speedPercent(property, frame - offset);
   return {
     signature,
     constant: null,
     map(frame, anchor) {
-      const base = finiteNumber(anchor, 0);
-      return base + integrateSpeed(speedAt, finiteNumber(frame, 0) - base, cache, signature);
+      const base = finiteNumber(anchor, 0) - offset;
+      const input = finiteNumber(frame, 0) - base;
+      // The start was moved to the left: these frames lie before the old start.
+      if (offset < 0 && input < 0) return base - segment(speedAt, input, 0, Math.ceil(-input * SUBSTEPS));
+      return base + integrateSpeed(speedAt, input, cache, signature);
     },
   };
 }
