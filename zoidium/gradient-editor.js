@@ -7,6 +7,21 @@
     { name: "Warm light", stops: [{ position: 0, color: [.15, .02, .1, 1] }, { position: .5, color: [1, .3, .08, 1] }, { position: 1, color: [1, .9, .6, 1] }] },
     { name: "Fade out", stops: [{ position: 0, color: [1, 1, 1, 1] }, { position: 1, color: [1, 1, 1, 0] }] },
   ];
+  function storedPreset(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.name !== "string") return null;
+    if (!Array.isArray(value.stops) || !value.stops.length) return null;
+    const validStop = stop => stop && typeof stop === "object" && !Array.isArray(stop)
+      && typeof stop.position === "number" && Number.isFinite(stop.position)
+      && (stop.midpoint === undefined || (typeof stop.midpoint === "number" && Number.isFinite(stop.midpoint)));
+    if (!value.stops.every(stop => validStop(stop) && Array.isArray(stop.color) && stop.color.length === 4
+      && stop.color.every(channel => typeof channel === "number" && Number.isFinite(channel)))) return null;
+    const preset = { name: value.name, stops: M.normalize({ stops: value.stops }).stops };
+    if (Array.isArray(value.opacityStops) && value.opacityStops.every(stop => validStop(stop)
+      && typeof stop.alpha === "number" && Number.isFinite(stop.alpha))) {
+      preset.opacityStops = M.normalize({ opacityStops: value.opacityStops }).opacityStops;
+    }
+    return preset;
+  }
   function create(options = {}) {
     const doc = options.document || global.document;
     function node(tag, cls, label) {
@@ -16,7 +31,7 @@
     }
     const root = node("div", "zge-editor", "Gradient editor"), bar = node("div", "zge-bar", "Gradient bar"), canvas = node("canvas", "zge-preview"), markers = node("div", "zge-markers");
     canvas.width = 256; canvas.height = 1; bar.append(canvas, markers);
-    let value = M.clone(options.value || { stops: builtins[0].stops }), selected = value.stops?.[0], kind = "color", editing = false, before, abortDrag;
+    let value = M.normalize(options.value || { stops: builtins[0].stops }), selected = value.stops?.[0], kind = "color", editing = false, before, abortDrag;
     const cachedMarkers = new WeakMap(), cachedWheels = new WeakMap(), cachedMids = new WeakMap();
     function reconcile(parent, children) {
       for (const child of Array.from(parent.children)) if (!children.includes(child)) child.remove();
@@ -36,10 +51,23 @@
     function finish(cancel = false) {
       if (!editing) return;
       const changed = JSON.stringify(before) !== JSON.stringify(value);
-      if (cancel) { value = before; selected = value.stops?.[0]; options.onInput?.(M.clone(value)); }
-      editing = false; options.onFinish?.(cancel || !changed); paint();
+      editing = false;
+      let restoreError = null;
+      if (cancel) {
+        value = before; selected = value.stops?.[0];
+        try { options.onInput?.(M.clone(value)); } catch (error) { restoreError = error; }
+      }
+      try { options.onFinish?.(cancel || !changed); } finally { paint(); }
+      if (restoreError) throw restoreError;
     }
-    function run(work) { if (start()) { try { work(); input(); finish(); } catch (e) { finish(true); throw e; } } }
+    function run(work) {
+      if (!start()) return;
+      try { work(); input(); finish(); }
+      catch (error) {
+        try { finish(true); } catch (_restoreError) { /* Keep the original failure. */ }
+        throw error;
+      }
+    }
     function gesture(el, move, done) {
       el.addEventListener("pointerdown", e => {
         if (e.button !== 0 || readonly || abortDrag) return;
@@ -48,7 +76,13 @@
         el.focus(); abortDrag?.(); const owner = el.ownerDocument, view = owner.defaultView; const controller = new view.AbortController();
         const end = (event, cancel) => { controller.abort(); abortDrag = null; if (!cancel) done?.(event); finish(cancel); };
         abortDrag = () => end(null, true);
-        owner.addEventListener("pointermove", event => { move(event); input(); }, { signal: controller.signal });
+        owner.addEventListener("pointermove", event => {
+          try { move(event); input(); }
+          catch (error) {
+            try { end(event, true); } catch (_restoreError) { /* Keep the original failure. */ }
+            throw error;
+          }
+        }, { signal: controller.signal });
         owner.addEventListener("pointerup", event => end(event, false), { once: true, signal: controller.signal });
         owner.addEventListener("pointercancel", event => end(event, true), { once: true, signal: controller.signal });
         owner.addEventListener("keydown", event => { if (event.isComposing || event.keyCode === 229 || event.target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return; if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); end(event, true); } }, { capture: true, signal: controller.signal });
@@ -138,7 +172,10 @@
     }
     const presets = node("div", "zge-presets", "Gradient presets");
     let users = [];
-    try { const stored = JSON.parse(global.localStorage.getItem(STORAGE) || "[]"); if (Array.isArray(stored)) users = stored.filter(p => p && typeof p.name === "string" && Array.isArray(p.stops) && p.stops.length && p.stops.every(s => Number.isFinite(s.position) && Array.isArray(s.color) && s.color.length === 4 && s.color.every(Number.isFinite))).slice(0, 24); } catch { /* Local presets are optional. */ }
+    try {
+      const stored = JSON.parse(global.localStorage.getItem(STORAGE) || "[]");
+      if (Array.isArray(stored)) users = stored.map(storedPreset).filter(Boolean).slice(0, 24);
+    } catch { /* Local presets are optional. */ }
     function savePresets() { try { global.localStorage.setItem(STORAGE, JSON.stringify(users)); } catch { /* Keep session presets when storage is unavailable. */ } }
     function presetButtons() {
       presets.replaceChildren();
@@ -213,7 +250,7 @@
     root.addEventListener("keydown", e => { if (!(e.ctrlKey || e.metaKey) || !["z", "y"].includes(e.key.toLowerCase())) e.stopPropagation(); });
     root.addEventListener("mousedown", e => e.stopPropagation());
     paint();
-    return { element: root, get: () => M.clone(value), set(next) { if (editing) return; value = M.clone(next); selected = value.stops?.[0]; kind = "color"; paint(); }, get editing() { return editing; }, dispose() { abortDrag?.(); root.remove(); } };
+    return { element: root, get: () => M.clone(value), set(next) { if (editing) return; value = M.normalize(next); selected = value.stops?.[0]; kind = "color"; paint(); }, get editing() { return editing; }, dispose() { abortDrag?.(); root.remove(); } };
   }
   global.ZoidiumGradientEditor = { create };
 })(window);
