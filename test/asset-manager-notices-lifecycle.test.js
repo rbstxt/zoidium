@@ -19,3 +19,18 @@ test("asset notices cancel pending save and project timers on disable", () => {
     assert.equal(host.listeners["zoidium:project-saved"].length, 0);
   }
 });
+
+test("asset notices tolerate a missing or detached editor", () => {
+  const host = new FakeElement("window"), timers = new Map(); let next = 0;
+  host.setTimeout = fn => { const id = ++next; timers.set(id, fn); return id; };
+  host.clearTimeout = id => timers.delete(id);
+  const registry = { subscribe() { return () => {}; }, snapshot: () => ({ items: [] }) };
+  for (const editor of [null, { get project() { throw new TypeError("detached project"); } }]) {
+    const session = { window: host, editor, registry: () => registry, notify() {}, openWindow() {} };
+    let dispose = null;
+    assert.doesNotThrow(() => { dispose = installNotices(session); });
+    assert.doesNotThrow(() => host.dispatch("zoidium:project-saved", {}));
+    dispose();
+    assert.equal(timers.size, 0);
+  }
+});

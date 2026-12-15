@@ -12,7 +12,7 @@ const model = require("./assets-model.js");
 const OPEN_SETTLE_MS = 2500;
 
 function problemsOf(snapshot) {
-  return snapshot ? snapshot.items.filter(model.isProblem) : [];
+  return snapshot && Array.isArray(snapshot.items) ? snapshot.items.filter(model.isProblem) : [];
 }
 
 function describe(problems) {
@@ -82,8 +82,16 @@ function installNotices(session) {
 
   // A different project object means New, Open or a restore point: report
   // its problems once, after loading settles.
+  function currentProject() {
+    try {
+      return session.editor?.project || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
   function onSnapshot() {
-    const current = session.editor.project;
+    const current = currentProject();
     if (current === project) return;
     project = current;
     if (timer) host.clearTimeout(timer);
@@ -104,7 +112,7 @@ function installNotices(session) {
     saveTimers.add(id);
   }
 
-  project = session.editor.project;
+  project = currentProject();
   const unsubscribe = api.subscribe(onSnapshot);
   host.addEventListener("zoidium:project-saved", onSaved);
   return () => {
