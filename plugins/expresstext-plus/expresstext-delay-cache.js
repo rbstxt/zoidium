@@ -274,7 +274,7 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
   parts.push(",");
   pushValue(parts, list.order, 1);
   parts.push(",");
-  pushValue(parts, aux && [aux.rate, usesWorld && [
+  pushValue(parts, aux && [aux.rate, aux.clock || 0, usesWorld && [
     aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
     world && [world.position, world.rotation, world.scale, world.eulerOrder],
   ]], 1);

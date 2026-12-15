@@ -451,10 +451,12 @@ function prevStageCovers(checks, extended, stage, oldLast, lastStep) {
 }
 
 function simulateDelayLetter(layers, delays, frame, index, list, base, aux, selectionLayers = layers) {
-  const endFrame = numberValue(frame, 0);
+  // Steps count on the clip clock, so a cut does not start the chase again.
+  const clock = numberValue(aux?.clock, 0);
+  const endFrame = numberValue(frame, 0) + clock;
   if (!(endFrame > 0)) {
     // Pre-roll: the letter starts exactly on the target.
-    return sampleStageTarget(layers, endFrame, index, list, base, aux, selectionLayers);
+    return sampleStageTarget(layers, endFrame - clock, index, list, base, aux, selectionLayers);
   }
   const lastStep = Math.floor(endFrame);
   const cache = delayCacheFor(layers, index, list, base, aux, selectionLayers);
@@ -466,15 +468,16 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     selectionLayers = shared ? layers : holdConstantRows(selectionLayers);
     delays = layers.filter(layer => layer && layer.kind === "delay");
   }
-  const target = (stepFrame) => sampleStageTarget(layers, stepFrame, index, list, base, aux, selectionLayers);
+  const target = (stepFrame) => sampleStageTarget(layers, stepFrame - clock, index, list, base, aux, selectionLayers);
+  const paramsOf = (props, stepFrame) =>
+    delayLinkParams(props, stepFrame - clock, index, list, base, plainListsAt(selectionLayers, stepFrame - clock), aux);
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   // samplers[stage] feeds stage `stage` (samplers[0] is the stage target).
   const samplers = [(stepFrame) => cachedDelayTarget(cache, stepFrame, target)];
   const extended = [];
   for (let stage = 0; stage < delays.length; stage += 1) {
     const delay = delays[stage];
-    const paramsFor = (stepFrame) => cachedDelayParams(cache, stage, stepFrame, (f) =>
-      delayLinkParams(delay.props, f, index, list, base, plainListsAt(selectionLayers, f), aux));
+    const paramsFor = (stepFrame) => cachedDelayParams(cache, stage, stepFrame, (f) => paramsOf(delay.props, f));
     const checkpoint = checks ? checks[stage] : null;
     let staged = null;
     if (checkpoint && checkpoint.firstStep === firstStep && lastStep >= checkpoint.lastStep &&
@@ -494,8 +497,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     while (from > 0 && extended[from - 1]) from -= 1;
     for (let j = from; j <= stage; j += 1) {
       const resumed = delays[j];
-      const resumedParams = (stepFrame) => cachedDelayParams(cache, j, stepFrame, (f) =>
-        delayLinkParams(resumed.props, f, index, list, base, plainListsAt(selectionLayers, f), aux));
+      const resumedParams = (stepFrame) => cachedDelayParams(cache, j, stepFrame, (f) => paramsOf(resumed.props, f));
       const full = runDelayLetterStage(
         layers,
         resumed.props,

@@ -250,6 +250,7 @@ function createExpressObjectClass(PZ, definition) {
   class ExpressObject extends PZ.object3d.group {
     constructor() {
       super();
+      this.zoidiumClipClock = true;
       this.objects.name = definition.objectsName;
       if (this.threeObj) this.threeObj.__zoidiumExpressOwner = this;
       trackExpressInstance(this);

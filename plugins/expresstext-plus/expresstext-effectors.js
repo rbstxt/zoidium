@@ -12,6 +12,13 @@ function evaluationRate(aux) {
   return rate > 0 ? rate : 30;
 }
 
+// The frame on the clip clock. `aux.clock` is the number of frames cut from the
+// start of the clip, so noise and waves do not restart after a cut. Keyframed
+// rows keep the local frame.
+function clockFrame(localFrame, aux) {
+  return numberValue(localFrame, 0) + numberValue(aux?.clock, 0);
+}
+
 function evaluateShake(props, frame, index, list, base, out, plainLists, aux) {
   if (!numberValue(readProp(props, "shakeEnable", frame, 1), 1)) return;
   const ctx = letterContext(props, "shake", frame, index, list, plainLists);
@@ -27,11 +34,11 @@ function evaluateShake(props, frame, index, list, base, out, plainLists, aux) {
   const mode = Math.round(numberValue(readProp(props, "shakeMode", frame, 0), 0));
   let value;
   if (mode === 1) {
-    const time = localFrame * numberValue(frequency, 1) / evaluationRate(aux) + numberValue(offset, 0);
+    const time = clockFrame(localFrame, aux) * numberValue(frequency, 1) / evaluationRate(aux) + numberValue(offset, 0);
     const seed = Math.round(numberValue(readProp(props, "shakeSeed", frame, 1), 1) * 1000);
     value = fractalNoise3(time, 0, 0, seed, 3, false) * 2 - 1;
   } else {
-    value = shakeValue(localFrame, frequency, offset, 0, evaluationRate(aux));
+    value = shakeValue(clockFrame(localFrame, aux), frequency, offset, 0, evaluationRate(aux));
   }
   const amount = value * weight;
   addScaled(out.position, readVector(props, "shakePosition", frame, [0, 0, 0]), amount);
@@ -147,9 +154,9 @@ function evaluateRandom(props, frame, index, list, base, out, plainLists, aux) {
   const sclMax = readVector(props, "randomScaleMax", localFrame, [1, 1, 1]);
   const remap = (u) => minimum + u * (maximum - minimum);
   for (let axis = 0; axis < 3; axis += 1) {
-    const up = remap(randomUnit(mode, index, 0, axis, base, localFrame, opts));
-    const ur = remap(randomUnit(mode, index, 1, axis, base, localFrame, opts));
-    const us = remap(randomUnit(mode, index, 2, axis, base, localFrame, opts));
+    const up = remap(randomUnit(mode, index, 0, axis, base, clockFrame(localFrame, aux), opts));
+    const ur = remap(randomUnit(mode, index, 1, axis, base, clockFrame(localFrame, aux), opts));
+    const us = remap(randomUnit(mode, index, 2, axis, base, clockFrame(localFrame, aux), opts));
     out.position[axis] += (posMin[axis] + (posMax[axis] - posMin[axis]) * up) * weight;
     out.rotation[axis] += (rotMin[axis] + (rotMax[axis] - rotMin[axis]) * ur) * weight;
     const target = sclMin[axis] + (sclMax[axis] - sclMin[axis]) * us;
@@ -190,7 +197,7 @@ function evaluateFormula(props, frame, index, list, base, out, plainLists, aux) 
     id: index,
     count: Math.max(0, numberValue(list.total, 0)),
     falloff: field,
-    t: (numberValue(localFrame, 0) / evaluationRate(aux)) * numberValue(readProp(props, "formulaTime", frame, 1), 1),
+    t: (clockFrame(localFrame, aux) / evaluationRate(aux)) * numberValue(readProp(props, "formulaTime", frame, 1), 1),
     f: numberValue(readProp(props, "formulaFrequency", frame, 1), 1),
   };
   let scalar = 0;

@@ -620,6 +620,7 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
   if (!sequence) { try { sequence = textObject.parentProject?.sequence || null; } catch (_detached) {} }
   const aux = {
     rate: propertyValue(sequence?.properties?.rate, frame, 30),
+    clock: container.properties?.zoidiumClockOffset || 0,
     extent: run.extent,
     bases: run.bases,
     selfWorld: run.selfWorld,
