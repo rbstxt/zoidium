@@ -15,7 +15,7 @@ enabled only after a per-source pixel comparison with the native path.
 | --- | --- | --- | --- |
 | Quality | 1/2 | Full, 1/2, 1/4, 1/8 | Motion analysis detail. Full analyses at the project size. The reduced levels analyse one eighth, one sixteenth, and one thirty-second of the project width. |
 | Enabled | on | off, on | Off passes the current image through without changing source timing. |
-| Track Frame | Previous | Previous, Next | Adjacent frame used for tracking. At frame 0 only, Previous uses the next frame. |
+| Track Frame | Previous | Previous, Next | Adjacent frame used for tracking. Only at the original start of the clip, Previous uses the next frame. |
 | Blur Amount | 0.5 | 0 to 10 | Trail length. 0 adds no blur. 0.5 approximates a 180-degree shutter. |
 | Motion Sensitivity | 70 | 0 to 100 | Motion estimation threshold. 0 bypasses the blur. |
 
