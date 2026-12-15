@@ -32,6 +32,9 @@ Thumbs.db
 # Local test artifacts (screenshots, dev outputs)
 .zoidium_test/
 
+# ESLint result cache of pnpm run verify
+.eslintcache
+
 # Raw Panzoid creation downloads (source of group preset conversions)
 /sync.json
 

@@ -19,8 +19,10 @@ const checks = [
   ["plugin bundle freshness", ["tools/build-plugin-bundles.js", "--check"]],
   ["JavaScript syntax", ["tools/check-syntax.js"]],
   ["source file length", ["tools/check-file-length.js"]],
-  ["undefined references (ESLint no-undef)", ["node_modules/eslint/bin/eslint.js", "."]],
-  ["tests", ["--test", ...testOptions]],
+  ["undefined references (ESLint no-undef)", ["node_modules/eslint/bin/eslint.js", ".",
+    "--cache", "--cache-strategy", "content", "--cache-location", ".eslintcache"]],
+  // Without a pattern, node also runs every fixture and helper below test/ as a test file.
+  ["tests", ["--test", ...testOptions, "test/**/*.test.js"]],
 ];
 
 function run(label, args) {

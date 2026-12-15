@@ -30,7 +30,7 @@
     "check:plugin-bundles": "node tools/build-plugin-bundles.js --check",
     "check:syntax": "node tools/check-syntax.js",
     "lint": "eslint .",
-    "test": "node --test",
+    "test": "node --test \"test/**/*.test.js\"",
     "verify": "node tools/verify.js",
     "desktop:build": "pnpm run build:plugin-bundles && node tools/build-electron.js",
     "dist": "pnpm run desktop:build",
