@@ -364,11 +364,11 @@ const PlayerPlus = (() => {
   }
 
   function applyUpscaleToViewport(viewport) {
-    state.previewQuality.applyUpscale(viewport, state.upscale);
+    state.previewQuality?.applyUpscale(viewport, state.upscale);
   }
 
   function restoreUpscale(viewport) {
-    state.previewQuality.restoreUpscale(viewport);
+    state.previewQuality?.restoreUpscale(viewport);
   }
 
   function updateExactAvailability(support) {
@@ -381,7 +381,7 @@ const PlayerPlus = (() => {
   }
 
   function applyQualityToViewport(viewport) {
-    if (!viewport?.renderer || !viewport.canvas || !viewport.compositor || viewport.renderMode) return;
+    if (!state.previewQuality || !viewport?.renderer || !viewport.canvas || !viewport.compositor || viewport.renderMode) return;
     const size = state.previewQuality.previewSize(viewport, state.effectiveQuality,
       state.window?.devicePixelRatio || 1);
     if (!size) return;
@@ -851,37 +851,46 @@ const PlayerPlus = (() => {
     context.lifecycle?.onDispose(() => {
       if (state.installation === installation) deactivate();
     });
-    state.editor = context.editor;
-    state.window = context.window || window;
-    state.document = context.document || document;
-    state.PZ = context.PZ || state.window.PZ;
-    const load = context.apis?.modules?.createRequire(context.getAsset, { root: "./plugins/player-plus" });
-    state.menus = load ? load("./toolbar-menus.js") : require("./toolbar-menus.js");
-    const gridModule = load ? load("./transparency-grid.js") : require("./transparency-grid.js");
-    const meterModule = load ? load("./fps-meter.js") : require("./fps-meter.js");
-    state.previewQuality = load ? load("./preview-quality.js") : require("./preview-quality.js");
-    state.meter = meterModule.createMeter(state.window);
-    state.grid = gridModule.createTransparencyGrid(state.window);
-    state.gridDraw = state.grid.draw;
-    state.quality = readStoredQuality();
-    state.upscale = readStoredUpscale();
-    state.exactEffects = readStoredExact();
-    const createRequire = context.apis?.modules?.createRequire || globalThis.ZoidiumPluginApis?.modules?.createRequire;
-    state.adaptiveModule = createRequire ? createRequire(context.getAsset, { root: "./plugins/player-plus/" })("./adaptive-quality.js") : require("./adaptive-quality.js");
-    let storage;
-    try { storage = state.window.localStorage; } catch (_error) { storage = null; }
-    state.adaptiveSettings = state.adaptiveModule.readSettings(storage);
-    state.adaptive = state.adaptiveModule.createController();
-    state.effectiveQuality = state.quality;
-    state.speedChanged = () => { updateSpeedSelect(); if (!state.editor?.playback?.speed) { resetAdaptive(); state.meter?.hide(); } };
-    state.editor?.playback?.onSpeedChanged?.watch(state.speedChanged);
-    installStyle(gridModule.style, gridModule.BUTTON_CLASS);
-    installViewportPatches();
-    watchForToolbar();
-    // The initial project may finish sizing the viewport just after activation.
-    state.window.requestAnimationFrame(() => {
-      if (installation.active) applyQualityToAllViewports();
-    });
+    try {
+      state.editor = context.editor;
+      state.window = context.window || window;
+      state.document = context.document || document;
+      state.PZ = context.PZ || state.window.PZ;
+      const load = context.apis?.modules?.createRequire(context.getAsset, { root: "./plugins/player-plus" });
+      state.menus = load ? load("./toolbar-menus.js") : require("./toolbar-menus.js");
+      const gridModule = load ? load("./transparency-grid.js") : require("./transparency-grid.js");
+      const meterModule = load ? load("./fps-meter.js") : require("./fps-meter.js");
+      state.previewQuality = load ? load("./preview-quality.js") : require("./preview-quality.js");
+      state.meter = meterModule.createMeter(state.window);
+      state.grid = gridModule.createTransparencyGrid(state.window);
+      state.gridDraw = state.grid.draw;
+      state.quality = readStoredQuality();
+      state.upscale = readStoredUpscale();
+      state.exactEffects = readStoredExact();
+      const createRequire = context.apis?.modules?.createRequire || globalThis.ZoidiumPluginApis?.modules?.createRequire;
+      state.adaptiveModule = createRequire ? createRequire(context.getAsset, { root: "./plugins/player-plus/" })("./adaptive-quality.js") : require("./adaptive-quality.js");
+      let storage;
+      try { storage = state.window.localStorage; } catch (_error) { storage = null; }
+      state.adaptiveSettings = state.adaptiveModule.readSettings(storage);
+      state.adaptive = state.adaptiveModule.createController();
+      state.effectiveQuality = state.quality;
+      state.speedChanged = () => { updateSpeedSelect(); if (!state.editor?.playback?.speed) { resetAdaptive(); state.meter?.hide(); } };
+      state.editor?.playback?.onSpeedChanged?.watch(state.speedChanged);
+      installStyle(gridModule.style, gridModule.BUTTON_CLASS);
+      installViewportPatches();
+      watchForToolbar();
+      // The initial project may finish sizing the viewport just after activation.
+      state.window.requestAnimationFrame(() => {
+        if (installation.active) applyQualityToAllViewports();
+      });
+    } catch (error) {
+      try {
+        deactivate();
+      } catch (cleanupError) {
+        console.error("[Player+] failed to clean up an incomplete activation:", cleanupError);
+      }
+      throw error;
+    }
   }
 
   function deactivate() {
