@@ -334,6 +334,17 @@
     };
   }
 
+  // The list can change while a replacement loads, so the fallback takes
+  // the replacement's current slot, never the slot it had at the start.
+  function restoreFailed(parent, replacement, type, data, error) {
+    replacement.unload();
+    var fallback = createMissing(type, data);
+    var index = parent.indexOf(replacement);
+    if (index >= 0) parent.splice(index, 1, fallback);
+    else untrackObject(fallback);
+    console.error("Zoidium could not restore 3D object " + type, error);
+  }
+
   function restoreMissing(pluginId) {
     var candidates = Array.from(missingObjects).filter(function (object) {
       return !pluginId || object._zoidiumObjectMetadata && object._zoidiumObjectMetadata.id === pluginId;
@@ -365,16 +376,10 @@
               throw new Error("The object class is still unavailable: " + missing.missingType);
             }
           }).catch(function (error) {
-            replacement.unload();
-            var fallback = createMissing(missing.missingType, data);
-            parent.splice(index, 1, fallback);
-            console.error("Zoidium could not restore 3D object " + missing.missingType, error);
+            restoreFailed(parent, replacement, missing.missingType, data, error);
           });
         } catch (error) {
-          replacement.unload();
-          var fallback = createMissing(missing.missingType, data);
-          parent.splice(index, 1, fallback);
-          console.error("Zoidium could not restore 3D object " + missing.missingType, error);
+          restoreFailed(parent, replacement, missing.missingType, data, error);
         }
       });
     }, Promise.resolve());
