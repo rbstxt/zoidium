@@ -488,6 +488,7 @@ function createPointer(s, canvas) {
     if (editing && gestures) return managedPress(event, start, { target: null, pathId: item.id });
     const beforeAnchors = new Set(s.selection),
       beforeItems = event.shiftKey ? new Set(s.treeSelection) : new Set(),
+      beforeTree = new Set(s.treeSelection), beforeActive = s.activeId,
       pathEntry = editing ? api.active() : null;
     const marquee = startMarquee(beforeAnchors);
     if (!event.shiftKey) {
@@ -535,9 +536,13 @@ function createPointer(s, canvas) {
         s.marquee = null;
         s.refresh();
       },
+      // Escape restores the item selection as well as the anchors: the
+      // press cleared it, and a Shift marquee may have added to it.
       cancel() {
         s.marquee = null;
         s.selection = beforeAnchors;
+        s.treeSelection = beforeTree;
+        s.activeId = beforeActive;
         s.refresh();
       },
     };
