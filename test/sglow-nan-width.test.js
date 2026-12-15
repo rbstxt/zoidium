@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
-const { nativeHost } = require("./expressions-plus-harness.js");
+const { nativeHost, core } = require("./expressions-plus-harness.js");
+const skip = !fs.existsSync(core) && "the CM3 resource cache is not staged";
 
 // Glow Width and its multipliers can come from expressions. NaN, or zero
 // times an infinite multiplier, must render the unblurred glow instead of
@@ -38,11 +39,11 @@ for (const [label, cached] of [
   ["NaN channel widths", { widthRed: NaN, widthGreen: NaN, widthBlue: NaN }],
   ["zero Glow Width with infinite multipliers", { glowWidth: 0, widthX: Infinity, widthY: Infinity }],
 ]) {
-  test(`S_Glow AE Match renders without blur for ${label}`, async () => {
+  test(`S_Glow AE Match renders without blur for ${label}`, { skip }, async () => {
     assert.equal(await renderWith(cached), 1);
   });
 }
 
-test("S_Glow AE Match still blurs the default glow", async () => {
+test("S_Glow AE Match still blurs the default glow", { skip }, async () => {
   assert.equal(await renderWith({}), 0);
 });

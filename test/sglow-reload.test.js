@@ -4,13 +4,15 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
-const { nativeHost } = require("./expressions-plus-harness.js");
+const { nativeHost, core } = require("./expressions-plus-harness.js");
+const skip = !fs.existsSync(core) && "the CM3 resource cache is not staged";
 
 // CM3 can unload an effect and load the same instance again. S_Glow's
 // compositor support (Expand Borders, project-size processing and the
 // settings rows) must return with it, and released buffers must not be reused.
-test("S_Glow reinstalls its compositor support when it loads again", async () => {
+test("S_Glow reinstalls its compositor support when it loads again", { skip }, async () => {
   const { PZ, context } = nativeHost();
+  const proto = PZ.compositor.prototype, native = proto.renderLayer;
   context.queueMicrotask = queueMicrotask;
   context.document = { head: { appendChild() {} }, createElement: () => ({ remove() {} }) };
   const support = require("../plugins/sglow-hq-v2-preview/support.js");
@@ -22,7 +24,7 @@ test("S_Glow reinstalls its compositor support when it loads again", async () =>
   context.effect._zoidiumGetAsset = () => "";
   const source = fs.readFileSync(path.join(__dirname, "../plugins/sglow-hq-v2-preview/effects/sglow-hq-v2-preview.js"), "utf8");
   vm.runInContext(`(function(){${source}\n}).call(effect)`, context);
-  const effect = context.effect, proto = PZ.compositor.prototype, native = proto.renderLayer;
+  const effect = context.effect;
   try {
     await effect.load();
     assert.equal(typeof effect._sglowEnsureSequence, "function");
