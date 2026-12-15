@@ -29,7 +29,10 @@ function fixture() {
     dispose() {}
   }
   class Pass {
-    constructor(material) { this.material = material; this.uniforms = material.uniforms; }
+    constructor(material) {
+      this.material = material; this.uniforms = material.uniforms;
+      this.quad = { geometry: { disposed: 0, dispose() { this.disposed += 1; } } };
+    }
     render() { passes.push({ map: this.uniforms.tMap?.value, source: this.uniforms.tSource?.value }); }
   }
   class Image {
@@ -155,7 +158,9 @@ for (const [name, filename] of [
     assert.equal(second.texture.disposed, 1);
     consumer.properties.sourceImage.set("third-image");
     const third = f.images[2];
+    const quad = name.startsWith("Layer Input") && consumer.pass.quad;
     consumer.unload();
+    if (quad) assert.equal(quad.geometry.disposed, 1, "unload releases the pass quad");
     assert.equal(f.unloaded[2], third);
     assert.equal(third.texture.disposed, 1);
   });

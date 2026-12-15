@@ -138,6 +138,7 @@ function readLayerInputProperty(property, frame, fallback) {
     this.emptySourceTexture?.dispose?.();
     this.material = null;
     this.emptySourceTexture = null;
+    this.pass?.quad?.geometry?.dispose?.();
     this.pass = null;
   }),
   (this.update = function (frame) {
