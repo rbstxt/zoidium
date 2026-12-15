@@ -2,8 +2,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const vm = require("node:vm");
 const { host } = require("./helpers/editor-identity-host.cjs");
+const cache = process.env.ZOIDIUM_RESOURCE_DIR || path.join(__dirname, "../.zoidium-resources");
+const skip = !fs.existsSync(path.join(cache, "core-1.0.102.js")) && "the CM3 resource cache is not staged";
 const plain = value => JSON.parse(JSON.stringify(value));
 function author(value) {
   if (!value || typeof value !== "object") return;
@@ -14,7 +17,7 @@ function author(value) {
     value.keyframes = [{ ...key, value: 2, frame: 0 }, { ...key, value: 3, frame: 20 }];
   } else for (const child of Object.values(value)) author(child);
 }
-test("Camera+ retains animated fields through save and duplicate", () => {
+test("Camera+ retains animated fields through save and duplicate", { skip }, () => {
   const context = host(), { PZ, THREE } = context; context.parts = {};
   for (const name of ["vibrate", "camera-class"]) vm.runInContext(fs.readFileSync(`plugins/camera-plus/${name}.js`, "utf8"), context);
   const Camera = context.parts.camera.createClass(PZ, THREE, context.parts.vibrate, () => null);
