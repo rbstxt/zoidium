@@ -66,6 +66,15 @@ function uvOptionValue(property, fallback) {
 
 /* ------------------------------------------------------------- material API */
 
+function uvProjectAssets(material) {
+  // Detached materials (clip deleted) throw when reading parentProject.
+  try {
+    return material?.parentProject?.assets || null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 function uvApplyRenderSettings(material) {
   if (!material.threeObj) return;
   const transparent = uvOptionValue(material.properties.transparent, 0) === 1;
@@ -97,19 +106,14 @@ function uvDisposeTexture(material, key, property) {
     material.threeObj[property].dispose?.();
     material.threeObj[property] = null;
   }
-  if (asset) {
-    try {
-      material.parentProject?.assets?.unload(asset);
-    } catch (error) {
-      console.warn("[Zoidium] UV Custom: could not unload a texture asset", error);
-    }
-  }
+  if (asset) uvProjectAssets(material)?.unload?.(asset);
 }
 
 function uvLoadTexture(material, key, property, value) {
   uvDisposeTexture(material, key, property);
-  if (!value || !material.parentProject?.assets || !material.threeObj) return;
-  material[key] = new uvCustomState.PZ.asset.image(material.parentProject.assets.load(value));
+  const assets = uvProjectAssets(material);
+  if (!value || !assets || !material.threeObj) return;
+  material[key] = new uvCustomState.PZ.asset.image(assets.load(value));
   const texture = material[key].getTexture(true);
   const wrap = uvOptionValue(material.properties.wrap, 1);
   texture.wrapS = uvWrapValues()[wrap];

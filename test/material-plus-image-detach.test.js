@@ -1,4 +1,5 @@
 "use strict";
+require("./migrate-test-apis.js").ensureMainRealmApis();
 
 // Detach guards: Material+ image release (graph-images releaseImages and
 // prepareImages) and surface unload/setImage must not throw when the
@@ -125,4 +126,116 @@ test("Image+ transparency follows the native option value", async () => {
     material.update(0);
     assert.equal(material.threeObj.transparent, false);
   } finally { material.unload(); for (const dispose of h.dispose.reverse()) dispose(); }
+});
+
+test("surface environment cleanup skips project assets for a detached material", () => {
+  const installSurfaceControls = require("../plugins/material-plus/surface-controls.js");
+  let disposed = 0;
+  const PZ = {
+    property: { type: new Proxy({}, { get: (_target, key) => String(key) }) },
+    asset: { type: { IMAGE: "image" } },
+  };
+  const donor = Object.assign(detachedParentProject(), {
+    props: {},
+    properties: { environment: { get: () => "environment" } },
+    threeObj: {},
+    initReflection() {},
+    updateDefines() {},
+    pzEnvironment: { asset: { key: "old" }, texture: { dispose() { disposed += 1; } } },
+  });
+  installSurfaceControls(donor, { PZ, THREE: {}, document: {} });
+  assert.doesNotThrow(() => donor.pzDisposeEnvironment());
+  assert.equal(disposed, 1);
+  assert.doesNotThrow(() => donor.pzLoadEnvironment());
+});
+
+test("Node Material updates and unloads without throwing for a detached material", async () => {
+  const { harness } = require("./material-node-harness.js");
+  const NodeMaterial = require("../plugins/material-plus/node-material.js");
+  const h = harness();
+  NodeMaterial.activate(h.context);
+  const material = h.material("nodes");
+  try {
+    (await h.PZ.material.fnList.nodes).call(material);
+    material.load();
+    material.properties.useNodeGraph.set(0);
+    Object.defineProperty(material, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    assert.doesNotThrow(() => material.update(0));
+    material.pzImages = { texture: { key: "slot" } };
+    assert.doesNotThrow(() => material.unload());
+  } finally { for (const dispose of h.dispose.reverse()) dispose(); }
+});
+
+test("PBR+ texture changes and unload ignore a detached project", async () => {
+  const { harness } = require("./material-node-harness.js");
+  const NodeMaterial = require("../plugins/material-plus/node-material.js");
+  const Pbr = require("../plugins/material-plus/pbr-plus.js");
+  const h = harness();
+  NodeMaterial.activate(h.context);
+  Pbr.activate(h.context);
+  const material = h.material("pbrplus");
+  try {
+    (await h.PZ.material.fnList.pbrplus).call(material);
+    material.load();
+    Object.defineProperty(material, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    assert.doesNotThrow(() => material.properties.texture.set("image"));
+    assert.doesNotThrow(() => material.properties.environment.set("environment"));
+    assert.doesNotThrow(() => material.unload());
+  } finally { for (const dispose of h.dispose.reverse()) dispose(); }
+});
+
+test("Matcap load ignores a detached project", async () => {
+  const { harness } = require("./material-node-harness.js");
+  const Matcap = require("../plugins/material-plus/material-plus.js");
+  const h = harness();
+  class ShaderMaterial {
+    constructor(options) { Object.assign(this, options); }
+    dispose() {}
+  }
+  class Vector3 {
+    constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
+    set(x, y, z) { this.x = x; this.y = y; this.z = z; }
+  }
+  Object.assign(h.context.window.THREE, { ShaderMaterial, Vector3 });
+  Matcap.activate(h.context);
+  const material = h.material("matcap");
+  try {
+    Object.defineProperty(material, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    (await h.PZ.material.fnList.matcap).call(material);
+    assert.doesNotThrow(() => material.load({ properties: { matcap: "image" } }));
+    assert.equal(material.matcapAsset, null);
+    assert.doesNotThrow(() => material.unload());
+  } finally {
+    for (const dispose of h.dispose.reverse()) dispose();
+    Matcap.deactivate();
+  }
+});
+
+test("Image+ unload and texture changes ignore a detached project", async () => {
+  const { harness } = require("./material-node-harness.js");
+  const ImagePlus = require("../plugins/material-plus/image-plus.js");
+  const h = harness();
+  ImagePlus.activate(h.context);
+  const material = h.material("imageplus");
+  try {
+    (await h.PZ.material.fnList.imageplus).call(material);
+    material.load();
+    material.properties.texture.set("first-image");
+    assert.ok(material.threeObj.map, "attached material loads its texture");
+    Object.defineProperty(material, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    assert.doesNotThrow(() => material.properties.texture.set("second-image"));
+    assert.doesNotThrow(() => material.unload());
+  } finally { for (const dispose of h.dispose.reverse()) dispose(); }
 });

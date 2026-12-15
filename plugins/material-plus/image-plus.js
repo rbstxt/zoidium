@@ -9,6 +9,14 @@ function activate(context) {
   const THREE = context.window.THREE;
   const uvLayout = new Function(context.getAsset("text", "./plugins/material-plus/uv-layout.js"))()();
   const previous = PZ.material.fnList.imageplus;
+  function projectAssetsOf(material) {
+    // Detached materials (clip deleted) throw when reading parentProject.
+    try {
+      return material?.parentProject?.assets || null;
+    } catch (_error) {
+      return null;
+    }
+  }
   const factory = Promise.resolve(function () {
     const material = this;
     let asset = null;
@@ -16,7 +24,8 @@ function activate(context) {
     let generation = 0;
     function clear() {
       generation++;
-      if (asset) material.parentProject.assets.unload(asset);
+      const assets = projectAssetsOf(material);
+      if (asset && assets) assets.unload(asset);
       asset = image = null;
       material.threeObj?.map?.dispose();
       if (material.threeObj) material.threeObj.map = null;
@@ -24,8 +33,9 @@ function activate(context) {
     function loadImage() {
       clear();
       const key = material.properties.texture.get();
-      if (!key || !material.threeObj) return;
-      asset = material.parentProject.assets.load(key);
+      const assets = projectAssetsOf(material);
+      if (!key || !material.threeObj || !assets) return;
+      asset = assets.load(key);
       image = new PZ.asset.image(asset);
       material.threeObj.map = image.getTexture(true);
       material.threeObj.needsUpdate = true;

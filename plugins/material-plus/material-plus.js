@@ -38,6 +38,15 @@ const MaterialPlus = (() => {
     return Number.isFinite(value) ? value : fallback;
   }
 
+  function projectAssetsOf(material) {
+    // Detached materials (clip deleted) throw when reading parentProject.
+    try {
+      return material?.parentProject?.assets || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
   function disposeTexture(material, assetKey, uniformKey) {
     const asset = material[assetKey];
     const texture = material.threeObj?.uniforms?.[uniformKey]?.value;
@@ -57,11 +66,12 @@ const MaterialPlus = (() => {
 
   function loadMatcapTexture(material, value) {
     disposeTexture(material, "matcapAsset", "matcapTexture");
-    if (!value || !material.parentProject?.assets || !material.threeObj) return;
+    const assets = projectAssetsOf(material);
+    if (!value || !assets || !material.threeObj) return;
 
     try {
       material.matcapAsset = new state.PZ.asset.image(
-        material.parentProject.assets.load(value)
+        assets.load(value)
       );
       const texture = material.matcapAsset.getTexture(true);
       texture.wrapS = state.THREE.ClampToEdgeWrapping;

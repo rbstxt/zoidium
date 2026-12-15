@@ -414,3 +414,20 @@ test("the shared layout writes an effector's source geometry and bumps its revis
   UvLayout.releaseMaterial(material);
   assert.equal(source.__zoidiumUvRevision, 2, "restoring is a new revision");
 });
+
+test("UV Custom detached material ignores texture changes and unload", async () => {
+  const harness = createHarness();
+  UvCustom.deactivate();
+  UvCustom.activate({ PZ: harness.PZ, window: { THREE: harness.THREE }, getAsset, plugin: { id: "material-plus" } });
+  const material = await createMaterial(harness, extrudedSquare());
+  try {
+    material.load({ properties: {} });
+    Object.defineProperty(material, "parentProject", {
+      configurable: true,
+      get() { throw new TypeError("Cannot read properties of null (reading 'parentObject')"); },
+    });
+    assert.doesNotThrow(() => material.properties.texture.set("image"));
+    assert.equal(material.threeObj.map, null);
+    assert.doesNotThrow(() => material.unload());
+  } finally { UvCustom.deactivate(); }
+});

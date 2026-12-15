@@ -4,6 +4,15 @@ const UV_LAYOUT_SOURCE = "./plugins/material-plus/uv-layout.js";
 const MATERIAL_ROOT = "./plugins/material-plus/";
 let active = null;
 
+function projectAssetsOf(material) {
+  // Detached materials (clip deleted) throw when reading parentProject.
+  try {
+    return material?.parentProject?.assets || null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 const reportedFailures = new WeakMap();
 function warnBake(material, message, error) {
   let failures = reportedFailures.get(material);
@@ -273,7 +282,10 @@ function activate(context) {
       const graph = nodes.parse(enabled ? this.properties.graph.get(frame) : { nodes: [], links: [] });
       const chosenSize = [128, 256, 512, 1024, 2048][this.properties.bakeResolution.get()] || 256;
       const size = exact ? chosenSize : Math.min(chosenSize, 128);
-      const rate = Number(this.parentProject?.sequence?.properties.rate?.get()) || 30;
+      let rate = 30;
+      try {
+        rate = Number(this.parentProject?.sequence?.properties?.rate?.get()) || 30;
+      } catch (_error) { /* Detached materials use the default frame rate. */ }
       const bakeFrame = nodes.isAnimated(graph, this) ? frame : 0;
       const dependencies = { rate, images: nodes.dependencySignature(graph, this) };
       const identity = nodes.cacheKey(graph, chosenSize, bakeFrame, dependencies);
@@ -376,8 +388,9 @@ function activate(context) {
       if (workerUrl) context.window.URL.revokeObjectURL(workerUrl);
       nodes.releaseImages(this);
       for (const texture of Object.values(this.pzGraphTextures || {})) texture?.dispose();
+      const assets = projectAssetsOf(this);
       for (const key of Object.keys(this.pzImages || {})) {
-        if (this.pzImages[key]) this.parentProject.assets.unload(this.pzImages[key]);
+        if (this.pzImages[key] && assets) assets.unload(this.pzImages[key]);
         this.pzTextures[key]?.dispose();
       }
       environmentSource?.releaseTexture?.();

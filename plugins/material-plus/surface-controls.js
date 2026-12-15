@@ -3,6 +3,14 @@
 // Native ASSET properties give Environment the same save, retention, Replace,
 // missing-file and undo behavior as the other Material+ image slots.
 module.exports = function installSurfaceControls(target, { PZ, THREE, document }) {
+    function projectAssetsOf(material) {
+        // Detached materials (clip deleted) throw when reading parentProject.
+        try {
+            return material?.parentProject?.assets || null;
+        } catch (_error) {
+            return null;
+        }
+    }
     const number = (name, value, max) => ({ name, dynamic: true, type: PZ.property.type.NUMBER,
         value, min: 0, ...(max === undefined ? {} : { max }), step: 0.01 });
     Object.assign(target.props, {
@@ -37,12 +45,13 @@ module.exports = function installSurfaceControls(target, { PZ, THREE, document }
         entry.disposed = true;
         if (this.threeObj?.envMap === entry.texture) this.threeObj.envMap = null;
         entry.texture?.dispose();
-        if (entry.asset) this.parentProject.assets.unload(entry.asset);
+        if (entry.asset) projectAssetsOf(this)?.unload?.(entry.asset);
     };
     target.pzLoadEnvironment = function () {
         this.pzDisposeEnvironment();
         const key = this.properties.environment.get();
-        if (!key) {
+        const assets = projectAssetsOf(this);
+        if (!key || !assets) {
             this.initReflection();
             this.updateDefines();
             return;
@@ -55,7 +64,7 @@ module.exports = function installSurfaceControls(target, { PZ, THREE, document }
             console.warn("[Zoidium] Material+: could not decode an environment image", error);
         };
         try {
-            entry.asset = this.parentProject.assets.load(key);
+            entry.asset = assets.load(key);
             const image = entry.image = new PZ.asset.image(entry.asset);
             image.getImage();
             entry.loading = Promise.resolve(image.loading).then(() => {

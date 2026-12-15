@@ -77,6 +77,15 @@ function textureSlots(material) {
   return Object.values(material._zoidiumTextureSlots || {});
 }
 
+function projectAssetsOf(material) {
+  // Detached materials (clip deleted) throw when reading parentProject.
+  try {
+    return material?.parentProject?.assets || null;
+  } catch (_error) {
+    return null;
+  }
+}
+
 function disposeTextureSlot(material, slot) {
   const oldAsset = slot.asset;
   const oldTexture = slot.texture;
@@ -93,13 +102,7 @@ function disposeTextureSlot(material, slot) {
     material.threeObj.needsUpdate = true;
   }
 
-  if (oldAsset) {
-    try {
-      material.parentProject?.assets?.unload(oldAsset);
-    } catch (error) {
-      console.warn("[Zoidium] Material+: could not unload a PBR texture asset", error);
-    }
-  }
+  if (oldAsset) projectAssetsOf(material)?.unload?.(oldAsset);
   oldTexture?.dispose?.();
 }
 
@@ -131,13 +134,14 @@ function loadTextureSlot(material, slot, value) {
   const generation = slot.generation;
   disposeTextureSlot(material, slot);
 
-  if (!value || !material.parentProject?.assets || !material.threeObj) {
+  const assets = projectAssetsOf(material);
+  if (!value || !assets || !material.threeObj) {
     return;
   }
 
   let asset = null;
   try {
-    asset = material.parentProject.assets.load(value);
+    asset = assets.load(value);
     const image = new state.PZ.asset.image(asset);
     const texture = image.getTexture(true);
     slot.asset = asset;
@@ -161,7 +165,7 @@ function loadTextureSlot(material, slot, value) {
   } catch (error) {
     if (asset) {
       try {
-        material.parentProject.assets.unload(asset);
+        assets.unload(asset);
       } catch (unloadError) {
         console.warn("[Zoidium] PBR+: could not clean up a failed texture load", unloadError);
       }
