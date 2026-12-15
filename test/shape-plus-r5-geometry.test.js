@@ -499,3 +499,21 @@ test("resolved triangulation retains holes, islands, crossings and translucent s
     80,
   );
 });
+
+test("square caps extend past repeated endpoints", () => {
+  const { tessellate, strokeRegion } = require("../plugins/shape-plus/topology");
+  const meshArea = (positions) => {
+    let sum = 0;
+    for (let i = 0; i < positions.length; i += 9)
+      sum += Math.abs(area([positions.slice(i, i + 2), positions.slice(i + 3, i + 5), positions.slice(i + 6, i + 8)]));
+    return sum;
+  };
+  // A pen tool click that lands twice on the same spot repeats the first or
+  // last point; the cap must still reach width / 2 past each end.
+  const region = strokeRegion(
+    [{ closed: false, points: [[0, 0], [0, 0], [5, 0], [10, 0], [10, 0]] }],
+    { width: 2, cap: "square", join: "miter" },
+    0.001,
+  );
+  near(meshArea(tessellate(region)), 24, 0.02);
+});

@@ -312,11 +312,16 @@ function strokeRegion(paths, p, tolerance = 0.125) {
     let source=path.points,end=path.closed?C.EndType.etClosedLine:cap;
     if(!path.closed&&p.cap==="square"&&source.length>1) {
       source=source.map(point=>point.slice());
-      const extend=(index,other)=>{
-        const a=source[index],b=source[other],dx=a[0]-b[0],dy=a[1]-b[1],length=Math.hypot(dx,dy);
-        if(length)source[index]=[a[0]+dx/length*width/2,a[1]+dy/length*width/2];
+      // Extend along the first segment of real length: a repeated endpoint
+      // has no direction and would leave a butt cap.
+      const extend=(index,step)=>{
+        const a=path.points[index];
+        for(let other=index+step;other>=0&&other<source.length;other+=step){
+          const b=path.points[other],dx=a[0]-b[0],dy=a[1]-b[1],length=Math.hypot(dx,dy);
+          if(length){source[index]=[a[0]+dx/length*width/2,a[1]+dy/length*width/2];return;}
+        }
       };
-      extend(0,1);extend(source.length-1,source.length-2);end=C.EndType.etOpenButt;
+      extend(0,1);extend(source.length-1,-1);end=C.EndType.etOpenButt;
     }
     const points=integerPaths([{points:source,closed:true}],16384,1)[0];
     if(points)engine.AddPath(points,join,end);
