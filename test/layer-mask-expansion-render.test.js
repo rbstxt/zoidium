@@ -285,3 +285,21 @@ test("expansion build timings stay in the interactive-edit budget", () => {
   // eslint-disable-next-line no-console
   console.log("P1.9 timings (ms, 256x256): " + JSON.stringify(timings));
 });
+
+test("a failed GPU pass frees its coverage target before the CPU fallback", () => {
+  const host = fakeHost();
+  const created = [];
+  const Target = host.THREE.WebGLRenderTarget;
+  host.THREE.WebGLRenderTarget = class extends Target {
+    constructor(...args) { super(...args); created.push(this); }
+  };
+  const gpu = createMaskGpu(host.THREE);
+  host.renderer.render = () => { throw new Error("context lost"); };
+  const scaled = scaleEvaluated([mask(rect(4, 4, 12, 12))], 1);
+  assert.equal(gpu.coverageTexture(host.renderer, scaled, 16, 16, signatureOf(scaled, 16, 16)), null);
+  assert.equal(gpu.stats().cpuFallbacks, 1);
+  // Scratch targets stay with the renderer state until it is disposed.
+  gpu.disposeRenderer(host.renderer);
+  assert.ok(created.length > 0);
+  assert.deepEqual(created.map(target => target.disposals > 0), created.map(() => true), "every target was freed");
+});

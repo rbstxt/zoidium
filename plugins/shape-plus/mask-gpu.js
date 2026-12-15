@@ -448,20 +448,29 @@ function createMaskGpu(THREE) {
     ensureScratch(renderer, state, width, height);
     const live = scaled.filter(entry => entry && entry.enabled !== false && entry.enabled !== 0);
     const entryTarget = target(width, height, THREE.LinearFilter);
-    if (live.length) {
-      let base = state.targets.accA, next = state.targets.accB;
-      live.forEach((entry, index) => {
-        clearToTransparent(renderer, state.targets.shape);
-        const drawn = renderShape(renderer, state, entry);
-        let mask = state.targets.shape;
-        if (drawn && Math.round(entry.feather || 0) > 0) mask = blur(renderer, state, entry.feather || 0, width, height);
-        combine(renderer, state, base, mask, entry, index === 0, index === live.length - 1 ? entryTarget : next);
-        const swap = base;
-        base = next;
-        next = swap;
-      });
-    } else {
-      clearToTransparent(renderer, entryTarget);
+    // A failed pass (a lost context, a driver error) makes the caller fall
+    // back to the CPU path; the target never reaches the cache, so free it.
+    try {
+      if (live.length) {
+        let base = state.targets.accA, next = state.targets.accB;
+        live.forEach((entry, index) => {
+          clearToTransparent(renderer, state.targets.shape);
+          const drawn = renderShape(renderer, state, entry);
+          let mask = state.targets.shape;
+          if (drawn && Math.round(entry.feather || 0) > 0) mask = blur(renderer, state, entry.feather || 0, width, height);
+          combine(renderer, state, base, mask, entry, index === 0, index === live.length - 1 ? entryTarget : next);
+          const swap = base;
+          base = next;
+          next = swap;
+        });
+      } else {
+        clearToTransparent(renderer, entryTarget);
+      }
+    } catch (error) {
+      try {
+        entryTarget.dispose();
+      } catch (_error) { /* The original error is what matters. */ }
+      throw error;
     }
     const stored = { target: entryTarget, texture: entryTarget.texture, width, height };
     state.entries.set(signature, stored);
