@@ -190,3 +190,68 @@ test("repeated activation and disposal restores the patched host", () => {
     }
   } finally { EasingPlus.deactivate(); fakes.restore(); }
 });
+
+
+test("keyframe and value undo commands still run after Easing+ deactivates", () => {
+  const fakes = installFakes(false);
+  const disposers = [];
+  try {
+    function Properties() {}
+    Properties.prototype = fakes.propertiesPrototype;
+    globalThis.window.PZ.ui.properties = Properties;
+    const history = {
+      operation: [],
+      startOperation() {},
+      finishOperation() {},
+      pushCommand(fn, args) {
+        commands.push({ fn, args });
+      },
+    };
+    const channel = {
+      keyframes: [
+        { frame: 0, value: 0, controlPoints: [[0, 0], [10, 0]] },
+        { frame: 30, value: 10, controlPoints: [[-10, 0], [0, 0]] },
+      ],
+      onKeyframeChanged: { update() {} },
+    };
+    const project = {
+      addressLookup(address) {
+        if (address !== "layer.position") throw new Error("unexpected property address");
+        return channel;
+      },
+    };
+    const commands = [];
+    fakes.propertiesPrototype.moveKeyframe = function (argument) {
+      const proto = globalThis.window.PZ.ui.properties.prototype;
+      this.editor.history.pushCommand(proto.moveKeyframe.bind(this), {
+        oldFrame: argument.newFrame,
+        newFrame: argument.oldFrame,
+      });
+      return argument;
+    };
+    fakes.propertiesPrototype.setValue = function (argument) {
+      const proto = globalThis.window.PZ.ui.properties.prototype;
+      this.editor.history.pushCommand(proto.setValue.bind(this), { oldValue: argument.value });
+      return argument;
+    };
+
+    EasingPlus.activate(makeContext(disposers, { project, history }));
+    const ops = new Properties();
+    ops.editor = { project, history };
+    ops.moveKeyframe({ property: "layer.position", oldFrame: 0, newFrame: 15 });
+    ops.setValue({ property: "layer.position", value: 4 });
+    assert.equal(commands.length, 2);
+
+    EasingPlus.deactivate();
+    for (const command of commands.slice()) {
+      assert.doesNotThrow(() => command.fn(command.args));
+    }
+  } finally {
+    try {
+      EasingPlus.deactivate();
+    } catch (error) {
+      // Already clean.
+    }
+    fakes.restore();
+  }
+});

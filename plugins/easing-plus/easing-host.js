@@ -26,10 +26,14 @@ module.exports = function createHostPatch(state, options) {
   function installShapePreservation() {
     const properties = window.PZ?.ui?.properties?.prototype;
     if (properties && typeof properties.moveKeyframe === "function" && !state.patchedMoveKeyframe) {
-      state.originalMoveKeyframe = properties.moveKeyframe;
+      // CM3 history commands bind the current prototype method. Keep the
+      // original in the wrapper closure so Undo/Redo still runs after this
+      // activation cleared its shared state.
+      const original = properties.moveKeyframe;
+      state.originalMoveKeyframe = original;
       state.patchedMoveKeyframe = function (argument) {
         const snapshots = curves.snapshotForAddress(this, argument?.property);
-        const result = state.originalMoveKeyframe.apply(this, arguments);
+        const result = original.apply(this, arguments);
         curves.restoreSnapshots(snapshots);
         return result;
       };
@@ -41,10 +45,11 @@ module.exports = function createHostPatch(state, options) {
       properties.moveKeyframe = state.patchedMoveKeyframe;
     }
     if (properties && typeof properties.setValue === "function" && !state.patchedSetValue) {
-      state.originalSetValue = properties.setValue;
+      const original = properties.setValue;
+      state.originalSetValue = original;
       state.patchedSetValue = function (argument) {
         const snapshots = curves.snapshotForAddress(this, argument?.property);
-        const result = state.originalSetValue.apply(this, arguments);
+        const result = original.apply(this, arguments);
         curves.restoreSnapshots(snapshots);
         return result;
       };
@@ -56,7 +61,8 @@ module.exports = function createHostPatch(state, options) {
       properties.setValue = state.patchedSetValue;
     }
     if (properties && typeof properties.startMove === "function" && !state.patchedStartMove) {
-      state.originalStartMove = properties.startMove;
+      const original = properties.startMove;
+      state.originalStartMove = original;
       state.patchedStartMove = function (channel, count) {
         try {
           for (const entry of curves.easingChannelsOf(channel)) {
@@ -65,7 +71,7 @@ module.exports = function createHostPatch(state, options) {
         } catch (error) {
           // Never break a native drag for a snapshot failure.
         }
-        return state.originalStartMove.apply(this, arguments);
+        return original.apply(this, arguments);
       };
       later(() => {
         if (properties.startMove === state.patchedStartMove) {
@@ -75,9 +81,10 @@ module.exports = function createHostPatch(state, options) {
       properties.startMove = state.patchedStartMove;
     }
     if (properties && typeof properties.finishMove === "function" && !state.patchedFinishMove) {
-      state.originalFinishMove = properties.finishMove;
+      const original = properties.finishMove;
+      state.originalFinishMove = original;
       state.patchedFinishMove = function (channel) {
-        const result = state.originalFinishMove.apply(this, arguments);
+        const result = original.apply(this, arguments);
         try {
           for (const entry of curves.easingChannelsOf(channel)) {
             const snapshot = state.pendingDragShapes.get(entry);
@@ -104,10 +111,11 @@ module.exports = function createHostPatch(state, options) {
       typeof keyframesPrototype.scaleKeyframes === "function" &&
       !state.patchedScaleKeyframes
     ) {
-      state.originalScaleKeyframes = keyframesPrototype.scaleKeyframes;
+      const original = keyframesPrototype.scaleKeyframes;
+      state.originalScaleKeyframes = original;
       state.patchedScaleKeyframes = function () {
         const snapshot = curves.snapshotChannelSegments(this);
-        const result = state.originalScaleKeyframes.apply(this, arguments);
+        const result = original.apply(this, arguments);
         try {
           curves.restoreChannelSegments(this, snapshot);
         } catch (error) {
