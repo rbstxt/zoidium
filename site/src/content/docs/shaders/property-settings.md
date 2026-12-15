@@ -39,7 +39,7 @@ To lock a 3D object group in the **Objects** panel, click **Lock** on its row (c
 
 - The native **Properties** reset on a Shader effect preserves your fragment shader code while resetting other native properties (including **Name** and **Enabled**).
 - **Reset custom properties to defaults** (on the **Shader properties** heading) resets every custom control in one Undo step: it clears keyframes and expressions and restores static values at frame `0`. Undo restores all values, keys, and expressions together.
-- The reset reads `zoidiumShader.default` when present, falling back to the definition value or native default across every Shader+ kind (including vectors and Gradient, Curve, Palette, and Text JSON values), while preserving property definitions, names, and groups.
+- The reset uses `zoidiumShader.default` when present. Otherwise, it uses the definition value or the initial value stored with the property when the project loaded. Shader Object presets that omit a separate default therefore reset to their initial preset values. This covers every Shader+ kind, including vectors and Gradient, Curve, Palette, and Text JSON values. Property definitions, names, and groups stay unchanged.
 
 ## Visible when and Has value
 

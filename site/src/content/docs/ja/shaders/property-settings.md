@@ -39,7 +39,7 @@ description: Shader+ の型付きコントロール追加、折りたたみ・�
 
 - Shader エフェクトのネイティブ **Properties** リセットは、フラグメントシェーダーコードを保持したまま他のネイティブ項目 (**Name** や **Enabled** など) をリセットします。
 - **Shader properties** 見出しの **Reset custom properties to defaults** は、1 回の Undo ステップで全カスタムコントロールのキーフレームと式を削除し、フレーム `0` の静的既定値へ戻します。Undo で元の値・キー・式がまとめて復元されます。
-- リセット値は `zoidiumShader.default` (未設定時は定義値またはネイティブ既定値) を使い、ベクトルや Gradient・Curve・Palette・Text の JSON 値にも対応します。プロパティ定義・名前・グループは維持されます。
+- リセットは `zoidiumShader.default` がある場合その値を使います。それ以外の場合は定義値またはプロジェクトを読み込んだときにプロパティへ保存されていた初期値を使います。そのため、別の既定値を省略した Shader Object プリセットもプリセット本来の初期値へ戻ります。ベクトルや Gradient・Curve・Palette・Text の JSON 値を含むすべての Shader+ 種類に対応します。プロパティ定義・名前・グループは維持されます。
 
 ## Visible when と Has value
 

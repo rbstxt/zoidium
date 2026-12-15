@@ -66,8 +66,9 @@ It resets all custom controls in one undo step and preserves their definitions a
 The custom reset clears keyframes and expressions and restores a static value at frame 0.
 This follows After Effects' Reset behavior instead of adding a key at the current frame.
 The reset uses `zoidiumShader.default` when present.
-Otherwise, it uses the property's definition value or its native default.
-Vector controls reset every component. Gradient, Curve, Palette, and Text restore their default JSON values.
+Otherwise, it uses the property's definition value or the initial value stored with the property when the project loaded.
+A Shader Object preset that omits a separate default therefore resets to its initial preset values.
+Vector controls reset every component. Gradient, Curve, Palette, and Text restore their default or initial preset JSON values.
 Undo restores the previous values, keyframes, and expression source together.
 
 ## Groups and visibility
