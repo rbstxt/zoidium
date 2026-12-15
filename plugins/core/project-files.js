@@ -290,7 +290,7 @@
           return null;
         }) : null;
       await archiveIO.checkAssets(archive, document, metadata, mode);
-      return { legacy: false, mediaCount: document.media.length, danglingAssets: danglingAssets };
+      return { legacy: false, mediaCount: document.media?.length || 0, danglingAssets: danglingAssets };
     });
   }
 
