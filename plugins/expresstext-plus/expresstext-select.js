@@ -10,7 +10,7 @@ function numberValue(value, fallback) {
 function vector3(value, fallback) {
   const base = Array.isArray(fallback) ? fallback : [0, 0, 0];
   if (!Array.isArray(value)) return base.slice();
-  return [0, 1, 2].map((index) => numberValue(value[index], base[index]));
+  return [numberValue(value[0], base[0]), numberValue(value[1], base[1]), numberValue(value[2], base[2])];
 }
 
 /* ---------------------------------------------------------- letter selection */

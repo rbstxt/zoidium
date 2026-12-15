@@ -2,7 +2,7 @@
 
 // ExpressText+ Delay chase simulation over the effector stack.
 
-const { cachedDelayParams, cachedDelayTarget, delayCacheFor } = require("./expresstext-delay-cache.js");
+const { cachedDelayParams, cachedDelayTarget, delayCacheFor, holdConstantRows } = require("./expresstext-delay-cache.js");
 const { PZ_EULER_ORDERS } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue, resolveSelection, strengthWeight } = require("./expresstext-select.js");
 const { applyFieldWeight, blankControls, readProp } = require("./expresstext-eval.js");
@@ -25,6 +25,7 @@ const DELAY_SPRING_STIFF = 0.08;
 const DELAY_SPRING_DAMP = 0.9;
 const DELAY_SPRING_DAMP_MIN = 0.5;
 const DELAY_SIM_WINDOW = 7200;
+const DELAY_HOLD_STEPS = 16;
 
 // Per-letter Delay parameters for one simulation step. null means the
 // letter bypasses the chase and follows its own target (disabled layer,
@@ -458,6 +459,13 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
   const lastStep = Math.floor(endFrame);
   const cache = delayCacheFor(layers, index, list, base, aux, selectionLayers);
   const checks = cache ? cache.checks || (cache.checks = []) : null;
+  // Playback adds a step or two; only a long replay repays the extra pass.
+  if (checks && lastStep - (checks[0] ? checks[0].lastStep : -1) > DELAY_HOLD_STEPS) {
+    const shared = selectionLayers === layers;
+    layers = holdConstantRows(layers);
+    selectionLayers = shared ? layers : holdConstantRows(selectionLayers);
+    delays = layers.filter(layer => layer && layer.kind === "delay");
+  }
   const target = (stepFrame) => sampleStageTarget(layers, stepFrame, index, list, base, aux, selectionLayers);
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   // samplers[stage] feeds stage `stage` (samplers[0] is the stage target).

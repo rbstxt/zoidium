@@ -3,7 +3,7 @@
 // Cache only stock, expression-free tracks and the staticProps readers we
 // own. Arbitrary getters can close over any project state: never memoize them.
 const { state } = require("./expresstext-constants.js");
-const { isLocalField } = require("./expresstext-field-space.js");
+const { isLocalField, markLocalField } = require("./expresstext-field-space.js");
 const { EFFECTOR_BUILDERS } = require("./expresstext-properties.js");
 const placementRows = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
 const staticReaders = new WeakMap();
@@ -285,6 +285,38 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
   return parts.join("");
 }
 
+// Rows without animation give one value on every frame. A full replay reads
+// each row up to 7201 times, so it reads those rows once and keeps the value.
+// Only a stack that fingerprintFor accepted may come here: its rows are stock
+// tracks without expressions. The result must not outlive the evaluation.
+function constantRow(property, own) {
+  if (!property || typeof property.get !== "function") return false;
+  const P = state.PZ && state.PZ.property;
+  if (own || Object.getPrototypeOf(property) === P?.static?.prototype) return true;
+  if (property.keyframes) return property.keyframes.length === 1;
+  return !!property.objects && property.objects.every(object => constantRow(object));
+}
+
+function holdConstantRows(layers) {
+  return layers.map((layer) => {
+    const props = layer && layer.props;
+    const keys = props && keysByKind.get(layer.kind);
+    if (!keys) return layer;
+    const own = staticReaders.has(props);
+    const read = key => typeof props.get === "function" ? props.get(key) : props[key];
+    const rows = new Map();
+    for (const key of keys) {
+      const property = read(key);
+      const value = constantRow(property, own) ? property.get(0) : undefined;
+      // An empty value keeps its row, because readProp then falls back.
+      rows.set(key, value === undefined || value === null ? property : value);
+    }
+    const held = { get: key => rows.has(key) ? rows.get(key) : read(key) };
+    if (isLocalField(props)) markLocalField(held);
+    return { kind: layer.kind, props: held };
+  });
+}
+
 function clearDelayCache() {
   generations.clear();
   cachedLetters = 0;
@@ -437,4 +469,4 @@ function cachedDelayParams(entry, stage, frame, sample) {
     position: !!values[offset + 3], scale: !!values[offset + 4], rotation: !!values[offset + 5] } : null;
 }
 
-module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, placementTrackKey, staticReaders, sectionReaders, MAX_CACHED_LETTERS, MAX_GENERATIONS, MAX_LETTERS, MAX_PARTITIONS, WINDOW_SAMPLES };
+module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, holdConstantRows, placementTrackKey, staticReaders, sectionReaders, MAX_CACHED_LETTERS, MAX_GENERATIONS, MAX_LETTERS, MAX_PARTITIONS, WINDOW_SAMPLES };

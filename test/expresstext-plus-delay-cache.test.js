@@ -6,6 +6,7 @@ const D = require("../plugins/expresstext-plus/expresstext-delay.js");
 const C = require("../plugins/expresstext-plus/expresstext-delay-cache.js");
 const { staticProps } = require("../plugins/expresstext-plus/expresstext-eval.js");
 const { state } = require("../plugins/expresstext-plus/expresstext-constants.js");
+const { markLocalField } = require("../plugins/expresstext-plus/expresstext-field-space.js");
 const { EFFECTOR_BUILDERS } = require("../plugins/expresstext-plus/expresstext-properties.js");
 const { nativeHost } = require("./expressions-plus-harness.js");
 const { referenceMemo, referenceStack } = require("./expresstext-plus-delay-reference.js");
@@ -77,7 +78,10 @@ test("Delay caches every mode and stacked stage with Object.is equality to the o
       const cold = evaluate(f, frame);
       const original = reference(frame);
       equalNumbers(cold, original);
-      for (const other of [frame + 1.5, 4, 7302, frame - 1]) evaluate(f, other);
+      // Frame 7302 fills the whole window and takes the cache slot of frame 100.
+      // That is slow, so one early frame covers the early frames.
+      const far = frame > 7000 || frame === frames.at(-1) ? [7302] : [];
+      for (const other of [frame + 1.5, 4, ...far, frame - 1]) evaluate(f, other);
       equalNumbers(evaluate(f, frame), original);
     }
   }
@@ -100,6 +104,24 @@ test("animated Delay parameters, bypasses and three-stage stacks retain exact va
     for (const other of [7302, 10, frame - 1]) evaluate(f, other);
     equalNumbers(evaluate(f, frame), original);
   }
+});
+
+test("a long replay keeps the field space of every layer and later row edits", t => {
+  const PZ = setup(t), f = fixture(PZ, 1, false), [plain, , random] = f.layers;
+  // The shared space moves the letter out of the box; the text's own space does not.
+  for (const { kind, props } of [plain, random]) {
+    props[`${kind}Field`].set(2, 0);
+    for (const axis of [0, 1, 2]) props[`${kind}FieldScale`].objects[axis].set(50, 0);
+  }
+  f.aux.fieldPlacement = { pointAt: () => [900, 0, 0] };
+  const outside = evaluate(f, 400.5);
+  equalNumbers(outside, evaluate(f, 400.5, referenceStack));
+  markLocalField(plain.props);
+  const inside = evaluate(f, 400.5);
+  equalNumbers(inside, evaluate(f, 400.5, referenceStack));
+  assert.notEqual(inside.position[0], outside.position[0]);
+  random.props.randomField.set(0, 0);
+  equalNumbers(evaluate(f, 400.5), evaluate(f, 400.5, referenceStack));
 });
 
 test("Delay invalidates edits, text layout, stack order, enable, selections, and host expressions", t => {
