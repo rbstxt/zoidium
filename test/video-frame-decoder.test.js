@@ -545,3 +545,36 @@ test("sourceKeyFor and patchFrameDimensions handle edge inputs cleanly", () => {
   assert.equal(frame.width, 1920);
   assert.equal(frame.height, 1080);
 });
+
+test("a cancelled prefetch does not make the next request skip frames", async () => {
+  // A prefetch that is cancelled mid-step has already pulled and closed
+  // samples from the shared iterator. The next request on that stream must
+  // not continue from it, or it returns a later frame for its target.
+  const blob = new Blob(["cancel-skip"]);
+  let releaseGate;
+  const gate = new Promise(resolve => { releaseGate = resolve; });
+  let gated = false;
+  const tracks = new Map([[blob, {
+    id: "cancel-skip",
+    frames: makeFrames(12, 0.1),
+    async stepDelay(index) {
+      if (index === 2 && !gated) { gated = true; await gate; }
+    },
+  }]]);
+  const { bunny } = createFakeMediabunny(tracks);
+  const pool = createDecoderPool({ scope: createFakeScope(), loadBunny: async () => bunny, maxFrames: 16 });
+  const media = { sha256: "cancel-skip-key", file: blob };
+
+  const first = await pool.getFrame(media, 0, { streamId: "play" });
+  assert.equal(first.pts, 0);
+  const prefetch = pool.prefetchAhead(media, "play", 0, 1, 0.1);
+  await new Promise(resolve => setImmediate(resolve));
+  const request = pool.getFrame(media, 0.2, { streamId: "play" });
+  releaseGate();
+  assert.equal(await prefetch, 0, "the prefetch was cancelled by the request");
+  const entry = await request;
+  assert.ok(entry);
+  assert.equal(entry.pts, 0.2);
+  assert.equal(entry.frame.timestamp, 0.2);
+  pool.dispose();
+});

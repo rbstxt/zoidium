@@ -406,6 +406,18 @@
       return source.opening;
     }
 
+    // A cancelled step has already pulled samples off the iterator, so the
+    // stream no longer knows its position. Drop the iterator so the next
+    // request seeks again instead of continuing past the lost samples.
+    function abandonIterator(stream) {
+      safeClose(stream.peek);
+      stream.peek = null;
+      const iter = stream.iterator;
+      stream.iterator = null;
+      stream.streamTime = -Infinity;
+      closeIterator(iter);
+    }
+
     async function advanceStreamTo(source, stream, targetTime, isCancelled) {
       const canContinue = Boolean(
         stream.iterator &&
@@ -428,14 +440,14 @@
       stream.peek = null;
       if (!sample) {
         const first = await stream.iterator.next();
-        if (isCancelled()) { if (!first.done) safeClose(first.value); return null; }
+        if (isCancelled()) { if (!first.done) safeClose(first.value); abandonIterator(stream); return null; }
         if (first.done || !first.value) { stream.iterator = null; return null; }
         sample = first.value;
       }
 
       for (;;) {
         const next = await stream.iterator.next();
-        if (isCancelled()) { safeClose(sample); if (!next.done) safeClose(next.value); return null; }
+        if (isCancelled()) { safeClose(sample); if (!next.done) safeClose(next.value); abandonIterator(stream); return null; }
         if (next.done || !next.value) {
           const duration = Number.isFinite(sample.duration) && sample.duration > 0 ? sample.duration : DEFAULT_FRAME_DURATION;
           stream.iterator = null;
