@@ -18,13 +18,14 @@ function addFormatOptions(page, select, owner) {
   });
   const hidden = new Map();
   const resolution = owner.__zoidiumResolutionControls;
+  const params = owner.params;
   function restore() { for (const [row, display] of hidden) row.style.display = display; hidden.clear(); }
   function update() {
     restore();
-    const audioOnly = isAudio(owner.params);
+    const audioOnly = isAudio(params);
     resolution?.setVideoSizeRequired?.(!audioOnly);
-    const hiddenRows = audioOnly ? AUDIO_HIDDEN : isGif(owner.params) ? GIF_HIDDEN :
-      isMp4(owner.params) ? MP4_HIDDEN : null;
+    const hiddenRows = audioOnly ? AUDIO_HIDDEN : isGif(params) ? GIF_HIDDEN :
+      isMp4(params) ? MP4_HIDDEN : null;
     if (!hiddenRows) return;
     for (const row of page.querySelectorAll(".proprow")) {
       const label = (row.querySelector("span")?.textContent || "").trim();
@@ -37,7 +38,7 @@ function addFormatOptions(page, select, owner) {
     select() {
       const match = options.find(entry => select.options[select.selectedIndex] === entry.option);
       if (!match) return false;
-      owner.params.format = match.format; update(); return true;
+      params.format = match.format; update(); return true;
     },
     update,
     dispose() {

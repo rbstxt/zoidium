@@ -84,6 +84,7 @@ function install(context) {
     const index = select.options.length;
     select.appendChild(option);
     const owner = this;
+    const params = owner.params;
     const formatOptions = addFormatOptions(page, select, owner);
     const change = select.onchange;
     const quality = Array.from(page.querySelectorAll("select")).find(
@@ -98,11 +99,12 @@ function install(context) {
       }
     }
     const wrapped = function mp4FormatChange(event) {
+      if (page.isConnected === false || owner.params !== params) return;
       let result;
       if (formatOptions.select()) {
         restoreQuality();
       } else if (select.selectedIndex === index) {
-        owner.params.format = MP4_FORMAT;
+        params.format = MP4_FORMAT;
         formatOptions.update();
         if (quality) { quality.disabled = true; quality.title = qualityHint; }
       } else {
@@ -114,7 +116,7 @@ function install(context) {
       page.__zoidiumRefreshAlphaOption?.();
       return result;
     };
-    records.set(page, { select, change, wrapped, option, owner, params: owner.params, restoreQuality, formatOptions });
+    records.set(page, { select, change, wrapped, option, owner, params, restoreQuality, formatOptions });
     const ref = new WeakRef(page);
     owned.add(ref);
     collected.register(page, ref, ref);

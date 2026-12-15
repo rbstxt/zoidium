@@ -55,6 +55,37 @@ test("MP4 cleanup preserves a later control wrapper and changed quality title", 
   } finally { deactivate(); }
 });
 
+test("a detached or replaced options page cannot change the current export params", () => {
+  const { Device, deactivate } = install();
+  const choose = (page, prefix) => {
+    page.format.selectedIndex = page.format.options.findIndex(option => option.text.startsWith(prefix));
+    assert.notEqual(page.format.selectedIndex, -1);
+    page.format.onchange();
+  };
+  try {
+    const owner = new Device();
+    const oldPage = owner.createOptionsPage();
+    const oldParams = owner.params;
+    choose(oldPage, ".gif");
+    assert.equal(oldParams.format, "gif");
+    const reopened = owner.createOptionsPage();
+    const currentParams = owner.params;
+    assert.notEqual(currentParams, oldParams);
+
+    oldPage.isConnected = false;
+    choose(oldPage, ".wav");
+    assert.equal(currentParams.format, "mkv", "a detached page keeps the current project untouched");
+    assert.equal(oldParams.format, "gif", "a detached page ignores its own stale change");
+
+    oldPage.isConnected = true;
+    choose(oldPage, ".mp4");
+    assert.equal(currentParams.format, "mkv", "a replaced project params object stays untouched");
+
+    choose(reopened, ".gif");
+    assert.equal(currentParams.format, "gif", "the reopened page still changes its own params");
+  } finally { deactivate(); }
+});
+
 for (const alphaOrder of ["first", "last"]) {
   test(`audio hides alpha controls and restores them with the alpha listener ${alphaOrder}`, () => {
     const { Device, deactivate } = install({ alphaOrder });
