@@ -111,6 +111,24 @@ test("a transparent GIF clears each frame, also an empty one", () => {
     assert.deepEqual(frame.pixels, new Uint8Array(draw(f)), "frame " + f));
 });
 
+test("a pixel subarray encodes the same GIF at any byte offset", () => {
+  const make = (offset) => {
+    const source = picture(5, 3, (x, y) => [x * 50, y * 80, 20, 255]);
+    const buffer = new Uint8ClampedArray(offset + source.length + 1);
+    const view = buffer.subarray(offset, offset + source.length);
+    view.set(source);
+    const encoder = createGifEncoder({ width: 5, height: 3 });
+    encoder.addFrame(view, 4);
+    encoder.addFrame(view, 4);
+    return bytesOf(encoder.finish());
+  };
+  const expected = make(0);
+  assert.deepEqual(make(4), expected, "aligned subarray");
+  assert.deepEqual(make(1), expected, "unaligned subarray");
+  assert.deepEqual(make(3), expected, "unaligned subarray with an odd offset");
+  decode(expected);
+});
+
 test("delays keep the total time and frames above 50 fps are skipped", () => {
   assert.deepEqual([24, 30, 50, 51, 60, 120, 240].map(gifFrameStep), [1, 1, 1, 2, 2, 3, 5]);
   for (const rate of [24, 29.97, 30, 50]) {

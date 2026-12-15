@@ -235,7 +235,9 @@ function createGifEncoder({ width, height, transparent = false }) {
     if (pixels.length !== pixelCount * 4) throw new Error("The GIF frame size changed.");
     const use = new Uint8Array(pixelCount);
     let left = width, right = -1, top = height, bottom = -1, changed = !previous;
-    const words = new Uint32Array(pixels.buffer, pixels.byteOffset, pixelCount);
+    const words = pixels.byteOffset % 4 === 0
+      ? new Uint32Array(pixels.buffer, pixels.byteOffset, pixelCount)
+      : new Uint32Array(new Uint8Array(pixels).buffer);
     for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
       const different = !previous || words[i] !== previous[i];
       if (different) changed = true;
