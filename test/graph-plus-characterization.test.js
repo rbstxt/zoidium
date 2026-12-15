@@ -85,6 +85,30 @@ test("Graph+ adaptive easing vertices use the playback function", () => {
   }
 });
 
+test("Graph+ curves and handles stay finite when bezier control points are missing or non-finite", () => {
+  assert.equal(curve({ ...right, tween: 257, controlPoints: [[NaN, 0], [10, 0]] }).d, "M 2 -6 L 12 -16");
+  assert.equal(curve({ ...right, tween: 257, controlPoints: undefined }).d, "M 2 -6 L 12 -16");
+  const attrs = [];
+  const makeChild = () => ({ style: {}, setAttributeNS: (_ns, key, value) => attrs.push([key, value]) });
+  const gel = { pz_valueScale: 1, _keys: { children: [] }, style: {} };
+  const handle = {
+    pz_object: { value: 3, frame: 10, tween: 257, continuousTangent: true,
+      controlPoints: [[NaN, 0], [10, Infinity]] },
+    style: {},
+    setAttributeNS() {},
+    children: [makeChild(), makeChild(), makeChild(), makeChild()],
+    parentElement: { parentElement: gel },
+  };
+  assert.doesNotThrow(() => graph().updateHandles.call({ options: { handleSize: 9 }, zoomX: 1, zoomY: 1 }, handle));
+  for (const [key, value] of attrs) {
+    if (["cx", "cy", "rx", "ry", "x1", "y1", "x2", "y2"].includes(key)) {
+      assert.ok(Number.isFinite(Number(value)), key + " must be finite but was " + value);
+    }
+  }
+  const missing = { ...handle, pz_object: { ...handle.pz_object, controlPoints: undefined } };
+  assert.doesNotThrow(() => graph().updateHandles.call({ options: { handleSize: 9 }, zoomX: 1, zoomY: 1 }, missing));
+});
+
 test("Graph+ curve coordinates remain finite at extreme anisotropic zoom", () => {
   const attributes = {};
   const group = { pz_valueScale: 2, pz_frameOffset: 5, style: {} };

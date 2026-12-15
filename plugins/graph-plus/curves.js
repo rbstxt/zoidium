@@ -7,6 +7,16 @@ var gpNextGroupId = 1;
 
 module.exports = function (environment) {
 const { PZ, SVGNS, displayName, scaleFactorOf } = environment;
+function finiteControlPoint(points, index) {
+  const point = Array.isArray(points) ? points[index] : null;
+  return Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]);
+}
+function readControlPoint(points, index) {
+  return finiteControlPoint(points, index) ? points[index] : [0, 0];
+}
+function hasBezierControlPoints(leftKf, rightKf) {
+  return finiteControlPoint(leftKf.controlPoints, 1) && finiteControlPoint(rightKf.controlPoints, 0);
+}
 /* ---------- keyframes / curves ---------- */
 PZ.ui.graph.prototype.refreshAdjacentCurves = function (kfEl) {
   var prev = kfEl.previousElementSibling ? kfEl.previousElementSibling.pz_object : null;
@@ -160,8 +170,8 @@ PZ.ui.graph.prototype.updateHandles = function (hEl) {
   h1.style.display = l1.style.display = outgoing ? "" : "none";
   hEl.style.display = bez ? "" : "none";
   if (!bez) return;
-  var cp0 = visibleHandle(kf.controlPoints[0], this.zoomX, this.zoomY, scale, 0);
-  var cp1 = visibleHandle(kf.controlPoints[1], this.zoomX, this.zoomY, scale, 1);
+  var cp0 = visibleHandle(readControlPoint(kf.controlPoints, 0), this.zoomX, this.zoomY, scale, 0);
+  var cp1 = visibleHandle(readControlPoint(kf.controlPoints, 1), this.zoomX, this.zoomY, scale, 1);
   h0.setAttributeNS(null, "rx", 0.5 * s * this.zoomX);
   h0.setAttributeNS(null, "ry", 0.5 * s * this.zoomY);
   h0.setAttributeNS(null, "cx", cp0[0]);
@@ -291,13 +301,16 @@ PZ.ui.graph.prototype.updateCurve = function (path, leftKf, rightKf) {
   function sy(y) { return (y - originY) / zoomY; }
   if (this.zoomX && this.zoomY) path.setAttributeNS(null, "transform", "translate(" + originX + " " + originY + ") scale(" + zoomX + " " + zoomY + ")");
   var d;
-  if (leftKf && rightKf && segmentType(PZ, rightKf.tween) === "bezier") {
+  if (leftKf && rightKf && segmentType(PZ, rightKf.tween) === "bezier" && hasBezierControlPoints(leftKf, rightKf)) {
     var corr = 1;
     try { corr = PZ.tween.correctCurve(leftKf, rightKf); } catch (e) {}
-    var c1x = leftKf.controlPoints[1][0] * corr + leftKf.frame;
-    var c1y = -leftKf.controlPoints[1][1] * scale * corr - leftKf.value * scale;
-    var c2x = rightKf.controlPoints[0][0] * corr + rightKf.frame;
-    var c2y = -rightKf.controlPoints[0][1] * scale * corr - rightKf.value * scale;
+    if (!Number.isFinite(corr)) corr = 1;
+    var leftCP = readControlPoint(leftKf.controlPoints, 1);
+    var rightCP = readControlPoint(rightKf.controlPoints, 0);
+    var c1x = leftCP[0] * corr + leftKf.frame;
+    var c1y = -leftCP[1] * scale * corr - leftKf.value * scale;
+    var c2x = rightCP[0] * corr + rightKf.frame;
+    var c2y = -rightCP[1] * scale * corr - rightKf.value * scale;
     d = "M " + sx(sX) + " " + sy(sY) + " C " + sx(c1x) + " " + sy(c1y) + ", " + sx(c2x) + " " + sy(c2y) + ", " + sx(eX) + " " + sy(eY);
   } else if (leftKf && rightKf) {
     var easeIdx = rightKf.tween & 255;
