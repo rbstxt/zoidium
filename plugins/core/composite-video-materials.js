@@ -98,9 +98,56 @@
     return true;
   }
 
+  // A Video material with a Start offset begins that many frames after its clip.
+  // A cut or a start trim starts the wait again in the part that stays, so the
+  // picture froze there. The material keeps the frames that were cut from the
+  // clip start (clip-keyframe-shift.js), and the wait ends that much earlier.
+  const shifted = new WeakMap();
+
+  // The clip as this item reads it: its media time, `lead` frames earlier. A time
+  // row without an animation has one key at each end of the clip and holds its
+  // value outside them, so continue its line there.
+  function clipWithLead(clip, material, lead) {
+    const known = shifted.get(material);
+    // Schedules compare clips to keep their video element, so keep the object.
+    if (known?.clip === clip && known.lead === lead) return known.view;
+    const source = clip.properties.time;
+    const line = () => (source.animated === false && !source.expression && source.keyframes?.length === 2 ? source.keyframes : null);
+    const read = frame => {
+      const keys = frame < 0 || frame > clip.length ? line() : null;
+      if (!keys || !(keys[1].frame > keys[0].frame)) return source.get(frame);
+      return keys[0].value + (frame - keys[0].frame) * (keys[1].value - keys[0].value) / (keys[1].frame - keys[0].frame);
+    };
+    const time = Object.create(source, {
+      get: { value: frame => read(frame - lead) },
+      keyframes: { get: () => (line() ? [0, clip.length].map(frame => ({ frame, value: read(frame - lead) })) : source.keyframes) },
+    });
+    const view = Object.create(clip, { properties: { value: Object.create(clip.properties, { time: { value: time } }) } });
+    shifted.set(material, { clip, lead, view });
+    return view;
+  }
+
+  function installStartOffset(PZ) {
+    const schedule = PZ?.schedule, scheduleItem = schedule?.scheduleItem;
+    if (typeof scheduleItem !== "function" || scheduleItem.__zoidiumStartOffset) return false;
+    schedule.scheduleItem = function scheduleItemAfterCut(_sequence, _schedules, item) {
+      const properties = item?.obj?.properties;
+      const lead = Math.min(properties?.startOffset?.value || 0, properties?.zoidiumClockOffset || 0);
+      if (lead && item.obj.tryGetParentOfType(PZ.clip) === item.clip) {
+        item.start -= lead;
+        item.length += lead;
+        item.clip = clipWithLead(item.clip, item.obj, lead);
+      }
+      return scheduleItem.apply(this, arguments);
+    };
+    schedule.scheduleItem.__zoidiumStartOffset = true;
+    return true;
+  }
+
   if (typeof module === "object" && module.exports) {
     module.exports = {
       installVideoMaterial,
+      installStartOffset,
       PATCH_MARKER,
       collectVideoMaterials,
       compositeVideoMaterials,
@@ -111,4 +158,5 @@
 
   install(global && global.PZ);
   installVideoMaterial(global && global.PZ);
+  installStartOffset(global && global.PZ);
 })(typeof window !== "undefined" ? window : null);

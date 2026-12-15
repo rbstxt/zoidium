@@ -30,9 +30,15 @@
     }
   }
 
+  // A Video material waits for its Start offset, so only then its wait counts.
+  // The argument is a property list or the data of one.
+  const startsLater = list => Number(list?.startOffset?.value ?? list?.startOffset) > 0;
+  const isVideoMaterial = object => object?.baseTypeString === "material" && object.type === "video";
+
   function hasClock(object) {
     return Boolean(object?.zoidiumClipClock ||
-      object?.baseTypeString === "effect" && NATIVE_CLOCKS.has(object.type));
+      object?.baseTypeString === "effect" && NATIVE_CLOCKS.has(object.type) ||
+      isVideoMaterial(object) && startsLater(object.properties));
   }
 
   function moveClock(list, offset) {
@@ -63,7 +69,7 @@
     const { load, toJSON } = prototype;
     prototype.load = function loadWithClock(data) {
       const owner = this.parent;
-      if (owner?.properties === this && hasClock(owner)) {
+      if (owner?.properties === this && (isVideoMaterial(owner) ? startsLater(data) : hasClock(owner))) {
         for (const key of [OFFSET, END]) {
           setField(this, key, Number.isFinite(data?.[key]) ? data[key] : 0);
         }
