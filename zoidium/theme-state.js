@@ -24,10 +24,16 @@
     // Settings applies the palette and notifies every open editor once.
     host.apply();
   }
+  function canEdit(section, key) {
+    if (section === "main") return key === null || key === undefined;
+    if (section === "overrides") return typeof key === "string" && Object.hasOwn(model.PALETTE, key);
+    if (section === "clips") return typeof key === "string" && model.typeKey(key) === key;
+    return false;
+  }
   function transact(fn, message) {
-    var before = snapshot();
+    var before = snapshot(), previousStatus = status;
     status = message || "";
-    fn();
+    try { fn(); } catch (error) { restore(before); status = previousStatus; throw error; }
     if (JSON.stringify(before) !== JSON.stringify(snapshot())) { undo.push(before); redo = []; }
     changed();
   }
@@ -54,7 +60,7 @@
     selected: selected, palette: palette, name: name,
     selection: function () { return host.get().themeId || host.get().theme; },
     status: function () { return status; },
-    openSession: function () { baseline = snapshot(); undo = []; redo = []; status = ""; },
+    openSession: function () { baseline = snapshot(); undo = []; redo = []; status = ""; pending = null; },
     isDirty: function () { return baseline && JSON.stringify(baseline) !== JSON.stringify(snapshot()); },
     canUndo: function () { return undo.length > 0; },
     canRedo: function () { return redo.length > 0; },
@@ -69,6 +75,7 @@
       });
     },
     edit: function (section, key, value) {
+      if (!canEdit(section, key)) return;
       transact(function () {
         var theme = editable();
         if (section === "main") theme.main = value;
@@ -106,8 +113,9 @@
       var theme = selected() ? clone(selected()) : Object.assign({ id: newId(), name: name() }, model.copyPalette(palette()));
       return JSON.stringify({ version: 1, theme: theme }, null, 2) + "\n";
     },
-    beginPreview: function () { pending = snapshot(); },
+    beginPreview: function () { if (!pending) pending = snapshot(); },
     preview: function (section, key, value) {
+      if (!canEdit(section, key)) return;
       var theme = editable();
       if (section === "main") theme.main = value;
       else theme[section][key] = value;

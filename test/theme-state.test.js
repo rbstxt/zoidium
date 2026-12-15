@@ -78,3 +78,60 @@ test("preset duplication retains exact palette and original Custom settings", ()
   state.select("signal"); assert.equal(settings.hue, -18);
   state.select("gray"); assert.equal(state.palette().focus, "#505050");
 });
+
+test("theme edits reject unsafe sections and keys without touching prototypes", () => {
+  const { state, applies } = harness();
+  const before = applies();
+  try {
+    state.edit("__proto__", "polluted", "#123456");
+    state.edit("overrides", "__proto__", "#123456");
+    state.edit("overrides", "constructor", "#123456");
+    state.edit("clips", "__proto__", "#123456");
+    state.edit("clips", "constructor", "#123456");
+    state.preview("__proto__", "polluted", "#123456");
+    state.preview("clips", "prototype", "#123456");
+    assert.equal(Object.prototype.polluted, undefined);
+    assert.equal(state.themes().length, 0);
+    assert.equal(applies(), before);
+  } finally {
+    delete Object.prototype.polluted;
+  }
+  state.edit("overrides", "link", "#123456");
+  state.edit("clips", "cm3:7", "#123456");
+  assert.equal(state.selected().overrides.link, "#123456");
+  assert.equal(state.selected().clips["cm3:7"], "#123456");
+});
+
+test("a failing theme transaction restores the previous theme state", () => {
+  const { state, settings } = harness();
+  let fail = true;
+  const proxy = new Proxy(settings, {
+    set(target, key, value) {
+      if (key === "themeId" && fail) { fail = false; throw new Error("blocked"); }
+      target[key] = value;
+      return true;
+    },
+  });
+  state.configure({ get: () => proxy, apply() {} });
+  assert.throws(() => state.edit("main", null, "#336633"), /blocked/);
+  assert.equal(state.themes().length, 0);
+  assert.equal(settings.themeId, null);
+});
+
+test("nested previews keep the original snapshot and a new session clears pending previews", () => {
+  const { state } = harness();
+  const original = state.palette().focus;
+  state.beginPreview();
+  state.preview("main", null, "#ff0000");
+  state.beginPreview();
+  state.preview("main", null, "#0000ff");
+  state.finishPreview(true);
+  assert.equal(state.themes().length, 0);
+  assert.equal(state.palette().focus, original);
+  state.beginPreview();
+  state.preview("main", null, "#00ff00");
+  state.openSession();
+  state.finishPreview(true);
+  assert.equal(state.themes().length, 1);
+  assert.equal(state.status(), "");
+});
