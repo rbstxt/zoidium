@@ -289,10 +289,9 @@
       body: body,
       footer: footer,
       titlebar: titlebar,
-      _isValid: function () {
-        return (!project || !global.CM || global.CM.project === project)
-          && (typeof config.isValid !== "function" || config.isValid() !== false);
-      },
+      _isValid: typeof config.isValid === "function" ? function () {
+        return (!project || !global.CM || global.CM.project === project) && config.isValid() !== false;
+      } : null,
       setTitle: function (title) {
         titleText.textContent = title || "";
         root.setAttribute("aria-label", title || "Window");

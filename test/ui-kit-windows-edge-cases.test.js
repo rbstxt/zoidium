@@ -90,17 +90,24 @@ test("window geometry ignores unsafe keys from storage", () => {
   safe.close();
 });
 
-test("windows without an isValid callback still close when the project is replaced", () => {
+test("project-bound windows close on project replacement while editor-level windows stay open", () => {
   const s = surface();
-  const win = s.windows.openWindow({
-    id: "project", width: 300, height: 200, resizable: false, collapsible: false,
+  const editorWin = s.windows.openWindow({
+    id: "editor-tool", width: 300, height: 200, resizable: false, collapsible: false,
   });
-  assert.equal(win.isOpen(), true);
+  const boundWin = s.windows.openWindow({
+    id: "project-bound", width: 300, height: 200, resizable: false, collapsible: false,
+    isValid: () => true,
+  });
+  assert.equal(editorWin.isOpen(), true);
+  assert.equal(boundWin.isOpen(), true);
   assert.equal(s.timers.length, 1);
   s.view.CM.project = { id: 2 };
   s.timers[0]();
-  assert.equal(win.isOpen(), false);
-  assert.equal(win.element.removed, true);
+  assert.equal(boundWin.isOpen(), false);
+  assert.equal(boundWin.element.removed, true);
+  assert.equal(editorWin.isOpen(), true);
+  editorWin.close();
 });
 
 test("a throwing validity check with a reserved window id still closes", () => {
@@ -116,7 +123,9 @@ test("a throwing validity check with a reserved window id still closes", () => {
 
 test("closing the last window clears the validity timer", () => {
   const s = surface();
-  const win = s.windows.openWindow({ id: "timer", width: 300, height: 200, resizable: false, collapsible: false });
+  const win = s.windows.openWindow({
+    id: "timer", width: 300, height: 200, resizable: false, collapsible: false, isValid: () => true,
+  });
   assert.equal(s.timers.length, 1);
   win.close();
   assert.deepEqual(s.cleared, [1]);
