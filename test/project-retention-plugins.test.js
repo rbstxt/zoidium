@@ -150,6 +150,22 @@ const probes = {
     PZ.trapcode.lights.uninstall();
     assert.equal(owned.light.iesSlot, undefined, "turning the plugin off still releases the open project's lights");
   },
+
+  async "s-glow"() {
+    const support = require("../plugins/sglow-hq-v2-preview/support.js");
+    class Compositor { renderLayer() { return "native"; } renderSequence() {} unload() {} setSize() {} }
+    const PZ = { compositor: Compositor, effect: { group: class {} } }, native = Compositor.prototype.renderLayer;
+    const make = () => {
+      const project = {}, effect = { project };
+      return { project, release: support.install(effect, PZ, {}, {}) };
+    };
+    // The first project installs the shared hooks, so it must be able to go too.
+    assert.equal(await collected(() => make().project), 10);
+    const owned = make();
+    assert.notEqual(Compositor.prototype.renderLayer, native);
+    owned.release();
+    assert.equal(Compositor.prototype.renderLayer, native, "the last loaded effect still restores the compositor");
+  },
 };
 
 runProbes(__filename, probes);

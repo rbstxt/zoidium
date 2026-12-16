@@ -1,10 +1,25 @@
 "use strict";
 // Scoped UI and compositor support for S_Glow. No serialized layer sizes change.
-module.exports.install=function(effect,PZ,THREE,apis){
-  const proto=PZ.compositor.prototype,key="__sglowSupport8";
+const key="__sglowSupport8";
+// CM3 never unloads a project that another one replaces. Its effects stay in
+// this set until they are collected, and the set must not keep them in memory.
+function effectSet(){
+  const refs=new Set(),list=new WeakMap(),collected=new FinalizationRegistry(ref=>refs.delete(ref));
+  return {
+    has:effect=>list.has(effect),
+    add(effect){if(list.has(effect))return;const ref=new WeakRef(effect);list.set(effect,ref);refs.add(ref);collected.register(effect,ref,ref);},
+    delete(effect){const ref=list.get(effect);if(!ref)return;list.delete(effect);refs.delete(ref);collected.unregister(ref);},
+    get size(){return [...this].length;},
+    *[Symbol.iterator](){for(const ref of refs){const effect=ref.deref();if(effect)yield effect;}},
+  };
+}
+// The hooks can outlive the effect that installs them, so they are created in a
+// scope of their own that holds no effect.
+function sharedState(PZ,THREE){
+  const proto=PZ.compositor.prototype;
   let state=proto[key];
   if(!state){
-    state={effects:new Set(),layer:proto.renderLayer};proto[key]=state;
+    state={effects:effectSet(),layer:proto.renderLayer};proto[key]=state;
     if(PZ.ui?.edit?.prototype?.generateListItem){
       const ui=PZ.ui.edit.prototype;state.ui=ui;state.row=ui.generateListItem;
       state.style=document.createElement("style");
@@ -147,6 +162,10 @@ module.exports.install=function(effect,PZ,THREE,apis){
     proto.renderLayer=state.layerHook;
     state.releaseSequence=module.exports.installSequence(state,PZ,THREE);
   }
+  return state;
+}
+module.exports.install=function(effect,PZ,THREE){
+  const proto=PZ.compositor.prototype,state=sharedState(PZ,THREE);
   state.effects.add(effect);
   effect._sglowEnsureSequence=()=>state.ensureSequence?.();
   // Release once. A second unload must not remove a newer effect from the set
