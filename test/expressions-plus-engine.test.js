@@ -14,6 +14,16 @@ test('replacing or clearing a failed expression removes its old property error',
  a.expression=new PZ.expression('const =');a.get(0);assert.doesNotMatch(engine.error(a),/missingName/);assert.match(engine.error(a),/Expression error/);
  a.expression=null;assert.equal(engine.error(a),null);
 });
+test('a runtime error does not stay when another expression or none replaces it',{skip:!fs.existsSync(core)},()=>{
+ const {PZ,engine,a}=host();
+ const syntax=new PZ.expression('time * ('),unknown=new PZ.expression('nope + 1'),thrown=new PZ.expression('throw "old error"');
+ for(const [next,pattern] of [[syntax,/Unexpected token/],[unknown,/nope is not defined/]]){
+  a.expression=thrown;a.get(0);assert.match(engine.error(a),/old error/);
+  // Undo assigns the earlier expression object again.
+  a.expression=next;assert.match(engine.error(a),pattern);assert.equal(a.get(0),7);assert.match(engine.error(a),pattern);
+ }
+ a.expression=thrown;a.get(0);a.expression=null;assert.equal(engine.error(a),null);
+});
 test('an unusable number result reports its cause and keeps the keyed value',{skip:!fs.existsSync(core)},()=>{
  const {PZ,engine,a}=host();
  for(const source of ['random()*10','0/0','1/0','[1,2]','undefined']){

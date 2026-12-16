@@ -167,6 +167,8 @@ function installEngine(options) {
     const nativeUpdate = observable.update;
     hookedUpdates.set(observable, nativeUpdate);
     observable.update = function () {
+      // A runtime error belongs to the expression that threw it.
+      errors.delete(property);
       if (enabled) prepare(property);
       return nativeUpdate.apply(this, arguments);
     };
