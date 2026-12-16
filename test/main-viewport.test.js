@@ -340,6 +340,36 @@ test("the guide of a 3D selection releases its GPU buffers when the selection ch
   } finally { Object.assign(globalThis, keep); }
 });
 
+test("an object that could not load gets no 3D selection guide", () => {
+  const keep = { PZ: globalThis.PZ, window: globalThis.window };
+  try {
+    // CM3 builds the guide of a light from its Three.js light.
+    class Helper {
+      objectsChanged() {
+        if (this.helper) this.viewport.threeObj.remove(this.helper);
+        this.helper = null;
+        if (this.objects.length !== 1) return;
+        this.helper = { color: this.objects[0].threeObj.color.r, traverse() { released += 1; } };
+        this.viewport.threeObj.add(this.helper);
+      }
+    }
+    globalThis.window = { addEventListener() {} };
+    globalThis.PZ = { ui: { viewport: class {}, helper3d: Helper } };
+    loadScript();
+    let released = 0;
+    const guides = new Set(), helper = new Helper();
+    helper.viewport = { threeObj: { add: guide => guides.add(guide), remove: guide => guides.delete(guide) } };
+    const light = { threeObj: { color: { r: 1 } } }, placeholder = { _zoidiumUnavailable: true, threeObj: {} };
+    const select = (...objects) => { helper.objects = objects; helper.objectsChanged(); return guides.size; };
+    assert.equal(select(placeholder), 0);
+    assert.equal(select(light), 1);
+    assert.equal(select(placeholder), 0, "the guide of the last selection goes away");
+    assert.deepEqual([helper.helper, released], [null, 1]);
+    assert.equal(select(light), 1);
+    assert.equal(select(), 0);
+  } finally { Object.assign(globalThis, keep); }
+});
+
 test("a layer that cannot be drawn does not stay in the compositor", () => {
   class Viewport { constructor() { this.enabled = true; } }
   function Compositor() { this.scene = { children: [], remove(child) { this.children.splice(this.children.indexOf(child), 1); } }; }

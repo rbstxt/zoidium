@@ -59,11 +59,17 @@
   }
 
   // CM3 takes the guide of the last 3D selection out of the viewport, but does
-  // not release its GPU buffers.
+  // not release its GPU buffers. It also builds a guide for an object that could
+  // not load, which has no camera or light to show, and stops with an error.
   const helper = PZ.ui.helper3d?.prototype, helperChanged = helper?.objectsChanged;
   if (typeof helperChanged === "function") {
     helper.objectsChanged = function () {
-      const old = this.helper, result = helperChanged.apply(this, arguments);
+      const old = this.helper, unavailable = this.objects?.length === 1 && this.objects[0]?._zoidiumUnavailable;
+      const result = unavailable ? undefined : helperChanged.apply(this, arguments);
+      if (unavailable && old) {
+        this.viewport.threeObj.remove(old);
+        this.helper = null;
+      }
       if (old && old !== this.helper) old.traverse(part => { part.geometry?.dispose(); part.material?.dispose(); });
       return result;
     };
