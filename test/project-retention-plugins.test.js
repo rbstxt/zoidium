@@ -166,6 +166,21 @@ const probes = {
     owned.release();
     assert.equal(Compositor.prototype.renderLayer, native, "the last loaded effect still restores the compositor");
   },
+
+  async "smart-motion-blur-lite"() {
+    const { install } = require("../plugins/smart-motion-blur-lite/tooltips.js");
+    const native = () => ({}), controls = { createControls: native }, PZ = { ui: { controls } };
+    const make = () => {
+      const project = {}, effect = { project, properties: { amount: { definition: { description: "Amount" }, project } } };
+      return { project, effect, tooltips: install(PZ, effect) };
+    };
+    // The first effect installs the wrapper and is never unloaded.
+    assert.equal(await collected(() => make().project), 10);
+    const other = { createControls: native }, first = install({ ui: { controls: other } }, { properties: { amount: {} } });
+    assert.notEqual(other.createControls, native);
+    first.release();
+    assert.equal(other.createControls, native, "the last unloaded effect still restores the rows");
+  },
 };
 
 runProbes(__filename, probes);
