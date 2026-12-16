@@ -401,30 +401,37 @@
         };
     }
 
+    function projectOf(state, light) {
+        return state.Project && light.tryGetParentOfType ? light.tryGetParentOfType(state.Project) : null;
+    }
+
     function syncIES(light, time) {
         var state = installed, p = light.properties, o = light.threeObj;
         if (!state || !state.atlas) return;
         // Rank by serialized addresses, so the capacity limit does not depend
-        // on which scene or frame was rendered first.
-        var profiles = Array.from(state.instances).filter(function (item) { return item.objectType === 6; });
+        // on which scene or frame was rendered first. A replaced project stays
+        // loaded until it is collected, so its lights must not take any slots.
+        var project = projectOf(state, light);
+        var profiles = [];
+        state.instances.forEach(function (item) {
+            if (item.objectType !== 6) return;
+            var other = projectOf(state, item);
+            if (!project || !other || other === project) profiles.push(item);
+        });
         profiles.sort(function (a, b) {
             var aa = a.getAddress ? JSON.stringify(a.getAddress()) : "";
             var bb = b.getAddress ? JSON.stringify(b.getAddress()) : "";
             return aa < bb ? -1 : aa > bb ? 1 : 0;
         });
-        state.slots.fill(null);
-        profiles.forEach(function (item, index) {
-            var slot = index < 16 ? index : undefined;
-            if (item.iesSlot !== slot) { delete item.iesName; delete item.iesRaw; }
-            item.iesSlot = slot; item.iesState = state;
-            if (slot !== undefined) state.slots[slot] = item;
-        });
+        profiles.forEach(function (item, index) { item.iesSlot = index < 16 ? index : undefined; });
         if (light.iesSlot === undefined) {
             if (!light.iesLimitReported) { console.warn("IES profile capacity reached. Additional photometric lights use the spotlight fallback."); light.iesLimitReported = true; }
             return;
         }
         var name = p.iesProfile.get(), raw = p.iesData.get();
-        if (light.iesName !== name || light.iesRaw !== raw) {
+        // Lights of two projects can share a slot, so compare with its content.
+        var written = state.slots[light.iesSlot];
+        if (!written || written.name !== name || written.raw !== raw) {
             var profile = null;
             if (raw) { try { profile = parseIES(raw); } catch (_error) { console.warn("[Zoidium] trapcode-suite: IES profile could not be parsed; using the Downlight fallback.", _error); } }
             for (var y = 0; y < 64; y++) for (var x = 0; x < 128; x++) {
@@ -436,7 +443,7 @@
                 var i = ((light.iesSlot * 64 + y) * 128 + x) * 4;
                 state.atlasData[i] = Math.round(value * 255); state.atlasData[i + 3] = 255;
             }
-            state.atlas.needsUpdate = true; light.iesName = name; light.iesRaw = raw;
+            state.atlas.needsUpdate = true; state.slots[light.iesSlot] = { name: name, raw: raw };
         }
         if (o.distance === 0) o.distance = -1; // r91 otherwise discards the decay tag.
         o.decay = -1000 - light.iesSlot - Math.max(0, Math.min(4, p.decay.get(time))) / 10;
@@ -495,8 +502,7 @@
     }
 
     function releaseLight(light) {
-        if (light.iesState) { if (light.iesState.slots[light.iesSlot] === light) light.iesState.slots[light.iesSlot] = null; delete light.iesSlot; delete light.iesState; }
-        delete light.iesName; delete light.iesRaw;
+        delete light.iesSlot;
         var root = light.threeObj;
         if (root && root.areaHelper) { root.areaHelper.geometry.dispose(); root.areaHelper.material.dispose(); }
         if (root && root.traverse) root.traverse(function (o) { if (o.shadow && o.shadow.map) o.shadow.map.dispose(); });
@@ -700,6 +706,33 @@
         return null;
     }
 
+    // CM3 never unloads the lights of a project that another one replaces, so
+    // this list must not keep them, and with them the project, in memory.
+    function lightList() {
+        var references = new WeakMap(), list = new Set();
+        var collected = new FinalizationRegistry(function (reference) { list.delete(reference); });
+        return {
+            add: function (light) {
+                if (references.has(light)) return;
+                var reference = new WeakRef(light);
+                references.set(light, reference); list.add(reference);
+                collected.register(light, reference, reference);
+            },
+            delete: function (light) {
+                var reference = references.get(light);
+                if (!reference) return;
+                references.delete(light); list.delete(reference);
+                collected.unregister(reference);
+            },
+            forEach: function (visit) {
+                list.forEach(function (reference) {
+                    var light = reference.deref();
+                    if (light) visit(light);
+                });
+            },
+        };
+    }
+
     function install(PZ, registry) {
         if (installed) return;
         var Light = PZ.object3d.light;
@@ -759,7 +792,7 @@
         };
         patched.alive = true;
         var unregister = [];
-        installed = { Light: Light, original: original, patched: patched, unregister: unregister, instances: new Set(), slots: new Array(16).fill(null) };
+        installed = { Light: Light, Project: PZ.project, original: original, patched: patched, unregister: unregister, instances: lightList(), slots: new Array(16).fill(null) };
         installLtc(installed);
         installPhotometry(installed);
         installFileRow(PZ, installed);

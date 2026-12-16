@@ -120,6 +120,36 @@ const probes = {
     plugin.deactivate();
     assert.equal(geometry.__zoidiumUvNormalized, undefined, "turning the plugin off still restores the open project's geometry");
   },
+
+  async "trapcode-lights"() {
+    const { loadSuite, readSource } = require("./trapcode-env"), { PZ, THREE } = loadSuite([]);
+    const NUMBER = PZ.property.type.NUMBER, vector = (name, type) => ({ dynamic: true, group: true, name, type,
+      objects: ["X", "Y", "Z"].map(axis => ({ dynamic: true, name: name + "." + axis, type: NUMBER, value: 1 })) });
+    PZ.object3d.light = class extends PZ.object3d { load() {} update() {} };
+    PZ.object3d.light.propertyDefinitions = {
+      name: { name: "Name", type: PZ.property.type.TEXT, value: "Light" }, color: vector("Color", PZ.property.type.COLOR),
+      position: vector("Position", PZ.property.type.VECTOR3), target: vector("Target", PZ.property.type.VECTOR3),
+      intensity: { dynamic: true, name: "Intensity", type: NUMBER, value: 1 }, angle: { dynamic: true, name: "Angle", type: NUMBER, value: 60 },
+    };
+    THREE.DataTexture = class { constructor(data, width, height) { this.image = { data, width, height }; } dispose() {} };
+    THREE.ShaderChunk = { lights_pars_begin: "spotLight.decay" };
+    THREE.ShaderLib = { standard: { uniforms: {}, fragmentShader: "standard" } };
+    for (const name of ["trapcode-common.js", "lights-c4d.js"]) new Function("PZ", "THREE", readSource(name))(PZ, THREE);
+    const types = new Map();
+    PZ.trapcode.lights.install(PZ, { registerClass(entry) { types.set(entry.type, entry); return () => {}; } });
+    const make = () => {
+      const light = types.get("zoidium:trapcode-suite/ies-light").factory(), project = {};
+      light.load(null);
+      light.project = project;
+      light.update(0);
+      return { light, project };
+    };
+    const owned = make();
+    assert.equal(owned.light.iesSlot, 0);
+    assert.equal(await collected(() => make().project), 10);
+    PZ.trapcode.lights.uninstall();
+    assert.equal(owned.light.iesSlot, undefined, "turning the plugin off still releases the open project's lights");
+  },
 };
 
 runProbes(__filename, probes);

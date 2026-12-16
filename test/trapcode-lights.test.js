@@ -587,6 +587,31 @@ test("photometric capacity chooses the same saved addresses under reversed evalu
   }finally{PZ.trapcode.lights.uninstall();}
 });
 
+test("the lights of a replaced project do not take IES slots from the open project", () => {
+  const {PZ,THREE,Light}=setup();
+  THREE.DataTexture=class {constructor(data,width,height){this.image={data,width,height};}dispose(){}};
+  THREE.ShaderChunk={lights_pars_begin:'spotLight.decay'};THREE.ShaderLib={standard:{uniforms:{},fragmentShader:'standard'}};
+  PZ.project=class {};
+  PZ.trapcode.lights.install(PZ);
+  try {
+    const make=(project,index,profile)=>{const light=new Light();light.load({objectType:6});light.properties.iesProfile.set(profile);
+      light.getAddress=()=>[index];light.tryGetParentOfType=type=>type===PZ.project?project:null;return light;};
+    const old=new PZ.project(),open=new PZ.project();
+    const replaced=Array.from({length:16},(_,index)=>make(old,index,'Downlight'));
+    replaced.forEach(light=>light.update(0));
+    const light=make(open,99,'Uniform'),atlas=THREE.ShaderLib.standard.uniforms.zoidiumIESAtlas.value;
+    light.update(0);
+    assert.equal(light.iesSlot,0);
+    const uniform=new Uint8Array(atlas.image.data);
+    assert.equal(uniform[127*4],255);
+    // A cached frame of the other project writes its own profile to the slot.
+    replaced[0].update(0);
+    assert.notDeepEqual(atlas.image.data,uniform);
+    light.update(0);
+    assert.deepEqual(atlas.image.data,uniform);
+  }finally{PZ.trapcode.lights.uninstall();}
+});
+
 // The IES rows must use CM3's own option and file-row markup (div.editbox
 // with select.pz-inputbox / actionbutton icon buttons), with no plugin-made
 // widgets or inline chrome styles. The stored TEXT values stay compatible.
