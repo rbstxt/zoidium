@@ -3,20 +3,20 @@
   "id": "gif-support",
   "name": "Animated GIF",
   "author": "DaviFX",
-  "version": "8",
+  "version": "9",
   "kind": "extension",
   "description": "Decodes animated GIF image assets and animates them deterministically from clip-local time wherever CM3 uses image assets.",
   "modules": [
     {
       "id": "gif-support",
-      "source": "./plugins/gif-support/gif-support.js?v=8"
+      "source": "./plugins/gif-support/gif-support.js?v=9"
     }
   ],
   "resources": [
     {
       "id": "gif-decoder",
       "type": "text",
-      "source": "./plugins/gif-support/gif-decoder.js?v=8"
+      "source": "./plugins/gif-support/gif-decoder.js?v=9"
     }
   ]
 }

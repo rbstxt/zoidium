@@ -10,6 +10,17 @@ each line describes one visible change.
 
 ### Added
 
+- Timeline markers can be put in named, colored groups, and each group can be
+  hidden. Right-click a marker on the ruler to group it, or edit the groups under
+  **Sequence** › **Markers**. Hidden markers are also skipped by snapping and by the
+  previous and next marker shortcuts.
+- Trapcode Form and Particular Designer blocks now show live 2D sketches of their
+  current settings.
+- **Plugins** › **Developer Mode** (off by default) loads your own plugin bundles
+  (`.json`) and scripts (`.js`) from your device; they run without a sandbox, so
+  only load code that you wrote or trust.
+- Shader+: Added the **Feedback** property so a custom shader can read its own
+  previous rendered frame (with a **Write-on with feedback** template).
 - **Export** › **Device** can write an animated GIF (**.gif (animated, no audio)**), with
   your size and frame rate and an optional transparent background. Only the changed
   area of each frame is stored.
@@ -441,6 +452,228 @@ each line describes one visible change.
 
 ### Fixed
 
+- Text and preset shape layers keep their animation in place when a clip is cut or
+  trimmed. Before, it moved twice as far as it should. Animated font axes of Shape+
+  text also stay in place.
+- A Precomp+ clip continues its composition after a cut or a trimmed start. Before,
+  the composition started again.
+- Undo returns the exact earlier state in more cases: after a reset of a clip's
+  **Time**, a stretch, a trim, an expression, or joined keyframe handles, and after
+  you delete an object that was still loading.
+- Resetting all properties of a layer or a clip no longer makes the layer disappear
+  or removes its image, model or media file.
+- Optical Flares keeps its elements after Undo of a deleted or cut clip.
+- The timeline ruler shows the markers of the composition that is open. Before, it
+  kept the markers of the previous timeline.
+- Composition markers are saved with their composition and stay separate from Main
+  markers, and resolution, motion blur and other sequence settings edited inside a
+  composition stay with the project.
+- Deleting or unloading clips, materials, effects and community previews no longer
+  throws when an asynchronous load, timer or edit callback finishes after removal,
+  and shared material texture disposal now releases its GPU texture.
+- Resetting a custom property on a Shader Object preset restores its initial value
+  even when the preset omits a separate default.
+- GIF playback no longer updates assets from a closed or replaced project, and Node
+  Effect ignores edits on deleted effects and preserves leaf keyframes behind a
+  group expression.
+- Cancelling an MP4, GIF or audio export now stops pending decodes and releases the
+  preview and exporter immediately, detached options pages no longer overwrite the
+  current format, and GIF export accepts unaligned pixel buffers.
+- Easing+ keeps Undo/Redo working after disabling the plugin and discards curves for
+  replaced projects or invalid handles; Particles+ keeps history usable if sprite
+  creation fails; Motion Paths ignores zero-length segments, closes failed history
+  edits cleanly, and skips degenerate resolutions.
+- Gradient, Theme, Save Reminder and dialog windows recover cleanly from malformed
+  stored settings or failed commits, and opening Rename twice in the Theme Editor no
+  longer fails.
+- Layer Input, Graph Editor 2 and Player+ recover cleanly from detached sources or
+  keyframes, failed edits or activations, malformed graph clipboard data, invalid
+  bezier handles, and missing toolbar controls.
+- Constraints keeps Undo/Redo working after disabling the plugin and closes failed
+  edits cleanly; Geometry+ caps extreme saved segment counts and recovers from
+  malformed input or dispose failures; Assets keeps active filters after selecting
+  an imported item and guards detached rename and drag actions.
+- Desktop recovery prompts can retry after a failure, failed initial page loads
+  clean up their window, unnamed blank popups are denied, and snapshot URLs and
+  community plugin storage validate malformed data strictly.
+- Older projects with Trapcode lights open correctly while Constraints is enabled.
+- Deleting an effect releases its graphics memory, so long sessions use less of it.
+- Geometry+ splines with thickness stay round and closed at sharp bends.
+- ExpressText+ keeps a name that you cleared when you split text into letters, and
+  splitting uses frame 0 instead of the playhead position.
+- Shape+ text with very detailed outlines fills each letter correctly, and the
+  headings of custom group properties update when a group changes.
+- In Assets, showing where an asset is used no longer selects a wrong object after
+  the project changed, downloaded text files keep their names, and **Consolidate All
+  Footage** reports what it skipped.
+- Floating Zoidium tool windows—including the Trapcode Designer—reopen inside the
+  editor even if they were closed near the edge or their popout disappeared, and
+  Trapcode Form and Particular **Size Over**, **Opacity Over** and **Disperse**
+  curves now default to a 1-to-0 taper when enabled while preserving saved flat
+  curves.
+- ZSMB skips preparation after deletion or unload and stops re-probing undecodable
+  videos on every preview frame, and S_Glow keeps non-finite glow widths finite and
+  restores Expand Borders when an instance reloads.
+- ExpressText+ Delay recalculates long timelines faster after an edit.
+- CM3 setup only treats HTML responses as browser checks and guards Zoidium stage
+  paths regardless of letter case, and plugin tooling now rejects duplicate registry
+  entries, encodes optional bundle versions, ignores comments when ordering pre-init
+  scripts, and guards symlinked community packer outputs.
+- Camera+ vibrate, projection, shared-camera motion blur and Focus **Set Once** now
+  stay finite when expressions or positions are non-finite.
+- Shared Zoidium helpers now reject `__proto__` namespace definitions, recover
+  window geometry from corrupted arrays, ignore non-finite render-target sizes and
+  color channels, treat saved `null` vector/color components as missing, clean
+  deeply nested JSON iteratively, and clear stale export failures on new renders.
+- AfterClip Line Wave, Line Wave Mask and Shockwave no longer go blank when **Step**
+  or **N** is set to 0.
+- CCFX Voronoi Cell Pattern no longer goes blank when **Enable Tiling** is turned on
+  with a zero tiling cell count.
+- Restore points recover from damaged or far-future writer leases, keep rendering
+  the list when a point has a broken timestamp, ignore duplicate clicks on running
+  error-toast actions, and editor startup falls back cleanly on corrupted layout
+  names and redacts secrets and local user paths in bootstrap failure logs.
+- In OpenZoid Legacy, the ASCII and Tracery setup windows guard damaged colors and
+  transforms, true datamosh exports write accurate WebM SeekHead offsets and ignore
+  broken clip times, and one-step slider edits in the VHS and Datamosh setup windows
+  are recorded for Undo and synced cleanly.
+- The node editor now opens cleanly on damaged color ramps, keeps decimals for very
+  small numeric steps, and ignores keydowns without a key; panel search ignores
+  letter case across every entry source, window skin CSS closes escaped/unclosed
+  remote fetch and at-rule scoping gaps, and failed attribute panels release their
+  watchers and editors.
+- Clearing Hue shift or Saturation in Settings or an R/G/B field in the gradient
+  color panel keeps the current value instead of resetting to 0, and debug journals
+  now redact quoted JSON secrets, escaped Windows user paths and Linux `/home/` user
+  paths.
+- The documentation link check reports malformed links with their page and ignores
+  `data-id` attributes, and the development server no longer rebuilds all bundles at
+  Linux startup or drops edits saved mid-build.
+- Expressions+ blocks sandbox escapes that reached `Function` constructors or
+  mutated editor built-ins through values, `Object.create` accessors, property
+  descriptors or caught errors, reports a missing 3D scene cleanly from
+  `toScreen`/`fromScreen`, and rejects empty Slider settings fields instead of
+  reading them as 0.
+- Node Effect recreates its shader-validation WebGL context after a GPU reset
+  instead of failing graph edits until reload.
+- Holding Undo or Redo while an effect or material is still loading no longer drops
+  history steps, fast undo/redo of stretches and trims keeps unread effect keyframes
+  in place, early-returning deleted effects keep their settings for Undo, and audio
+  clips without a media file no longer stop timeline waveform drawing.
+- Opening another project now releases GPU memory held by Shape+, Smart Motion Blur,
+  ZSMB and Magic Looks as well as ZSMB's background analysis worker, and deleting a
+  motion blur effect while its preview is loading no longer logs console errors.
+- Text+ no longer shifts characters after a glyph the font cannot draw when
+  character spacing is set.
+- The project rescue tool keeps own `__proto__` keys during object-by-object
+  recovery, and Scene+ effector workers stay within their shared memory budget after
+  a parameter edit made before their first job.
+- Preview frames use less CPU time and memory in projects with nested compositions,
+  animated Shape+ layers, ExpressText+ layers with many letters, and scenes with
+  many Material+ materials or animated properties.
+- Shader+ now reports missing sources for every Path property instead of only the
+  first, pressing a Slider bar without moving it keeps following undo and keyframes,
+  and Find Previous in the shader editor wraps from a match at the start to the last
+  match.
+- Material+ Magic and Voronoi nodes now stay within their Depth and Scale limits
+  when those inputs are linked, so a large linked value no longer stalls or breaks
+  baking.
+- Magic Looks now imports `.cube` LUT files that specify their input domain with
+  `LUT_3D_INPUT_RANGE`, as exported by DaVinci Resolve.
+- Fit in Graph Editor 2 now frames both keys and tangent handles whether the handles
+  point up or down.
+- Plexus now skips malformed vertex lines in OBJ files instead of sampling NaN
+  points, and Form's Fractal Field Gamma at 0 or below no longer throws particles
+  out of the scene.
+- Shape+ SVG import now starts a new subpath when drawing continues after `Z` and
+  copies a missing `<rect>` corner radius before clamping to half the width or
+  height.
+- Clearing a mask Opacity, Feather or Expansion field in Shape+ now restores the
+  previous value instead of committing 0, and ray-plane path projection rejects
+  intersections behind the camera.
+- Dropping or importing a video, audio or image file without a system MIME type
+  (such as `.mkv`, `.mov` or `.flac`) now imports it as media, and unreadable or
+  WOFF2 3D font files now report a clear font-format error instead of a JSON parse
+  error.
+- Dragging a custom property group heading and releasing elsewhere no longer
+  swallows the next click on its buttons, and WebM recordings saved without a header
+  duration (such as from MediaRecorder) now finish importing with their real length
+  instead of hanging on Loading.
+- Pressing Escape during a Shape+ item marquee selection now restores the previous
+  item selection and active item.
+- In Assets, **Resolve Fonts** now keeps a refused font choice for retry and shows a
+  notification if a replacement throws instead of silently failing.
+- Export time-remaining estimates now keep the native calculating placeholder for
+  any non-finite value.
+- Disabling or reloading Shape+ now releases its layer-mask GPU resources, and open
+  paths with repeated endpoints keep their Square stroke caps.
+- Real-size WebM files now answer the audio-track probe instead of falling back to
+  unknown, cancelled video prefetch steps reseek cleanly instead of skipping frames,
+  and stalled WebCodecs playback re-requests the latest frame instead of treating an
+  older frame as exact.
+- Web builds now sweep leftover `dist/.web-stage-*` directories from interrupted
+  builds, and the icon sheet generator no longer overwrites its SVG when exporting a
+  PNG from a path without `.svg`.
+- Damaged projects with circular asset folder parents now load as a normal tree,
+  failed GPU layer-mask passes free their coverage target before falling back to
+  CPU, Smart Motion Blur switches cleanly to shutter samples after a failed flow
+  rebuild, fonts that parse but fail to draw show the failed badge instead of a
+  blank preview, and a failed async 3D object restore replaces only its own current
+  slot without overwriting a sibling or bringing back a deleted object.
+- In Assets, file sizes just below 1 MB or 1 GB now display as `1.0 MB` or `1.0 GB`
+  instead of `1024 KB`/`1024 MB`; dragging a Shape+ control handle skips moves
+  cleanly if the view temporarily loses its mapping; and reused ExpressText+ field
+  guides now update to the color of the field they currently show.
+- Splitting a clip or trimming its start no longer restarts clip-clock animations or
+  loses earlier frames across the cut (covering Time Remap, Posterize Time, Pixel
+  Polly, noise and shake, particles, Shape+ wiggles, ExpressText+ and Text+ delays,
+  Echo, Time Displacement, VHS, Datamosh, ZSMB and expressions), and materials
+  inside Repeater and Text+ objects now shift their keyframes accurately on cuts and
+  redo.
+- Cancelling a PNG or JPG export no longer blocks subsequent saves and exports or
+  opens "Render complete"; dropping or importing an unreadable or unsupported file
+  now warns and lets later imports continue; Replace keeps working footage when the
+  replacement cannot be decoded; Reload preserves the length of browser-recorded
+  WebM files; and switching projects mid-seek no longer marks working videos
+  unsupported for the rest of the session.
+- Projects with damaged or missing lists, unavailable effects/materials/objects, or
+  settings from newer plugin versions now open with the rest intact and preserve
+  those entries on save while notifying you, the preview resumes drawing after a
+  failed project, and Zoidium notifies you when a required plugin fails to load.
+- Splitting a clip while the preview is preparing a time effect no longer logs a
+  `getRequest` console error.
+- Constraints **Follow** now continues seamlessly when its target clip is split, a
+  Video material with a **Start offset** no longer restarts its wait after a split
+  or start trim, projects with damaged or self-referencing compositions open, draw
+  and save with a notice, re-importing the same OBJ file no longer duplicates model
+  assets or Blob URLs, and the Image layer picker now warns when an image cannot be
+  decoded.
+- Restoring a lost WebGL graphics context (for example after sleep) now recovers
+  clean frames without `INVALID_OPERATION` errors across Time sample, Echo, Time
+  Displacement, CC Wide Time, Time Difference, Time Remap, Smart Motion Blur, ZSMB,
+  VHS, Datamosh and Shape+ GPU layer masks, and an empty preview cache keeps its
+  session limit on a first context loss.
+- Echo, Time sample and Feedback now read earlier frames of a split or trimmed Video
+  material with a Start offset; Undo right after splitting a clip while a Time
+  sample or Feedback shader is still loading no longer fails; replacing a project
+  that used Shader+, Layer Input, ExpressText+ or Node Material now releases the old
+  project and its workers from memory; and a lost graphics context no longer turns
+  off fast video decoding for a file.
+- Replaced projects now leave memory across all plugins and panels (eliminating
+  memory growth, leaked export renderers/WASM fonts/3D selection buffers and
+  exhausted IES light slots after opening projects one after another), and saved
+  Trapcode Hemisphere Lights now light the scene again on reopen.
+- In the desktop app, **Save** writes the chosen project file. Before, saving failed
+  and left an empty file. Pop-out windows also close when the editor crashes or
+  restarts, the app says why it cannot start when its port is in use, and you can
+  start it with `--zoidium-safe-mode`.
+- Selecting an unloadable placeholder light or camera no longer throws; Video
+  materials and audio inside compositions play with accurate timing including Start
+  offset, splits and Echo; Node Material hides the Selected node image field when
+  undo removes the node; Font Picker clears project-font previews when switching
+  back to a built-in font; Shader+ find buttons focus the code area and
+  Undo/Redo/Save work while a Shader+ Slider/Checkbox or Color Ramp stop has focus;
+  and Expressions+ clears old runtime errors when an expression changes.
 - Splitting a clip keeps the animation of its effects, materials and masks in the
   second part. Before, their keyframes started again after the cut, and each Redo
   moved them further away.

@@ -3,7 +3,7 @@
   "id": "node-effect",
   "name": "Node Effect",
   "author": "Zoidium",
-  "version": "4",
+  "version": "5",
   "kind": "extension",
   "category": "NATIVE FX",
   "description": "Build GPU layer effects with a node graph. Saved effects render through the native Custom Shader.",
@@ -12,56 +12,56 @@
       "id": "node-effect",
       "name": "Node Effect",
       "description": "Build a 2D layer effect with nodes.",
-      "shader": "./plugins/node-effect/default.glsl?v=4",
-      "preset": "./plugins/node-effect/preset.json?v=4"
+      "shader": "./plugins/node-effect/default.glsl?v=5",
+      "preset": "./plugins/node-effect/preset.json?v=5"
     }
   ],
   "modules": [
     {
       "id": "node-effect",
-      "source": "./plugins/node-effect/node-effect.js?v=4"
+      "source": "./plugins/node-effect/node-effect.js?v=5"
     }
   ],
   "resources": [
     {
       "id": "catalogue",
       "type": "text",
-      "source": "./plugins/node-effect/catalogue.js?v=4"
+      "source": "./plugins/node-effect/catalogue.js?v=5"
     },
     {
       "id": "model",
       "type": "text",
-      "source": "./plugins/node-effect/model.js?v=4"
+      "source": "./plugins/node-effect/model.js?v=5"
     },
     {
       "id": "compiler",
       "type": "text",
-      "source": "./plugins/node-effect/compiler.js?v=4"
+      "source": "./plugins/node-effect/compiler.js?v=5"
     },
     {
       "id": "glsl",
       "type": "text",
-      "source": "./plugins/node-effect/glsl.js?v=4"
+      "source": "./plugins/node-effect/glsl.js?v=5"
     },
     {
       "id": "parameters",
       "type": "text",
-      "source": "./plugins/node-effect/parameters.js?v=4"
+      "source": "./plugins/node-effect/parameters.js?v=5"
     },
     {
       "id": "shader-check",
       "type": "text",
-      "source": "./plugins/node-effect/shader-check.js?v=4"
+      "source": "./plugins/node-effect/shader-check.js?v=5"
     },
     {
       "id": "sampling",
       "type": "text",
-      "source": "./plugins/node-effect/sampling.js?v=4"
+      "source": "./plugins/node-effect/sampling.js?v=5"
     },
     {
       "id": "recipes",
       "type": "text",
-      "source": "./plugins/node-effect/recipes.js?v=4"
+      "source": "./plugins/node-effect/recipes.js?v=5"
     }
   ]
 }

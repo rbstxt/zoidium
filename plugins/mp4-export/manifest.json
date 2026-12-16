@@ -3,121 +3,121 @@
   "id": "mp4-export",
   "name": "MP4 Export",
   "author": "Zoidium",
-  "version": "22",
+  "version": "23",
   "kind": "extension",
   "description": "Export H.264 MP4 with AAC audio or an Opus fallback, animated GIF, WAV and M4A through the native Export panel.",
   "category": "utilities",
   "modules": [
     {
       "id": "mp4-export",
-      "source": "./plugins/mp4-export/mp4-export.js?v=22"
+      "source": "./plugins/mp4-export/mp4-export.js?v=23"
     }
   ],
   "resources": [
     {
       "id": "alpha-video",
       "type": "text",
-      "source": "./plugins/mp4-export/alpha-video.js?v=22"
+      "source": "./plugins/mp4-export/alpha-video.js?v=23"
     },
     {
       "id": "export-math-js",
       "type": "text",
-      "source": "./plugins/mp4-export/export-math.js?v=22"
+      "source": "./plugins/mp4-export/export-math.js?v=23"
     },
     {
       "id": "export-preview-js",
       "type": "text",
-      "source": "./plugins/mp4-export/export-preview.js?v=22"
+      "source": "./plugins/mp4-export/export-preview.js?v=23"
     },
     {
       "id": "audio-mix-js",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-mix.js?v=22"
+      "source": "./plugins/mp4-export/audio-mix.js?v=23"
     },
     {
       "id": "render-js",
       "type": "text",
-      "source": "./plugins/mp4-export/render.js?v=22"
+      "source": "./plugins/mp4-export/render.js?v=23"
     },
     {
       "id": "stream-target-js",
       "type": "text",
-      "source": "./plugins/mp4-export/stream-target.js?v=22"
+      "source": "./plugins/mp4-export/stream-target.js?v=23"
     },
     {
       "id": "video-source-js",
       "type": "text",
-      "source": "./plugins/mp4-export/video-source.js?v=22"
+      "source": "./plugins/mp4-export/video-source.js?v=23"
     },
     {
       "id": "yuv-math-js",
       "type": "text",
-      "source": "./plugins/mp4-export/yuv-math.js?v=22"
+      "source": "./plugins/mp4-export/yuv-math.js?v=23"
     },
     {
       "id": "yuv-convert-js",
       "type": "text",
-      "source": "./plugins/mp4-export/yuv-convert.js?v=22"
+      "source": "./plugins/mp4-export/yuv-convert.js?v=23"
     },
     {
       "id": "avc-vui-js",
       "type": "text",
-      "source": "./plugins/mp4-export/avc-vui.js?v=22"
+      "source": "./plugins/mp4-export/avc-vui.js?v=23"
     },
     {
       "id": "vendor-mediabunny-1-62-0-cjs",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=22"
+      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=23"
     },
     {
       "id": "vendor-license",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/LICENSE?v=22"
+      "source": "./plugins/mp4-export/vendor/LICENSE?v=23"
     },
     {
       "id": "vendor-readme-md",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/README.md?v=22"
+      "source": "./plugins/mp4-export/vendor/README.md?v=23"
     },
     {
       "id": "audio-encode",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-encode.js?v=22"
+      "source": "./plugins/mp4-export/audio-encode.js?v=23"
     },
     {
       "id": "audio-decode",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-decode.js?v=22"
+      "source": "./plugins/mp4-export/audio-decode.js?v=23"
     },
     {
       "id": "audio-only-js",
       "type": "text",
-      "source": "./plugins/mp4-export/audio-only.js?v=22"
+      "source": "./plugins/mp4-export/audio-only.js?v=23"
     },
     {
       "id": "format-options-js",
       "type": "text",
-      "source": "./plugins/mp4-export/format-options.js?v=22"
+      "source": "./plugins/mp4-export/format-options.js?v=23"
     },
     {
       "id": "gif-encode-js",
       "type": "text",
-      "source": "./plugins/mp4-export/gif-encode.js?v=22"
+      "source": "./plugins/mp4-export/gif-encode.js?v=23"
     },
     {
       "id": "gif-export-js",
       "type": "text",
-      "source": "./plugins/mp4-export/gif-export.js?v=22"
+      "source": "./plugins/mp4-export/gif-export.js?v=23"
     },
     {
       "id": "mediabunny-shared-js",
       "type": "text",
-      "source": "./plugins/mp4-export/mediabunny-shared.js?v=22"
+      "source": "./plugins/mp4-export/mediabunny-shared.js?v=23"
     },
     {
       "id": "cancel-settle-js",
       "type": "text",
-      "source": "./plugins/mp4-export/cancel-settle.js?v=22"
+      "source": "./plugins/mp4-export/cancel-settle.js?v=23"
     }
   ]
 }

@@ -3,39 +3,39 @@
   "id": "easing-plus",
   "name": "Easing+",
   "author": "Zoidium",
-  "version": "32",
+  "version": "33",
   "kind": "extension",
   "resources": [
     {
       "id": "style",
       "type": "text",
-      "source": "./plugins/easing-plus/easing-plus.css?v=32"
+      "source": "./plugins/easing-plus/easing-plus.css?v=33"
     },
     {
       "id": "easing-curves",
       "type": "text",
-      "source": "./plugins/easing-plus/easing-curves.js?v=32"
+      "source": "./plugins/easing-plus/easing-curves.js?v=33"
     },
     {
       "id": "easing-clipboard",
       "type": "text",
-      "source": "./plugins/easing-plus/easing-clipboard.js?v=32"
+      "source": "./plugins/easing-plus/easing-clipboard.js?v=33"
     },
     {
       "id": "easing-host",
       "type": "text",
-      "source": "./plugins/easing-plus/easing-host.js?v=32"
+      "source": "./plugins/easing-plus/easing-host.js?v=33"
     },
     {
       "id": "easing-dialog",
       "type": "text",
-      "source": "./plugins/easing-plus/easing-dialog.js?v=32"
+      "source": "./plugins/easing-plus/easing-dialog.js?v=33"
     }
   ],
   "modules": [
     {
       "id": "curve-editor",
-      "source": "./plugins/easing-plus/easing-plus.js?v=32"
+      "source": "./plugins/easing-plus/easing-plus.js?v=33"
     }
   ]
 }
