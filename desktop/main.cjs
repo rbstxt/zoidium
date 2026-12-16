@@ -821,7 +821,11 @@ async function createWindowOnce() {
     popup.on("closed", () => popupWindows.delete(popup));
     installPopupPolicy(popup.webContents);
   });
-  window.on("closed", () => { for (const popup of popupWindows) popup.destroy(); });
+  const closePopups = () => { for (const popup of popupWindows) popup.destroy(); };
+  window.on("closed", closePopups);
+  // Popups run in the editor's process. After it ends they stay dead, and the
+  // reloaded editor has no reference to them.
+  window.webContents.on("render-process-gone", closePopups);
   window.webContents.on("console-message", createRendererConsoleLogger());
   installPermissionHandlers(window.webContents.session);
   window.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {

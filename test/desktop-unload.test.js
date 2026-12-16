@@ -353,3 +353,22 @@ test("a failed initial page load destroys the partial window", async () => {
     main.cleanup();
   }
 });
+
+test("popups close when the editor process ends", async () => {
+  const main = loadMainProcess();
+  try {
+    await waitFor(() => main.windows.length === 1);
+    const window = main.windows[0];
+    const popup = new window.constructor();
+    await waitFor(() => window.webContents.listenerCount("did-create-window") > 0);
+    window.webContents.emit("did-create-window", popup);
+    // A clean exit opens no recovery dialog, so only the popup handling runs.
+    window.webContents.emit("render-process-gone", {}, { reason: "clean-exit" });
+    assert.equal(popup.destroyed, true);
+    assert.equal(window.destroyed, false, "the editor window stays for the recovery dialog");
+  } finally {
+    main.app.emit("will-quit", createEvent());
+    await waitFor(() => main.app.quitCalls >= 1).catch(() => {});
+    main.cleanup();
+  }
+});
