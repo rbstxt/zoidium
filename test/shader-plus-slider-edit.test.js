@@ -11,7 +11,7 @@ class Element extends FakeElement {
 const { installPropertyControls } = require("../plugins/shader-plus/property-controls.js");
 const { KINDS } = require("../plugins/shader-plus/kinds.js");
 
-function setup() {
+function setup(editor = null) {
   const doc = { createElement: tag => { const el = new Element(tag); el.ownerDocument = doc; return el; }, activeElement: null };
   const log = [];
   let stored = 0.25;
@@ -27,7 +27,7 @@ function setup() {
   };
   const PZ = { ui: { controls: C }, property: { type: { NUMBER: 0, VECTOR4: 3 } } };
   const created = new Map();
-  installPropertyControls({ PZ, doc, register: (id, type, create) => created.set(id, create), editor: () => null });
+  installPropertyControls({ PZ, doc, register: (id, type, create) => created.set(id, create), editor: () => editor });
   const box = created.get("shader-plus/slider")(property);
   const range = box.children.find(child => child.classList.contains("zsp-range"));
   return { box, range, log, setStored: value => { stored = value; } };
@@ -50,4 +50,13 @@ test("moving the Slider bar opens one edit and closes it on change", () => {
   range.value = "0.6"; range.dispatch("input", {});
   range.dispatch("change", {});
   assert.deepEqual(log, ["start", "set 0.4", "set 0.6", "finish"]);
+});
+
+test("undo, redo and save reach the editor while the Slider bar has the focus", () => {
+  const keys = [];
+  const { box, range } = setup({ keydown(event) { keys.push(event.key); assert.equal(event.target, box); event.preventDefault(); } });
+  const press = event => { let prevented = false; range.dispatch("keydown", { preventDefault() { prevented = true; }, ...event }); return prevented; };
+  for (const key of ["z", "y", "s"]) assert.equal(press({ key, ctrlKey: true }), true);
+  for (const event of [{ key: "ArrowRight" }, { key: "z" }, { key: "z", ctrlKey: true, altKey: true }, { key: "c", ctrlKey: true }]) assert.equal(press(event), false);
+  assert.deepEqual(keys, ["z", "y", "s"]);
 });

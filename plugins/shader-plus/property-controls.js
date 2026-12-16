@@ -44,6 +44,15 @@ function installPropertyControls({ PZ, doc, register, editor }) {
     try { property.set(value, frame); } catch (error) { finish(anchor, property, true); throw error; }
     finish(anchor, property);
   }
+  // CM3 skips its shortcuts while an INPUT has the focus. These controls take
+  // no text and keep the focus after an edit, so undo must still work there.
+  function keepShortcuts(input) {
+    input.addEventListener("keydown", event => {
+      if (!event.ctrlKey || event.altKey || !/^[zys]$/i.test(event.key || "")) return;
+      editor()?.keydown?.({ target: input.parentElement, key: event.key, ctrlKey: true, shiftKey: event.shiftKey, altKey: false,
+        preventDefault() { event.preventDefault(); } });
+    });
+  }
   const frameOf = (box, frame) => frame ?? ((editor()?.playback?.currentFrame || 0) - (box.pz_property?.frameOffset || 0));
 
   // Checkbox and Dropdown are CM3's own option menu over the NUMBER value.
@@ -67,6 +76,7 @@ function installPropertyControls({ PZ, doc, register, editor }) {
     input.disabled = readOnly(property);
     input.onclick = event => event.stopPropagation();
     input.onchange = () => { commit(input, property, input.checked ? 1 : 0); box.pz_update(); };
+    keepShortcuts(input);
     box.append(input);
     box.pz_update = frame => { input.checked = discreteValue("checkbox", property.get(frameOf(box, frame)), property.definition) === 1; };
     return box;
@@ -94,6 +104,7 @@ function installPropertyControls({ PZ, doc, register, editor }) {
       fill(snapped); property.set(snapped * scale, box.pz_frame);
     });
     range.addEventListener("change", () => { if (editing) { editing = false; finish(range, property); } });
+    keepShortcuts(range);
     box.append(range);
     const update = box.pz_update;
     box.pz_update = frame => { update.call(box, frame); if (!editing) { range.value = Number(property.get(frame)) / scale; fill(Number(range.value)); } };
