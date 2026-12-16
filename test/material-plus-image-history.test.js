@@ -58,5 +58,12 @@ test("image node undo and redo keep the currently selected node's image", async 
     assert.equal(result.nodes.find(n => n.id === "a").params.asset, "new-a");
     assert.equal(result.nodes.find(n => n.id === "b").params.asset, "image-b");
     assert.equal(image.get(), "image-b");
+    const added = nodes.parse(graph.get());
+    added.nodes = added.nodes.filter(n => n.id !== "b");
+    assert.equal(image.visible, true);
+    graph.set(JSON.stringify(added));
+    assert.equal(image.visible, false, "the field goes away with its node");
+    assert.equal(material._selectedImageNode, null);
+    assert.equal(image.get(), null);
   } finally { close?.(); for (const dispose of h.dispose.reverse()) dispose(); }
 });

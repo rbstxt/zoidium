@@ -512,30 +512,33 @@ function activate(context) {
         finally { CM.history.finishOperation(); }
       }
       let editorDisposed = false;
+      function showImageField(selectedId) {
+        assetView?.dispose(); assetView = null;
+        material._selectedImageNode = null;
+        material.properties.nodeImage.definition.visible = false;
+        // The field only mirrors the selected image node. Keeping its value
+        // after the node is gone would leave a reference to a removed image.
+        material.properties.nodeImage.value = null;
+        // The field mirrors the selected node and is written asynchronously.
+        globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image");
+        strip.replaceChildren(...previewChildren);
+        const graph = nodes.parse(material.properties.graph.get());
+        const node = graph.nodes.find(n => n.id === selectedId && ["image", "texture"].includes(n.type));
+        if (!node) return;
+        material.properties.nodeImage.definition.visible = true;
+        assetView = context.ui.properties({ target: material, keys: ["nodeImage"] });
+        material._selectedImageNode = node.id;
+        material.properties.nodeImage.value = node.params.asset || null;
+        globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image");
+        assetView.refresh();
+        strip.replaceChildren(caption, canvas, assetView.element);
+      }
       const editor = context.window.ZoidiumUI.nodeEditor({ recipes: bundleRequire("./graph-recipes.js")(nodes).map(recipe => ({ label: recipe.label, graph: toEditorGraph(recipe.graph) })), nodeTypes: registry, canConnect: () => true, graph: editorGraph(material), onChange: commit, onSelect(selected) {
         const selectedId = selected[0];
         // The host selects a newly added node before committing the gesture.
         Promise.resolve().then(() => {
           if (editorDisposed) return;
-          assetView?.dispose(); assetView = null;
-          material._selectedImageNode = null;
-          material.properties.nodeImage.definition.visible = false;
-          // The field only mirrors the selected image node. Keeping its value
-          // after the node is gone would leave a reference to a removed image.
-          material.properties.nodeImage.value = null;
-          // The field mirrors the selected node and is written asynchronously.
-          globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image");
-          strip.replaceChildren(...previewChildren);
-          const graph = nodes.parse(material.properties.graph.get());
-          const node = graph.nodes.find(n => n.id === selectedId && ["image", "texture"].includes(n.type));
-          if (!node) return;
-          material.properties.nodeImage.definition.visible = true;
-          assetView = context.ui.properties({ target: material, keys: ["nodeImage"] });
-          material._selectedImageNode = node.id;
-          material.properties.nodeImage.value = node.params.asset || null;
-          globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image");
-          assetView.refresh();
-          strip.replaceChildren(caption, canvas, assetView.element);
+          showImageField(selectedId);
         });
       } });
       let assetView = null, assetRefreshPending = false;
@@ -555,6 +558,9 @@ function activate(context) {
         if (node && ["image", "texture"].includes(node.type)) {
           material.properties.nodeImage.value = node.params.asset || null;
           refreshAssetView();
+        } else if (material._selectedImageNode) {
+          // Undo removed the node. An image picked in its field would be lost.
+          showImageField(null);
         }
       };
       material.properties.graph.onChanged.watch(syncGraph);
