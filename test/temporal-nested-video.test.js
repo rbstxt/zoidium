@@ -75,6 +75,17 @@ test("a comp clip's sampler tap decodes the nested video at its own time", async
   assert.equal(Math.round(h.decoded.at(-1) * 1e6) / 1e6, 15);
 });
 
+test("a sampler on a cut comp clip decodes the nested video before the cut", async () => {
+  const h = compHost();
+  h.comp.effects = [h.effect];
+  h.effect.tryGetParentOfType = () => h.comp;
+  h.compClip.properties = { zoidiumClockOffset: 8 };
+  h.effect._zoidiumFrameSampler.getRequest = () => ({ count: 1, offsetFrames: -3, startOpacity: 1, decay: 1 });
+  await h.state.prepareFrameSamples(h.effect, 1, {});
+  // Comp local 1 - 3, plus comp offset 10, minus the clip start 2.
+  assert.equal(Math.round(h.decoded.at(-1) * 1e6) / 1e6, 6);
+});
+
 test("a sampler on the nested video decodes its tap in the clip's clock", async () => {
   const h = compHost();
   h.inner.effects = [h.effect];

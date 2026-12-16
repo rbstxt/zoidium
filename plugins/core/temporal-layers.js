@@ -443,7 +443,9 @@
     let local = projectFrame - finiteNumber(path[first].start, 0);
     for (let index = first; index < path.length; index += 1) {
       const clip = path[index], layer = clip.object;
-      if (!(local >= 0 && local < finiteNumber(clip.length, 0))) return null;
+      // A sampler also reads the frames that a cut removed from its own clip.
+      const range = stageClip && index === first ? getClipRange(clip) : { head: 0, length: finiteNumber(clip.length, 0) };
+      if (!(local >= -range.head && local < range.length)) return null;
       const source = math.holdLastMediaFrame(stageClip && index === first ? local
         : getTemporalLayerFrame(layer, local, sequence)?.sourceFrame ?? local, getClipRange(clip).length);
       if (index === path.length - 1) return source;
