@@ -1,0 +1,48 @@
+name: Verify source
+
+# Runs for each dev push, so a problem on Linux shows before a release.
+# The release workflow runs the same job before it builds the installers.
+on:
+  push:
+    branches:
+      - dev
+  workflow_call:
+    secrets:
+      ZOIDIUM_R2_ACCESS_KEY_ID:
+        required: true
+      ZOIDIUM_R2_SECRET_ACCESS_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify source
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Many tests run the pinned CM3 files, as the desktop build does. Only
+      # this step receives the storage credentials.
+      - name: Restore CM3
+        env:
+          ZOIDIUM_R2_ACCOUNT_ID: 06a22facf684f7266a7e1722c236cd18
+          ZOIDIUM_R2_ACCESS_KEY_ID: ${{ secrets.ZOIDIUM_R2_ACCESS_KEY_ID }}
+          ZOIDIUM_R2_SECRET_ACCESS_KEY: ${{ secrets.ZOIDIUM_R2_SECRET_ACCESS_KEY }}
+        run: node tools/cm3-snapshot.js restore --from=r2://zoidium-cm3-cache/cm3-snapshot.zcs
+
+      - name: Verify source
+        run: pnpm run verify
