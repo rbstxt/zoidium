@@ -5,7 +5,36 @@
   const S = commonJS ? require("./community-safe-json") : root.ZoidiumCommunityJSON;
   const U = commonJS ? require("./community-ui") : root.ZoidiumCommunityUI;
   const T = commonJS ? require("./community-temporal-pass") : root.ZoidiumCommunityTemporalPass;
-  const instances = new Set();
+  // CM3 never unloads a project that another one replaces. These sets must not
+  // keep its effects, and through them the whole project, in memory.
+  function createEffectSet() {
+    const references = new Set(), known = new WeakMap();
+    const collected = new FinalizationRegistry(reference => references.delete(reference));
+    function remove(effect) {
+      const reference = known.get(effect);
+      if (!reference) return false;
+      known.delete(effect); collected.unregister(reference);
+      return references.delete(reference);
+    }
+    return {
+      add(effect) {
+        if (known.has(effect)) return;
+        const reference = new WeakRef(effect);
+        known.set(effect, reference); references.add(reference);
+        collected.register(effect, reference, reference);
+      },
+      delete: remove,
+      clear() { for (const effect of this) remove(effect); },
+      get size() { return Array.from(this).length; },
+      *[Symbol.iterator]() {
+        for (const reference of references) {
+          const effect = reference.deref();
+          if (effect) yield effect;
+        }
+      },
+    };
+  }
+  const instances = createEffectSet();
   const projectsWithCommunityData = new WeakSet();
   const cleanExports = new WeakMap();
   const EXPORT_ERROR = "Community effect export is unavailable in the developer preview. Remove community effects before exporting video or images.";
@@ -187,7 +216,7 @@
     return { type: effect.type, properties, community: { schemaVersion: 1, packageId: binding.packageId,
       packageHash: binding.packageHash, dataSchema: declaration.dataSchema } };
   }
-  const api = { instances, EXPORT_ERROR, clone, isCommunity, unavailable, placeholder, contains, assertExport,
+  const api = { instances, createEffectSet, EXPORT_ERROR, clone, isCommunity, unavailable, placeholder, contains, assertExport,
     status, installGuards, restoreRenderer, makePass, loadValues, serialize };
   if (commonJS) module.exports = api; else root.ZoidiumCommunityEffectHost = api;
 })(globalThis);

@@ -252,7 +252,7 @@
         runner = await createRunner({ bytes, approvedHash: hash, runtimeSource, runnerGeneration: ++nextRunner });
         if (disposed || !previewEnabled() || !await store.authorized(id, hash)) throw new Error("Community selection changed during activation.");
         const session = { id, hash, bundle, runner, requests: 0, queued: 0, tail: Promise.resolve(),
-          effects: new Set(), entries: [], factories: new Map(), closed: false };
+          effects: H.createEffectSet(), entries: [], factories: new Map(), closed: false };
         sessions.set(id, session);
         await store.completeActivation(id, hash, store.view().revision);
         register(session); return true;

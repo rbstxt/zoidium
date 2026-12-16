@@ -267,6 +267,47 @@ const probes = {
     assert.equal(await collected(() => make(true)), 10);
     runAll(dispose);
   },
+
+  async "community-effects"() {
+    const { instances } = require("../zoidium/community-effect-host.js"), E = require("../zoidium/community-effects.js");
+    const manifest = require("../examples/community-filter/manifest.json"), { id } = manifest, hash = "sha256-" + "A".repeat(43) + "=";
+    const bytes = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, manifest, assets: { "guest.js": read("examples/community-filter/guest.js") } }));
+    const observable = () => { const list = new Set(); return { watch: fn => list.add(fn), unwatch: fn => list.delete(fn), update() { for (const fn of list) fn(); } }; };
+    class Properties {
+      constructor() { this.add("name", { value: "Effect" }); }
+      add(key, definition) { let value = definition.value; this[key] = { definition, onChanged: observable(), get: () => value, set(next) { value = next; }, getAddress: () => key }; }
+      addAll(list) { for (const [key, definition] of Object.entries(list)) this.add(key, definition); }
+    }
+    class Effect { constructor() { this.properties = new Properties(); } }
+    Effect.create = type => Object.assign(new Effect(), { type });
+    Effect.fnList = {};
+    const PZ = globalThis.PZ = { effect: Effect, export: class { renderVideoFrame() {} getVideoFrame() {} }, property: { type: { NUMBER: 0, TEXT: 7 } }, ui: { objectTypes: { get: () => [] }, properties: class {} } };
+    globalThis.localStorage = { getItem: () => "1" };
+    const released = [], store = { view: () => ({ revision: 1, packages: [{ id, enabled: true, selected: hash, quarantine: "" }] }),
+      beforeEvaluation: async () => ({ bytes, hash }), completeActivation: async () => {}, authorized: async () => true, quarantine: async () => {} };
+    const controller = E.createController({ store, runtimeSource: "runtime", PZ, ui: { controls: {} },
+      createRunner: async () => ({ binding: { packageId: id, packageHash: hash, runnerGeneration: 1 }, dispose() {}, request: async message => message }),
+      makePass: () => ({ release() { released.push(1); } }) });
+    await controller.activate(id);
+    const type = manifest.effects[0].id, factory = await Effect.fnList[type];
+    const make = async () => {
+      const properties = { resolution: { get: () => [64, 64] }, rate: { get: () => 30 } }, effect = Effect.create(type);
+      const project = { ui: { onChanged: observable() }, sequence: { properties }, effects: [effect], toJSON: () => ({}) };
+      Object.assign(effect, { parent: {}, parentProject: project, parentLayer: { properties } });
+      factory.call(effect);
+      await effect.load();
+      return { project, effect };
+    };
+    const owned = await make();
+    assert.equal(instances.size, 1);
+    assert.equal(await collected(async () => (await make()).project), 10);
+    assert.deepEqual(Array.from(instances), [owned.effect], "the open project's effect stays listed");
+    released.length = 0;
+    await controller.dispose();
+    assert.equal(released.length, 1, "turning the package off still releases the open project");
+    owned.effect.unload();
+    assert.equal(instances.size, 0);
+  },
 };
 
 runProbes(__filename, probes);
