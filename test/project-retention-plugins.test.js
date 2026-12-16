@@ -80,6 +80,46 @@ const probes = {
     runtime.deactivate();
     assert.deepEqual(viewport.children, [], "turning the plugin off still removes the helper from the viewport");
   },
+
+  async "image-plus"() {
+    const { harness } = require("./material-node-harness.js");
+    const plugin = require("../plugins/material-plus/image-plus.js"), h = harness();
+    plugin.activate(h.context);
+    const factory = await h.PZ.material.fnList.imageplus;
+    const make = () => {
+      const material = h.material("imageplus");
+      factory.call(material);
+      material.load();
+      material.properties.texture.set("picture.png");
+      material.update(0);
+      return material;
+    };
+    const owned = make(), texture = owned.threeObj.map;
+    assert.ok(texture);
+    assert.equal(await collected(() => make().parentProject), 10);
+    runAll(h.dispose);
+    assert.equal(texture.disposed, true, "turning the plugin off still releases the open project");
+  },
+
+  async "uv-custom"() {
+    const { harness } = require("./material-node-harness.js");
+    const plugin = require("../plugins/material-plus/uv-custom.js"), h = harness(), THREE = h.context.window.THREE;
+    THREE.ShaderMaterial = class { constructor(options) { Object.assign(this, options); } dispose() {} };
+    plugin.activate(h.context);
+    const factory = await h.PZ.material.fnList.uvcustom;
+    const make = () => {
+      const material = h.material("uvcustom");
+      factory.call(material);
+      material.load();
+      material.update(0);
+      return material;
+    };
+    const owned = make(), geometry = { __zoidiumUvNormalized: true, __zoidiumUvOriginal: {} };
+    owned.parentObject = { threeObj: { geometry, material: owned.threeObj } };
+    assert.equal(await collected(() => make().parentProject), 10);
+    plugin.deactivate();
+    assert.equal(geometry.__zoidiumUvNormalized, undefined, "turning the plugin off still restores the open project's geometry");
+  },
 };
 
 runProbes(__filename, probes);

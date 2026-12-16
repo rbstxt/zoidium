@@ -1,8 +1,18 @@
 "use strict";
 let cleanup = null;
-// Materials with loaded textures, mapped to their per-material teardown so
-// disabling the plugin can release every live material (A16).
-const liveMaterials = new Map();
+// Materials with loaded textures and their per-material teardown, so disabling
+// the plugin can release every live material (A16). CM3 never unloads a project
+// that another one replaces, so the list must not keep its materials alive.
+const clears = new WeakMap(), liveMaterials = new Set();
+const collected = new FinalizationRegistry(ref => liveMaterials.delete(ref));
+function track(material, clear) {
+  if (!clears.has(material)) {
+    const ref = new WeakRef(material);
+    liveMaterials.add(ref);
+    collected.register(material, ref);
+  }
+  clears.set(material, clear);
+}
 function activate(context) {
   if (cleanup) return;
   const PZ = context.PZ || context.window.PZ;
@@ -58,7 +68,7 @@ function activate(context) {
       try { this.properties.load(data?.properties); } finally { this._loading = false; }
       loadImage();
       this.update(0);
-      liveMaterials.set(this, clear);
+      track(this, clear);
       PZ.zoidium?.trackPluginMaterial?.(this, { ...context.plugin, material: "imageplus", materialName: "Image+ Material", compatibility: "incompatible" }, false);
     };
     material.update = function (frame) {
@@ -80,11 +90,14 @@ function activate(context) {
     };
     material.prepare = async function () { const version = generation; await image?.loading; if (version === generation && this.threeObj?.map) this.threeObj.map.needsUpdate = true; };
     material.toJSON = function () { return { type: this.type, properties: this.properties }; };
-    material.unload = function () { liveMaterials.delete(this); uvLayout.releaseMaterial(this); clear(); this.threeObj?.dispose(); PZ.zoidium?.untrackPluginMaterial?.(this); };
+    material.unload = function () { clears.delete(this); uvLayout.releaseMaterial(this); clear(); this.threeObj?.dispose(); PZ.zoidium?.untrackPluginMaterial?.(this); };
   });
   factory._zoidiumMaterialMode = "native";
   cleanup = () => {
-    for (const [live, clearLive] of liveMaterials) {
+    for (const ref of liveMaterials) {
+      const live = ref.deref(), clearLive = live && clears.get(live);
+      if (!clearLive) continue;
+      clears.delete(live);
       try { uvLayout.releaseMaterial(live); } catch (error) {
         console.warn("[Zoidium] Image+: could not release a live material", error);
       }

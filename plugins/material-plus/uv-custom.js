@@ -23,7 +23,17 @@ const uvCustomState = {
 const UV_LAYOUT_SOURCE = "./plugins/material-plus/uv-layout.js";
 
 // Materials that still hold a normalized geometry, so deactivate() can restore.
-const activeMaterials = new Set();
+// CM3 never unloads a replaced project: the list must not keep it in memory.
+const activeMaterials = new WeakSet(), materialRefs = new Set();
+const collectedMaterials = new FinalizationRegistry((ref) => materialRefs.delete(ref));
+
+function uvTrackActive(material) {
+  if (activeMaterials.has(material)) return;
+  const ref = new WeakRef(material);
+  activeMaterials.add(material);
+  materialRefs.add(ref);
+  collectedMaterials.register(material, ref);
+}
 
 function uvReadNumber(property, frame, fallback) {
   try {
@@ -382,7 +392,7 @@ function createMaterialFactory(plugin) {
       uvApplyRenderSettings(material);
       uvSyncReflection(material);
       uvCustomState.layout.ensureMaterial(material);
-      activeMaterials.add(material);
+      uvTrackActive(material);
       uvTrackMaterial(material, plugin);
     };
 
@@ -478,7 +488,10 @@ function activate(context) {
 
 function deactivate() {
   if (!uvCustomState.active) return;
-  for (const material of Array.from(activeMaterials)) uvCustomState.layout.releaseMaterial(material);
+  for (const ref of materialRefs) {
+    const material = ref.deref();
+    if (material && activeMaterials.has(material)) uvCustomState.layout.releaseMaterial(material);
+  }
   if (uvCustomState.PZ?.material?.fnList?.[UV_CUSTOM_MATERIAL_ID] === uvCustomState.factory) {
     if (uvCustomState.hadPreviousFactory) {
       uvCustomState.PZ.material.fnList[UV_CUSTOM_MATERIAL_ID] = uvCustomState.previousFactory;
