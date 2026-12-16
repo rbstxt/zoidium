@@ -74,16 +74,17 @@ module.exports = function createHost(state, deps) {
   }
 
   function removeShaderWatcher(shader) {
-    const watcher = state.shaderWatchers.get(shader);
-    if (!watcher) return;
-    for (const [observable, callback] of watcher.watches) {
+    const watches = state.shaderWatches.get(shader);
+    if (!watches) return;
+    for (const [observable, callback] of watches) {
       try {
         observable.unwatch(callback);
       } catch (_error) {
         // Detached shader properties are harmless during project replacement.
       }
     }
-    state.shaderWatchers.delete(shader);
+    state.shaderWatches.delete(shader);
+    state.watchedShaders.delete(shader);
   }
 
   function syncShaderConsumer(shader) {
@@ -92,7 +93,7 @@ module.exports = function createHost(state, deps) {
   }
 
   function registerShaderInstance(shader) {
-    if (!shader || state.shaderWatchers.has(shader)) {
+    if (!shader || state.watchedShaders.has(shader)) {
       if (shader) syncShaderConsumer(shader);
       return;
     }
@@ -110,7 +111,10 @@ module.exports = function createHost(state, deps) {
       observable.watch(changed);
       watches.push([observable, changed]);
     }
-    if (watches.length > 0) state.shaderWatchers.set(shader, { watches });
+    if (watches.length > 0) {
+      state.shaderWatches.set(shader, watches);
+      state.watchedShaders.add(shader);
+    }
     syncShaderConsumer(shader);
   }
 
@@ -524,7 +528,7 @@ module.exports = function createHost(state, deps) {
     if (state.propertyPrototype?.load === state.patchedPropertyLoad) {
       state.propertyPrototype.load = state.originalPropertyLoad;
     }
-    for (const shader of Array.from(state.shaderWatchers.keys())) removeShaderWatcher(shader);
+    for (const shader of state.watchedShaders) removeShaderWatcher(shader);
     if (state.shaderPrototype?.load === state.patchedShaderLoad) {
       state.shaderPrototype.load = state.originalShaderLoad;
     }

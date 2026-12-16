@@ -12,10 +12,13 @@ const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
 const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf, throughParent } = require("./expresstext-run.js");
 
+const splitTextCleanup = new FinalizationRegistry(reference => state.splitTexts.delete(reference));
+
 function getSplitState(textObject) {
   let splitState = state.splitStates.get(textObject);
   if (splitState) return splitState;
   splitState = {
+    textReference: new WeakRef(textObject),
     signature: null,
     fullGeometry: null,
     emptyGeometry: null,
@@ -24,7 +27,9 @@ function getSplitState(textObject) {
     entries: [],
   };
   state.splitStates.set(textObject, splitState);
-  state.splitTexts.add(textObject);
+  // The shutdown index must not own the text's project after replacement.
+  state.splitTexts.add(splitState.textReference);
+  splitTextCleanup.register(textObject, splitState.textReference, splitState.textReference);
   return splitState;
 }
 
@@ -75,7 +80,8 @@ function restoreExpressRendering(textObject) {
   disposeExpressRendering(splitState);
   splitState.emptyGeometry?.dispose?.();
   state.splitStates.delete(textObject);
-  state.splitTexts.delete(textObject);
+  state.splitTexts.delete(splitState.textReference);
+  splitTextCleanup.unregister(splitState.textReference);
 }
 
 function expressSignature(textObject) {

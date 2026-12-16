@@ -3,7 +3,7 @@
 // layer then adds constants, replaces the native `#define` of texture kinds
 // with samplers/arrays. Native number values stay unchanged. Shaders
 // without Shader+ properties are left exactly as CM3 built them.
-const { KINDS, MAX_PALETTE, kindOf, items, constants } = require("./kinds.js");
+const { KINDS, MAX_PALETTE, kindOf, items, constants, weakMap } = require("./kinds.js");
 const { SIZE, CURVE_SIZE, parseCurve, parseJSON, bakeGradient, bakeCurve, parsePalette, parseText } = require("./bake.js");
 const { rasterize } = require("./text-raster.js");
 const { helpers, bindCurveRanges, bindGradientCycles } = require("./glsl-library.js");
@@ -11,7 +11,7 @@ const FONT_TIMEOUT_MS = 20000;
 const OPTION_KINDS = ["staticDropdown", "feedback"];
 
 function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pipeline, onDispose = () => {} }) {
-  const entries = new WeakMap(), live = new Set();
+  const entries = weakMap();
   const proto = PZ.effect.shader.prototype;
   // CM3 static.load treats a falsy record.value as the entire record. A
   // numeric string keeps native OPTION zero loadable in vanilla CM3 too.
@@ -75,7 +75,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
         entry.texture = imageTexture(new Uint8Array(4), 1, 1);
         entry.size = new THREE.Vector2(1, 1); entry.grid = new THREE.Vector2(1, 1); entry.aspect = 1; entry.count = 1;
       }
-      entries.set(property, entry); live.add(property);
+      entries.set(property, entry);
     }
     entry.effect = effect;
     return entry;
@@ -184,7 +184,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
     entry.token = null;
     entry.texture?.dispose();
     if (entry.fontAsset) entry.fontProject?.assets.unload(entry.fontAsset);
-    entries.delete(property); live.delete(property);
+    entries.delete(property);
   }
 
   onDispose(pipeline.registerIncludes(helpers));
@@ -221,7 +221,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
   }));
   require("./time-samples.js").installTimeSamples({ PZ, patch, pipeline, onDispose, editor });
   require("./path-sample.js").installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, report });
-  const changed = new Map();
+  const changed = weakMap();
   patch(proto, "propertyAdded", original => function addShaderProperty(property) {
     const result = original.apply(this, arguments);
     const kind = kindOf(property);
@@ -267,8 +267,7 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
   return {
     configure, prepareEntry,
     reloadFont(key) {
-      for (const p of live) {
-        const entry = entries.get(p);
+      for (const [p, entry] of entries) {
         if (entry.kind === "text" && entry.fontKey === key) { entry.key = null; prepareEntry(entry.effect, p, "text"); refresh(entry.effect); }
       }
     },
@@ -276,9 +275,9 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
     disposeAll() {
       for (const [property, { update, effect }] of changed) {
         property.onChanged.unwatch(update); property.onChanged.watch(effect.updateFn); effect.fragmentShaderNeedsUpdate = true;
+        changed.delete(property);
       }
-      changed.clear();
-      for (const property of Array.from(live)) { entries.get(property).effect.fragmentShaderNeedsUpdate = true; dispose(property); }
+      for (const [property, entry] of entries) { entry.effect.fragmentShaderNeedsUpdate = true; dispose(property); }
     },
   };
 }

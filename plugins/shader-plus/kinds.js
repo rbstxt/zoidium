@@ -120,4 +120,32 @@ function discreteValue(kind, raw, definition) {
   return Math.round(raw);
 }
 
-module.exports = { T, KINDS, ORDER, MAX_ITEMS, MAX_PALETTE, MAX_TIME_SAMPLES, MAX_FEEDBACK, DEFAULT_CURVE, DEFAULT_GRADIENT, DEFAULT_PALETTE, kindOf, identifier, items, constants, discreteValue };
+// Replacing a project never unloads its effects, so an index that the plugin
+// walks when it is turned off must not own them. Iteration skips collected keys.
+function weakMap() {
+  const entries = new WeakMap(), refs = new Set(), collected = new FinalizationRegistry(ref => refs.delete(ref));
+  return {
+    get: key => entries.get(key)?.value,
+    has: key => entries.has(key),
+    set(key, value) {
+      const entry = entries.get(key);
+      if (entry) { entry.value = value; return; }
+      const ref = new WeakRef(key);
+      entries.set(key, { ref, value }); refs.add(ref); collected.register(key, ref, ref);
+    },
+    delete(key) {
+      const entry = entries.get(key);
+      if (!entry) return false;
+      collected.unregister(entry.ref); refs.delete(entry.ref);
+      return entries.delete(key);
+    },
+    *[Symbol.iterator]() {
+      for (const ref of refs) {
+        const key = ref.deref();
+        if (key) yield [key, entries.get(key).value];
+      }
+    },
+  };
+}
+
+module.exports = { weakMap, T, KINDS, ORDER, MAX_ITEMS, MAX_PALETTE, MAX_TIME_SAMPLES, MAX_FEEDBACK, DEFAULT_CURVE, DEFAULT_GRADIENT, DEFAULT_PALETTE, kindOf, identifier, items, constants, discreteValue };

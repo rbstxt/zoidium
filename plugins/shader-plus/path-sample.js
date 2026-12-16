@@ -8,7 +8,7 @@
 // length in u units) and <Name>Count (sampled point count, 0 when missing).
 // A missing or deleted source binds an empty input and reports a visible
 // shader error; sampling never renders, so cyclic references cannot occur.
-const { kindOf } = require("./kinds.js");
+const { kindOf, weakMap } = require("./kinds.js");
 
 const POINTS_COUNT = 256;
 
@@ -17,7 +17,7 @@ function propertiesOf(effect) {
 }
 
 function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, report }) {
-  const entries = new WeakMap(), live = new Set();
+  const entries = weakMap();
   // Messages already shown, per Path property. Each effect shows its own
   // error, so one property's warning never silences another's.
   let warned = new WeakMap();
@@ -54,7 +54,6 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
     if (!entry) {
       entry = { key: null, effect, coverage: emptyCoverage(), points: null, length: 0, count: 0, useFloat: true };
       entries.set(property, entry);
-      live.add(property);
     }
     entry.effect = effect;
     return entry;
@@ -224,7 +223,6 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
     releaseCoverage(entry);
     entry.points?.dispose();
     entries.delete(property);
-    live.delete(property);
   }
   onDispose(pipeline.register({
     id: "shader-plus-path",
@@ -249,14 +247,11 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
     return original.apply(this, arguments);
   });
   patch(proto, "unload", original => function unloadPath() {
-    for (const property of Array.from(live)) {
-      const entry = entries.get(property);
-      if (entry && entry.effect === this) dispose(property);
-    }
+    for (const [property, entry] of entries) if (entry.effect === this) dispose(property);
     return original.apply(this, arguments);
   });
   onDispose(() => {
-    for (const property of Array.from(live)) dispose(property);
+    for (const [property] of entries) dispose(property);
     warned = new WeakMap();
   });
   return { refresh, propertiesOf };

@@ -584,7 +584,9 @@ function deactivate() {
   uninstallSectionRow();
   unregisterEffectorEntries();
   restoreTextPatches();
-  for (const textObject of Array.from(state.splitTexts)) {
+  for (const reference of Array.from(state.splitTexts)) {
+    const textObject = reference.deref();
+    if (!textObject) continue;
     try {
       restoreExpressRendering(textObject);
     } catch (_error) {}

@@ -1,5 +1,5 @@
 "use strict";
-const { kindOf, MAX_TIME_SAMPLES } = require("./kinds.js");
+const { kindOf, weakMap, MAX_TIME_SAMPLES } = require("./kinds.js");
 const feedback = require("./feedback.js");
 const GUARD = "#ifndef ZOIDIUM_TIME_SAMPLES\n#error Shader+ Time sample requires Shader+ v24 or newer\n#endif\n";
 // Feedback shares the sampler descriptor, the pass and the cleanup.
@@ -24,7 +24,7 @@ function declareGuards(effect) {
   if (feedback.feedbackOf(effect).length) defines.ZOIDIUM_SHADER_FEEDBACK = 1;
 }
 function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => null }) {
-  const proto = PZ.effect.shader.prototype, live = new Map(), unloaded = new WeakSet();
+  const proto = PZ.effect.shader.prototype, live = weakMap(), unloaded = new WeakSet();
   const temporal = () => PZ.zoidium?.temporal;
   function fail(effect, error) {
     effect.onShaderError?.update(error.message);
@@ -215,8 +215,8 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
       delete effect._zoidiumFrameSamplerFrame;
       delete effect._zoidiumFeedbackGpu;
       effect.fragmentShaderNeedsUpdate = true;
+      live.delete(effect);
     }
-    live.clear();
   });
   editor()?.project?.forEachItemOfType?.(PZ.effect.shader, effect => sync(effect));
 }
