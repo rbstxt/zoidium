@@ -313,6 +313,33 @@ test("retiring r91 scenes clears private light state without disposing the rende
   assert.equal(states.get("11,7")[0].parent, retired, "a restored clip draws with its lights");
 });
 
+test("the guide of a 3D selection releases its GPU buffers when the selection changes", () => {
+  const keep = { PZ: globalThis.PZ, window: globalThis.window };
+  try {
+    const part = () => {
+      const resource = () => ({ disposed: 0, dispose() { this.disposed += 1; } });
+      return { geometry: resource(), material: resource() };
+    };
+    class Helper {
+      objectsChanged() { this.helper = this.next; return "changed"; }
+    }
+    globalThis.window = { addEventListener() {} };
+    globalThis.PZ = { ui: { viewport: class {}, helper3d: Helper } };
+    loadScript();
+    const helper = new Helper(), parts = [{}, part(), part()];
+    const guide = { traverse: visit => parts.forEach(visit) };
+    helper.next = guide;
+    assert.equal(helper.objectsChanged(), "changed");
+    helper.objectsChanged();
+    assert.equal(parts[1].geometry.disposed, 0, "a guide that stays keeps its buffers");
+    helper.next = null;
+    helper.objectsChanged();
+    for (const { geometry, material } of parts.slice(1)) assert.deepEqual([geometry.disposed, material.disposed], [1, 1]);
+    helper.objectsChanged();
+    assert.equal(parts[1].geometry.disposed, 1);
+  } finally { Object.assign(globalThis, keep); }
+});
+
 test("a layer that cannot be drawn does not stay in the compositor", () => {
   class Viewport { constructor() { this.enabled = true; } }
   function Compositor() { this.scene = { children: [], remove(child) { this.children.splice(this.children.indexOf(child), 1); } }; }

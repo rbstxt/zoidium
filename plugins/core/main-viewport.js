@@ -58,6 +58,17 @@
     return () => canvas.removeEventListener("webglcontextlost", lost);
   }
 
+  // CM3 takes the guide of the last 3D selection out of the viewport, but does
+  // not release its GPU buffers.
+  const helper = PZ.ui.helper3d?.prototype, helperChanged = helper?.objectsChanged;
+  if (typeof helperChanged === "function") {
+    helper.objectsChanged = function () {
+      const old = this.helper, result = helperChanged.apply(this, arguments);
+      if (old && old !== this.helper) old.traverse(part => { part.geometry?.dispose(); part.material?.dispose(); });
+      return result;
+    };
+  }
+
   // Subclassing keeps `instanceof PZ.ui.viewport` (now this class) true and
   // preserves the prototype chain; upstream never `.call`s the constructor
   // and never checks statics, both verified against the staged runtime.
