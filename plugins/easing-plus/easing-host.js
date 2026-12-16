@@ -10,7 +10,36 @@ function loadCurves() {
   throw new Error("Easing+ host patches need ./easing-curves.js.");
 }
 
+// Property rows lead to their project, which CM3 never unloads when another one
+// replaces it. The list for the plugin's own cleanup must not keep them alive.
+function rowList() {
+  let known = new WeakSet();
+  const refs = new Set();
+  const collected = new FinalizationRegistry((ref) => refs.delete(ref));
+  return {
+    add(element) {
+      if (known.has(element)) return;
+      const ref = new WeakRef(element);
+      known.add(element);
+      refs.add(ref);
+      collected.register(element, ref);
+    },
+    forEach(visit) {
+      for (const ref of refs) {
+        const element = ref.deref();
+        if (element) visit(element);
+      }
+    },
+    clear() {
+      known = new WeakSet();
+      refs.clear();
+    },
+  };
+}
+
 module.exports = function createHostPatch(state, options) {
+  state.easeButtons = rowList();
+  state.displayRows = rowList();
   const curves = (options && options.curves) || loadCurves();
   const dispose = (options && options.dispose) || null;
   const later = (step) => {

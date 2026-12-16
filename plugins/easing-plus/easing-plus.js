@@ -29,8 +29,8 @@ const EasingPlus = (() => {
     originalCorrectCurve: null,
     patchedCorrectCurve: null,
     ui: null,
-    easeButtons: new Set(),
-    displayRows: new Set(),
+    easeButtons: null,
+    displayRows: null,
     originalCreateKeyframeControls: null,
     patchedCreateKeyframeControls: null,
     originalMoveKeyframe: null,
@@ -212,8 +212,6 @@ const EasingPlus = (() => {
     const curves = bundleRequire(PART_FILES.curves);
     const clipboard = bundleRequire(PART_FILES.clipboard);
     const probe = {
-      easeButtons: new Set(),
-      displayRows: new Set(),
       pendingDragShapes: new Map(),
     };
     const host = bundleRequire(PART_FILES.host)(probe, { curves });

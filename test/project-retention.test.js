@@ -5,20 +5,8 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-const test = require("node:test");
+const { collected, runProbes } = require("./project-retention-harness.js");
 const { core } = require("./expressions-plus-harness.js");
-
-async function collected(make, count = 10) {
-  const projects = [];
-  for (let index = 0; index < count; index += 1) projects.push(new WeakRef(await make()));
-  for (let index = 0; index < 8; index += 1) {
-    await new Promise(resolve => setImmediate(resolve));
-    global.gc();
-  }
-  return projects.filter(reference => !reference.deref()).length;
-}
 
 const probes = {
   async "expresstext-plus"() {
@@ -94,14 +82,4 @@ const probes = {
   },
 };
 
-const requested = process.argv.indexOf("--retention-probe");
-if (requested !== -1) {
-  probes[process.argv[requested + 1]]().catch(error => { console.error(error); process.exitCode = 1; });
-} else {
-  for (const name of Object.keys(probes)) {
-    test(name + " does not keep a replaced project in memory", { skip: name === "shader-plus" && !fs.existsSync(core) }, () => {
-      const result = spawnSync(process.execPath, ["--expose-gc", path.resolve(__filename), "--retention-probe", name], { encoding: "utf8", timeout: 60000 });
-      assert.equal(result.status, 0, result.stderr || result.stdout);
-    });
-  }
-}
+runProbes(__filename, probes, name => name === "shader-plus" && !fs.existsSync(core));
