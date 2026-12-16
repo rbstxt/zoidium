@@ -490,9 +490,22 @@ function isAllowedPermission(permission) {
   return ALLOWED_PERMISSIONS.has(permission);
 }
 
+// Saving a project writes through a file handle. The page gets one only for a
+// file that the user picked or dropped, but Electron still asks here for each
+// use. A denial fails the save after the picker has already emptied the file.
+function isAllowedFileAccess(permission, requestingUrl, details) {
+  if (permission !== "fileSystem" || !serverOrigin || details?.isDirectory !== false) return false;
+  try {
+    return new URL(requestingUrl).origin === serverOrigin;
+  } catch (_error) {
+    // An unparseable origin never gets file access.
+    return false;
+  }
+}
+
 function installPermissionHandlers(session) {
   session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (isAllowedPermission(permission)) {
+    if (isAllowedPermission(permission) || isAllowedFileAccess(permission, details?.requestingUrl, details)) {
       logMain("info", "allowed renderer permission request", { permission });
       callback(true);
       return;
@@ -511,7 +524,8 @@ function installPermissionHandlers(session) {
     });
     callback(false);
   });
-  session.setPermissionCheckHandler((_webContents, permission) => isAllowedPermission(permission));
+  session.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
+    isAllowedPermission(permission) || isAllowedFileAccess(permission, requestingOrigin, details));
   session.setDevicePermissionHandler(() => false);
 }
 

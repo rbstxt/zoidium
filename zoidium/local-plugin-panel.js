@@ -150,7 +150,7 @@
     }
 
     // The File System Access API keeps a handle, so the author can reload a
-    // changed file without another file dialog. The desktop app denies it.
+    // changed file without another file dialog. Not offered in the desktop app.
     const canKeepHandle = typeof window.showOpenFilePicker === "function" && !window.ZoidiumDesktopCommunity;
     let onPicked = null;
     ui.input.addEventListener("change", () => {
