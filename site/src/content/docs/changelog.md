@@ -10,6 +10,13 @@ each line describes one visible change.
 
 ### Added
 
+- **Export** › **Device** can write a PNG sequence (**.png sequence (ZIP, no audio)**).
+  Every frame is a lossless image, and **Transparent background** keeps soft
+  transparency. The numbered images arrive in one ZIP file.
+- Numbered PNG files can be imported as one animated clip, with transparency. Drop
+  the files, their folder, or an exported ZIP file, or use **Import**, and choose the
+  frame rate. Long sequences work, because only the frames near the playhead are
+  decoded.
 - Timeline markers can be put in named, colored groups, and each group can be
   hidden. Right-click a marker on the ruler to group it, or edit the groups under
   **Sequence** › **Markers**. Hidden markers are also skipped by snapping and by the
@@ -308,6 +315,12 @@ each line describes one visible change.
 
 ### Changed
 
+- New Shape+ text is centered: its origin is the middle of the text, and
+  **Alignment** starts at `center`. The new **Text Anchor** property can put the first
+  baseline on the origin instead. Text in existing projects stays where it was.
+- The **Animated GIF** plugin is now called **GIF & Image Sequences** and is on by
+  default, so imported GIFs play without turning it on first. Turn it off in
+  **Plugins** to show GIFs as still images.
 - The last page of an MP4 export shows the measured video bitrate next to the one you
   set. Simple frames need fewer bits, so a lower number there is normal. It replaces
   the low-bitrate warning.
@@ -452,6 +465,8 @@ each line describes one visible change.
 
 ### Fixed
 
+- Animated GIFs on image layers play again. They stayed on their first frame, even
+  with the plugin turned on.
 - Text and preset shape layers keep their animation in place when a clip is cut or
   trimmed. Before, it moved twice as far as it should. Animated font axes of Shape+
   text also stay in place.

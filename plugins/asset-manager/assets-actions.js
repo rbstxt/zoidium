@@ -151,8 +151,12 @@ function createActions(session) {
 
   // AE File > Import: footage also lands in the Media tab, other files are
   // kept as project items. The newest item is selected afterwards.
-  async function importFiles(files) {
-    if (!files || !files.length) return;
+  async function importFiles(chosen) {
+    if (!chosen || !chosen.length) return;
+    const project = session.editor?.()?.project;
+    const sequences = doc.defaultView?.ZoidiumImageSequences;
+    const files = sequences ? await sequences.prepare(chosen) : chosen;
+    if (!files || !files.length || session.editor?.()?.project !== project) return;
     const result = await session.registry().import(files);
     const imported = (result && result.items) || [];
     const created = imported.filter((entry) => entry.created);

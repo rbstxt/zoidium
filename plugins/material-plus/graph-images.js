@@ -62,7 +62,7 @@ module.exports = function attachGraphImages(nodes, env) {
         const cache = nodes.getImageCache(material);
         return graph.nodes.filter(n => n.params.asset).map(n => [n.params.asset, cache[n.params.asset]?.revision || 0]);
     };
-    nodes.prepareImages = async function (graph, material) {
+    nodes.prepareImages = async function (graph, material, time = 0) {
         const cache = nodes.getImageCache(material);
         const assets = projectAssets(material);
         const keys = new Set(graph.nodes.map(n => n.params.asset).filter(Boolean));
@@ -88,6 +88,8 @@ module.exports = function attachGraphImages(nodes, env) {
             });
             return entry.loading;
         }));
+        // An image sequence decodes one frame at a time.
+        await Promise.all(Object.values(cache).map(entry => entry.loaded?.data?.gif?.prepare?.(time)));
     };
     nodes.imageBuffers = function (graph, size, material, time = 0) {
         const result = Object.create(null);
@@ -100,7 +102,7 @@ module.exports = function attachGraphImages(nodes, env) {
             let image = entry.canvas;
             if (gif?.frames?.length && gif.total > 0) {
                 const target = ((time % gif.total) + gif.total) % gif.total;
-                const index = gif.cumulative.findIndex(end => target < end);
+                const index = gif.pick ? gif.pick(time) : gif.cumulative.findIndex(end => target < end);
                 image = gif.frames[Math.max(0, index)].canvas;
             }
             if (entry.sample?.size === size && entry.sample.image === image) {

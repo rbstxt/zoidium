@@ -13,11 +13,11 @@
 // on the track under the pointer, or on a new top track when that track is
 // occupied or the pointer is outside the tracks.
 
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif"]);
+const IMAGE_EXTENSIONS = new Set(["png", "apng", "jpg", "jpeg", "gif", "webp", "bmp", "avif"]);
 const VIDEO_EXTENSIONS = new Set(["mp4", "webm", "mov", "m4v", "ogv", "mkv"]);
 const AUDIO_EXTENSIONS = new Set(["mp3", "wav", "ogg", "oga", "m4a", "aac", "flac", "opus"]);
 const IMAGE_MIME_EXTENSIONS = {
-  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
+  "image/png": "png", "image/apng": "apng", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
   "image/bmp": "bmp", "image/avif": "avif",
 };
 const HIGHLIGHT_CLASS = "zoidium-media-drop-target";
@@ -125,6 +125,33 @@ function clipboardFiles(clipboardData) {
     if (file) result.push(file);
   }
   return result;
+}
+
+// A dropped folder arrives as one unreadable file. Its entries must be taken
+// during the drop event; the files in the folder are read afterwards.
+function droppedFiles(dataTransfer) {
+  const files = Array.from(dataTransfer?.files || []);
+  const entries = Array.from(dataTransfer?.items || [])
+    .filter(item => item.kind === "file")
+    .map(item => item.webkitGetAsEntry?.() || null);
+  if (!entries.some(entry => entry?.isDirectory)) return files;
+  return async () => {
+    const folders = entries.filter(entry => entry?.isDirectory);
+    const result = files.filter(file => !folders.some(folder => folder.name === file.name));
+    for (const folder of folders) {
+      const reader = folder.createReader();
+      for (;;) {
+        // The reader answers at most 100 entries per call.
+        const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+        if (!batch.length) break;
+        for (const entry of batch) {
+          if (!entry.isFile || entry.name.startsWith(".")) continue;
+          result.push(await new Promise((resolve, reject) => entry.file(resolve, reject)));
+        }
+      }
+    }
+    return result;
+  };
 }
 
 function insertIndexFor(clips, start) {
@@ -434,10 +461,17 @@ function activate(context) {
     return { entries, project };
   }
 
-  async function handleFiles(zone, files, point, options) {
+  async function handleFiles(zone, chosen, point, options) {
     const current = editor();
     if (!current?.project || !current.history) {
       notifyImport("There is no project to import into.");
+      return;
+    }
+    const opened = current.project;
+    const files = host.ZoidiumImageSequences ? await host.ZoidiumImageSequences.prepare(chosen) : chosen;
+    if (!files) return;
+    if (editor() !== current || current.project !== opened) {
+      notifyImport("The project changed before the files could be imported.");
       return;
     }
     const errors = unsupportedErrors(files);
@@ -488,12 +522,12 @@ function activate(context) {
   function scheduleFiles(zone, files, point, options) {
     const current = editor();
     const project = current?.project;
-    void enqueueImport(() => {
+    void enqueueImport(async () => {
       if (editor() !== current || current?.project !== project) {
         notifyImport("The project changed before the files could be imported.");
         return;
       }
-      const prepared = typeof files === "function" ? files() : files;
+      const prepared = typeof files === "function" ? await files() : files;
       return handleFiles(zone, prepared, point, options);
     }).catch(error => notifyImport(error?.message || String(error)));
   }
@@ -523,8 +557,8 @@ function activate(context) {
     if (!shouldHandleDrag(event, editor())) return;
     const zone = zoneFor(event.target);
     if (!zone) return;
-    const files = Array.from(event.dataTransfer?.files || []);
-    if (!files.length) return;
+    const files = droppedFiles(event.dataTransfer);
+    if (Array.isArray(files) && !files.length) return;
     event.preventDefault();
     event.stopPropagation();
     unhighlightAll();
@@ -599,6 +633,7 @@ module.exports = {
   nextPasteIndex,
   needsPastedName,
   clipboardFiles,
+  droppedFiles,
   insertIndexFor,
   trackFits,
   unsupportedErrors,

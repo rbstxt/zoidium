@@ -9,12 +9,12 @@ description: Zoidium の全プラグイン、Plugins パネルのカテゴリ、
 | プラグイン | 初期状態 | 追加される機能 | ガイド |
 | --- | --- | --- | --- |
 | **Assets** | オン | ファイル、フォント、3D モデル、コンポジションの管理と、欠落アセットの修復パネルです。 | [アセットとプロジェクトファイル](/docs/ja/workflow/assets/) |
-| **Animated GIF** | オフ | レイヤー、マテリアル、エフェクトテクスチャ向けの確定的なアニメーション GIF デコードです。 | [アニメーション GIF](/docs/ja/workflow/animated-gif/) |
+| **GIF & Image Sequences** | オン | アニメーション GIF と番号付きの PNG ファイルを、レイヤー、マテリアル、エフェクトテクスチャで再生します。 | [アニメーション GIF と画像の連番](/docs/ja/workflow/animated-gif/) |
 | **Easing+** | オフ | ハンドルの交差、オーバーシュート、コピーと貼り付けに対応した正規化 3 次ベジェカーブエディターです。 | [Easing+](/docs/ja/animation/easing-plus/) |
 | **Expressions+** | オン | 確定的なエクスプレッション、プロパティリンク、Sequence Controls、シェーダー用ヘルパー include です。 | [Expressions+ とコントロール](/docs/ja/animation/expressions-plus/) |
 | **Graph Editor 2** | オフ | トラック一覧、タンジェントツール、キーボードショートカットを備えたキーフレームグラフエディターです。 | [Graph Editor 2](/docs/ja/animation/graph-editor/) |
 | **Motion Paths** | オン | アニメーション付き Position をプレビュー上で直接ドラッグ編集できるモーションパスです。 | [モーションパス](/docs/ja/animation/motion-paths/) |
-| **MP4 Export** | オン | WebCodecs による AAC または Opus 音声付き H.264 MP4 のほか、アニメーション GIF、WAV、M4A を書き出します。 | [動画とフレームの書き出し](/docs/ja/workflow/export/) |
+| **MP4 Export** | オン | WebCodecs による AAC または Opus 音声付き H.264 MP4 のほか、アニメーション GIF、PNG 連番、WAV、M4A を書き出します。 | [動画とフレームの書き出し](/docs/ja/workflow/export/) |
 | **Player+** | オン | ビューポートの **Pause drawing**、**Render once**、プレビュー品質倍率、再生速度コントロールです。 | [プレビューとキャッシュ](/docs/ja/workflow/preview-and-cache/) |
 | **Precomp+** | オフ | 再利用可能なネストコンポジションと **Compositions** ウィンドウを追加します。 | [Precomp+ コンポジション](/docs/ja/workflow/precomp/) |
 | **Shader+** | オン | 型付きカスタムシェーダーコントロール、プロパティグループ、コード補完、ライブ診断、テンプレートです。 | [プロパティグループと設定](/docs/ja/shaders/property-settings/) |

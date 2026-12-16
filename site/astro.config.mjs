@@ -127,7 +127,7 @@ export default defineConfig({
         { label: 'Timeline and frame rate', translations: { ja: 'タイムラインとフレームレート' }, slug: 'workflow/timeline' },
         { label: 'Assets and project files', translations: { ja: 'アセットとプロジェクトファイル' }, slug: 'workflow/assets' },
         { label: 'Precomp+ compositions', translations: { ja: 'Precomp+ コンポジション' }, slug: 'workflow/precomp' },
-        { label: 'Animated GIF', translations: { ja: 'アニメーション GIF' }, slug: 'workflow/animated-gif' },
+        { label: 'Animated GIF and image sequences', translations: { ja: 'アニメーション GIF と画像の連番' }, slug: 'workflow/animated-gif' },
         { label: 'Layer Input', translations: { ja: 'Layer Input' }, slug: 'workflow/layer-input' },
         { label: 'Exporting video and frames', translations: { ja: '動画とフレームの書き出し' }, slug: 'workflow/export' },
       ] },

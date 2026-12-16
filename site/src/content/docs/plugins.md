@@ -9,12 +9,12 @@ Find any plugin from the **Plugins** panel and jump straight to its guide and co
 | Plugin | Default | What it adds | Guide |
 | --- | --- | --- | --- |
 | **Assets** | On | Project panel for files, fonts, models, compositions, and missing-asset repair. | [Assets and project files](/docs/workflow/assets/) |
-| **Animated GIF** | Off | Deterministic animated GIF decoding for layers, materials, and effect textures. | [Animated GIF](/docs/workflow/animated-gif/) |
+| **GIF & Image Sequences** | On | Animated GIF files and numbered PNG files in layers, materials, and effect textures. | [Animated GIF and image sequences](/docs/workflow/animated-gif/) |
 | **Easing+** | Off | Normalized cubic Bezier curve editor with crossing handles, overshoot, and copy/paste. | [Easing+](/docs/animation/easing-plus/) |
 | **Expressions+** | On | Deterministic expressions, property links, Sequence Controls, and shader helper includes. | [Expressions+ and controls](/docs/animation/expressions-plus/) |
 | **Graph Editor 2** | Off | Rebuilt keyframe curve editor with track list, tangent tools, and shortcuts. | [Graph Editor 2](/docs/animation/graph-editor/) |
 | **Motion Paths** | On | Draggable viewport motion paths and Bezier handles for animated Position. | [Motion Paths](/docs/animation/motion-paths/) |
-| **MP4 Export** | On | H.264 MP4 export with AAC or Opus audio through WebCodecs, plus animated GIF, WAV, and M4A. | [Exporting video and frames](/docs/workflow/export/) |
+| **MP4 Export** | On | H.264 MP4 export with AAC or Opus audio through WebCodecs, plus animated GIF, PNG sequences, WAV, and M4A. | [Exporting video and frames](/docs/workflow/export/) |
 | **Player+** | On | Viewport **Pause drawing**, **Render once**, preview quality fractions, and playback speed. | [Preview and cache](/docs/workflow/preview-and-cache/) |
 | **Precomp+** | Off | Reusable nested compositions with a **Compositions** window. | [Precomp+ compositions](/docs/workflow/precomp/) |
 | **Shader+** | On | Typed custom shader controls, property groups, code completion, live checks, and templates. | [Property groups and settings](/docs/shaders/property-settings/) |

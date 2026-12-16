@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "gif-support",
-  "name": "Animated GIF",
+  "name": "GIF & Image Sequences",
   "author": "DaviFX",
   "version": "9",
   "kind": "extension",
-  "description": "Decodes animated GIF image assets and animates them deterministically from clip-local time wherever CM3 uses image assets.",
+  "description": "Animates GIF files and image sequences from clip-local time wherever CM3 uses image assets, and imports numbered PNG files as one sequence.",
   "modules": [
     {
       "id": "gif-support",
@@ -17,6 +17,31 @@
       "id": "gif-decoder",
       "type": "text",
       "source": "./plugins/gif-support/gif-decoder.js?v=9"
+    },
+    {
+      "id": "apng",
+      "type": "text",
+      "source": "./plugins/gif-support/apng.js?v=9"
+    },
+    {
+      "id": "frame-cache",
+      "type": "text",
+      "source": "./plugins/gif-support/frame-cache.js?v=9"
+    },
+    {
+      "id": "sequence-record",
+      "type": "text",
+      "source": "./plugins/gif-support/sequence-record.js?v=9"
+    },
+    {
+      "id": "sequence-files",
+      "type": "text",
+      "source": "./plugins/gif-support/sequence-files.js?v=9"
+    },
+    {
+      "id": "sequence-import",
+      "type": "text",
+      "source": "./plugins/gif-support/sequence-import.js?v=9"
     }
   ]
 }

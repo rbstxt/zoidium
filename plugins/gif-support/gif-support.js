@@ -23,23 +23,33 @@
 // Export safety: decoding replaces data.loading with the decode promise, so
 // the existing material/layer prepare() chains await the decoded frames and
 // an exported frame never contains the 1x1 placeholder.
+//
+// Image sequences are stored as one animated PNG (apng.js). Their frames are
+// decoded when they are needed (sequence-record.js). An export waits for each
+// frame: layer.prepare() decodes the frame of its clock, and a render that drew
+// another one, as a shutter sample can, reports it and is drawn again.
 
 const GifSupport = (() => {
   const directRequire = typeof require === "function" ? require : null;
-  let decoder = null;
+  let decoder = null, sequences = null, frameCaches = null, sequenceImport = null;
 
   function loadDecoder(context) {
     const createRequire = context?.apis?.modules?.createRequire || globalThis.ZoidiumPluginApis?.modules?.createRequire;
-    if (typeof createRequire === "function" && typeof context?.getAsset === "function") {
-      decoder = createRequire(context.getAsset, { root: "./plugins/gif-support/" })("./gif-decoder.js");
-      return decoder;
+    const load = typeof createRequire === "function" && typeof context?.getAsset === "function"
+      ? createRequire(context.getAsset, { root: "./plugins/gif-support/" }) : decoder ? null : directRequire;
+    if (load) {
+      decoder = load("./gif-decoder.js");
+      sequences = load("./sequence-record.js");
+      frameCaches = load("./frame-cache.js");
+      sequenceImport = load("./sequence-import.js");
     }
-    if (!decoder && directRequire) decoder = directRequire("./gif-decoder.js");
     if (!decoder) throw new Error("Animated GIF needs its decoder module.");
     return decoder;
   }
 
   const DEFAULT_RATE = 30;
+  // three.js ClampToEdgeWrapping and LinearFilter.
+  const CLAMP = 1001, LINEAR = 1006;
 
   // Assets and undo history own decoded data. Iteration must not keep a
   // removed asset, layer, or texture consumer alive.
@@ -62,7 +72,11 @@ const GifSupport = (() => {
     installation: null,
     PZ: null,
     ImageAsset: null,
+    Layer: null,
     Clip: null,
+    cache: null,
+    exporting: new WeakSet(),
+    missing: null,
     originals: null,
     patched: null,
     records: weakEntries(),
@@ -140,18 +154,52 @@ const GifSupport = (() => {
     return typeof wrapper.__gifFrame === "number" ? wrapper.__gifFrame : 0;
   }
 
+  // With a mipmap filter, three.js shrinks each frame to a power of two. Only
+  // textures that repeat need such a size in WebGL 1. Give those the nearest
+  // size, drawn smoothly, and keep the exact pixels for the others.
+  const repeated = new WeakMap();
+  function sequenceImage(texture, frame) {
+    texture.minFilter = LINEAR;
+    if (texture.wrapS === CLAMP && texture.wrapT === CLAMP) return frame;
+    const [width, height] = [frame.width, frame.height].map(size => Math.min(4096, 2 ** Math.round(Math.log2(size))));
+    if (width === frame.width && height === frame.height) return frame;
+    let canvas = repeated.get(texture);
+    if (canvas?.width !== width || canvas.height !== height) {
+      canvas = defaultCreateCanvas(width, height, state.PZ?.__gifDocument);
+      repeated.set(texture, canvas);
+    }
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.clearRect(0, 0, width, height);
+    context.drawImage(frame, 0, 0, width, height);
+    return canvas;
+  }
+
   function applyFrameToWrapper(wrapper, index) {
     const record = wrapper.data && wrapper.data.gif;
     if (!record || !record.frames || index < 0 || index >= record.frames.length) return;
-    if (wrapper.__gifFrame === index && wrapper.__gifApplied) return;
-    wrapper.__gifFrame = index;
-    wrapper.__gifApplied = true;
+    const ready = !record.lazy || record.has(index);
+    if (wrapper.__gifFrame === index && wrapper.__gifApplied) {
+      // Keep the visible frame in the cache, and the next ones ready.
+      if (record.lazy) void record.frames[index].canvas;
+      return;
+    }
     const canvas = record.frames[index].canvas;
     const textures = wrapper.__gifTextures;
-    if (!textures) return;
+    const missing = ready ? null : state.missing;
+    const same = !ready && !missing && wrapper.__gifShown === canvas;
+    wrapper.__gifFrame = index;
+    wrapper.__gifApplied = ready;
+    wrapper.__gifShown = canvas;
+    if (!textures || same) return;
     for (let i = textures.length - 1; i >= 0; i--) {
       try {
-        textures[i].image = canvas;
+        // three.js calls onUpdate after the upload, so only for a texture
+        // that the render draws.
+        if (record.lazy) {
+          textures[i].onUpdate = missing ? () => missing.push(() => record.ensure(index)) : null;
+          textures[i].image = sequenceImage(textures[i], canvas);
+        } else textures[i].image = canvas;
         textures[i].needsUpdate = true;
       } catch (_error) {
         textures.splice(i, 1);
@@ -164,6 +212,7 @@ const GifSupport = (() => {
       try {
         if (wrapper.data && wrapper.data.gif === record) {
           wrapper.__gifApplied = false;
+          wrapper.__gifShown = null;
           applyFrameToWrapper(wrapper, Math.min(currentFrameIndex(wrapper), record.frames.length - 1));
         }
       } catch (_error) {
@@ -182,6 +231,19 @@ const GifSupport = (() => {
     return false;
   }
 
+  // A frame that the preview shows late arrived. Draw it.
+  function frameArrived() {
+    globalThis.ZoidiumFramePacing?.invalidate?.(null, "image-sequence");
+  }
+
+  async function decodeRecord(url, asset, doc) {
+    const createCanvas = (width, height) => defaultCreateCanvas(width, height, doc);
+    if (!sequences.isApngAsset(asset)) return decode(await fetchBytes(url, asset), createCanvas);
+    const file = asset.file && typeof asset.file.slice === "function" ? asset.file : new Blob([await fetchBytes(url, asset)]);
+    state.cache ||= frameCaches.createFrameCache({ onReady: frameArrived });
+    return sequences.loadSequence(globalThis, file, state.cache, createCanvas);
+  }
+
   function decodeGifBrowser() {
     const source = this;
     const data = this.data;
@@ -197,28 +259,20 @@ const GifSupport = (() => {
         resolve();
       };
       const asset = source.asset || {};
+      const kind = sequences.isApngAsset(asset) ? "image sequence" : "GIF";
       const url = assetURL(asset);
       if (!url) {
         finishEmpty("Missing texture asset: " + (asset.filename || asset.sha256 || "unknown"));
         return;
       }
-      fetchBytes(url, asset).then(
-        (buffer) => {
+      decodeRecord(url, asset, doc).then(
+        (decoded) => {
           if (data.gif !== record) { resolve(); return; }
-          let decoded = null;
-          try {
-            decoded = decode(buffer, (w, h) => defaultCreateCanvas(w, h, doc));
-          } catch (error) {
-            finishEmpty("Failed to decode GIF: " + (asset.filename || asset.sha256 || "unknown"));
-            return;
-          }
           if (!decoded) {
-            finishEmpty("Failed to decode GIF: " + (asset.filename || asset.sha256 || "unknown"));
+            finishEmpty("Failed to decode " + kind + ": " + (asset.filename || asset.sha256 || "unknown"));
             return;
           }
-          record.frames = decoded.frames;
-          record.cumulative = decoded.cumulative;
-          record.total = decoded.total;
+          for (const key of ["frames", "cumulative", "total", "lazy", "pick", "has", "ensure", "prepare"]) record[key] = decoded[key];
           data.image = decoded.frames[0].canvas;
           if (dataInCurrentProject(data)) {
             state.records.add(record);
@@ -227,7 +281,7 @@ const GifSupport = (() => {
           }
           resolve();
         },
-        () => finishEmpty("Failed to load GIF: " + (asset.filename || asset.sha256 || "unknown"))
+        () => finishEmpty("Failed to load " + kind + ": " + (asset.filename || asset.sha256 || "unknown"))
       );
     });
   }
@@ -237,8 +291,11 @@ const GifSupport = (() => {
   const warnedSeekWrappers = new WeakSet();
   const warnedRenderRecords = new WeakSet();
 
+  // Following a parent would visit the whole project and use up the budget
+  // before the images of this layer.
   const SKIP_KEYS = {
     parent: true,
+    _parent: true,
     parentObject: true,
     parentProject: true,
     parentLayer: true,
@@ -255,14 +312,16 @@ const GifSupport = (() => {
     const found = [];
     if (!root || !state.ImageAsset) return found;
     const seen = new Set();
-    const stack = [{ value: root, depth: 0 }];
+    const stack = [{ value: root, depth: 0, nested: false }];
     let budget = 5000;
     while (stack.length && budget > 0) {
-      const { value, depth } = stack.pop();
+      const { value, depth, nested: inside } = stack.pop();
       if (!value || (typeof value !== "object" && typeof value !== "function")) continue;
       if (seen.has(value)) continue;
       seen.add(value);
       budget--;
+      // A layer inside this one updates its own images with its own clock.
+      const nested = inside || value !== root && typeof state.Layer === "function" && value instanceof state.Layer;
       for (const key of ["onListChanged", "onParentChanged", "onChanged", "onExpressionChanged", "onAnimatedChanged"]) {
         const signal = value[key];
         if (!signal?.watch || !signal?.unwatch || consumer.hooks.has(signal)) continue;
@@ -272,6 +331,7 @@ const GifSupport = (() => {
       if (value instanceof state.ImageAsset) {
         if (value.data?.gif) {
           found.push(value);
+          if (!nested) consumer.own.add(value);
           if (value.__gifTextures?.length) state.wrappers.add(value);
         }
         continue;
@@ -287,7 +347,7 @@ const GifSupport = (() => {
         if (length >= 0 && length <= 100000) {
           for (let i = length - 1; i >= 0; i--) {
             try {
-              stack.push({ value: value[i], depth: depth + 1 });
+              stack.push({ value: value[i], depth: depth + 1, nested });
             } catch (_error) {
               // An unreadable index ends this list; other branches still scan.
               break;
@@ -322,7 +382,7 @@ const GifSupport = (() => {
           continue;
         }
         if (child && (typeof child === "object" || typeof child === "function")) {
-          stack.push({ value: child, depth: depth + 1 });
+          stack.push({ value: child, depth: depth + 1, nested });
         }
       }
     }
@@ -364,6 +424,7 @@ const GifSupport = (() => {
     for (const [signal, callback] of state.projectHooks) signal.unwatch(callback);
     state.projectHooks = [];
     clearConsumers();
+    state.cache?.clear();
     state.project = project;
     state.epoch++;
     const invalidate = () => { state.epoch++; };
@@ -384,24 +445,38 @@ const GifSupport = (() => {
     for (const item of data) if (item?.gif?.frames) state.records.add(item.gif);
   }
 
-  function seekLayerWrappers(layer, localFrame) {
+  function consumerOf(layer) {
     syncProject();
     // Texture registration invalidates the ownership cache synchronously.
     // Ordinary frame evaluation only visits this layer's registered consumers.
-    if (!state.records[Symbol.iterator]().next().value) return;
+    if (!state.records[Symbol.iterator]().next().value) return null;
     let consumer = state.consumers.get(layer);
     if (!consumer) {
-      consumer = { epoch: -1, dirty: true, hooks: new Set(), wrappers: [] };
+      consumer = { epoch: -1, dirty: true, hooks: new Set(), wrappers: [], own: new Set() };
       consumer.invalidate = () => { consumer.dirty = true; };
       state.consumers.set(layer, consumer); state.consumerEntries.add(consumer);
     }
     if (consumer.dirty || consumer.epoch !== state.epoch) {
       for (const signal of consumer.hooks) signal.unwatch(consumer.invalidate);
       consumer.hooks.clear();
+      consumer.own.clear();
       consumer.wrappers = collectImageWrappers(layer, consumer);
       consumer.epoch = state.epoch; consumer.dirty = false;
     }
-    if (!consumer.wrappers.length) return;
+    return consumer.wrappers.length ? consumer : null;
+  }
+
+  async function prepareLayerWrappers(layer, localFrame) {
+    const consumer = consumerOf(layer);
+    if (!consumer) return;
+    const mediaTime = layerMediaTime(layer, localFrame);
+    if (!Number.isFinite(mediaTime)) return;
+    await Promise.all(Array.from(consumer.own, wrapper => wrapper.data?.gif?.prepare?.(mediaTime)));
+  }
+
+  function seekLayerWrappers(layer, localFrame) {
+    const consumer = consumerOf(layer);
+    if (!consumer) return;
     const mediaTime = layerMediaTime(layer, localFrame);
     if (mediaTime === null || mediaTime === undefined || !isFinite(mediaTime)) return;
     const wrappers = consumer.wrappers;
@@ -409,7 +484,8 @@ const GifSupport = (() => {
       try {
         const record = wrapper.data && wrapper.data.gif;
         if (!record || !record.frames || record.frames.length < 2 || !(record.total > 0)) continue;
-        applyFrameToWrapper(wrapper, pickFrameIndex(record.cumulative, record.total, mediaTime));
+        if (!record.lazy) applyFrameToWrapper(wrapper, pickFrameIndex(record.cumulative, record.total, mediaTime));
+        else if (consumer.own.has(wrapper)) applyFrameToWrapper(wrapper, record.pick(mediaTime));
       } catch (_error) {
         // One bad consumer must never break the frame.
         if (!warnedSeekWrappers.has(wrapper)) {
@@ -446,6 +522,9 @@ const GifSupport = (() => {
       }
       if (originals.Layer && originals.Layer.prototype.update === patched.layerUpdate) {
         originals.Layer.prototype.update = originals.layerUpdate;
+      }
+      if (patched.layerPrepare && originals.Layer.prototype.prepare === patched.layerPrepare) {
+        originals.Layer.prototype.prepare = originals.layerPrepare;
       }
       if (originals.compositor && originals.compositor.prototype.renderSequence === patched.renderSequence) {
         originals.compositor.prototype.renderSequence = originals.renderSequence;
@@ -494,6 +573,7 @@ const GifSupport = (() => {
 
     state.ImageAsset = ImageAsset;
     state.Clip = host.clip || null;
+    state.Layer = Layer;
     state.originals = {
       ImageAsset,
       Layer,
@@ -501,6 +581,7 @@ const GifSupport = (() => {
       decodeBrowser: ImageAsset.prototype.decodeBrowser,
       getTexture: ImageAsset.prototype.getTexture,
       layerUpdate: Layer.prototype.update,
+      layerPrepare: typeof Layer.prototype.prepare === "function" ? Layer.prototype.prepare : null,
       renderSequence: hasRenderSequence ? compositor.prototype.renderSequence : null,
     };
     state.patched = {};
@@ -508,6 +589,7 @@ const GifSupport = (() => {
     const originalDecodeBrowser = state.originals.decodeBrowser;
     const originalGetTexture = state.originals.getTexture;
     const originalLayerUpdate = state.originals.layerUpdate;
+    const originalLayerPrepare = state.originals.layerPrepare;
     const originalRenderSequence = state.originals.renderSequence;
 
     function patchedDecodeBrowser() {
@@ -520,7 +602,7 @@ const GifSupport = (() => {
       } catch (_error) {
         asset = null;
       }
-      if (!isGifAsset(asset)) {
+      if (!isGifAsset(asset) && !sequences.isApngAsset(asset)) {
         return originalDecodeBrowser.apply(this, arguments);
       }
       return decodeGifBrowser.call(this);
@@ -539,7 +621,10 @@ const GifSupport = (() => {
         if (record.frames && record.frames.length) {
           const index = Math.min(currentFrameIndex(this), record.frames.length - 1);
           this.__gifApplied = false;
+          this.__gifShown = null;
           applyFrameToWrapper(this, index);
+          // The caller chooses the wrap mode next. Apply the frame again then.
+          if (record.lazy) this.__gifApplied = false;
         }
         if (texture && typeof texture.addEventListener === "function") {
           const wrapper = this;
@@ -579,6 +664,33 @@ const GifSupport = (() => {
       return result;
     }
 
+    async function patchedLayerPrepare(frame, context) {
+      const result = await originalLayerPrepare.apply(this, arguments);
+      if (!installation.active || !Number.isFinite(frame)) return result;
+      const strict = Boolean(context?.exportPolicy);
+      if (strict && context.compositor) state.exporting.add(context.compositor);
+      try {
+        await prepareLayerWrappers(this, frame);
+      } catch (error) {
+        // The preview keeps the last readable image. An export must not.
+        if (strict) throw new Error("An image of a sequence could not be decoded: " + (error?.message || error));
+      }
+      return result;
+    }
+
+    // Core draws an export frame again after this promise settles.
+    function drawWithFrames(compositor, args) {
+      const missing = state.exporting.has(compositor) ? [] : null;
+      const outer = state.missing;
+      state.missing = missing;
+      compositor.zoidiumMissingInputs = null;
+      try { return originalRenderSequence.apply(compositor, args); } finally {
+        state.missing = outer;
+        if (missing?.length) compositor.zoidiumMissingInputs = Promise.all(missing.map(load => load()));
+        else state.cache?.endRender();
+      }
+    }
+
     function patchedRenderSequence() {
       if (installation.active) {
         try {
@@ -595,7 +707,7 @@ const GifSupport = (() => {
               for (const record of state.records) {
                 if (record.data.gif !== record) { state.records.delete(record); continue; }
                 try {
-                  if (record.frames && record.frames.length > 1 && record.total > 0) {
+                  if (!record.lazy && record.frames && record.frames.length > 1 && record.total > 0) {
                     record.data.image = record.frames[
                       pickFrameIndex(record.cumulative, record.total, mediaTime)
                     ].canvas;
@@ -614,18 +726,20 @@ const GifSupport = (() => {
           // Clock capture must never break rendering.
         }
       }
-      return originalRenderSequence.apply(this, arguments);
+      return installation.active ? drawWithFrames(this, arguments) : originalRenderSequence.apply(this, arguments);
     }
 
     state.patched.decodeBrowser = patchedDecodeBrowser;
     state.patched.getTexture = patchedGetTexture;
     state.patched.layerUpdate = patchedLayerUpdate;
+    state.patched.layerPrepare = originalLayerPrepare ? patchedLayerPrepare : null;
     state.patched.renderSequence = hasRenderSequence ? patchedRenderSequence : null;
 
     try {
       ImageAsset.prototype.decodeBrowser = patchedDecodeBrowser;
       ImageAsset.prototype.getTexture = patchedGetTexture;
       Layer.prototype.update = patchedLayerUpdate;
+      if (originalLayerPrepare) Layer.prototype.prepare = patchedLayerPrepare;
       if (hasRenderSequence) compositor.prototype.renderSequence = patchedRenderSequence;
     } catch (error) {
       deactivate();
@@ -633,6 +747,7 @@ const GifSupport = (() => {
     }
     state.active = true;
     syncProject();
+    sequenceImport.install(context, host, sequences);
     const assets = context.apis?.assets || context.window?.ZoidiumAssets || globalThis.ZoidiumAssets;
     if (assets?.registerReloader) context.lifecycle.onDispose(assets.registerReloader({
       id: "gif-support/frames",
@@ -656,9 +771,13 @@ const GifSupport = (() => {
     state.records.clear();
     state.wrappers.clear();
     state.clock = null;
+    state.cache?.clear();
+    state.cache = null;
+    state.missing = null;
     state.originals = null;
     state.patched = null;
     state.ImageAsset = null;
+    state.Layer = null;
     state.Clip = null;
     if (state.PZ) {
       try {

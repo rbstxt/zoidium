@@ -13,6 +13,8 @@
   // Allow media clocks coarsened by browser timer-precision settings.
   // This tolerance validates seek completion, not reuse of a decoded frame.
   const SEEK_TIME_EPSILON = 2e-3;
+  // Each redraw can ask for further frames, for example at a cut.
+  const MAX_REDRAWS = 8;
 
   const diagnostics = (PZ.videoFrameExportDiagnostics =
     PZ.videoFrameExportDiagnostics || {
@@ -526,10 +528,21 @@
       await waitForExport(temporal?.prepareExportSamples?.(this, projectFrame), this.exportPolicy);
       this.checkExportContext("after shutter preparation");
       try { recordAccumulationTargets(this); } catch (_error) { /* Diagnostics must not interrupt export. */ }
-      if (this.__zoidiumAlphaExport) {
-        PZ.zoidium.alphaExportRender.drawTransparentSequence(this.compositor, THREE.NoBlending, null,
-          () => this.compositor.renderSequence(projectFrame));
-      } else this.compositor.renderSequence(projectFrame);
+      const draw = () => {
+        if (this.__zoidiumAlphaExport) {
+          PZ.zoidium.alphaExportRender.drawTransparentSequence(this.compositor, THREE.NoBlending, null,
+            () => this.compositor.renderSequence(projectFrame));
+        } else this.compositor.renderSequence(projectFrame);
+      };
+      draw();
+      // A shutter sample can draw an image that preparation did not see. The
+      // renderer reports it, and the frame is drawn again when it is ready.
+      for (let attempt = 0; this.compositor.zoidiumMissingInputs; attempt++) {
+        if (attempt === MAX_REDRAWS) throw new Error("Some images of a sequence were not ready for frame " + projectFrame + ".");
+        await waitForExport(this.compositor.zoidiumMissingInputs, this.exportPolicy);
+        this.checkExportContext("after decoding more images");
+        draw();
+      }
       try { recordCompositorTargets(this); } catch (_error) { /* Diagnostics must not interrupt export. */ }
       this.checkExportContext("after composition");
 

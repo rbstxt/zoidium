@@ -252,3 +252,24 @@ test("temporal export errors include the actual CM3 effect and clip property nam
   await assert.rejects(h.state.prepareFrameSamples(h.effect, 20, { frameSamplerRoot:h.root, exportPolicy:{} }),
     /effect "Echo fixture", clip "Moving colors", requested frame.*fixture decode failure/);
 });
+
+for (const rounds of [2, 100]) test(`an export frame with ${rounds} late image requests is ${rounds === 2 ? "drawn again" : "refused"}`, async () => {
+  const PZ = videoHost();
+  let draws = 0, settled = 0;
+  const compositor = { unload() {}, renderSequence() {
+    assert.equal(settled, draws, "the images are ready before the next draw");
+    draws++;
+    this.zoidiumMissingInputs = draws <= rounds ? new Promise(resolve => setImmediate(() => { settled++; resolve(); })) : null;
+  } };
+  const exp = Object.assign(new PZ.export(), { frame: 4, frameAdvance: 1, framesRendered: 0, totalFrames: 1,
+    params: { width: 1, height: 1 }, compositor,
+    sequence: { properties: { rate: { get: () => 30 } }, prepare: async () => {} },
+    renderer: { domElement: new EventTarget(), dispose() {}, context: { isContextLost: () => false, readPixels() {} } } });
+  if (rounds === 2) {
+    await exp.renderVideoFrame(new Uint8Array(4));
+    assert.deepEqual([draws, exp.framesRendered], [3, 1]);
+  } else {
+    await assert.rejects(exp.renderVideoFrame(new Uint8Array(4)), /images of a sequence were not ready for frame 4/);
+    assert.equal(exp.framesRendered, 0);
+  }
+});

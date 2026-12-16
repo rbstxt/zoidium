@@ -355,7 +355,7 @@
 
   function renderUsesGif(project, content, plugins) {
     const active = plugins.some(plugin => plugin.id === "gif-support" && plugin.enabled);
-    const isGif = /\.gif([?#].*)?$/i;
+    const isGif = /\.(gif|apng)([?#].*)?$/i;
     const keys = new Set();
     for (const [key, asset] of Object.entries(project.assets?.list || {})) {
       // Native wrappers can keep their placeholder or last clip-local canvas
@@ -530,7 +530,7 @@
       }
     }
     if (renderUsesGif(project, content, plugins)) {
-      onReject("Animated GIF image assets are not verified for preview caching");
+      onReject("Animated GIF and image sequence assets are not verified for preview caching");
       return null;
     }
     // Plugin-owned eligibility checks beyond the version allowlist. An

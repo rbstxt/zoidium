@@ -7,7 +7,7 @@
   // media and no error. Name the type from the extension instead, for the
   // same extensions the drop and paste import accepts.
   const MEDIA_TYPES = {
-    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+    png: "image/png", apng: "image/apng", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
     bmp: "image/bmp", avif: "image/avif",
     mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska",
     ogv: "video/ogg",

@@ -40,7 +40,7 @@
       const mime = asset?.file?.type || "";
       if (/^audio\//.test(mime) || /\.(mp3|wav|ogg|flac|aac)(?:$|[?#])/i.test(file)) return "audio";
       if (/^video\//.test(mime) || /\.(mp4|webm|mov|m4v)(?:$|[?#])/i.test(file)) return "video";
-      if (/^image\//.test(mime) || /\.(png|jpe?g|gif|webp|svg|bmp)(?:$|[?#])/i.test(file)) return "image";
+      if (/^image\//.test(mime) || /\.(a?png|jpe?g|gif|webp|svg|bmp)(?:$|[?#])/i.test(file)) return "image";
       if (/\.(ttf|otf|woff2?)(?:$|[?#])/i.test(file) || /\/fonts\//i.test(file)) return "font";
       if (/\.(obj|stl|ply|gltf|glb)(?:$|[?#])/i.test(file)) return "geometry";
       if (/\.ies(?:$|[?#])/i.test(file)) return "ies";
@@ -82,7 +82,7 @@
         }
         if (data.gif) {
           const state = promiseState(data.loading);
-          if (state && !state.pending && !data.gif.frames?.length) failure = "The GIF could not be decoded.";
+          if (state && !state.pending && !data.gif.frames?.length) failure = "The animated image could not be decoded.";
           if (data.gif.frames?.length) { info.frames = data.gif.frames.length; ready = true; }
         }
         if (data.fontFamilyName || data.font3d?.data?.familyName) info.fontFamily = data.fontFamilyName || data.font3d.data.familyName;

@@ -348,7 +348,7 @@ function activate(context) {
         refinement = setTimeout(refine, 180);
       }
       // Asset loading always completes before a bake enters the worker.
-      this._surfaceAssets = nodes.prepareImages(graph, this).then(queue).catch(error => {
+      this._surfaceAssets = nodes.prepareImages(graph, this, clock / rate).then(queue).catch(error => {
         warnBake(material, "could not load a graph project image", error);
         if (latestKey === key) this._surfaceError = error;
       });
