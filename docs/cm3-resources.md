@@ -120,6 +120,10 @@ token scoped to `zoidium-cm3-cache` is enough. With `ZOIDIUM_CM3_SNAPSHOT` set,
 `pnpm run desktop:build` uses a valid cache or that snapshot instead of
 fetching Panzoid; without it, the build always fetches a fresh graph.
 
+The verify workflow (`.github/workflows/verify.yml`) restores the snapshot with the
+same secrets before `pnpm run verify`, because many tests run the CM3 files. It runs
+for each push to `dev`, and the release workflow runs it before the builds.
+
 ## Updating the snapshot (maintainers)
 
 When Panzoid publishes a new CM3 version, or after rebuilding the cache from

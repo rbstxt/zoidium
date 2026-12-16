@@ -69,6 +69,8 @@ Cloudflare Pages のビルドはキャッシュなしで開始します。`wrang
 
 デスクトップリリースのワークフロー (`.github/workflows/release.yml`) は同じスナップショットを復元します。ワークフロー内で `ZOIDIUM_CM3_SNAPSHOT` と `ZOIDIUM_R2_ACCOUNT_ID` を設定し、キーペアを GitHub Actions リポジトリーシークレットの `ZOIDIUM_R2_ACCESS_KEY_ID` と `ZOIDIUM_R2_SECRET_ACCESS_KEY` から読み取ります。`zoidium-cm3-cache` にスコープされた読み取り専用 R2 トークンで足ります。`ZOIDIUM_CM3_SNAPSHOT` が設定されている場合、`pnpm run desktop:build` は Panzoid から取得する代わりに有効なキャッシュまたはそのスナップショットを使います。設定されていない場合、ビルドは常に新しいグラフを取得します。
 
+検証のワークフロー (`.github/workflows/verify.yml`) も、同じシークレットでスナップショットを復元してから `pnpm run verify` を実行します。多くのテストが CM3 のファイルを使うためです。`dev` への push ごとに動き、リリースのワークフローもビルドの前にこれを実行します。
+
 ## スナップショットを更新する (メンテナー向け)
 
 Panzoid が新しい CM3 バージョンを公開したとき、または保存したページからキャッシュを再構築したとき:
