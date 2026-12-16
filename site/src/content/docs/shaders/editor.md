@@ -31,7 +31,9 @@ The saved effect and preview stay unchanged until you click Apply. Muted uniform
 4. If the template needs properties, click **Add properties**.
 5. Click **Apply** to save the source.
 
-Animated noise requires Expressions+. Text overlay uses a project font.
+**Animated noise**, **Velocity from a property**, and **Time jitter** require Expressions+. **Text overlay** uses a project font.
+
+For the templates that read other frames, see [Read a layer at another time](/docs/development/shader-time-samples/) and [Read the previous output of a shader](/docs/development/shader-feedback/).
 
 ## Find and edit text
 

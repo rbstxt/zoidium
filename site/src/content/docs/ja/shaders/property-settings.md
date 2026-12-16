@@ -13,6 +13,7 @@ description: Shader+ の型付きコントロール追加、折りたたみ・�
 
 - 種類メタデータのないネイティブ数値は、**Property settings** で **Minimum** / **Maximum** 付き **Slider** として表示されます (編集せず **Apply** を押すとそのまま保持)。他のネイティブ型は種類を選ぶまで **Native** と表示されます。
 - **Expressions+** 有効時は `uniform float zFps;` でシーケンスのフレームレートを取得できます (書き出し時の FPS 上書きでは変わりません)。
+- レイヤーを別の時刻から読み取るには、[Time sample](/docs/ja/development/shader-time-samples/) プロパティを追加します。シェーダー自身の 1 フレーム前の出力を読み取るには、[Feedback](/docs/ja/development/shader-feedback/) プロパティを追加します。
 - 各種類のエディターと保存形式は [プロパティの種類と形式](/docs/ja/development/shader-properties/)、コード例は [種類ごとの GLSL 例](/docs/ja/shaders/kind-examples/)、プラグイン互換要件は [保存プロジェクトの描画互換性](/docs/ja/development/project-compatibility/#shader-のプロパティ種類) を参照してください。
 
 ## プロパティをグループに整理する

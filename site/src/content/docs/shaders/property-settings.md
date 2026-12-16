@@ -13,6 +13,7 @@ All settings, groups, and display options survive save, reopen, duplication, Und
 
 - For a native number without kind metadata, **Property settings** displays **Slider** with **Minimum** and **Maximum** (clicking **Apply** without edits leaves the property unchanged). Other native types show **Native** until you select a kind.
 - With **Expressions+** enabled, declare `uniform float zFps;` to read the sequence frame rate (unaffected by export frame-rate overrides).
+- To read the layer at another time, add a [Time sample](/docs/development/shader-time-samples/) property. To read the shader's own output at the frame before, add a [Feedback](/docs/development/shader-feedback/) property.
 - See [Property kinds and formats](/docs/development/shader-properties/) for each kind's editor and saved format, [GLSL examples by kind](/docs/shaders/kind-examples/) for code snippets, and [Saved rendering compatibility](/docs/development/project-compatibility/#shader-property-kinds) for plugin requirements.
 
 ## Organize properties into groups

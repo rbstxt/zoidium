@@ -32,6 +32,29 @@ test("canonical Markdown links retain fragments and route to the documentation s
   assert.equal(rewriteLink("#local", "docs/plugin-api.md"), "#local");
 });
 
+test("every developer guide exists in both languages, is in the sidebar and links only to site pages", async () => {
+  const { developerDocs, rewriteMarkdown } = await import("../site/loaders/sources.mjs");
+  const root = path.join(__dirname, "..");
+  const config = fs.readFileSync(path.join(root, "site/astro.config.mjs"), "utf8");
+  for (const id of developerDocs) {
+    assert.ok(config.includes(`slug: 'development/${id}'`), `${id} has a sidebar entry`);
+    for (const locale of ["root", "ja"]) {
+      const source = locale === "ja" ? `docs/ja/${id}.md` : `docs/${id}.md`;
+      const body = rewriteMarkdown(fs.readFileSync(path.join(root, source), "utf8"), source, locale);
+      assert.doesNotMatch(body, /\]\(https:\/\/github\.com\/rbstxt\/zoidium\/blob\//, `${source} links to a page that the site does not publish`);
+    }
+  }
+});
+
+test("the kind examples show every Shader+ kind in both languages", () => {
+  const labels = reference.entries.filter(entry => entry.category === "kind").map(entry => entry.name);
+  assert.ok(labels.includes("Feedback"));
+  for (const locale of ["", "ja/"]) {
+    const page = fs.readFileSync(path.join(__dirname, `../site/src/content/docs/${locale}shaders/kind-examples.md`), "utf8");
+    for (const label of labels) assert.ok(page.includes(`\n## ${label}\n`), `${locale}kind-examples.md has an example for ${label}`);
+  }
+});
+
 test("built link check resolves clean URLs, escaped anchors and local assets and rejects missing targets", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "zoidium-docs-links-"));
   try {

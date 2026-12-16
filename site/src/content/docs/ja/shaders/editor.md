@@ -29,7 +29,9 @@ Shader+ を有効にし、Custom Shader のコードエディターを開きま�
 4. テンプレートにプロパティが必要な場合は、**Add properties** をクリックします。
 5. **Apply** をクリックしてソースを保存します。
 
-Animated noise には Expressions+ が必要です。Text overlay はプロジェクトのフォントを使用します。
+**Animated noise**、**Velocity from a property**、**Time jitter** には Expressions+ が必要です。**Text overlay** はプロジェクトのフォントを使用します。
+
+ほかのフレームを読み取るテンプレートについては、[別の時刻のレイヤーを読み取る](/docs/ja/development/shader-time-samples/) と [シェーダーの直前の出力を読み取る](/docs/ja/development/shader-feedback/) を参照してください。
 
 ## テキストを検索して編集する
 

@@ -180,6 +180,8 @@ export default defineConfig({
         { label: 'Code editor and templates', translations: { ja: 'コードエディターとテンプレート' }, slug: 'shaders/editor' },
         { label: 'Property groups and settings', translations: { ja: 'プロパティグループと設定' }, slug: 'shaders/property-settings' },
         { label: 'Property kinds and formats', translations: { ja: 'プロパティの種類と形式' }, slug: 'development/shader-properties' },
+        { label: 'Read a layer at another time', translations: { ja: '別の時刻のレイヤーを読み取る' }, slug: 'development/shader-time-samples' },
+        { label: 'Read the previous output', translations: { ja: 'シェーダーの直前の出力を読み取る' }, slug: 'development/shader-feedback' },
         { label: 'GLSL examples by kind', translations: { ja: '種類ごとの GLSL 例' }, slug: 'shaders/kind-examples' },
         { label: 'Porting shaders', translations: { ja: 'シェーダーの移植' }, slug: 'shaders/porting' },
         { label: 'Shader reference', translations: { ja: 'シェーダーリファレンス' }, slug: 'reference/shader' },

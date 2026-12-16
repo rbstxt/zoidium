@@ -18,8 +18,12 @@ Keep a copy of the original shader before editing. These changes can alter pixel
 10. Click **Apply** and inspect the compiler result.
 
 Use `texture2D` for texture sampling. Custom Shader does not supply Shadertoy's
-extra channels, multipass buffers, mouse state, or feedback history. Remove those
+extra channels, multipass buffers, or mouse state. Remove those
 dependencies or replace them with explicit project properties.
+
+If one buffer reads its own previous frame, add a **Feedback** property and sample it instead.
+Each effect supports one Feedback property, and each channel has 8 bits.
+See [Read the previous output of a shader](/docs/development/shader-feedback/).
 
 ## Replace numbered AlipFX colors
 

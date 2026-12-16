@@ -137,9 +137,21 @@ float coverage = zText(Title, vUv);
 gl_FragColor = vec4(vec3(coverage), coverage);
 ```
 
+## Time sample
+
+Time sample は、このシェーダーに入る画像を別の時刻から提供します。プロパティにはオフセットを設定します。たとえば `-1` は 1 フレーム前です。詳細は[別の時刻のレイヤーを読み取る](/docs/ja/development/shader-time-samples/)を参照してください。
+
+```glsl
+uniform sampler2D tDiffuse;
+uniform sampler2D Past;
+varying vec2 vUvScaled;
+// Inside main():
+gl_FragColor = mix(texture2D(tDiffuse, vUvScaled), texture2D(Past, vUvScaled), 0.5);
+```
+
 ## Feedback
 
-Feedback は、このシェーダーが 1 フレーム前に出力した画像を提供します。色は乗算済みアルファです。詳細は[シェーダーの直前の出力を読み取る](https://github.com/rbstxt/zoidium/blob/dev/docs/ja/shader-feedback.md)を参照してください。
+Feedback は、このシェーダーが 1 フレーム前に出力した画像を提供します。色は乗算済みアルファです。詳細は[シェーダーの直前の出力を読み取る](/docs/ja/development/shader-feedback/)を参照してください。
 
 ```glsl
 uniform sampler2D tDiffuse;

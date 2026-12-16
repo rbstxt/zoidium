@@ -143,10 +143,24 @@ float coverage = zText(Title, vUv);
 gl_FragColor = vec4(vec3(coverage), coverage);
 ```
 
+## Time sample
+
+Time sample supplies the input of this shader at another time. Set the property to
+an offset, such as `-1` for the frame before.
+See [Read a layer at another time](/docs/development/shader-time-samples/).
+
+```glsl
+uniform sampler2D tDiffuse;
+uniform sampler2D Past;
+varying vec2 vUvScaled;
+// Inside main():
+gl_FragColor = mix(texture2D(tDiffuse, vUvScaled), texture2D(Past, vUvScaled), 0.5);
+```
+
 ## Feedback
 
 Feedback supplies the output of this shader at the frame before. The colors are
-premultiplied. See [Read the previous output of a shader](https://github.com/rbstxt/zoidium/blob/dev/docs/shader-feedback.md).
+premultiplied. See [Read the previous output of a shader](/docs/development/shader-feedback/).
 
 ```glsl
 uniform sampler2D tDiffuse;

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const developerDocs = [
   'plugin-api', 'plugin-ui', 'expressions', 'shader-properties',
+  'shader-time-samples', 'shader-feedback',
   'project-compatibility', 'project-saving', 'project-saving-internals',
   'desktop-app', 'plugin-manager', 'plugin-manager-internals',
   'developer-mode', 'local-plugins',
