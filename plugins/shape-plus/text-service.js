@@ -6,11 +6,18 @@ const { coverageStats } = require("./text-shaping.js");
 const { axes, holdValue } = require("./text-properties.js");
 const { layoutText, contoursStats } = require("./text-layout.js");
 function createService(context) {
-  const PZ = context.PZ || window.PZ, load = createLoader(context.getAsset), records = new Map();
+  const PZ = context.PZ || window.PZ, load = createLoader(context.getAsset);
+  // CM3 never unloads a project that another one replaces. Its text nodes must
+  // be able to leave memory, and the font decoder then still has to release the
+  // font data, which is outside the JavaScript heap.
+  const records = new WeakMap(), nodes = new Set();
+  const collectedNodes = new FinalizationRegistry(ref => nodes.delete(ref));
+  const collectedFonts = new FinalizationRegistry(font => font.dispose());
   const { resolveStaticRef, resolveVariableRef } = require("./preset-variables.js");
   const layouts = createCache(8 * 1024 * 1024);
   function releaseEntry(record, entry) {
     entry.alive = false;
+    collectedFonts.unregister(entry);
     entry.font?.dispose();
     if (entry.asset) {
       // Preset assets are created by the native font control. Collecting one
@@ -24,6 +31,7 @@ function createService(context) {
     const record = records.get(node);
     if (!record) return;
     records.delete(node); record.alive = false;
+    nodes.delete(record.ref); collectedNodes.unregister(record.ref);
     for (const entry of record.cache.values()) releaseEntry(record, entry);
   }
   function prepare(node, frame = node.textFrame || 0) {
@@ -34,8 +42,9 @@ function createService(context) {
     let record = records.get(node);
     if (record && record.project !== project) { release(node); record = null; }
     if (!record) {
-      record = { project, alive: true, cache: new Map(), generation: 0 };
+      record = { project, ref: new WeakRef(node), alive: true, cache: new Map(), generation: 0 };
       records.set(node, record); node.textState = record;
+      nodes.add(record.ref); collectedNodes.register(node, record.ref, record.ref);
     }
     const used = new Set(refs.filter(Boolean));
     for (const property of properties) for (const key of property.keyframes || property.data?.keyframes || [])
@@ -77,6 +86,7 @@ function createService(context) {
         }
         if (!entry.alive) { result.font?.dispose(); return; }
         Object.assign(entry, result);
+        if (result.font) collectedFonts.register(entry, result.font, entry);
       })();
       return entry;
     };
@@ -109,7 +119,7 @@ function createService(context) {
     const vertices = result.glyphs.reduce((n,g)=>n+g.paths.reduce((sum,path)=>sum+path.vertices.length,0),0);
     return layouts.set(key, result, 256 + result.glyphs.length*512 + vertices*256 + result.rows.length*256);
   }
-  context.lifecycle.onDispose(() => { for (const node of records.keys()) release(node); layouts.clear(); textGeometry.clear(); });
+  context.lifecycle.onDispose(() => { for (const ref of nodes) { const node = ref.deref(); if (node) release(node); } layouts.clear(); textGeometry.clear(); });
   // Variable-axis offset properties follow the primary fonts of the texts
   // above the animator in its own list (union, first text first), including
   // texts in nested groups above it. Inactive channels are preserved like

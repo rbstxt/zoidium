@@ -196,6 +196,77 @@ const probes = {
     assert.equal(await collected(() => make().project), 10);
     assert.equal(typeof THREE.TraceryPass, "function");
   },
+
+  async "shape-text"() {
+    const host = require("./shape-plus-host").PZ;
+    class PropertyList extends host.propertyList {
+      add(key, definition) { this[key] = new host.property(definition); this[key].parent = this; }
+      remove(key) { delete this[key]; }
+    }
+    const engine = require("../plugins/shape-plus/text-engine.js"), createLoader = engine.createLoader;
+    const fonts = { open: 0 };
+    engine.createLoader = (...args) => {
+      const load = createLoader(...args);
+      return async () => {
+        const real = await load();
+        return { ...real, open(...input) {
+          const font = real.open(...input), dispose = font.dispose;
+          fonts.open += 1;
+          font.dispose = function () { fonts.open -= 1; return dispose.apply(this, arguments); };
+          return font;
+        } };
+      };
+    };
+    const PZ = { ...host, propertyList: PropertyList, project: class {}, asset: { type: { FONT: 1 }, source: { FILE: 1 }, font: class { constructor(asset) { this.asset = asset; } } } };
+    const dispose = [], file = new Blob([fs.readFileSync(path.join(root, "test/fixtures/shape-text/RobotoFlex-subset.ttf"))]);
+    const service = require("../plugins/shape-plus/text-service.js").createService({ PZ, getAsset: (_kind, name) => read(name), lifecycle: { onDispose: fn => dispose.push(fn) } });
+    const { Content } = require("../plugins/shape-plus/model.js").createModel(PZ, service);
+    const make = async () => {
+      const project = { assets: { load: () => ({ source: 1, file }), unload() {} } }, node = new Content("text");
+      node.tryGetParentOfType = () => project;
+      node.load({ properties: { font: "fixture", sourceText: "AV" } });
+      await node.prepare(0);
+      assert.ok(node.evaluate(0).textLayout);
+      return { project, node };
+    };
+    const owned = await make();
+    assert.equal(await collected(async () => (await make()).project, 5), 5);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(fonts.open, 1, "the font data of a collected project is released");
+    runAll(dispose);
+    assert.equal(fonts.open, 0, "turning the plugin off still releases the open project");
+    assert.equal(owned.node.textState.alive, false);
+  },
+
+  async "shape-masks"() {
+    const { PZ } = require("./shape-plus-host.js"), { FIELD, FRAME_KEY } = require("../plugins/shape-plus/mask-model.js");
+    class Resource { constructor(...args) { Object.assign(this, args[0]); } dispose() {} }
+    const THREE = { ShaderMaterial: Resource, PlaneGeometry: Resource, DataTexture: class extends Resource {}, Vector2: class { set() {} },
+      Scene: class { add() {} }, OrthographicCamera: class {}, Mesh: class { constructor(geometry, material) { Object.assign(this, { geometry, material }); } } };
+    PZ.layer = { scene: class {} };
+    PZ.compositor = class { renderEffects() {} unload() {} swapBuffers() {} };
+    const { Content } = require("../plugins/shape-plus/model.js").createModel(PZ), dispose = [];
+    const api = require("../plugins/shape-plus/mask-render.js").installMaskRender({ PZ, THREE, Content, onDispose: fn => dispose.push(fn) });
+    const value = data => ({ animated: false, keyframes: [{ frame: 0, value: data, tween: 1 }] });
+    const buffer = () => ({ width: 4, height: 4, texture: {}, viewport: { set() {} } });
+    // Every export draws with a renderer and a compositor of its own.
+    const make = unload => {
+      const renderer = { drawn: 0, render() { this.drawn += 1; } }, layer = new PZ.layer.scene();
+      const compositor = Object.assign(new PZ.compositor(), { renderer, readBuffer: buffer(), writeBuffer: buffer() });
+      layer[FIELD] = [{ id: "m", kind: "path", mode: "add", feather: 0, opacity: 1, invert: 0, vertexIds: ["a", "b", "c"], vertexModes: {},
+        properties: { name: "Mask", enabled: 1, closed: 1, path: value([0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 4, 4, 0, 0, 0, 0]) } }];
+      layer[FRAME_KEY] = 0;
+      layer.effects = { parentObject: layer };
+      layer.properties = { resolution: { get: () => [4, 4] } };
+      api.applyMasks(compositor, layer.effects, { x: 1, y: 1 });
+      assert.equal(renderer.drawn, 1);
+      if (unload) compositor.unload();
+      return renderer;
+    };
+    make(false);
+    assert.equal(await collected(() => make(true)), 10);
+    runAll(dispose);
+  },
 };
 
 runProbes(__filename, probes);

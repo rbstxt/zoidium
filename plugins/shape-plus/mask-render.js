@@ -300,6 +300,9 @@ function installMaskRender({ PZ, THREE, Content, onDispose }) {
         }
         try {
           if (this && this.renderer && THREE && THREE.WebGLRenderTarget) sharedGpu(THREE).disposeRenderer(this.renderer);
+          // Every export has a renderer of its own. The next mask lists this
+          // one again when another compositor still uses it.
+          renderers.delete(this.renderer);
         } catch (_error) { /* GPU teardown is best effort. */ }
         return original.apply(this, arguments);
       }
