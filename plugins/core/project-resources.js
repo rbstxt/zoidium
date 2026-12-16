@@ -193,6 +193,23 @@
     queueRelease(project, state);
   }
 
+  // CM3 rebuilds the list of a hidden panel when the panel is shown again.
+  // Until then its rows and its selection would keep the old project in memory.
+  function releaseHiddenPanels(editor) {
+    const Edit = PZ.ui?.edit;
+    if (typeof Edit !== "function") return;
+    const seen = new Set();
+    function visit(panel) {
+      if (!panel || typeof panel !== "object" || seen.has(panel)) return;
+      seen.add(panel);
+      if (panel instanceof Edit && !panel.enabled && panel.objectsNeedUpdate) {
+        while (panel.list?.firstElementChild) panel.unloadListItem(panel.list.firstElementChild);
+      }
+      for (const child of Array.isArray(panel.panels) ? panel.panels : []) visit(child);
+    }
+    for (const item of editor.windows || []) visit(item.panel);
+  }
+
   function observeEditor(editor) {
     if (!editor?.onProjectChanged || editors.has(editor)) return;
     editors.add(editor);
@@ -229,7 +246,12 @@
         restoreObjectUrls(state);
         observeGraph(current);
       }
-      if (old) { stateFor(old).owners.delete(editor); retire(old); }
+      if (old) {
+        stateFor(old).owners.delete(editor);
+        retire(old);
+        // The timeline clears its selection after this signal.
+        Promise.resolve().then(() => releaseHiddenPanels(editor));
+      }
     });
   }
 

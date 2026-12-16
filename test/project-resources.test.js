@@ -399,3 +399,32 @@ test("retirement releases resources that an object publishes through a GPU owner
   await h.tick();
   assert.equal(owner.disposed, 1);
 });
+
+test("a hidden panel lets go of the rows and the selection of a replaced project", async () => {
+  const h = setup();
+  class Edit {
+    constructor(enabled, ...objects) {
+      this.enabled = enabled;
+      this.objectsNeedUpdate = false;
+      this.selection = objects.slice();
+      const rows = objects.map(object => ({ object }));
+      this.list = { rows, get firstElementChild() { return rows[0] || null; } };
+    }
+    unloadListItem(row) {
+      this.list.rows.splice(this.list.rows.indexOf(row), 1);
+      this.selection.splice(this.selection.indexOf(row.object), 1);
+    }
+  }
+  h.context.PZ.ui = { edit: Edit };
+  const shown = new Edit(true, {}), hidden = new Edit(false, {}, {}), current = new Edit(false, {});
+  h.editor.windows = [{ panel: { panels: [{ panels: [hidden, current] }, shown] } }, {}];
+  h.open(h.project());
+  await h.tick();
+  hidden.objectsNeedUpdate = true;
+  h.open(h.project());
+  await h.tick();
+  assert.deepEqual([hidden.list.rows.length, hidden.selection.length], [0, 0]);
+  assert.equal(hidden.objectsNeedUpdate, true, "the list is still rebuilt when the panel is shown");
+  assert.equal(current.list.rows.length, 1, "a list that is up to date stays");
+  assert.equal(shown.list.rows.length, 1);
+});
