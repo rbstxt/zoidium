@@ -9,10 +9,10 @@
 // definitions in tracery-props.js. They load from this plugin's bundle
 // through the shared module loader; no runtime fetch is issued.
 
-const traceryEffect = this;
-
-const traceryParts = (function loadTraceryParts() {
-    const getAsset = traceryEffect && traceryEffect._zoidiumGetAsset;
+// THREE.TraceryPass below lives as long as the page. No variable of this scope
+// may hold the first effect, or its project could never leave memory.
+const traceryParts = (function loadTraceryParts(effect) {
+    const getAsset = effect && effect._zoidiumGetAsset;
     const apis = typeof ZoidiumPluginApis !== "undefined" ? ZoidiumPluginApis : null;
     const createRequire = apis && apis.modules && apis.modules.createRequire;
     if (typeof getAsset !== "function" || typeof createRequire !== "function") {
@@ -23,7 +23,7 @@ const traceryParts = (function loadTraceryParts() {
     if (typeof THREE !== "undefined") scope.THREE = THREE;
     if (typeof document !== "undefined") scope.document = document;
     return createRequire(getAsset, { root: "./plugins/openzoid-legacy/", scope: scope });
-}).call(this);
+})(this);
 
 const traceryPathsMod = traceryParts("./effects/tracery-paths.js");
 const traceryDetect = traceryParts("./effects/tracery-detect.js");

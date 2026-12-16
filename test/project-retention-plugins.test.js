@@ -181,6 +181,21 @@ const probes = {
     first.release();
     assert.equal(other.createControls, native, "the last unloaded effect still restores the rows");
   },
+
+  async "tracery"() {
+    require("./migrate-test-apis.js").ensureMainRealmApis();
+    vm.runInThisContext(read("zoidium/plugin-apis.js"));
+    const PZ = { property: { type: { NUMBER: 1, OPTION: 2, TEXT: 3, COLOR: 7 } }, tween: {} }, THREE = { Pass: class {} };
+    const factory = new Function("PZ", "THREE", "ZoidiumPluginApis", read("plugins/openzoid-legacy/effects/tracery.js"));
+    const make = () => {
+      const project = {}, effect = { project, properties: { addAll() {}, load() {} }, _zoidiumGetAsset: (_kind, name) => read(name) };
+      factory.call(effect, PZ, THREE, globalThis.ZoidiumPluginApis);
+      return { project, effect };
+    };
+    // The first effect defines the pass class that every later one uses.
+    assert.equal(await collected(() => make().project), 10);
+    assert.equal(typeof THREE.TraceryPass, "function");
+  },
 };
 
 runProbes(__filename, probes);
