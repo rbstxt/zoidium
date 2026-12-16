@@ -868,7 +868,9 @@ async function createWindowOnce() {
   try {
     await window.loadURL(`http://127.0.0.1:${port}/`);
   } catch (error) {
-    if (!window.isDestroyed()) window.destroy();
+    // The user closed the window before the editor finished loading.
+    if (window.isDestroyed()) return;
+    window.destroy();
     throw error;
   }
 }
@@ -946,6 +948,9 @@ if (!app.requestSingleInstanceLock()) {
     return createWindow();
   }).catch((error) => {
     logMain("fatal", "failed to start desktop application", errorDetails(error));
+    dialog.showErrorBox("Zoidium could not start", error?.code === "EADDRINUSE"
+      ? `Another program is using port ${desktopPort} on this computer. Close that program, and then open Zoidium again.`
+      : `The editor could not be loaded. ${errorDetails(error).message}`);
     app.quit();
   });
 

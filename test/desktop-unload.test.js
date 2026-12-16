@@ -32,12 +32,11 @@ function waitFor(predicate, maxChecks = 2000) {
 // Loads desktop/main.cjs against a fake electron module. The process-level
 // listeners that main.cjs installs are removed again afterwards so they do not
 // leak into other tests.
-function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false, loadReject = false } = {}) {
+function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false, loadReject = false, port = pickPort() } = {}) {
   const logDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "zoidium-unload-"));
   const processEvents = ["uncaughtException", "unhandledRejection", "exit"];
   const before = processEvents.map((name) => process.listeners(name));
   const previousPort = process.env.ZOIDIUM_DESKTOP_PORT;
-  const port = pickPort();
   process.env.ZOIDIUM_DESKTOP_PORT = String(port);
 
   const app = new EventEmitter();
@@ -88,6 +87,7 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
       app.emit("browser-window-created", {}, this);
     }
     loadURL() {
+      if (loadReject === "closed") this.destroy();
       return loadReject ? Promise.reject(new Error("load failed")) : Promise.resolve();
     }
     isDestroyed() {
@@ -107,6 +107,7 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
   }
 
   const dialogCalls = [];
+  const errorBoxes = [];
   const electron = {
     app,
     ipcMain: { handle() {}, on() {} },
@@ -114,6 +115,9 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
     Menu: { setApplicationMenu() {}, buildFromTemplate() { return {}; } },
     crashReporter: { start() {} },
     dialog: {
+      showErrorBox(title, content) {
+        errorBoxes.push({ title, content });
+      },
       showMessageBoxSync(parent, options) {
         dialogCalls.push({ parent, options });
         if (dialogThrows) throw new Error("dialog unavailable");
@@ -162,6 +166,7 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
     app,
     windows,
     dialogCalls,
+    errorBoxes,
     port,
     pendingListens,
     cleanup() {
@@ -347,9 +352,42 @@ test("a failed initial page load destroys the partial window", async () => {
     await waitFor(() => main.windows.length === 1 && main.windows[0].destroyed);
     assert.equal(main.windows[0].destroyed, true);
     await waitFor(() => main.app.quitCalls >= 1);
+    assert.equal(main.errorBoxes.length, 1, "the user learns why the app closes");
+    assert.match(main.errorBoxes[0].content, /load failed/);
   } finally {
     main.app.emit("will-quit", createEvent());
     await waitFor(() => main.app.quitCalls >= 2).catch(() => {});
+    main.cleanup();
+  }
+});
+
+test("closing the window while the editor loads is not reported as a failure", async () => {
+  const main = loadMainProcess({ loadReject: "closed" });
+  try {
+    await waitFor(() => main.windows.length === 1 && main.windows[0].destroyed);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(main.errorBoxes, []);
+    assert.equal(main.app.quitCalls, 0);
+  } finally {
+    main.app.emit("will-quit", createEvent());
+    await waitFor(() => main.app.quitCalls >= 1).catch(() => {});
+    main.cleanup();
+  }
+});
+
+test("a port that another program uses is reported before the app quits", async () => {
+  const blocker = http.createServer((_request, response) => response.end());
+  await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+  const main = loadMainProcess({ port: blocker.address().port });
+  try {
+    await waitFor(() => main.app.quitCalls >= 1);
+    assert.equal(main.windows.length, 0);
+    assert.equal(main.errorBoxes.length, 1);
+    assert.equal(main.errorBoxes[0].title, "Zoidium could not start");
+    assert.match(main.errorBoxes[0].content, new RegExp(`port ${main.port}\\b`));
+  } finally {
+    blocker.closeAllConnections();
+    await new Promise((resolve) => blocker.close(resolve));
     main.cleanup();
   }
 });
