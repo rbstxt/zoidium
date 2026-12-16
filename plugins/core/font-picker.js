@@ -400,6 +400,7 @@
         }
         return;
       }
+      clearSpan(parts.span);
       previous.call(parts.buttonDiv, frame);
       return;
     }
@@ -410,6 +411,9 @@
       return;
     }
     if (!property.animated) {
+      // The host only moves its sprite. A project preview, a missing label or
+      // a failed badge on top would keep naming the previous font.
+      if (!isProjectKey(value)) clearSpan(parts.span);
       previous.call(parts.buttonDiv, frame);
       if (isProjectKey(value)) {
         var entry = entryForKey(assets, value);

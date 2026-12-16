@@ -406,6 +406,28 @@ test("static project values hide the file row and paint a preview", async () => 
   assert.ok(parts.span.classList.contains("zoidium-font-project"));
 });
 
+test("a built-in font replaces the display of a project, failed or missing font", async () => {
+  const env = loadPicker({
+    withEmptyState: true,
+    assets: { list: { abc123: fontAsset("abc123", "Alpha.ttf"), bad: fontAsset("bad", "Bad.ttf") }, createFromPreset() { throw new Error("no preset create expected"); } },
+    font2dByKey: { abc123: fakeFont2d("Alpha", "Regular") },
+  });
+  for (const key of ["abc123", "bad", "gone"]) {
+    const property = staticProperty(key, env.assets);
+    const control = env.sandbox.PZ.ui.controls.generateFontInput(property), { span } = partsOf(control);
+    control[0].pz_update();
+    await tick();
+    await tick();
+    assert.ok(span.children.length || span.textContent, key + " is shown on top of the host button");
+    property.set("/assets/fonts/2d/inter.ttf");
+    control[0].pz_update();
+    assert.equal(span.querySelector("canvas"), null, key);
+    assert.equal(span.textContent, "", key);
+    for (const name of ["project", "failed", "missing", "text"]) assert.equal(span.classList.contains("zoidium-font-" + name), false, key);
+    assert.equal(span.style.backgroundPositionY, "-25px");
+  }
+});
+
 test("static missing values never crash and show the missing state", () => {
   const env = loadPicker({ withEmptyState: true });
   const assets = { list: {}, createFromPreset() { throw new Error("no preset create expected"); } };
