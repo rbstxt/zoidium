@@ -256,3 +256,40 @@ test("a keydown with no key, as autofill sends, is ignored without an error", ()
   assert.equal(editor.element.querySelectorAll(".zoidium-node-editor-node").length, 2);
   editor.destroy();
 });
+
+test("Color Ramp stops pass Ctrl/Cmd+Z, Y and S through to the host while keeping arrow and delete keys", () => {
+  const nodeEditor = loadEditor();
+  const rampTypes = {
+    ramp: {
+      title: "Color Ramp",
+      category: "Color",
+      inputs: [],
+      outputs: [{ id: "out", label: "Out", type: "color" }],
+      params: [{ id: "stops", label: "Ramp", control: "ramp", default: [[0, 0, 0, 0, 1], [1, 1, 1, 1, 1]] }],
+    },
+  };
+  const editor = nodeEditor({
+    nodeTypes: rampTypes,
+    graph: { nodes: [{ id: "r1", type: "ramp", x: 0, y: 0, params: {} }], links: [] },
+    onChange() {},
+  });
+  const ramp = editor.element.querySelector(".zoidium-node-editor-ramp");
+  const stop = editor.element.querySelector(".zoidium-node-editor-ramp-stop");
+  assert.ok(ramp && stop, "color ramp and stop handle exist");
+  for (const shortcut of [
+    { key: "z", ctrlKey: true },
+    { key: "Z", metaKey: true },
+    { key: "y", ctrlKey: true },
+    { key: "s", metaKey: true },
+  ]) {
+    let stopped = false;
+    stop.dispatch("keydown", { ...shortcut, stopPropagation() { stopped = true; } });
+    assert.equal(stopped, false, `stop handle lets ${shortcut.key} bubble`);
+    ramp.dispatch("keydown", { ...shortcut, stopPropagation() { stopped = true; } });
+    assert.equal(stopped, false, `ramp root lets ${shortcut.key} bubble`);
+  }
+  let arrowStopped = false;
+  stop.dispatch("keydown", { key: "ArrowRight", stopPropagation() { arrowStopped = true; } });
+  assert.equal(arrowStopped, true, "stop handle keeps ArrowRight local");
+  editor.destroy();
+});

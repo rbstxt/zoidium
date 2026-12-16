@@ -288,6 +288,8 @@
             if (handle) handle.focus({ preventScroll: true });
           }
         }
+        // Undo, Redo and Save belong to the host, as in the rest of the editor.
+        function hostShortcut(event) { return (event.ctrlKey || event.metaKey) && !event.altKey && ["z", "y", "s"].includes(String(event.key).toLowerCase()); }
         function cssColor(s) { return "rgba(" + s.slice(1, 4).map(function (c) { return Math.round(c * 255); }).join(",") + "," + s[4] + ")"; }
         function paint() {
           var sorted = stops.slice().sort(function (a, b) { return a[0] - b[0]; });
@@ -342,6 +344,7 @@
           });
           handle.addEventListener("pointercancel", function () { if (drag) stop[0] = drag.start; drag = null; paint(); });
           handle.addEventListener("keydown", function (event) {
+            if (hostShortcut(event)) return;
             event.stopPropagation();
             if (event.isComposing || event.keyCode === 229) return;
             selected = index; remember();
@@ -353,7 +356,7 @@
           });
           handles.push(handle); track.appendChild(handle);
         });
-        root.addEventListener("keydown", function (event) { event.stopPropagation(); });
+        root.addEventListener("keydown", function (event) { if (!hostShortcut(event)) event.stopPropagation(); });
         editControls(); paint(); return root;
       }
 
