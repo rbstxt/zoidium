@@ -275,7 +275,7 @@ function fixtures() {
       /echo|smartmotionblur|timedisplacement|ccwidetime|timedifference|Shake|Delay|Particular|Form|Plexus/.test(fixture.name));
   }
   add(native.id, "unrelated-bundle-error", project(), {
-    bundleFailure: "gif-support", prefetch: true, requirePrefetch: true,
+    bundleFailure: "graph-plus", prefetch: true, requirePrefetch: true,
   });
   const video = project();
   video.assets["oracle-video"] = { sha256: "oracle-video", source: 1, filename: "oracle-video.webm" };
