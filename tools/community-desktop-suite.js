@@ -19,7 +19,8 @@ const output = process.env.ZOIDIUM_COMMUNITY_DESKTOP_REPORT;
 const report = { started: new Date().toISOString(), assertions: [] };
 function check(value, name) { assert.ok(value, name); report.assertions.push(name); }
 async function main() {
-  const folder = fs.mkdtempSync(path.join(output ? path.dirname(path.resolve(output)) : os.tmpdir(), "desktop-acceptance-"));
+  // Electron reports resolved paths, and the macOS temporary folder is a link.
+  const folder = fs.realpathSync(fs.mkdtempSync(path.join(output ? path.dirname(path.resolve(output)) : os.tmpdir(), "desktop-acceptance-")));
   const profile = path.join(folder, "profile"), netlog = path.join(folder, "netlog.json");
   let application, stage, sink, locked = false;
   const requests = [], connections = [];
