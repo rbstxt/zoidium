@@ -3,45 +3,45 @@
   "id": "gif-support",
   "name": "GIF & Image Sequences",
   "author": "DaviFX",
-  "version": "9",
+  "version": "10",
   "kind": "extension",
   "description": "Animates GIF files and image sequences from clip-local time wherever CM3 uses image assets, and imports numbered PNG files as one sequence.",
   "modules": [
     {
       "id": "gif-support",
-      "source": "./plugins/gif-support/gif-support.js?v=9"
+      "source": "./plugins/gif-support/gif-support.js?v=10"
     }
   ],
   "resources": [
     {
       "id": "gif-decoder",
       "type": "text",
-      "source": "./plugins/gif-support/gif-decoder.js?v=9"
+      "source": "./plugins/gif-support/gif-decoder.js?v=10"
     },
     {
       "id": "apng",
       "type": "text",
-      "source": "./plugins/gif-support/apng.js?v=9"
+      "source": "./plugins/gif-support/apng.js?v=10"
     },
     {
       "id": "frame-cache",
       "type": "text",
-      "source": "./plugins/gif-support/frame-cache.js?v=9"
+      "source": "./plugins/gif-support/frame-cache.js?v=10"
     },
     {
       "id": "sequence-record",
       "type": "text",
-      "source": "./plugins/gif-support/sequence-record.js?v=9"
+      "source": "./plugins/gif-support/sequence-record.js?v=10"
     },
     {
       "id": "sequence-files",
       "type": "text",
-      "source": "./plugins/gif-support/sequence-files.js?v=9"
+      "source": "./plugins/gif-support/sequence-files.js?v=10"
     },
     {
       "id": "sequence-import",
       "type": "text",
-      "source": "./plugins/gif-support/sequence-import.js?v=9"
+      "source": "./plugins/gif-support/sequence-import.js?v=10"
     }
   ]
 }
