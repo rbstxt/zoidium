@@ -57,6 +57,31 @@ test("editor undo is isolated, tracks selections, supports redo and resets on ex
   assert.deepEqual(h.undo(), { text: "a", start: 0, end: 1 }); assert.equal(h.redo().text, "b");
   h.reset({ text: "applied", start: 0, end: 0 }); assert.equal(h.undo(), null);
 });
+test("find buttons select in the focused code area", () => {
+  const input = new FakeElement("textarea"), body = new FakeElement("div"), pane = new FakeElement("div"), toolbar = new FakeElement("div");
+  input.value = "x a x b x"; input.selectionStart = input.selectionEnd = 0;
+  // As in a browser: a click focuses the button, and a selection set on an
+  // unfocused textarea during that click does not last.
+  let focused = false;
+  input.focus = () => { focused = true; };
+  input.setSelectionRange = (start, end) => { if (focused) { input.selectionStart = start; input.selectionEnd = end; } };
+  input.dispatchEvent = () => {};
+  body.appendChild(toolbar);
+  function node(tag, cls, text, parent = body) { const el = new FakeElement(tag); el.className = cls; el.textContent = text; parent.appendChild(el); return el; }
+  const global = { Event: class { constructor(type) { this.type = type; } } };
+  const aids = installAids({ input, pane, body, toolbar, node, global, entries: () => [], changed() {} });
+  const find = body.querySelector(".zsp-code-find");
+  find.children.find(child => child.getAttribute?.("aria-label") === "Find text").value = "x";
+  find.children.find(child => child.getAttribute?.("aria-label") === "Replace text").value = "y";
+  const click = label => { focused = false; find.children.find(child => child.textContent === label).onclick(); return input.selectionStart; };
+  assert.deepEqual([click("Next"), click("Next"), click("Next"), click("Next")], [0, 4, 8, 0]);
+  assert.deepEqual([click("Previous"), click("Previous")], [8, 4]);
+  input.selectionStart = input.selectionEnd = 5;
+  assert.equal(click("Replace"), 8, "the first click selects the next match");
+  click("Replace");
+  assert.equal(input.value, "x a x b y");
+  aids.dispose();
+});
 test("find Previous from the first match wraps to the last one", () => {
   const input = new FakeElement("textarea"), body = new FakeElement("div"), pane = new FakeElement("div"), toolbar = new FakeElement("div");
   input.value = "x a x"; input.selectionStart = input.selectionEnd = 0;

@@ -83,10 +83,13 @@ function installAids({ input, pane, body, toolbar, node, global, entries, change
     input.scrollTop = Math.max(0, (value.slice(0, at).split("\n").length - 3) * Math.ceil(fontSize * 1.6));
     input.dispatchEvent(new global.Event("scroll"));
   }
-  button("Previous", () => findNext(true)); button("Next", () => findNext());
+  // The browser drops a selection set on an unfocused code area when the
+  // click ends, so the buttons move the focus there first.
+  function step(backwards) { input.focus(); findNext(backwards); }
+  button("Previous", () => step(true)); button("Next", () => step(false));
   button("Replace", () => {
     if (!search.value) return;
-    if (input.value.slice(input.selectionStart, input.selectionEnd) !== search.value) { findNext(); return; }
+    if (input.value.slice(input.selectionStart, input.selectionEnd) !== search.value) { step(false); return; }
     insert(replacement.value); findNext();
   });
   button("Close find", () => { find.hidden = true; input.focus(); });
