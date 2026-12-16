@@ -225,6 +225,21 @@ test("effect unload releases time samples and stale preparation cannot recreate 
   } finally { h.dispose(); }
 });
 
+test("an effect that is removed while it loads unloads without an error and stays released", needsCache, async () => {
+  const h = setup();
+  try {
+    const fx = new h.PZ.effect.shader();
+    Object.defineProperty(fx, "parentProject", { value: { sequence: null } });
+    Object.defineProperty(fx, "parentLayer", { value: { properties: { resolution: { get: () => [320, 180] } } } });
+    const loading = fx.load({ type: 1, properties: { fragShader: source }, customProperties: [record(-1)] });
+    assert.ok(fx._zoidiumFrameSampler);
+    fx.unload();
+    assert.equal(fx._zoidiumFrameSampler, undefined);
+    await loading;
+    assert.equal(fx._zoidiumFrameSampler, undefined);
+    assert.equal(Object.hasOwn(fx, "unload"), false);
+  } finally { h.dispose(); }
+});
 test("adjustment time samples retain output-active lower clips beyond their edges", async () => {
   const { host } = require("./helpers/temporal-sampler-host.cjs");
   const h = host(true); h.sequence.videoSchedules = [];

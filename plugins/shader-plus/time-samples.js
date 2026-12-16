@@ -38,6 +38,10 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
     // owner for effect deletion, where the host's parent getters can throw.
     temporal()?.releaseFrameSamplerTargets?.(entry.layer, entry.sequence);
   }
+  // An undo can remove an effect that is still loading. It has no pass yet.
+  function restoreRender(entry) {
+    if (entry.pass && entry.pass.render === entry.render) entry.pass.render = entry.original;
+  }
   function restoreUnload(effect, entry) {
     if (effect.unload !== entry.unload) return;
     if (entry.ownUnload) Object.defineProperty(effect, "unload", entry.ownUnload);
@@ -47,7 +51,7 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
     const entry = live.get(effect);
     if (!entry) return;
     release(effect);
-    if (entry.pass?.render === entry.render) entry.pass.render = entry.original;
+    restoreRender(entry);
     restoreUnload(effect, entry);
     delete effect._zoidiumFrameSampler;
     delete effect._zoidiumFrameSamplerFrame;
@@ -143,7 +147,7 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
       if (authored !== source) data = { ...data, properties: { ...data.properties, fragShader: authored } };
     }
     const result = await original.call(this, data);
-    sync(this);
+    if (!unloaded.has(this)) sync(this);
     return result;
   });
   patch(proto, "toJSON", original => function serializeTimeSamples() {
@@ -205,7 +209,7 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
   onDispose(() => {
     for (const [effect, entry] of live) {
       release(effect);
-      if (entry.pass?.render === entry.render) entry.pass.render = entry.original;
+      restoreRender(entry);
       restoreUnload(effect, entry);
       delete effect._zoidiumFrameSampler;
       delete effect._zoidiumFrameSamplerFrame;
