@@ -3,10 +3,10 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "3a29d76bf1d1f4d7e32898e18aaa5d9890f7f6eb3b7947e2815ed7007e0098a6",
+  "fingerprint": "0682358e3dfeb122a4d9a8abcafa93435a52cb9d19b53adb2ccb62f36c35670a",
   "plugins": {
     "native-fx": {
-      "version": "43",
+      "version": "44",
       "cases": [
         "radialblurspin",
         "colorcurves",
@@ -41,7 +41,7 @@
       ]
     },
     "ccfx-shader-pack": {
-      "version": "3",
+      "version": "4",
       "cases": [
         "part-1-backgrounds-sunburst",
         "part-1-backgrounds-voronoi-cell-pattern",
@@ -59,7 +59,7 @@
       ]
     },
     "text-plus": {
-      "version": "38",
+      "version": "39",
       "cases": [
         "Character Transform",
         "Gradient Transform",
@@ -72,7 +72,7 @@
       ]
     },
     "repeater": {
-      "version": "49",
+      "version": "50",
       "cases": [
         "Repeater",
         "Linear Repeater",
@@ -99,7 +99,7 @@
       ]
     },
     "trapcode-suite": {
-      "version": "56",
+      "version": "57",
       "cases": [
         "Particular",
         "Default burst",
@@ -119,7 +119,7 @@
       ]
     },
     "optical-flares": {
-      "version": "23",
+      "version": "24",
       "cases": [
         "Optical Flares",
         "Anamorphic Blue",
@@ -130,17 +130,18 @@
       ]
     },
     "expresstext-plus": {
-      "version": "13",
+      "version": "14",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
       ]
     },
     "shader-plus": {
-      "version": "37",
+      "version": "38",
       "cases": [
         "time-sample",
         "time-sample-adjustment",
+        "feedback",
         "legacy-slider",
         "legacy-gradient",
         "legacy-curve",
@@ -151,7 +152,7 @@
       ]
     },
     "camera-plus": {
-      "version": "31",
+      "version": "32",
       "cases": [
         "scene-camera-animation",
         "shared-camera-animation",
@@ -159,7 +160,7 @@
       ]
     },
     "layer-input": {
-      "version": "22",
+      "version": "23",
       "cases": [
         "animated-source",
         "nested-source",
@@ -178,7 +179,7 @@
       ]
     },
     "expressions-plus": {
-      "version": "27",
+      "version": "28",
       "cases": [
         "seeded-time-fps",
         "mutable-realm",
@@ -196,7 +197,7 @@
       ]
     },
     "material-plus": {
-      "version": "46",
+      "version": "47",
       "cases": [
         "render-pbr-image",
         "render-uv-custom",
@@ -222,7 +223,7 @@
       ]
     },
     "shape-plus": {
-      "version": "53",
+      "version": "54",
       "cases": [
         "render-vector-shape",
         "render-scene-mask",
@@ -231,7 +232,7 @@
       ]
     },
     "geometry-plus": {
-      "version": "11",
+      "version": "12",
       "cases": [
         "render-rounded-box",
         "render-polyhedron",
@@ -245,14 +246,14 @@
       ]
     },
     "easing-plus": {
-      "version": "32",
+      "version": "33",
       "cases": [
         "render-crossing-bezier",
         "render-crossing-bezier-full"
       ]
     },
     "particles-plus": {
-      "version": "10",
+      "version": "11",
       "cases": [
         "render-seeded-sprite",
         "render-deferred-sprite",
@@ -260,7 +261,7 @@
       ]
     },
     "precomp-plus": {
-      "version": "27",
+      "version": "28",
       "cases": [
         "render-nested-clip-offset",
         "render-deferred-composition-image",
