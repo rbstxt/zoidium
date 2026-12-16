@@ -226,7 +226,8 @@ function fixtures() {
   const expressionAt = data => data.sequence.videoTracks[0].clips[0].object.objects[1].properties.position.objects;
   for (const [name, source] of [
     ["mutable-realm", "Math.counter = (Math.counter || 0) + 1; Math.counter"],
-    ["array-prototype-counter", "Array.prototype.counter = (Array.prototype.counter || 0) + 1; Array.prototype.counter"],
+    // Built-ins of the expression realm are frozen, so this write has no effect and reads as 0.
+    ["array-prototype-counter", "Array.prototype.counter = (Array.prototype.counter || 0) + 1; Array.prototype.counter || 0"],
     ["methods-counter", "methods.counter = (methods.counter || 0) + 1; methods.counter"],
     ["retargeted-push", "[].push.call(methods.x, 1); methods.x.length"],
   ]) {
