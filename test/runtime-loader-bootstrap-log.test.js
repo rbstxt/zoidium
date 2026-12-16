@@ -76,3 +76,12 @@ test("the bootstrap debug log redacts secrets in the page address, error message
     "https://zoidium.example/?token=[redacted]&layout=cm#access_token=[redacted]&state=ok");
   assert.match(log.error.message, /api_key=\[redacted\] for \/Users\/\[redacted\]\/project$/);
 });
+
+test("the bootstrap debug log redacts Linux paths, spaced user names, escaped Windows paths and JSON secrets", async () => {
+  const error = new Error('{"password":"SECRET_PW"} at /Users/John Smith/app and C:\\\\Users\\\\Jane Doe\\\\app and /home/linus/app');
+  const log = await failedBootstrap("https://zoidium.example/", error);
+  const text = JSON.stringify(log);
+  for (const secret of ["SECRET_PW", "John", "Smith", "Jane", "Doe", "linus"]) {
+    assert.equal(text.includes(secret), false, `${secret} is redacted`);
+  }
+});

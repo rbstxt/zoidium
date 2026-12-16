@@ -115,7 +115,9 @@
   }
 
   // Image sources given as plain strings directly inside image-set(); a
-  // string nested deeper, as in type("image/png"), is not a source.
+  // string nested deeper, as in type("image/png"), is not a source. A var()
+  // substitution or an unclosed image-set() cannot be proved data:-only, so
+  // both fail closed.
   function imageSetSources(text, start) {
     var sources = [];
     var depth = 1;
@@ -123,12 +125,19 @@
       var ch = text[index];
       if (ch === '"' || ch === "'") {
         var end = text.indexOf(ch, index + 1);
-        if (end < 0) end = text.length;
+        if (end < 0) {
+          sources.push(null);
+          return sources;
+        }
         if (depth === 1) sources.push(text.slice(index + 1, end).trim());
         index = end;
+      } else if (depth === 1 && (ch === "v" || ch === "V") && /^var\(/i.test(text.slice(index))) {
+        sources.push(null);
+        return sources;
       } else if (ch === "(") depth += 1;
       else if (ch === ")") depth -= 1;
     }
+    if (depth > 0) sources.push(null);
     return sources;
   }
 

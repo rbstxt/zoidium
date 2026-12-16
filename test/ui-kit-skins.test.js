@@ -107,10 +107,12 @@ test("escaped, unclosed and image-set fetches are dropped too", () => {
     '.webkit { background-image: -webkit-image-set("https://tracker.example/w.png" 1x); }',
     '.src { background: src("https://tracker.example/f.png"); }',
     '.typed { background: image-set(url(data:image/png;base64,AA==) type("image/png") 1x); }',
+    '.varset { --u: "https://tracker.example/v.png"; background-image: image-set(var(--u) 1x); }',
     ".open { color: red; background: url(https://tracker.example/u.png",
   ].join("\n"));
   const out = css();
-  assert.ok(!out.includes("tracker.example"), "no remote fetch survives: " + out);
+  assert.ok(!out.includes("tracker.example/e.png") && !out.includes("tracker.example/s.png") && !out.includes("tracker.example/w.png") && !out.includes("tracker.example/f.png") && !out.includes("tracker.example/u.png"), "no remote fetch survives: " + out);
+  assert.ok(!out.includes("image-set(var(--u)"), "var() inside image-set is dropped: " + out);
   assert.ok(out.includes('type("image/png")'), "a data: image-set with a type hint survives: " + out);
 });
 

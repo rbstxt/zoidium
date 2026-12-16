@@ -115,12 +115,18 @@
   // bootstrap log applies the same redactions itself: secrets in URL query or
   // fragment parameters, bearer tokens, and local user folder names.
   var SECRET_PARAMETER = /([?&#](?:token|csrf|password|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)=)[^&#\s]*/gi;
+  var SECRET_FIELD = /((?:token|csrf|password|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&#]+)/gi;
   function redactText(value) {
     return String(value)
       .replace(SECRET_PARAMETER, "$1[redacted]")
       .replace(/(authorization\s*[:=]\s*bearer\s+)\S+/gi, "$1[redacted]")
-      .replace(/(\/Users\/)[^/\s]+/g, "$1[redacted]")
-      .replace(/(\\Users\\)[^\\\s]+/gi, "$1[redacted]");
+      .replace(SECRET_FIELD, "$1[redacted]")
+      .replace(/(file:\/\/\/Users\/)[^/\r\n"']+/gi, "$1[redacted]")
+      .replace(/(\/Users\/)[^/\r\n"']+/g, "$1[redacted]")
+      .replace(/(file:\/\/\/[A-Za-z]:\/Users\/)[^/\r\n"']+/gi, "$1[redacted]")
+      .replace(/(\\\\Users\\\\)[^\\\r\n"']+/gi, "$1[redacted]")
+      .replace(/(\\Users\\)[^\\\r\n"']+/gi, "$1[redacted]")
+      .replace(/(\/home\/)[^/\r\n"']+/g, "$1[redacted]");
   }
 
   function errorDetails(error) {
