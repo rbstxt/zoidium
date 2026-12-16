@@ -7,9 +7,9 @@ plugins, local-first adapters, creator tools, and packaging for browser and
 desktop use.
 
 The Zoidium source code, plugins, documentation, and build tools are licensed
-under the [MIT License](./LICENSE). The bundled Source Code Pro, Geist, Geist
-Mono, JetBrains Mono, IBM Plex Sans, IBM Plex Mono, Cascadia Mono, and Fira Code fonts have
-their own [SIL Open Font License 1.1](./fonts/LICENSE.md) notice. Shape+ bundles
+under the [MIT License](./LICENSE). The bundled fonts are licensed separately
+under the SIL Open Font License 1.1. [`fonts/LICENSE.md`](./fonts/LICENSE.md)
+lists each family and its notice. Shape+ bundles
 Clipper under its [Boost and JSBN notices](./plugins/shape-plus/vendor/README.md). CM3 resources
 fetched at runtime or build time remain subject to their respective rights
 holders' notices and terms.
@@ -177,15 +177,9 @@ Zoidium/
 ├── package.json               # pnpm scripts and Electron build configuration
 ├── fonts/
 │   ├── fonts.css              # local UI font faces
-│   ├── cascadia-mono-regular.woff2
-│   ├── fira-code-regular.woff2
-│   ├── geist-sans-variable.woff2
-│   ├── geist-mono-variable.woff2
-│   ├── ibm-plex-sans-regular.woff2
-│   ├── ibm-plex-mono-regular.woff2
-│   ├── jetbrains-mono-variable.woff2
-│   ├── source-code-pro-regular.woff2
-│   ├── LICENSE.md             # Source Code Pro SIL Open Font License
+│   ├── *.woff2                # UI font files
+│   ├── presets/               # built-in fonts for the Font pickers
+│   ├── LICENSE.md             # SIL Open Font License and family notices
 │   └── README.md              # source and license details
 ├── tools/
 │   ├── runtime-resources.js   # fetch, cache, discover, patch, and stage CM3
@@ -210,7 +204,7 @@ Zoidium/
 ## Plugins
 
 Plugins are optional CM3 extension tools. Their source, manifests, presets, and
-presets live under `plugins/`; the runtime normally loads each enabled plugin
+editable assets live under `plugins/`; the runtime normally loads each enabled plugin
 through one generated `bundle.json` request.
 
 ```bash

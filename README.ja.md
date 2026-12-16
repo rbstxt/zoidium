@@ -7,9 +7,10 @@ Zoidiumは、Clipmaker Gen3（CM3）の外側で動作する拡張レイヤー�
 デスクトップ向けのパッケージングを提供します。
 
 Zoidiumのソースコード、プラグイン、ドキュメント、ビルドツールは
-[MIT License](./LICENSE)で許諾されます。同梱のSource Code Pro、Geist、Geist Mono、
-JetBrains Mono、IBM Plex Sans、IBM Plex Mono、Cascadia Mono、Fira Codeフォントには独自の
-[SIL Open Font License 1.1](./fonts/LICENSE.md)が適用されます。
+[MIT License](./LICENSE)で許諾されます。同梱フォントには、別途
+SIL Open Font License 1.1が適用されます。各ファミリーとその通知は
+[`fonts/LICENSE.md`](./fonts/LICENSE.md)に記載しています。Shape+は、Clipperを
+[BoostとJSBNの通知](./plugins/shape-plus/vendor/README.md)に従って同梱しています。
 実行時またはビルド時に取得するCM3リソースは、それぞれの権利者の通知と利用条件に従います。
 
 リポジトリには、CM3のランタイム、エフェクト、マテリアル、ワーカー、
@@ -24,6 +25,35 @@ JetBrains Mono、IBM Plex Sans、IBM Plex Mono、Cascadia Mono、Fira Codeフォ
 CM3とZoidiumの拡張レイヤーは、このキャッシュに取得したCM3リソースを使用します。
 CM3固有のフォントプリセットはキャッシュから使いますが、Zoidiumの拡張レイヤーは
 Settingsで選択したローカルまたはシステムのフォントを使います。フォントCDNへのリクエストは発生しません。
+
+Shape+は、アニメーションできるベクターコンテンツ、プロシージャルなモディファイア、
+SVGの読み込み、ネイティブシェイプからの明示的な変換を、CM3のObjectsパネルとメイン
+プレビューに追加します。Scene Extensionsで既定で有効です。詳しくは
+[Shape+の仕様](./plugins/shape-plus/README.md)を参照してください。
+
+Constraintsは、ネイティブ3DオブジェクトのプロパティにTrack Toを追加します。
+オブジェクト、シーンカメラ、ディレクショナルライトは、Rotationのキーフレームを
+変えずに別のオブジェクトを追えます。Scene Extensionsで既定で有効です。詳しくは
+[Constraintsガイド](./plugins/constraints/README.md)を参照してください。
+
+## ドキュメント
+
+`site/`のAstro Starlightワークスペースが、`/docs/`のドキュメントをビルドします。
+サイトを編集するときは`pnpm run docs:dev`を実行します（ポート8400）。
+`pnpm run docs:build`は`site/dist/`を生成します。`pnpm run build:web`は、デプロイ用
+ツリーを公開する前に、その出力を`dist/web/docs/`へコピーします。デスクトップ版の
+ビルドと起動でも、オフラインで読めるように静的ドキュメントをステージします。
+`pnpm run web`はエディターの配信前にドキュメントをステージするため、アプリ内の
+リンクはローカルでも動作します。Electronには`site/`のソースと依存関係を含めません。
+
+サイトはビルド時に`docs/`から開発者ガイドを直接読み込み、
+`plugins/shader-plus/reference.js`からシェーダーリファレンスを生成します。
+これらのソースを正本として保ってください。`docs/research`と`docs/investigations`は
+サイトに含めません。新しい機能ガイドは`site/src/content/docs/`に置きます。
+
+ローカルのリンクとアンカーを確認するには、Webビルドの後に
+`node tools/check-docs-links.js`を実行します。`pnpm run verify`はドキュメントのビルドも
+CM3の取得も行いません。
 
 ## クイックスタート
 
@@ -84,7 +114,7 @@ pnpm run desktop:build
 ```
 
 `ZOIDIUM_CM3_SNAPSHOT`を設定していない場合、デスクトップビルドはElectronのビルド前にCM3リソースグラフを毎回更新します。
-設定している場合は、有効なキャッシュかそのスナップショットを使います（[`docs/cm3-resources.md`](./docs/cm3-resources.md)を参照）。
+設定している場合は、有効なキャッシュかそのスナップショットを使います（[`docs/ja/cm3-resources.md`](./docs/ja/cm3-resources.md)を参照）。
 取得したCM3ランタイムとZoidiumの拡張レイヤーを一時アプリツリーへ入れて
 インストーラーを作り、ビルド後に一時ツリーを削除します。取得物はリポジトリへ
 コミットしません。
@@ -142,22 +172,19 @@ Zoidium/
 ├── package.json                # pnpmスクリプトとElectron設定
 ├── fonts/
 │   ├── fonts.css               # ローカルUIフォント
-│   ├── cascadia-mono-regular.woff2
-│   ├── fira-code-regular.woff2
-│   ├── geist-sans-variable.woff2
-│   ├── geist-mono-variable.woff2
-│   ├── ibm-plex-sans-regular.woff2
-│   ├── ibm-plex-mono-regular.woff2
-│   ├── jetbrains-mono-variable.woff2
-│   ├── source-code-pro-regular.woff2
-│   ├── LICENSE.md              # Source Code ProのSIL Open Font License
+│   ├── *.woff2                 # UIフォントファイル
+│   ├── presets/                # Fontピッカーの組み込みフォント
+│   ├── LICENSE.md              # SIL Open Font Licenseと各ファミリーの通知
 │   └── README.md               # 出典とライセンスの詳細
 ├── tools/
 │   ├── runtime-resources.js    # CM3グラフの取得・キャッシュ・検出・パッチ
 │   ├── serve-with-resources.js # キャッシュ利用Webサーバー
 │   ├── build-web.js            # 静的デプロイ用ビルダー
 │   ├── build-electron.js       # CM3取得とデスクトップビルド
-│   └── start-electron.js       # 開発用Electron起動
+│   ├── start-electron.js       # 開発用Electron起動
+│   ├── validate-plugin-manifests.js # マニフェストスキーマの検査
+│   ├── check-syntax.js         # JavaScript構文の検査
+│   └── verify.js               # ローカル検証の入口
 ├── zoidium/
 │   ├── runtime-config.js       # 拡張プロファイル
 │   ├── runtime-loader.js       # 拡張ブートストラップ
