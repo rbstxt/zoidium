@@ -95,7 +95,8 @@
   // the first drawn frame then fails.
   function unusable(object) {
     const is = name => typeof PZ.object3d?.[name] === "function" && object instanceof PZ.object3d[name];
-    if (is("light")) return !object.threeObj || !object.properties.color;
+    // A Trapcode Hemisphere Light has a sky color in place of a color.
+    if (is("light")) return !object.threeObj || !(object.properties.color || object.properties.skyColor);
     if (!is("shape")) return false;
     return object.objectType === 99 ? !object.customGeometry : !Object.keys(object.properties.geometryProperties || {}).length;
   }

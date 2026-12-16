@@ -95,6 +95,18 @@ test("a light or a shape of an unknown kind becomes inactive", () => {
   assert.deepEqual(plain(project).items, [{ type: 3, objectType: 1 }, items[1], { type: 4, objectType: 1 }, items[3]]);
 });
 
+test("a light that has a sky color in place of a color stays available", () => {
+  const { PZ } = realm(offline), create = PZ.object3d.create;
+  PZ.object3d.light = class extends PZ.object3d {
+    load() { this.threeObj = {}; this.properties.skyColor = {}; this.properties.groundColor = {}; }
+    toJSON() { return { type: "zoidium:trapcode-suite/hemisphere-light" }; }
+  };
+  PZ.object3d.create = type => type === "zoidium:trapcode-suite/hemisphere-light" ? Object.assign(new PZ.object3d.light(), { type }) : create(type);
+  const project = new PZ.project();
+  project.load({ items: [{ type: "zoidium:trapcode-suite/hemisphere-light", objectType: 5 }] });
+  assert.equal(!!project.items[0]._zoidiumUnavailable, false);
+});
+
 test("a shape or a shape style of an unknown type can be drawn", () => {
   const { PZ } = realm(offline), project = new PZ.project();
   for (const family of ["shape", "draw"]) {
