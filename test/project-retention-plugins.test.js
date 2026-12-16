@@ -48,6 +48,38 @@ const probes = {
     assert.notEqual(owned.row.pz_update, patched, "turning the plugin off restores the rows of the open project");
     assert.notEqual(owned.row.ease.pz_set, set);
   },
+
+  async "camera-plus"() {
+    const harness = require("./camera-plus-harness.js"), ctx = harness.createContext(), { PZ, THREE } = ctx;
+    THREE.CameraHelper = function (camera) { this.camera = camera; };
+    THREE.CameraHelper.prototype.update = function () {};
+    const runtime = harness.loadRuntime(), toasts = [];
+    runtime.activate(ctx.context);
+    ctx.context.ui.notify = detail => toasts.push(detail);
+    globalThis.CM = ctx.editor;
+    const element = () => ({ style: {}, children: [], appendChild(child) { this.children.push(child); }, closest: () => null });
+    const control = ctx.apis.propertyControls.registered.get("camera-plus/focus-tools");
+    const open = ctx.editor.project;
+    const make = () => {
+      const project = { sequence: { videoTracks: [{ track3d: false, clips: [] }] } }, scene = new PZ.layer.scene();
+      const camera = scene.push(ctx.registry.instantiate("zoidium:camera-plus/camera"));
+      camera.project = project;
+      // The focus row names the project that it already told about 3D tracks.
+      ctx.editor.project = project;
+      control.create(camera.properties.depthOfField.focusTools, { document: { createElement: element } });
+      ctx.editor.project = open;
+      // The harness records what it makes.
+      for (const list of [ctx.registry.tracked, ctx.zoidiumUI.buttons, ctx.zoidiumUI.rows, ctx.zoidiumUI.lists]) list.length = 0;
+      return { project, camera, helper: new THREE.CameraHelper(camera.threeObj) };
+    };
+    const owned = make(), viewport = { children: [owned.helper], remove(child) { this.children.splice(this.children.indexOf(child), 1); child.parent = null; }, add() {} };
+    owned.helper.parent = viewport;
+    assert.equal(toasts.length, 1);
+    assert.equal(await collected(() => make().project), 10);
+    assert.equal(toasts.length, 11, "each project is told once");
+    runtime.deactivate();
+    assert.deepEqual(viewport.children, [], "turning the plugin off still removes the helper from the viewport");
+  },
 };
 
 runProbes(__filename, probes);

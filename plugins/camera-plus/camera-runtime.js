@@ -506,7 +506,7 @@ function activateCameraPlus(context, teardown) {
       api: parts.hint,
       getProject: currentProject,
       notify: notifyHint,
-      notified: new Set(),
+      notified: new WeakSet(),
       toggleTrack3d: function (track, editor) {
         shared.toggleTrack3d(track, editor);
       },
@@ -606,11 +606,14 @@ function installCameraHelper(options) {
   });
 
   const OriginalCameraHelper = THREE.CameraHelper;
+  // A helper leads to the project of its camera, so this list must not own it.
   const created = new Set();
+  const collected = new FinalizationRegistry(function (ref) { created.delete(ref); });
   function PatchedCameraHelper(camera) {
     OriginalCameraHelper.call(this, camera);
-    created.add(this);
-    const helper = this;
+    const helper = this, ref = new WeakRef(this);
+    created.add(ref);
+    collected.register(this, ref);
     this.onBeforeRender = function () {
       const owner = helper.camera && helper.camera.__cameraPlusOwner;
       const live = (owner && owner.threeObj) || helper.camera;
@@ -628,10 +631,11 @@ function installCameraHelper(options) {
   // for a still-selected Camera+, so disabling leaves the viewport as if
   // the plugin was never enabled.
   teardown.push(function () {
-    for (const helper of Array.from(created)) {
-      created.delete(helper);
+    for (const ref of Array.from(created)) {
+      const helper = ref.deref();
+      created.delete(ref);
       try {
-        if (!helper.parent) continue;
+        if (!helper?.parent) continue;
         const viewport = helper.parent;
         viewport.remove(helper);
         const owner = helper.camera && helper.camera.__cameraPlusOwner;
