@@ -222,7 +222,7 @@
     return null;
   }
 
-  var EXPORT_FORMATS = ["mkv", "webm", "mp4", "png", "jpeg", "webp", "gif"];
+  var EXPORT_FORMATS = ["mkv", "webm", "mp4", "png", "jpeg", "webp", "gif", "zip"];
   // Start times stashed by the progress wrapper so the finished-page record
   // can carry the render duration. Keyed by export instance, never retained
   // past its own finished page.
@@ -346,7 +346,7 @@
 
   function isPluginExport(instance) {
     try {
-      return /^(mp4_h264|audio_wav|audio_m4a|gif)$/.test(instance.params.format);
+      return /^(mp4_h264|audio_wav|audio_m4a|gif|png_sequence)$/.test(instance.params.format);
     } catch (_error) {
       return false;
     }

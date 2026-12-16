@@ -14,6 +14,7 @@ function install(context) {
   const { WAV, isAudio, createAudioJob } = load("./audio-only.js");
   const { addFormatOptions } = load("./format-options.js");
   const { isGif, createGifJob } = load("./gif-export.js");
+  const { isPngSequence, createPngSequenceJob } = load("./png-sequence-export.js");
   const { createMediabunnyLoader } = load("./mediabunny-shared.js");
   // One module per page: playback, this export, and the motion blur preview
   // all use the same instance.
@@ -25,8 +26,9 @@ function install(context) {
   const records = new WeakMap();
   const collected = new FinalizationRegistry(ref => owned.delete(ref));
   const qualityHint = "MP4 quality uses the Bitrate setting. Quality presets apply to MKV/WebM.";
-  const handles = params => isMp4(params) || isAudio(params) || isGif(params);
+  const handles = params => isMp4(params) || isAudio(params) || isGif(params) || isPngSequence(params);
   function fileOf(params) {
+    if (isPngSequence(params)) return { extension: "zip", format: "PNG sequence", filename: "frames.zip" };
     const extension = isGif(params) ? "gif" : !isAudio(params) ? "mp4" : params.format === WAV ? "wav" : "m4a";
     return { extension, format: extension.toUpperCase(),
       filename: (isAudio(params) ? "audio." : isGif(params) ? "animation." : "video.") + extension };
@@ -126,7 +128,7 @@ function install(context) {
   patch("createProgressPage", (original) => function mp4ProgressPage() {
     if (!handles(this.params)) return original.apply(this, arguments);
     const owner = this;
-    const audioOnly = isAudio(this.params), gif = isGif(this.params);
+    const audioOnly = isAudio(this.params), gif = isGif(this.params), images = isPngSequence(this.params);
     const { extension, format, filename } = fileOf(this.params);
     const controls = PZ.ui.controls.legacy;
     let cancelled = false, settled = false, job = null, timer = null, finished = false, createdExports = 0;
@@ -157,6 +159,7 @@ function install(context) {
     });
     page.appendChild(controls.generateDescription({
       content: audioOnly ? "Your audio is being rendered." :
+        images ? "Your PNG sequence is being rendered. The images are saved in one ZIP file and have no audio." :
         gif ? "Your GIF is being rendered. A GIF has no audio." : "Your MP4 is being rendered. Audio uses AAC when available, otherwise Opus. Opus in MP4 requires a compatible player.",
     }));
     this.editor.enabled = false;
@@ -208,7 +211,8 @@ function install(context) {
           },
         } : null;
         job = audioOnly ? createAudioJob(scope, exporter, loadBunny) :
-          gif ? createGifJob(scope, exporter, hooks) : createJob(scope, PZ, exporter, loadBunny, hooks);
+          gif ? createGifJob(scope, exporter, hooks) :
+          images ? createPngSequenceJob(scope, exporter, hooks) : createJob(scope, PZ, exporter, loadBunny, hooks);
         const progress = page.appendChild(controls.generateProgressbar({
           get() { return exporter.framesRendered / exporter.totalFrames * 100; },
         }, owner));
@@ -283,7 +287,7 @@ function install(context) {
     const page = this.export.createPage("Render complete", true, () => { this.renderCleanUp(); return true; });
     const controls = PZ.ui.controls.legacy;
     page.appendChild(controls.generateDescription({ content: "Your " + format + " is finished. Click below to download." }));
-    const button = controls.generateButton({ title: isGif(this.params) ? "Download your GIF" : isAudio(this.params) ? "Download your audio" : "Download your video", clickfn() {} }, this);
+    const button = controls.generateButton({ title: isPngSequence(this.params) ? "Download your images (ZIP)" : isGif(this.params) ? "Download your GIF" : isAudio(this.params) ? "Download your audio" : "Download your video", clickfn() {} }, this);
     const manager = scope.ZoidiumDownloads;
     if (!manager) throw new Error("The download adapter is unavailable. Reload the editor and try again.");
     const artifact = manager.capture(PZ.downloadBlob, filename);

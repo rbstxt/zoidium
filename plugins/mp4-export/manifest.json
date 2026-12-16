@@ -5,7 +5,7 @@
   "author": "Zoidium",
   "version": "23",
   "kind": "extension",
-  "description": "Export H.264 MP4 with AAC audio or an Opus fallback, animated GIF, WAV and M4A through the native Export panel.",
+  "description": "Export H.264 MP4 with AAC audio or an Opus fallback, animated GIF, PNG sequence, WAV and M4A through the native Export panel.",
   "category": "utilities",
   "modules": [
     {
@@ -108,6 +108,11 @@
       "id": "gif-export-js",
       "type": "text",
       "source": "./plugins/mp4-export/gif-export.js?v=23"
+    },
+    {
+      "id": "png-sequence-export-js",
+      "type": "text",
+      "source": "./plugins/mp4-export/png-sequence-export.js?v=23"
     },
     {
       "id": "mediabunny-shared-js",

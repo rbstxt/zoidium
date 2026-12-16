@@ -1,6 +1,6 @@
 ---
 title: 動画、音声、フレームの書き出し
-description: H.264 MP4、WebM、MKV、アニメーション GIF、WAV、M4A、静止画を書き出します。透過書き出しや True datamosh を設定します。
+description: H.264 MP4、WebM、MKV、アニメーション GIF、PNG 連番、WAV、M4A、静止画を書き出します。透過書き出しや True datamosh を設定します。
 ---
 動画や音声の書き出しには **Export > Device** を使います。再生ヘッド位置の静止画を保存するには **Export > Single frame capture** を使います。
 **Precomp+** のコンポジションを開いている間は両方の書き出しがブロックされるため、先に **Back to Main** で **Main** へ戻ってください。
@@ -24,7 +24,7 @@ H.264 MP4 はアルファチャンネルを持ちません。奇数の出力寸�
 
 MP4 を書き出している間、進行ページには直前に完了したフレームと、`percent% (n of N)`、**Elapsed**、**Remaining** を示すステータス行が表示されます。**Remaining** は 5 フレーム完了するまで `—` と表示されます。
 
-**Show preview** のチェックを外すと、書き出し中のプレビューをオフにできます。この選択はローカルに保存され、**Show preview** のオン・オフに関係なく書き出される MP4 ファイルは完全に同一です。この進行プレビューは MP4 と GIF の書き出しで使えます。
+**Show preview** のチェックを外すと、書き出し中のプレビューをオフにできます。この選択はローカルに保存され、**Show preview** のオン・オフに関係なく書き出される MP4 ファイルは完全に同一です。この進行プレビューは MP4、GIF、PNG 連番の書き出しで使えます。
 
 ## アニメーション GIF を書き出す
 
@@ -39,6 +39,20 @@ MP4 を書き出している間、進行ページには直前に完了したフ�
 GIF には音声がなく、繰り返し再生されます。1 フレームで使える色は 255 色までで、それより多い色は細かい点の模様で表します。変化した部分だけを保存するので、背景が動かなければファイルは小さくなり、フィルムグレインやノイズがあると大きくなります。
 GIF の再生は 50 FPS が上限です。それより高いフレームレートでは、1 フレームおき (60 FPS なら 30 FPS) などに間引きます。再生速度は変わりません。
 GIF の透明は、ピクセルごとに透明か不透明のどちらかです。不透明度が 50% 未満のピクセルは消え、やわらかい縁は硬い縁になります。
+
+## PNG 連番を書き出す
+
+PNG 連番は、1 フレームを 1 枚の劣化しない画像として保存します。半透明もそのまま残るので、画質を落とさずにほかの編集ソフトへ渡せます。
+
+1. **Export** を開き、**Device** を選びます。
+2. **Format** で **.png sequence (ZIP, no audio)** を選びます。
+3. **Resolution** と **Frame rate** を設定します。
+4. 背景を透明にする場合は **Transparent background** にチェックを入れます。
+5. **Start** をクリックし、完了後に **Download your images (ZIP)** をクリックします。
+
+ZIP ファイルには `frame_0001.png`、`frame_0002.png` のように番号の付いた画像が入ります。画像にフレームレートは記録されないので、ほかのソフトでは同じ値を指定してください。
+ZIP ファイルは 4 GB までです。超える前に、メッセージを表示して書き出しを止めます。解像度を下げるか、プロジェクトを短くしてください。
+書き出した画像を Zoidium で使う方法は、[PNG 連番を読み込む](/docs/ja/workflow/animated-gif/#png-連番を読み込む) を参照してください。
 
 ## 音声のみを書き出す
 
@@ -68,7 +82,7 @@ GIF の透明は、ピクセルごとに透明か不透明のどちらかです�
 ## 背景を透明にして書き出す
 
 1. **Export** から、静止画の場合は **Single frame capture**、動画の場合は **Device** を開きます。
-2. **Format** で、静止画の場合は **.png** または **.webp** を選びます。動画の場合は **.webm (vp8/opus)**、**.mkv (vp8/opus)**、または **.gif (animated, no audio)** を選びます。
+2. **Format** で、静止画の場合は **.png** または **.webp** を選びます。動画の場合は **.webm (vp8/opus)**、**.mkv (vp8/opus)**、**.gif (animated, no audio)**、または **.png sequence (ZIP, no audio)** を選びます。
 3. **Transparent background** が表示されたら、チェックを入れて **Start** をクリックします。
 
 設定画面を開くたびに、チェックボックスは未選択になります。シーンの単色背景や不透明なレイヤーは、その背後のピクセルを覆います。**black fill** は不透明な黒帯を追加します。
@@ -81,6 +95,7 @@ GIF の透明は、ピクセルごとに透明か不透明のどちらかです�
 | **.mkv (vp8/opus)** | VP8 動画 | Opus | VP8 アルファのエンコードに対応している場合に **Transparent background** で有効 |
 | **.webm (vp8/opus)** | VP8 動画 | Opus | VP8 アルファのエンコードに対応している場合に **Transparent background** で有効 |
 | **.gif (animated, no audio)** | GIF、1 フレーム 255 色まで | なし | **Transparent background** で有効 (ピクセルごとに透明か不透明) |
+| **.png sequence (ZIP, no audio)** | 1 フレームごとに PNG 画像 1 枚 | なし | **Transparent background** で有効 |
 | **.wav (16-bit PCM)** | なし | 16 ビット PCM | なし |
 | **.m4a (AAC)** | なし | AAC | なし |
 | **.png** | PNG 画像 | なし | **Transparent background** で有効 |

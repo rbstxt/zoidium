@@ -1,6 +1,6 @@
 ---
 title: Exporting video, audio, and frames
-description: Export H.264 MP4, WebM, MKV, animated GIF, WAV, M4A, and still images. Set up transparent exports or True datamosh.
+description: Export H.264 MP4, WebM, MKV, animated GIF, PNG sequences, WAV, M4A, and still images. Set up transparent exports or True datamosh.
 ---
 Use **Export > Device** to render video or audio. Use **Export > Single frame capture** to save the playhead frame as a still image.
 If a **Precomp+** composition is currently open, click **Back to Main** before opening **Export**. Both export paths are blocked while a source composition is active.
@@ -24,7 +24,7 @@ H.264 MP4 has no alpha channel. If an odd output dimension reaches the MP4 encod
 
 While an MP4 export runs, the progress page shows the last finished frame above a status line with `percent% (n of N)`, **Elapsed**, and **Remaining**. **Remaining** displays `—` until five frames finish.
 
-Clear **Show preview** to turn the preview off during export. The browser saves this choice locally. The exported MP4 file is identical whether **Show preview** is on or off. This progress preview applies to MP4 and GIF exports only.
+Clear **Show preview** to turn the preview off during export. The browser saves this choice locally. The exported MP4 file is identical whether **Show preview** is on or off. This progress preview applies to MP4, GIF, and PNG sequence exports only.
 
 ## Export an animated GIF
 
@@ -39,6 +39,20 @@ Clear **Show preview** to turn the preview off during export. The browser saves 
 A GIF has no audio, repeats forever, and holds up to 255 colors in each frame. Frames with more colors are drawn with a fine dot pattern. Only the area that changed is stored, so a still background keeps the file small, and film grain or noise makes it large.
 GIF players accept at most 50 frames per second. Above that, the export uses every second frame (30 FPS from 60 FPS) or fewer. The playback speed stays the same.
 Transparency in a GIF is on or off for each pixel: pixels below 50% opacity are removed, and soft edges become hard.
+
+## Export a PNG sequence
+
+A PNG sequence stores each frame as one lossless image. It keeps soft transparency, so use it to move a clip to another editor without a quality loss.
+
+1. Open **Export** and choose **Device**.
+2. In **Format**, select **.png sequence (ZIP, no audio)**.
+3. Set **Resolution** and **Frame rate**.
+4. To keep the background transparent, select **Transparent background**.
+5. Click **Start**, then click **Download your images (ZIP)**.
+
+The ZIP file contains `frame_0001.png`, `frame_0002.png`, and so on. The images do not store the frame rate, so set the same rate in the other program.
+The ZIP file can hold up to 4 GB. The export stops with a message before it passes that size. Reduce the resolution, or export a shorter project.
+To use the images in Zoidium again, see [Import a PNG sequence](/docs/workflow/animated-gif/#import-a-png-sequence).
 
 ## Export audio only
 
@@ -68,7 +82,7 @@ These sizing controls affect the captured image only; they do not change project
 ## Export with a transparent background
 
 1. Open **Export**, then choose **Single frame capture** for images or **Device** for video.
-2. In **Format**, select **.png** or **.webp** for images. For video, select **.webm (vp8/opus)**, **.mkv (vp8/opus)**, or **.gif (animated, no audio)**.
+2. In **Format**, select **.png** or **.webp** for images. For video, select **.webm (vp8/opus)**, **.mkv (vp8/opus)**, **.gif (animated, no audio)**, or **.png sequence (ZIP, no audio)**.
 3. When **Transparent background** appears, select it and click **Start**.
 
 The checkbox starts unchecked each time you open the options. A solid scene backdrop or an opaque layer still covers the pixels behind it. **black fill** adds opaque black bars.
@@ -81,6 +95,7 @@ The checkbox starts unchecked each time you open the options. A solid scene back
 | **.mkv (vp8/opus)** | VP8 video | Opus | With **Transparent background**, when VP8 alpha encoding is available |
 | **.webm (vp8/opus)** | VP8 video | Opus | With **Transparent background**, when VP8 alpha encoding is available |
 | **.gif (animated, no audio)** | GIF, up to 255 colors per frame | None | On or off per pixel, with **Transparent background** |
+| **.png sequence (ZIP, no audio)** | One PNG image per frame | None | With **Transparent background** |
 | **.wav (16-bit PCM)** | None | 16-bit PCM | No |
 | **.m4a (AAC)** | None | AAC | No |
 | **.png** | PNG image | None | With **Transparent background** |
