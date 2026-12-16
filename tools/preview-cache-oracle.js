@@ -11,7 +11,7 @@ const { chromium } = require("playwright");
 const { prepareRuntimeStage } = require("./runtime-resources");
 const { acquireLock, releaseLock } = require("./browser-lock");
 const approvals = require("./preview-cache-approvals");
-const { fixtures, compareFixture } = require("./preview-cache-oracle-fixtures");
+const { fixtures, compareFixture, pageScript } = require("./preview-cache-oracle-fixtures");
 
 const { selectPreviewQuality } = require("./select-preview-quality");
 
@@ -103,6 +103,7 @@ async function main() {
           ui: Array.from(document.scripts, script => script.src.split("/").pop()).find(name => /^ui-\d/.test(name)),
           webgl: gl.getParameter(gl.VERSION), renderer: gl.getParameter(gl.RENDERER), userAgent: navigator.userAgent };
       });
+      await page.evaluate(pageScript);
       for (const fixture of matrix) {
         await selectPreviewQuality(page, fixture.full ? "1" : "0.125");
         const begin = Date.now();
