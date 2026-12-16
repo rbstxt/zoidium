@@ -24,6 +24,18 @@ An attached asset whose bytes cannot be read stops the save and names the asset.
 
 ## Open a damaged project
 
-A readable archive with unavailable assets offers **Open readable parts**. It lists the bad assets and keeps their references so they can be attached again. A damaged project document or container cannot be opened partially. Error notifications also offer restore-point recovery.
+A readable archive with unavailable assets offers **Open readable parts**. It lists the bad assets and keeps their references so they can be attached again.
+
+A project with damaged parts also opens. This applies to the main timeline and to every composition:
+
+- An effect, material, layer, or object that cannot load becomes an inactive placeholder. Its name starts with **Unavailable:**, and saving keeps its data.
+- Zoidium replaces a missing list or an unreadable setting with an empty list or the default.
+- The notice **Some parts could not be read** names the unavailable parts and counts the repaired entries.
+
+Save the project under a new name to keep the original file. If the archive or the project document inside it cannot be read at all, the open fails and the current project stays. Error notifications also offer restore-point recovery.
+
+## Open a project from a newer version
+
+If a project comes from a newer version of a plugin, the notice **Project from a newer version** names the plugin. Some settings can be missing in the editor. Saving keeps them in the file.
 
 Implementation details for contributors: [Saving and restore point internals](project-saving-internals.md).

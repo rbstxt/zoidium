@@ -72,9 +72,24 @@ Open and New take a verified restore point before replacing an existing project.
 Restore validates its selected point first, then backs up the current project
 before loading it. A failure keeps the current project. A structurally readable
 archive with unavailable assets offers **Open readable parts**, lists the bad
-assets, and keeps their references so they can be attached again. A damaged
-project document or container cannot be opened partially. Error notifications
-also offer restore-point recovery.
+assets, and keeps their references so they can be attached again. An unreadable
+container or project document that is not valid JSON cannot be opened. Error
+notifications also offer restore-point recovery.
+
+Two Core files open a damaged project document with the rest intact:
+
+- `project-repair.js` restores the structure of the document after CM3 converts
+  its format: the lists, tracks, clips, clip links, and sequence settings of the
+  main timeline and of each composition. It stores the removed entries in the
+  project field `zoidiumUnreadable`.
+- `project-load-guard.js` guards the objects that CM3 creates from the document.
+  An object that cannot load becomes an inactive placeholder that saves the data
+  it was given. A setting with a value of the wrong type takes its default.
+
+Saving keeps project fields that this build does not know. If the project lists
+a newer version of an installed plugin, saving also keeps the unknown settings of
+its effects, materials, and 3D objects. The project field `zoidiumNewerPlugins`
+records those versions.
 
 Individual and group plugin switches take a verified backup before disabling
 plugins. When that backup fails, the switch stays enabled unless the user

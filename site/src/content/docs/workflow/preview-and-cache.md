@@ -95,4 +95,4 @@ The status line updates after the next preview draw. **Pause drawing** reports i
 
 Above `4096` MiB, **Settings** warns that your GPU needs that much free memory. Integrated GPUs share memory with system RAM on every operating system.
 
-If a GPU allocation fails or the WebGL context is lost, Zoidium lowers an internal session ceiling that raising the preference cannot override. After a second context loss, captures stay disabled until you reload the editor. See [Preview cache memory](/docs/development/project-compatibility/#preview-cache-memory) for technical details.
+If a GPU allocation fails or the WebGL context is lost, Zoidium lowers an internal session ceiling that raising the preference cannot override. A first context loss while the cache is empty keeps the limit. After a second context loss, captures stay disabled until you reload the editor. To recover the preview, see ["Graphics context lost" appears](/docs/troubleshooting/#graphics-context-lost-appears). See [Preview cache memory](/docs/development/project-compatibility/#preview-cache-memory) for technical details.

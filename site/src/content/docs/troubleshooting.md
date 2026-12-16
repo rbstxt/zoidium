@@ -59,8 +59,23 @@ Install or repair the missing package for a complete export.
 **Fix:**
 
 1. If the editor names a required plugin, enable it in **Plugins**. Saved effect, material, and object settings return with the plugin.
+   - **Plugin unavailable** means that the plugin could not be loaded. Enable it again to retry.
+   - **Plugin missing.** means that this Zoidium does not have the plugin, or that it is a stopped [local plugin](/docs/development/developer-mode/).
 2. For missing or failed files, follow the repair steps in [Assets and project files](/docs/workflow/assets/). Reconnect the files before exporting or saving a new archive.
 3. Save the repaired project as a new `.pz` archive and keep the earlier archive until you verify the copy.
+
+## "Some parts could not be read" appears when a project opens
+
+**Cause:** The project file is damaged, or it contains an effect, material, or object that this Zoidium does not know. The rest of the project opens normally.
+
+**Fix:**
+
+1. Read the notice. It names the parts that are not available and counts the repaired entries.
+2. Find the objects whose names start with **Unavailable:**. They are inactive, and saving keeps their data.
+3. Save the project under a new name to keep the original file.
+4. If important work is missing, open an earlier version from the **Restore** panel.
+
+See [Open a damaged project](/docs/development/project-saving/#open-a-damaged-project).
 
 ## The editor does not start correctly after you load a local plugin
 
@@ -87,6 +102,19 @@ For the desktop app, see [Developer Mode and local plugins](/docs/development/de
 4. If the GPU reports exhausted memory or context loss during export, close other projects and reduce the output size before retrying.
 
 See [Preview and cache](/docs/workflow/preview-and-cache/) for the full heavy-project workflow.
+
+## "Graphics context lost" appears
+
+**Cause:** The browser or the graphics driver reset the GPU, for example after the computer wakes from sleep or when GPU memory runs out.
+
+**Fix:**
+
+1. Save the project.
+2. Check the preview. If the browser restores the graphics context, Zoidium draws the preview again, including time effects, motion blur, and layer masks.
+3. If the preview stays blank or stops, reload the editor.
+4. If an export stopped, start a new one. A stopped export cannot resume.
+
+If the [preview cache](/docs/workflow/preview-and-cache/#gpu-memory-limits) held frames at the first loss, its session limit becomes lower. After a second loss, reload the editor to use the cache again.
 
 ## Video stays on one frame while the playhead moves
 

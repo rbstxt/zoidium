@@ -125,6 +125,6 @@ It works on WebM (VP8 or VP9; **Device** outputs VP8) and does not process H.264
 - **Cancelling:** Click **Cancel** and wait for cleanup before starting another render. Cancelled renders produce no output file.
 - **Temporary storage:** MP4 renders use temporary memory or disk space during encoding and delete it after completion, cancellation, or failure. Long source audio can use significant memory even for a short export. If storage or memory runs out, close other projects or lower the output resolution.
 - **H.264 unavailable:** Lower **Resolution** or **Frame rate**, or switch to Chrome, the desktop app, MKV, or WebM.
-- **`WebGL context lost at output index`:** Note the output index, project frame, time, and stage. Save your project before reloading the editor, then start a new export (failed renders cannot resume). If it repeats, lower output size or scene workload.
+- **`WebGL context lost at output index`:** Note the output index, project frame, time, and stage. Save your project before reloading the editor, then start a new export (failed renders cannot resume). See ["Graphics context lost" appears](/docs/troubleshooting/#graphics-context-lost-appears). If it repeats, lower output size or scene workload.
 - **`Video decode failed for clip`:** Note the clip name, requested media time, output frame, and stage. Check that source in [Assets](/docs/workflow/assets/), reload or replace it, and retry.
 - **Single frame capture errors:** A rejected capture opens **Render error** with the diagnostic. Repair any named source before retrying.
