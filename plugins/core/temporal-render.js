@@ -361,7 +361,7 @@
           const { item, source } = nested;
           this.update(item.start, args[0]?.sequence?.properties?.rate?.get?.());
           if (this.currentItem === item && this.el) {
-            await this.decodeFrame(layers.getClipMediaTime(item.clip.path.at(-1), source), args[0]);
+            await this.decodeFrame(layers.getNestedMediaTime(item, source), args[0]);
           }
           return await item.clip.prepare(item.clip.origin + source, args[0]);
         }

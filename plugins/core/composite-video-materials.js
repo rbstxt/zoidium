@@ -104,27 +104,30 @@
   // clip start (clip-keyframe-shift.js), and the wait ends that much earlier.
   const shifted = new WeakMap();
 
-  // The clip as this item reads it: its media time, `lead` frames earlier. A time
-  // row without an animation has one key at each end of the clip and holds its
-  // value outside them, so continue its line there.
+  // The media time at a frame that counts from the end of the wait. A time row
+  // without an animation has one key at each end of the clip and holds its value
+  // outside them, so continue its line there. Frames of the wait show the first
+  // frame of the media, as without a cut.
+  function mediaTimeAfterWait(clip, material, at) {
+    const source = clip.properties.time, frame = Math.max(at, -(material.properties.zoidiumClockOffset || 0));
+    const keys = (frame < 0 || frame > clip.length) && timeLine(source);
+    if (!keys || !(keys[1].frame > keys[0].frame)) return source.get(frame);
+    return keys[0].value + (frame - keys[0].frame) * (keys[1].value - keys[0].value) / (keys[1].frame - keys[0].frame);
+  }
+  const timeLine = source => (source.animated === false && !source.expression && source.keyframes?.length === 2 ? source.keyframes : null);
+
+  // The clip as this item reads it: its media time, `lead` frames earlier.
   function clipWithLead(clip, material, lead) {
     const known = shifted.get(material);
     // Schedules compare clips to keep their video element, so keep the object.
     if (known?.clip === clip && known.lead === lead) return known.view;
     const source = clip.properties.time;
-    const line = () => (source.animated === false && !source.expression && source.keyframes?.length === 2 ? source.keyframes : null);
     // The media frames between the end of the wait and the start of this item.
-    // Earlier frames show the first frame of the media, as without a cut.
     const head = () => (material.properties.zoidiumClockOffset || 0) - lead;
-    const read = at => {
-      const frame = Math.max(at, -head()) - lead;
-      const keys = frame < 0 || frame > clip.length ? line() : null;
-      if (!keys || !(keys[1].frame > keys[0].frame)) return source.get(frame);
-      return keys[0].value + (frame - keys[0].frame) * (keys[1].value - keys[0].value) / (keys[1].frame - keys[0].frame);
-    };
+    const read = at => mediaTimeAfterWait(clip, material, at - lead);
     const time = Object.create(source, {
       get: { value: read },
-      keyframes: { get: () => (line() ? [0, clip.length].map(frame => ({ frame, value: read(frame) })) : source.keyframes) },
+      keyframes: { get: () => (timeLine(source) ? [0, clip.length].map(frame => ({ frame, value: read(frame) })) : source.keyframes) },
     });
     // Time effects read frames outside the cut (temporal-layers.js).
     const { properties: list } = clip;
@@ -135,10 +138,38 @@
     return view;
   }
 
+  // Precomp+ gives a clip in a composition to the schedules as a proxy in Main
+  // time. The proxy shows a window of the clip, so its start is not the frame
+  // from which the Start offset counts.
+  function placeNestedItem(item) {
+    const { clip: proxy, obj: material } = item, clip = proxy.path.at(-1), end = proxy.start + proxy.length;
+    const wait = material.properties.startOffset?.value || 0;
+    const start = Math.max(proxy.start, proxy.origin + Math.max(0, wait - (material.properties.zoidiumClockOffset || 0)));
+    const sourceTime = frame => mediaTimeAfterWait(clip, material, frame - wait);
+    const get = frame => sourceTime(frame + start - proxy.origin), length = end - start;
+    const time = {
+      get,
+      // The playback clock reads the end keys of a row without an animation.
+      get animated() { return !timeLine(clip.properties.time); },
+      get keyframes() { return [0, length].map(frame => ({ frame, value: get(frame) })); },
+    };
+    item.start = start;
+    item.length = length;
+    item.clip = Object.create(proxy, { start: { value: start }, length: { value: length }, properties: { value: { time } },
+      // Time effects read the media at a frame of the nested clip (temporal-layers.js).
+      zoidiumSourceTime: { value: sourceTime } });
+  }
+
   function installStartOffset(PZ) {
     const schedule = PZ?.schedule, scheduleItem = schedule?.scheduleItem;
     if (typeof scheduleItem !== "function" || scheduleItem.__zoidiumStartOffset) return false;
     schedule.scheduleItem = function scheduleItemAfterCut(_sequence, _schedules, item) {
+      if (item?.clip?.path) {
+        // The composition itself updates and prepares a clip without media.
+        if (!item.media) return undefined;
+        if (item.obj) placeNestedItem(item);
+        if (!(item.length > 0)) return undefined;
+      }
       const properties = item?.obj?.properties;
       const lead = Math.min(properties?.startOffset?.value || 0, properties?.zoidiumClockOffset || 0);
       if (lead && item.obj.tryGetParentOfType(PZ.clip) === item.clip) {

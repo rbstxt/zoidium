@@ -456,7 +456,7 @@
       isolated.update(stage?.selectionFrame ?? (layers.readsPastCut(item, sourceFrame) ? item.start : sourceFrame), getProjectRate(stage.layer, sequence));
       if (isolated.currentItem) {
         context?.resourcePolicy?.assertMedia(item.media);
-        const time = nested ? layers.getClipMediaTime(item.clip.path.at(-1), source)
+        const time = nested ? layers.getNestedMediaTime(item, source)
           : layers.getItemMediaTime(item, sourceFrame);
         if (!context?.exportPolicy && typeof context?.frameSamplerDecode === "function") {
           // A preview decoder can return the exact sample without seeking the

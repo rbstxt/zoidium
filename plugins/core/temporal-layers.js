@@ -88,6 +88,11 @@
     return getClipMediaTime(clip, math.holdLastMediaFrame(projectFrame - item.start, item.length + past));
   }
 
+  // The media time of an item in a composition, at a frame of its nested clip.
+  function getNestedMediaTime(item, source) {
+    return item.clip.zoidiumSourceTime ? item.clip.zoidiumSourceTime(source) : getClipMediaTime(item.clip.path.at(-1), source);
+  }
+
   function isTopLevelClipLayer(layer, clip) {
     return Boolean(layer && clip && clip.object === layer);
   }
@@ -863,6 +868,7 @@
     getClipRange,
     getClipMediaTime,
     getItemMediaTime,
+    getNestedMediaTime,
     getItemClip,
     readsPastCut,
     getSequenceForLayer: getSequenceForLayer,

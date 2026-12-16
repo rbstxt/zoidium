@@ -230,8 +230,23 @@ Object.assign(CompLayer, {
   },
 });
 
+// CM3 would read the children that are active now and give them the media time
+// of the composition clip. Their own proxies schedule them (collectNested).
+Object.defineProperty(CompLayer, "videoMaterials", { value: EMPTY });
+
+// The time row of a nested clip, from a later frame on. CM3 can clock the
+// playback from a playing element. It then reads the two end keys of a row
+// without an animation.
+function proxyTime(time, shift, length) {
+  const get = frame => (time && time.get ? time.get(frame + shift) : 0);
+  return {
+    get,
+    get animated() { return !time || time.animated !== false || !!time.expression; },
+    get keyframes() { return [0, length].map(frame => ({ frame, value: get(frame) })); },
+  };
+}
+
 function makeProxy(clip, origin, start, length, path) {
-  const shift = start - origin;
   return {
     start: start,
     length: length,
@@ -240,13 +255,7 @@ function makeProxy(clip, origin, start, length, path) {
     path: path,
     media: clip.media,
     object: clip.object,
-    properties: {
-      time: {
-        get: function (frame) {
-          return clip.properties && clip.properties.time ? clip.properties.time.get(frame + shift) : 0;
-        },
-      },
-    },
+    properties: { time: proxyTime(clip.properties && clip.properties.time, start - origin, length) },
     update: function (frame) {
       clip.object.update(frame - origin);
     },
@@ -268,7 +277,7 @@ function collectNested(layerClip, origin, winStart, winEnd, out, path, clips) {
       const end = Math.min(winEnd, clipOrigin + clip.length);
       if (end <= start) return;
       const chain = clips.concat(clip);
-      if (clip.media) out.push(makeProxy(clip, clipOrigin, start, end - start, chain));
+      if (clip.media || clip.object?.videoMaterials?.length) out.push(makeProxy(clip, clipOrigin, start, end - start, chain));
       if (clip.object && typeof clip.object.nestedTracks === "function") {
         collectNested(clip, clipOrigin, start, end, out, path, chain);
       }
@@ -284,7 +293,6 @@ function makeAudioProxy(clip, origin, start, length) {
       return getter ? getter(frame + shift) : 0;
     };
   }
-  const time = clip.properties && clip.properties.time;
   const volume = clip.object && clip.object.properties && clip.object.properties.volume;
   const pan = clip.object && clip.object.properties && clip.object.properties.pan;
   return {
@@ -293,7 +301,7 @@ function makeAudioProxy(clip, origin, start, length) {
     origin: origin,
     media: clip.media,
     properties: {
-      time: { get: shifted(time && time.get ? time.get.bind(time) : null) },
+      time: proxyTime(clip.properties && clip.properties.time, shift, length),
     },
     object: {
       properties: {
