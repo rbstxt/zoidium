@@ -213,3 +213,18 @@ test("consumer patches balance native clip/image loads on edits and undo and res
   assert.equal(scheduleResets, 2);
   dispose(); assert.equal(media.changed, original); assert.equal(Layer.propertyDefinitions.image.changed, undefined);
 });
+test("a plugin that patches PZ.layer later also runs for image layers", () => {
+  const file = fs.readFileSync(require.resolve("../plugins/core/asset-replacement-consumers.js"), "utf8");
+  const seen = [];
+  class Layer { update(frame) { seen.push("native " + frame); } }
+  class ImageLayer extends Layer { constructor() { super(); this.image = {}; this.composite = { quad: {} }; } load() {} }
+  const PZ = { layer: Object.assign(Layer, { image: ImageLayer }) };
+  const sandbox = { ZoidiumAssetRegistryParts: {}, PZ }; vm.runInNewContext(file, sandbox);
+  const dispose = sandbox.ZoidiumAssetRegistryParts.patchReplacementConsumers(PZ);
+  const native = Layer.prototype.update;
+  Layer.prototype.update = function (frame) { seen.push("plugin " + frame); return native.call(this, frame); };
+  new ImageLayer().update(3);
+  assert.deepEqual(seen, ["plugin 3", "native 3"]);
+  dispose();
+  assert.equal(Object.hasOwn(ImageLayer.prototype, "update"), false, "the inherited method is visible again");
+});

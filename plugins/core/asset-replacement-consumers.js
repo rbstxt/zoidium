@@ -6,9 +6,10 @@
     let alive = true;
     function patch(target, key, wrap) {
       if (!target) return;
+      const own = Object.prototype.hasOwnProperty.call(target, key);
       const original = target[key], replacement = wrap(original);
       target[key] = replacement;
-      patches.push(() => { if (target[key] === replacement) { if (original === undefined) delete target[key]; else target[key] = original; } });
+      patches.push(() => { if (target[key] === replacement) { if (own) target[key] = original; else delete target[key]; } });
     }
     // Native clip.media.changed loads again on every edit, including undo,
     // without releasing its previous wrapper. Preserve the clip's timing.
@@ -42,9 +43,14 @@
         syncImageVisibility(this);
       }
     });
-    patch(PZ.layer?.image?.prototype, "update", original => function () {
+    // CM3 image layers inherit update. Look it up for each call, so that the
+    // plugins that patch PZ.layer later also run for image layers.
+    const imageLayer = PZ.layer?.image?.prototype;
+    const ownUpdate = imageLayer && Object.prototype.hasOwnProperty.call(imageLayer, "update");
+    patch(imageLayer, "update", original => function () {
       syncImageVisibility(this);
-      return original?.apply(this, arguments);
+      const update = ownUpdate ? original : Object.getPrototypeOf(imageLayer).update;
+      return update?.apply(this, arguments);
     });
     patch(PZ.layer?.image?.propertyDefinitions?.image, "changed", original => function () {
       if (!alive) return original?.apply(this, arguments);
