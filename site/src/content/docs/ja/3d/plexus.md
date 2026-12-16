@@ -8,7 +8,7 @@ description: 基本形状、画像、パス、OBJ から 3D 点群を作り、�
 
 1. **Plugins** で **Rowbyte & Red Giant Suite** を有効にします。
 2. シーンの **Objects** ピッカーから **Plexus** を追加します。
-3. デザイナーウィンドウを開くか、Properties パネルで **Geometry**、**Effector**、**Renderer** を調整します。
+3. [デザイナーウィンドウ](/docs/ja/3d/trapcode-suite/#デザイナーウィンドウでオブジェクトを編集する)を開くか、Properties パネルで **Geometry**、**Effector**、**Renderer** を調整します。
 
 以下の表で `—` は範囲指定なしを示します。
 

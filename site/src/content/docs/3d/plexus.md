@@ -8,7 +8,7 @@ Use **Plexus** (inside **Rowbyte & Red Giant Suite**) to generate a 3D point clo
 
 1. In **Plugins**, enable **Rowbyte & Red Giant Suite**.
 2. Open the scene's **Objects** picker and choose **Plexus**.
-3. Open its designer window or edit **Geometry**, **Effector**, and **Renderer** in Properties.
+3. Open its [designer window](/docs/3d/trapcode-suite/#edit-an-object-in-its-designer-window) or edit **Geometry**, **Effector**, and **Renderer** in Properties.
 
 A dash (`—`) in the tables below means no declared minimum or maximum.
 

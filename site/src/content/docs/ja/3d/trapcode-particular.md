@@ -9,7 +9,7 @@ description: 物理演算、フィールド、オーディオリアクター、�
 
 1. **Plugins** で **Rowbyte & Red Giant Suite** を有効にします。
 2. シーンの **Objects** ピッカーから **Trapcode Particular** を追加します。
-3. デザイナーウィンドウを開くか Properties パネルで各パラメーターを調整し、ビューポートで確認します。
+3. [デザイナーウィンドウ](/docs/ja/3d/trapcode-suite/#デザイナーウィンドウでオブジェクトを編集する)を開くか Properties パネルで各パラメーターを調整し、ビューポートで確認します。
 
 3D オブジェクトを隠して更新と準備処理も省きたい場合は、**Enabled** を **off** にします (キーフレームで切り替え可能)。再びオンにすると、Particular は要求されたフレームを評価します。カメラにはまだ **Enabled** がないため、別のカメラへ切り替えるか Camera+ の **Active Camera** を使ってください。
 

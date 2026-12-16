@@ -60,6 +60,8 @@ Put related markers in a named, colored group to hide the markers that you do no
 3. Click **New group**. Zoidium creates **Group 1** and colors the marker.
 4. Right-click another marker and click **Group 1** to add that marker to the same group.
 
+To take a marker out of its group, right-click the marker and click **No group**.
+
 You can also right-click a marker's diamond on the **Markers** keyframe row. If you select several diamonds first, the choice applies to all of them.
 
 To open the same menu from the keyboard, move the focus to the timeline and press the context menu key or **Shift+F10**. The menu applies to the visible marker at the playhead. If the playhead is not on a visible marker, the menu applies to the selected diamonds.

@@ -22,6 +22,8 @@ File drops do not alter internal drags such as media tiles, clips, or layer rows
 Supported file types are images, video, audio, fonts, and `.pz` projects.
 Dropping a `.pz` file imports it as a media item (the same as **Import**); it does not replace the open project. Unsupported files show an import error and are skipped. Multiple files import in order.
 
+If the browser cannot decode an image, such as some HEIC and TIFF files, Zoidium shows **Image cannot be decoded** and adds an empty item. Convert the file to PNG or JPEG, then import it again.
+
 Press Ctrl+V (Cmd+V on macOS) to paste image, video, or audio files from the clipboard. Text fields keep normal paste behavior. Unnamed bitmaps save as `Pasted image 1.png`, `Pasted image 2.png`, and so on. When the timeline has focus, pasted media is placed at the playhead.
 
 ## Project fonts in font pickers
@@ -47,12 +49,12 @@ Reconnect problem files before exporting or saving a new project archive.
 **Missing** means the project does not have the file's bytes. **Failed** means the resource failed to load. **Problems** shows every missing item plus every failed item that has at least one use.
 
 To jump to a reference, open the item's usage list or choose **Reveal in Timeline**.
-Reveal selects the first editable use. If the use is inside a closed Precomp+ composition, the notice reports the composition name and the use cannot be edited until you open that composition in **Compositions**. If the use is no longer valid, Reveal selects nothing and shows a notice.
+Reveal selects the first editable use. If the use is inside a closed Precomp+ composition, the notice reports the composition name and the use cannot be edited until you open that composition in **Compositions**. If the use no longer exists, Reveal selects nothing and shows a notice.
 
 ### Locate, replace, or reload a file
 
 - **Locate…** (for **Missing** items): Select the original file on disk and verify the status becomes **Ready**. If the file differs from the original, Assets offers **Replace**. Accept only when you want to change the source across all editable uses.
-- **Replace…**: Replaces every editable use with another file of the same type. Inspect the uses first. Uses inside closed compositions are skipped and listed in the result so you can open those compositions and replace them separately.
+- **Replace…**: Replaces every editable use with another file of the same type. Inspect the uses first. Uses inside closed compositions are skipped and listed in the result so you can open those compositions and replace them separately. If the new file cannot be decoded, the uses do not change.
 - **Reload**: Retries loading the existing source after a load or network failure without changing the item's identity.
 
 If a replacement produces the wrong result, use **Undo**.
@@ -62,7 +64,7 @@ If a replacement produces the wrong result, use **Undo**.
 1. Open the Assets project menu and choose **Resolve Fonts…**.
 2. For each problem font, choose a built-in font under **Replace with**, or click **Font file…** to pick a local font.
 3. To leave a font unchanged, select **Keep as is**.
-4. Click **Replace**, then check text layout and line breaks.
+4. Click **Replace**, then check text layout and line breaks. If Zoidium cannot use a font that you picked, the window stays open so that you can try again.
 
 To retry a failed built-in font without replacing it, use **Reload** on that font item instead.
 

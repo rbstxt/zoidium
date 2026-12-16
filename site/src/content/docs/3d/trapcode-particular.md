@@ -9,7 +9,7 @@ See [Trapcode Suite](/docs/3d/trapcode-suite/) to choose between [Trapcode Parti
 
 1. In **Plugins**, enable **Rowbyte & Red Giant Suite**.
 2. Open the scene's **Objects** picker and choose **Trapcode Particular**.
-3. Open its designer window or edit parameters directly in Properties, then inspect the result in the viewport.
+3. Open its [designer window](/docs/3d/trapcode-suite/#edit-an-object-in-its-designer-window) or edit parameters directly in Properties, then inspect the result in the viewport.
 
 To hide a 3D object and skip its update and preparation, set **Enabled** to **off** (animatable with keyframes). When re-enabled, Particular evaluates the requested frame. Cameras do not have **Enabled** yet; switch to a different camera or use Camera+ **Active Camera** instead.
 

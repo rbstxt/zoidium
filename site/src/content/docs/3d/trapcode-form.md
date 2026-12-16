@@ -9,7 +9,7 @@ For emitter-based particle systems, see [Trapcode Particular](/docs/3d/trapcode-
 
 1. In **Plugins**, enable **Rowbyte & Red Giant Suite**.
 2. Open the scene's **Objects** picker and choose **Trapcode Form**.
-3. Open **Form Designer** or edit parameters in Properties, then inspect the result in the viewport.
+3. Open its [designer window](/docs/3d/trapcode-suite/#edit-an-object-in-its-designer-window) or edit parameters in Properties, then inspect the result in the viewport.
 
 A dash (`—`) in the tables below means no declared minimum or maximum.
 
@@ -61,7 +61,7 @@ A dash (`—`) in the tables below means no declared minimum or maximum.
 | **Blend Mode** | Choice | **normal**, **add** | **normal** | Particle blend operation. |
 
 
-Rotation controls appear in the Particle panel and Form Designer. Z rotates the texture in its plane. X and Y use Particular's billboard tilt, with each axis compressed to a minimum of 20%. Every Texture uses this path, including cloudlets. Form has no sphere or box mesh particle types. Strings and lattice positions stay unchanged. Speed uses sequence seconds and particle IDs, so frame order does not affect rotation. Default values retain the original shader path and image.
+Rotation controls appear in the **Particle** group and in the **Particle** block of the designer window. Z rotates the texture in its plane. X and Y use Particular's billboard tilt, with each axis compressed to a minimum of 20%. Every Texture uses this path, including cloudlets. Form has no sphere or box mesh particle types. Strings and lattice positions stay unchanged. Speed uses sequence seconds and particle IDs, so frame order does not affect rotation. Default values retain the original shader path and image.
 
 ## Shading
 

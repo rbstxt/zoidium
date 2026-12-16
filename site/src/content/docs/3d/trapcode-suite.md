@@ -25,6 +25,18 @@ Choose **Particular** for an emitter-based particle system. Choose **Form** for 
 4. Open the object's designer window or edit its native parameters in Properties.
 5. Inspect the result in the viewport.
 
+## Edit an object in its designer window
+
+**Trapcode Particular**, **Trapcode Form**, and **Plexus** each have a designer window. To open it, click the gear button of the object in **Objects**, or click **Open Trapcode Particular Designer**, **Open Trapcode Form Designer**, or **Open Plexus Designer** in Properties. The editor viewport stays the preview.
+
+1. At the bottom of the window, select the system or object that you want to edit, or click a **+** button to add one.
+2. Click a block tile. The properties of that block appear on the right.
+3. Edit the properties. They are the same properties as in the Properties panel, with keyframes, expressions, and Undo.
+
+Each tile shows a 2D sketch of the block with its current values. The sketch changes when you edit a value or move the playhead over keyframes. If a block has no effect yet, its tile shows an example in a muted color. A sketch is an illustration, not a render of the object.
+
+Use **Presets** in the toolbar to show or hide the presets and palettes. Use **Blocks** to show or hide the properties of the selected block.
+
 ## Import photometric IES lights
 
 1. Open **Trapcode Lights** in the scene's **Objects** picker.
