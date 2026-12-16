@@ -752,12 +752,20 @@ function createRendererConsoleLogger() {
   };
 }
 
+// Zoidium names its popouts. CM3 opens its own second window (the graph button,
+// or a copied panel) with an empty name and only a size. Other empty popups stay
+// blocked.
+function isEditorPopup(frameName, features) {
+  const name = String(frameName || "");
+  return name ? name.startsWith("zoidium-popout-") : /^width=\d+,height=\d+$/.test(features);
+}
+
 // Empty editor popouts inherit the opener's origin, but receive no preload
 // bridge or Node access. All child navigations use the same local URL policy.
 function installPopupPolicy(contents) {
-  contents.setWindowOpenHandler(({ url, frameName }) => {
+  contents.setWindowOpenHandler(({ url, frameName, features }) => {
     if (url === "about:blank") {
-      if (!String(frameName || "").startsWith("zoidium-popout-")) return { action: "deny" };
+      if (!isEditorPopup(frameName, features)) return { action: "deny" };
       return {
         action: "allow",
         overrideBrowserWindowOptions: { webPreferences: {
