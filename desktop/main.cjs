@@ -9,6 +9,8 @@ const { pipeline } = require("node:stream/promises");
 const { createProjectFileController } = require(path.join(__dirname, "project-files.cjs"));
 
 const applicationRoot = path.resolve(__dirname, "..");
+// The second name matches the browser's ?zoidium-safe-mode=1.
+const safeMode = ["--community-safe-mode", "--zoidium-safe-mode"].some((name) => process.argv.includes(name));
 const desktopPort = Number(process.env.ZOIDIUM_DESKTOP_PORT || 17823);
 
 // Keep the renderer on Chromium's legacy font path on macOS while the bundled
@@ -804,7 +806,7 @@ async function createWindowOnce() {
     backgroundColor: "#111318",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
-      additionalArguments: process.argv.includes("--community-safe-mode") ? ["--zoidium-community-safe-mode"] : [],
+      additionalArguments: safeMode ? ["--zoidium-community-safe-mode"] : [],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -846,7 +848,7 @@ async function createWindowOnce() {
   if (!communityDesktop) communityDesktop = require(path.join(__dirname, "community-broker.cjs")).createCommunityBroker({
     electron: require("electron"), userData: app.getPath("userData"),
     getWindow: () => mainWindow, getOrigin: () => serverOrigin,
-    safeMode: process.argv.includes("--community-safe-mode"),
+    safeMode,
   });
   window.webContents.on("did-start-navigation", (_event, _url, inPlace, isMainFrame) => {
     // Same-document navigation keeps the editor realm and its runner ports.

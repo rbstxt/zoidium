@@ -32,7 +32,7 @@ function waitFor(predicate, maxChecks = 2000) {
 // Loads desktop/main.cjs against a fake electron module. The process-level
 // listeners that main.cjs installs are removed again afterwards so they do not
 // leak into other tests.
-function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false, loadReject = false, port = pickPort() } = {}) {
+function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = true, deferListen = false, loadReject = false, port = pickPort(), argv = [] } = {}) {
   const logDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "zoidium-unload-"));
   const processEvents = ["uncaughtException", "unhandledRejection", "exit"];
   const before = processEvents.map((name) => process.listeners(name));
@@ -79,8 +79,9 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
   }
   class FakeWindow extends EventEmitter {
     static getAllWindows() { return windows; }
-    constructor() {
+    constructor(options) {
       super();
+      this.options = options;
       this.webContents = new FakeWebContents();
       this.destroyed = false;
       windows.push(this);
@@ -144,6 +145,8 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
     return require(id);
   };
   const moduleObject = { exports: {} };
+  const previousArgv = process.argv;
+  process.argv = [...previousArgv, ...argv];
   try {
     new Function("require", "module", "exports", "__dirname", "__filename", source)(
       requireFake,
@@ -153,6 +156,7 @@ function loadMainProcess({ dialogChoice = 1, dialogThrows = false, whenReady = t
       MAIN_PATH,
     );
   } finally {
+    process.argv = previousArgv;
     if (previousPort === undefined) delete process.env.ZOIDIUM_DESKTOP_PORT;
     else process.env.ZOIDIUM_DESKTOP_PORT = previousPort;
     processEvents.forEach((name, index) => {
@@ -408,5 +412,24 @@ test("popups close when the editor process ends", async () => {
     main.app.emit("will-quit", createEvent());
     await waitFor(() => main.app.quitCalls >= 1).catch(() => {});
     main.cleanup();
+  }
+});
+
+test("both safe mode options reach the editor window", async () => {
+  for (const [argv, expected] of [
+    [["--community-safe-mode"], true],
+    [["--zoidium-safe-mode"], true],
+    [[], false],
+  ]) {
+    const main = loadMainProcess({ argv });
+    try {
+      await waitFor(() => main.windows.length === 1);
+      const passed = main.windows[0].options.webPreferences.additionalArguments;
+      assert.equal(passed.includes("--zoidium-community-safe-mode"), expected, argv.join() || "no option");
+    } finally {
+      main.app.emit("will-quit", createEvent());
+      await waitFor(() => main.app.quitCalls >= 1).catch(() => {});
+      main.cleanup();
+    }
   }
 });
