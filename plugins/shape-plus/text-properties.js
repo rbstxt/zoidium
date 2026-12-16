@@ -1,4 +1,9 @@
 "use strict";
+// Text, font and list values hold until the next key instead of blending.
+const HELD_KEYS = ["sourceText", "font", "fallbackFont", "fontStyle", "caps", "alignment", "textAnchor", "textMode"];
+// New text is centered on its origin. Text saved without these values was laid
+// out from the left end of its first baseline and has to stay where it was.
+const LEGACY_PLACEMENT = { alignment: "left", textAnchor: "baseline" };
 const { axisLabel } = require("./text-font.js");
 function definitions(PZ, number, vector, list) {
   const T = PZ.property.type;
@@ -11,7 +16,8 @@ function definitions(PZ, number, vector, list) {
     fontSize: number("Size", 100, { min: 0 }), tracking: number("Tracking", 0), leading: number("Leading", 120),
     baselineShift: number("Baseline Shift", 0), horizontalScale: number("Horizontal Scale (%)", 100), verticalScale: number("Vertical Scale (%)", 100),
     caps: choice("Caps", "normal", ["normal", "all", "small"]), position: vector("Position", [0,0]),
-    alignment: choice("Alignment", "left", ["left", "center", "right", "justifyLeft", "justifyCenter", "justifyRight", "justifyAll"]),
+    alignment: choice("Alignment", "center", ["left", "center", "right", "justifyLeft", "justifyCenter", "justifyRight", "justifyAll"]),
+    textAnchor: choice("Text Anchor", "center", ["center", "baseline"]),
     textMode: choice("Text Mode", "point", ["point", "box"]), boxSize: vector("Box Size", [600,400]),
     firstLineIndent: number("First-Line Indent", 0), spaceBefore: number("Space Before", 0), spaceAfter: number("Space After", 0),
   };
@@ -48,4 +54,4 @@ function localFrame(property, editor, PZ) {
   const clip = property.tryGetParentOfType?.(PZ.clip);
   return editor.playback.currentFrame - (clip?.start || 0) + (clip?.offset || 0);
 }
-module.exports = { definitions, holdValue, axes, localFrame };
+module.exports = { HELD_KEYS, LEGACY_PLACEMENT, definitions, holdValue, axes, localFrame };

@@ -1,5 +1,5 @@
 "use strict";
-const { holdValue, localFrame } = require("./text-properties.js");
+const { HELD_KEYS, LEGACY_PLACEMENT, holdValue, localFrame } = require("./text-properties.js");
 const { definitions, titles } = require("./properties.js");
 const groupProperties = require("./group-properties.js");
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -49,7 +49,7 @@ function createModel(PZ, textService) {
       if (kind === "group") { this.contents = new PZ.objectList(this, Content); this.contents.name = "Contents"; this.children.push(this.contents); }
       this.extra = {};
       if (kind === "text") {
-        for (const key of ["sourceText", "font", "fallbackFont", "fontStyle", "caps", "alignment", "textMode"]) {
+        for (const key of HELD_KEYS) {
           const property = this.properties[key], get = property.get.bind(property);
           if (property.set) {
             const set = property.set.bind(property);
@@ -85,10 +85,13 @@ function createModel(PZ, textService) {
         this.children[0] = this.properties;
       }
       this.vertexModes = clone(data.vertexModes || this.vertexModes);
-      if (this.kind === "text" && data.properties) for (const key of ["sourceText", "font", "fallbackFont", "fontStyle", "caps", "alignment", "textMode"]) {
-        const value = data.properties[key];
-        if (value !== undefined && (value === null || typeof value !== "object"))
-          data.properties[key] = { animated: false, keyframes: [{ frame: 0, value, tween: 0 }] };
+      if (this.kind === "text") {
+        data.properties = { ...LEGACY_PLACEMENT, ...data.properties };
+        for (const key of HELD_KEYS) {
+          const value = data.properties[key];
+          if (value !== undefined && (value === null || typeof value !== "object"))
+            data.properties[key] = { animated: false, keyframes: [{ frame: 0, value, tween: 0 }] };
+        }
       }
       this.hiddenAxes = clone(data.axisStore || {});
       this.extra = data;

@@ -31,6 +31,7 @@ function contextGroup(contents, ids, groupsOnly = false) {
 function itemData(kind, nextId, { point = null, vertexCount = 4 } = {}) {
   const item = { id: nextId(), kind, properties: {} };
   if (kind === "group") item.contents = [];
+  if (kind === "text") Object.assign(item.properties, { alignment: "center", textAnchor: "center" });
   if (point && ["rectangle", "ellipse", "polystar", "text"].includes(kind))
     item.properties.position = { animated: false, keyframes: [{ frame: 0, value: point.slice(), tween: 1 }] };
   if (kind === "path") {

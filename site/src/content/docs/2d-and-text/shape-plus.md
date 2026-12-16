@@ -399,8 +399,9 @@ SVG import and native conversion produce editable vector contents. Native Text+ 
 | **Baseline Shift** | Dynamic number | `0` | Positive values move glyphs upward. |
 | **Horizontal Scale (%)**, **Vertical Scale (%)** | Dynamic number | `100` | Glyph scale. |
 | **Caps** | Dynamic choice | `normal` | `normal`, `all`, or `small` (uppercase at 75% size). |
-| **Position** | Dynamic vector | `[0, 0]` | Baseline origin. |
-| **Alignment** | Dynamic choice | `left` | `left`, `center`, `right`, `justifyLeft`, `justifyCenter`, `justifyRight`, `justifyAll`. |
+| **Position** | Dynamic vector | `[0, 0]` | Moves the text away from its origin. |
+| **Text Anchor** | Dynamic choice | `center` | Point of the text that sits on the origin. `center`: the middle of the lines, measured from the top of the capitals to the last baseline (in `box` mode, the box is also centered horizontally). `baseline`: the first baseline. Text from a project saved before this option keeps `baseline` and `left`. |
+| **Alignment** | Dynamic choice | `center` | `left`, `center`, `right`, `justifyLeft`, `justifyCenter`, `justifyRight`, `justifyAll`. |
 | **Text Mode** | Dynamic choice | `point` | `point` (no wrap) or `box`. |
 | **Box Size** | Dynamic vector | `[600, 400]` | Wrap width and visible height (overflow lines are hidden). |
 | **First-Line Indent** | Dynamic number | `0` | Indent on the first line of each paragraph. |

@@ -591,7 +591,7 @@ expressions. Fills, strokes, gradients, path modifiers, Repeater, and Merge Path
 operate on its glyph contours through the same compiler as other paths.
 
 Font Family and Fallback Font store native asset references in held dynamic
-channels. Font Style, Caps, Alignment, and Text Mode also support native hold
+channels. Font Style, Caps, Alignment, Text Anchor, and Text Mode also support native hold
 keys and expressions. Fallback is explicit
 and selected per grapheme cluster. Without a fallback, missing glyphs use the
 primary font's .notdef. Japanese text requires a font with Japanese glyphs.
@@ -610,6 +610,12 @@ Leading, Baseline Shift, Horizontal Scale, Vertical Scale, and Position animate.
 Tracking is in thousandths of the font size. Leading is in composition pixels.
 Caps offers normal, all, and small capitals. Small capitals use uppercase glyphs
 at 75 percent size.
+
+New text is centered: Alignment and Text Anchor start at center, so the origin is
+the middle between the capital height of the first line and the last visible
+baseline. Letters with descenders do not move it. Text Anchor baseline puts the
+first baseline on the origin. Saved text without these values loads as left and
+baseline, which is where earlier versions drew it.
 
 Point text supports left, center, and right alignment. Box text adds word wrap,
 CJK character breaks, box size, justification with last-line alignment,

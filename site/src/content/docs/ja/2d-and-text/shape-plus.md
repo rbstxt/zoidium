@@ -399,8 +399,9 @@ SVG 読み込みやネイティブからの変換で編集可能なベクター�
 | **Baseline Shift** | 動的数値 | `0` | 正の値で上へ移動。 |
 | **Horizontal Scale (%)**, **Vertical Scale (%)** | 動的数値 | `100` | グリフ拡大率。 |
 | **Caps** | 動的選択 | `normal` | `normal`、`all`、`small` (小文字を 75% の大文字表示)。 |
-| **Position** | 動的ベクトル | `[0, 0]` | ベースライン原点。 |
-| **Alignment** | 動的選択 | `left` | `left`、`center`、`right`、`justifyLeft`、`justifyCenter`、`justifyRight`、`justifyAll`。 |
+| **Position** | 動的ベクトル | `[0, 0]` | 原点からテキストを動かします。 |
+| **Text Anchor** | 動的選択 | `center` | テキストのどこを原点に合わせるかを選びます。`center` は行全体の中央 (大文字の上端から最後のベースラインまで) です。`box` モードでは、ボックスの左右も中央にそろえます。`baseline` は最初のベースラインです。この項目ができる前に保存したテキストは `baseline` と `left` のままです。 |
+| **Alignment** | 動的選択 | `center` | `left`、`center`、`right`、`justifyLeft`、`justifyCenter`、`justifyRight`、`justifyAll`。 |
 | **Text Mode** | 動的選択 | `point` | `point` (折り返しなし) または `box`。 |
 | **Box Size** | 動的ベクトル | `[600, 400]` | 折り返し幅と表示高さ (高さを超える行は非表示)。 |
 | **First-Line Indent** | 動的数値 | `0` | 各段落 1 行目の字下げ。 |

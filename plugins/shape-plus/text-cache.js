@@ -18,7 +18,7 @@ function createCache(limit) {
     stats:()=>({entries:entries.size,bytes,limit,hits,misses}),
   };
 }
-const layoutFields=["sourceText","fontSize","tracking","leading","baselineShift","horizontalScale","verticalScale","caps","position","alignment","textMode","boxSize","firstLineIndent","spaceBefore","spaceAfter"];
+const layoutFields=["sourceText","fontSize","tracking","leading","baselineShift","horizontalScale","verticalScale","caps","position","alignment","textAnchor","textMode","boxSize","firstLineIndent","spaceBefore","spaceAfter"];
 function layoutKey(primary,fallback,p) {
   return JSON.stringify([fontId(primary),fontId(fallback),layoutFields.map(key=>p[key]),Object.keys(primary.axes).sort().map(tag=>[tag,p["axis_"+tag]??primary.axes[tag].default])]);
 }

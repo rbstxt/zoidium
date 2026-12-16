@@ -13,6 +13,13 @@ function tokens(text) {
   }
   return result.map(part => part.text);
 }
+// Height of a capital H in font units. Centering uses it instead of the drawn
+// outline, so text does not jump when a letter with a descender is typed.
+function capHeight(font, coordinates) {
+  const glyph = font.shape("H", coordinates)[0];
+  const ys = glyph?.g ? font.outline(glyph.g, coordinates).flatMap(command => command.values.filter((_, index) => index % 2)) : [];
+  return ys.length ? Math.max(...ys) : font.upem * .7;
+}
 function layoutText(primary, fallback, p) {
   const size = Math.max(0, p.fontSize ?? 100), sx = (p.horizontalScale ?? 100) / 100, sy = (p.verticalScale ?? 100) / 100;
   const coordinates = Object.fromEntries(Object.keys(primary.axes).map(tag => [tag, p["axis_" + tag] ?? primary.axes[tag].default]));
@@ -83,6 +90,14 @@ function layoutText(primary, fallback, p) {
         baseline: y + (p.baselineShift || 0) + (p.position?.[1] || 0), visible }); y -= leading;
     }
     y -= p.spaceAfter || 0;
+  }
+  if (p.textAnchor === "center") {
+    const first = rows[0].baseline, last = rows.findLast(row => row.visible)?.baseline ?? first;
+    const cap = capHeight(primary, coordinates) / primary.upem * size * sy;
+    // Text Position and Baseline Shift still move the text away from its origin.
+    const dx = box ? -boxWidth / 2 : 0, dy = -(first + cap + last) / 2 + (p.baselineShift || 0) + (p.position?.[1] || 0);
+    for (const row of rows) { row.left += dx; row.baseline += dy; }
+    for (const glyph of glyphs) { glyph.x += dx; glyph.y += dy; }
   }
   const parsed = new Map(), clamped = new Map();
   const clampedFor = font => {
