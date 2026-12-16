@@ -15,6 +15,7 @@
     defaultFrameRate: DEFAULT_FRAME_RATE,
     previewCacheMiB: 512,
     gradientEditor: "zoidium",
+    updateNotes: true,
   };
 
   var LAYOUT_OPTIONS = [
@@ -216,6 +217,7 @@
     settings.saturation = clampSaturation(settings.saturation);
     settings.defaultFrameRate = readFrameRate(settings.defaultFrameRate, DEFAULT_FRAME_RATE);
     settings.previewCacheMiB = global.ZoidiumOutputFrameStore?.sizeMiB(settings.previewCacheMiB) ?? 512;
+    settings.updateNotes = settings.updateNotes !== false;
     return settings;
   }
 
@@ -611,6 +613,15 @@
       get: function () { return state.settings.gradientEditor === "classic" ? 1 : 0; },
       set: function (index) { state.settings.gradientEditor = index === 1 ? "classic" : "zoidium"; persistAndApply(); },
     }, state);
+    var updateNotesRow = legacy.generateDropdown({
+      title: "Update notes", items: "Show after each update;Off",
+      get: function () { return state.settings.updateNotes ? 0 : 1; },
+      set: function (index) { state.settings.updateNotes = index !== 1; persistAndApply(); },
+    }, state);
+    var whatsNewButton = legacy.generateButton({
+      title: "What's new",
+      clickfn: function () { global.ZoidiumWhatsNew?.open(); },
+    }, state);
     var fontRow = createFontRow(legacy);
     var themeRow = createThemeRow(legacy);
     var hueRow = createHueRow(legacy);
@@ -640,6 +651,8 @@
     panel.appendChild(themeRow);
     panel.appendChild(hueRow);
     panel.appendChild(saturationRow);
+    panel.appendChild(updateNotesRow);
+    panel.appendChild(whatsNewButton);
 
     state.panel = panel;
     state.cacheUsage = cacheUsage;
@@ -649,6 +662,7 @@
       defaultFrameRateRow: defaultFrameRateRow,
       cacheRow: { pz_update: function () { cacheControl.set(state.settings.previewCacheMiB); } },
       gradientRow: gradientRow,
+      updateNotesRow: updateNotesRow,
       fontRow: fontRow,
       themeRow: themeRow,
       hueRow: hueRow,
@@ -758,5 +772,7 @@
   global.ZoidiumSettings = {
     getDefaultFrameRate: getDefaultFrameRate,
     setDefaultFrameRate: setDefaultFrameRate,
+    // Whether the What's new window may open after an update.
+    showsUpdateNotes: function () { return (state.settings || readSettings()).updateNotes; },
   };
 })(window);

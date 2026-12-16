@@ -1,0 +1,85 @@
+/* The What's new window (zoidium/whats-new.js). The window chrome, buttons and
+   checkbox row come from zoidium/ui-window.css. */
+
+.zoidium-whats-new .zoidium-window-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.zoidium-whats-new-notes {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 12px;
+  color: var(--zui-text);
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.zoidium-whats-new-release + .zoidium-whats-new-release {
+  margin-top: 16px;
+  border-top: 1px solid var(--zui-border);
+}
+
+.zoidium-whats-new-notes h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 12px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.zoidium-whats-new-date {
+  color: var(--zui-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.zoidium-whats-new-notes h3 {
+  margin: 12px 0 4px;
+  color: var(--zui-value);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.zoidium-whats-new-notes p {
+  margin: 0;
+  color: var(--zui-text-muted);
+}
+
+.zoidium-whats-new-notes ul {
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: disc;
+}
+
+.zoidium-whats-new-notes li {
+  margin: 4px 0;
+}
+
+/* The editor fonts have no bold face, so names stand out by color. */
+.zoidium-whats-new-notes strong {
+  color: var(--zui-value-strong);
+  font-weight: inherit;
+}
+
+/* The startup choice is a full sentence, so its label takes the whole row. */
+.zoidium-whats-new .zoidium-window-body > .zoidium-field {
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--zui-border);
+  border-bottom: 0;
+}
+
+.zoidium-whats-new .zoidium-window-body > .zoidium-note {
+  flex: 0 0 auto;
+  padding-top: 0;
+  border-bottom: 0;
+}
+
+.zoidium-whats-new .zoidium-field-label {
+  white-space: normal;
+}

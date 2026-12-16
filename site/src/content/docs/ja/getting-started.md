@@ -24,6 +24,14 @@ Web 版は [エディターを開きます](/)。デスクトップ版は Zoidiu
 
 **Settings** では、テーマ、UI フォント、グラデーションエディター、新規プロジェクトの既定フレームレート、[プレビューキャッシュの上限メモリー](/docs/ja/workflow/preview-and-cache/) も設定できます。
 
+## 更新で変わった点を確認する
+
+Zoidium が更新されると、次の起動時に **What's new in Zoidium** ウィンドウが開き、最後に確認したバージョンより後の変更をすべて表示します。
+
+- 次の更新まで表示しないようにするには、**Don't show this again until the next update** をオンにします。オフのまま閉じると、次の起動時にも表示されます。
+- 前のバージョンの内容は **Show earlier versions**、すべての変更は **Full changelog** で確認できます。
+- 表示を完全に止めるには、**Settings** の **Update notes** を **Off** にします。オフにしても、同じ場所の **What's new** からいつでも開けます。
+
 ## エディターウィンドウを別のモニターへ移動する
 
 **Graph editor**、**Shader**、**Expression**、**Trapcode Designer** などのフローティングウィンドウは、編集内容を保ったまま別ウィンドウへ切り出せます。

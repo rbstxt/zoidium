@@ -10,6 +10,10 @@ each line describes one visible change.
 
 ### Added
 
+- After an update, the **What's new in Zoidium** window lists what changed since the
+  version you last marked as read. You can hide it until the next update, or turn it
+  off with **Settings** › **Update notes**. **Settings** › **What's new** opens it at
+  any time.
 - **Export** › **Device** can write a PNG sequence (**.png sequence (ZIP, no audio)**).
   Every frame is a lossless image, and **Transparent background** keeps soft
   transparency. The numbered images arrive in one ZIP file.

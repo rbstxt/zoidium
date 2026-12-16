@@ -24,6 +24,14 @@ Each sidebar keeps at least one tab. Zoidium saves the arrangement with your oth
 
 In **Settings**, you can also set the editor theme, UI font, gradient editor, default frame rate, and [preview cache memory limit](/docs/workflow/preview-and-cache/).
 
+## See what changed after an update
+
+After an update, the **What's new in Zoidium** window opens when Zoidium starts. It lists every version since the one you last marked as read.
+
+- To stop showing it until the next update, select **Don't show this again until the next update**. Otherwise, it opens again the next time you start Zoidium.
+- To read older versions, click **Show earlier versions**. For the complete list, click **Full changelog**.
+- To turn it off completely, open **Settings** and set **Update notes** to **Off**. You can still open the window there with **What's new**.
+
 ## Move editor windows to another monitor
 
 Floating Zoidium windows such as **Graph editor**, **Shader**, **Expression**, and **Trapcode Designer** can pop out into separate browser windows without interrupting your edit.

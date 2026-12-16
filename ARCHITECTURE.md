@@ -94,6 +94,10 @@ so authors bump only the manifest `version` instead of hand-editing per-file
 cache-busting queries. First-party styles and scripts share one `assetVersion`
 counter in `zoidium/runtime-config.js` that the runtime loader appends automatically.
 
+Every release that raises `assetVersion` also adds an entry to
+`zoidium/release-notes.js`. `zoidium/whats-new.js` shows those entries after an
+update, from the version that the browser last acknowledged up to the current one.
+
 The manifest schema describes the fields shared by shader effects, groups,
 native effects, materials, modules, resources, 3D object types, and 3D object
 classes. The validator also checks that a 3D object class stays inside its
