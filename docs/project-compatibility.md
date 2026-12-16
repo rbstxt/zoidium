@@ -353,6 +353,46 @@ Generated links use `control(name, id)` to survive rename/reorder. Manual
 name-only links follow exact names. Deleting the ID makes a generated link fail
 and use its own keyed value, rather than selecting a replacement control.
 
+## Timeline markers and groups
+
+A marker in a group stores `zoidiumMarkerGroup: {name, color, hidden?}` on its
+native marker keyframe. `color` is a six-digit hex color, and `hidden` is saved
+only when it is `true`. A project without groups saves the same marker data as
+before. CM3 without Zoidium shows every marker and drops the groups when it
+saves. Precomp+ stores the markers of a composition in the `comp.markers` field
+of its media item, and omits the field when the composition has no markers.
+
+## Split clip clocks
+
+Some effects, materials, and expressions count time from the start of their
+clip. When a clip is split or trimmed, these fields keep that time continuous:
+
+- `zoidiumClockOffset`: the number of frames cut from the start of the clip.
+- `zoidiumClockEnd`: on the first half of a split clip, the frame where the
+  source ended before the cut.
+- `zoidiumExpressionSeed`: the original place of a property that has an
+  expression, so `wiggle()` keeps its random sequence.
+
+Zoidium saves a field only when it has a value. Clips that were never cut keep
+their saved data. CM3 without Zoidium does not use these fields, so these
+animations can start again at the cut.
+
+## Trapcode default curves
+
+New Trapcode Form and Trapcode Particular objects start with **Size**,
+**Opacity**, and **Disperse** curves that fall from 1 to 0. Older projects saved
+a flat curve at 1 as the default. A saved curve that is turned on keeps its
+look. A saved flat curve that is turned off and has no keyframes takes the new
+default, which has no effect until you turn the curve on.
+
+## Damaged data and newer plugin versions
+
+An object that cannot load becomes an inactive placeholder that saves its
+original data. `zoidiumUnreadable` holds entries that were removed to repair the
+project structure. `zoidiumNewerPlugins` records plugin versions that are newer
+than the installed ones. See
+[Project saving internals](./project-saving-internals.md) for the rules.
+
 ## Expressions+ shader extensions and world links
 
 World/camera links add only ordinary expression source strings. There are no
@@ -386,6 +426,13 @@ error for texture/array payloads instead of throwing from property binding.
 They cannot reproduce Shader+ textures or arrays. Keep the original project
 when editing in an older build. Includes remain in the unexpanded shader
 string and require their supplying plugin at render time.
+
+**Time sample** is a native dynamic number that holds the frame offset.
+**Feedback** is a native static OPTION. Both add the `shader-properties`
+feature. The saved shader source starts with a guard that stops compilation
+with an error naming the required Shader+ version when that version is not
+present. The frame history of a Feedback shader is never saved. See
+[Time sample](./shader-time-samples.md) and [Feedback](./shader-feedback.md).
 
 Text JSON contains a font asset key. Shader+ retains that asset while the
 property is loaded, and export preparation awaits the font. Preset font paths
