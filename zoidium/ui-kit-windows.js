@@ -578,6 +578,17 @@
         event.stopPropagation();
       }
     });
+    // Numeric controls blur on Enter, sometimes before keydown bubbles.
+    // Restore the window only if the edit did not move focus elsewhere.
+    root.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229 ||
+          event.target?.tagName !== "INPUT") return;
+      const owner = root.ownerDocument;
+      Promise.resolve().then(function () {
+        if (root.isConnected && root.ownerDocument === owner && owner.activeElement === owner.body)
+          root.focus({ preventScroll: true });
+      });
+    }, true);
     var EDITOR_COMMAND_KEYS = { z: true, y: true, s: true };
     ["keydown", "keyup", "keypress"].forEach(function (type) {
       root.addEventListener(type, function (event) {

@@ -172,12 +172,13 @@ function createGraphRuntime(PZ, document) {
     };
     // Output-only conversion. Central differences wrap at the bake boundary,
     // use UV units rather than pixel units, and never modify upstream buffers.
-    function normalBuffer(source, size, params) {
+    function normalBuffer(source, size, params, linked) {
         const result = new Uint8ClampedArray(source.length);
-        const strength = params.normalStrength ?? 1;
+        const fallback = linked?.scalar ?? params.normalStrength ?? 1;
         const height = (x, y) => luminanceAt(source, (((y + size) % size) * size + (x + size) % size) * 4);
         for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
             const i = (y * size + x) * 4;
+            const strength = clamp(linked && linked.scalar === undefined ? luminanceAt(linked, i) : fallback, 0, 8);
             let nx, ny, nz;
             if (params.normalMode === 1) {
                 nx = (height(x - 1, y) - height(x + 1, y)) * size * 0.5 * strength;
@@ -264,11 +265,12 @@ function createGraphRuntime(PZ, document) {
             if (node.type !== "output") continue;
             var definition = TYPES.output;
             for (var j = 0; j < definition.inputs.length; j++) {
+                if (definition.inputs[j].parameter) continue;
                 var key = definition.inputs[j].key;
                 var buffer = inputBuffer(node.id, key, []);
                 if (buffer) {
                     const pixels = asTexture(buffer, size);
-                    outputs[key] = bufferToCanvas(size, key === "normal" ? normalBuffer(pixels, size, node.params) : pixels);
+                    outputs[key] = bufferToCanvas(size, key === "normal" ? normalBuffer(pixels, size, node.params, inputBuffer(node.id, "normalStrength", [])) : pixels);
                 }
             }
         }

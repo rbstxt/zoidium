@@ -29,7 +29,10 @@ async function decodeBitmap(scope, blob, createCanvas) {
   const bitmap = await scope.createImageBitmap(blob);
   try {
     const canvas = createCanvas(bitmap.width, bitmap.height);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    // Transfer ownership without a full-resolution 2D copy when supported.
+    const renderer = scope.ImageBitmapRenderingContext && canvas.getContext("bitmaprenderer");
+    if (renderer) renderer.transferFromImageBitmap(bitmap);
+    else canvas.getContext("2d").drawImage(bitmap, 0, 0);
     return canvas;
   } finally { bitmap.close?.(); }
 }
@@ -47,7 +50,7 @@ async function loadSequence(scope, blob, cache, createCanvas) {
     return { seconds, get canvas() { return source.show(number); } };
   });
   const pick = time => pickHeldFrame(cumulative, total, index.plays, time);
-  return { frames, cumulative, total, lazy: true, pick, has: source.has, ensure: source.ensure,
+  return { frames, cumulative, total, lazy: true, warm: () => source.warm(), pick, has: source.has, ensure: source.ensure,
     prepare: time => source.ensure(pick(time)) };
 }
 

@@ -95,6 +95,10 @@ function createFrameCache({ limit = CACHE_BYTES, onReady = () => {} } = {}) {
     }
     return {
       has: index => index === 0 || entries.has(keyOf(source, index)),
+      warm() {
+        if (last === 0 && count > 1 && !this.has(1) && !source.failed.has(1))
+          request(source, 1, PREFETCH);
+      },
       // The frame, or the last one that was ready while it decodes.
       show(index) {
         const canvas = cached(index);

@@ -8,6 +8,24 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 342,
+      date: "2026-12-20",
+      added: [
+        "Material+ adds a **Bump** node. Connect a height map to **Height** and the result to **Output** › **Normal**. You can also combine it with an existing normal map.",
+      ],
+      changed: [
+        "PNG sequences preload the second frame when playback starts and avoid an extra image copy on supported browsers.",
+        "ExpressText+ reuses letter selections during each render to speed up long text with multiple effectors.",
+      ],
+      fixed: [
+        "Camera+ keeps text fragments opaque when nearby objects have stronger **Far Blur Level** settings.",
+        "Material+ now uses values and masks connected to **Normal strength** on the **Output** node.",
+        "In Shader+, pressing Escape no longer discards unapplied code or expression edits.",
+        "After you press Enter in a numeric field, Escape can close the floating window again.",
+        "Video decoders release samples when frame conversion fails.",
+      ],
+    },
+    {
       version: 341,
       date: "2026-12-16",
       added: [

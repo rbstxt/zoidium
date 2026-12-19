@@ -3,7 +3,7 @@
   "id": "expresstext-plus",
   "name": "ExpressText+",
   "author": "DaviFX",
-  "version": "14",
+  "version": "15",
   "kind": "object",
   "description": "Tracked-letter text effector stack: its Custom properties + offers only Shake, Plain, Random, Formula, Delay, Spline, Orbit, Repeater, Twist, Wrap and Voronoi with letter fields and C4D-style animation.",
   "objectClassParent": {
@@ -51,109 +51,109 @@
   "modules": [
     {
       "id": "expresstext-runtime",
-      "source": "./plugins/expresstext-plus/expresstext.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext.js?v=15"
     }
   ],
   "resources": [
     {
       "id": "expresstext-constants",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-constants.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-constants.js?v=15"
     },
     {
       "id": "expresstext-select",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-select.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-select.js?v=15"
     },
     {
       "id": "expresstext-formula",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-formula.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-formula.js?v=15"
     },
     {
       "id": "expresstext-random",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-random.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-random.js?v=15"
     },
     {
       "id": "expresstext-eval",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-eval.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-eval.js?v=15"
     },
     {
       "id": "expresstext-effectors",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-effectors.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-effectors.js?v=15"
     },
     {
       "id": "expresstext-voronoi",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-voronoi.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-voronoi.js?v=15"
     },
     {
       "id": "expresstext-delay",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-delay.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-delay.js?v=15"
     },
     {
       "id": "expresstext-sections",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-sections.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-sections.js?v=15"
     },
     {
       "id": "expresstext-section-values",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-section-values.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-section-values.js?v=15"
     },
     {
       "id": "expresstext-properties",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-properties.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-properties.js?v=15"
     },
     {
       "id": "expresstext-layout",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-layout.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-layout.js?v=15"
     },
     {
       "id": "expresstext-render",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-render.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-render.js?v=15"
     },
     {
       "id": "expresstext-run",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-run.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-run.js?v=15"
     },
     {
       "id": "expresstext-split",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-split.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-split.js?v=15"
     },
     {
       "id": "expresstext-plugin",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-plugin.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-plugin.js?v=15"
     },
     {
       "id": "expresstext-delay-cache",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-delay-cache.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-delay-cache.js?v=15"
     },
     {
       "id": "expresstext-field-space",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-field-space.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-field-space.js?v=15"
     },
     {
       "id": "expresstext-field-guides",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-field-guides.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-field-guides.js?v=15"
     },
     {
       "id": "expresstext-editor-rows",
       "type": "text",
-      "source": "./plugins/expresstext-plus/expresstext-editor-rows.js?v=14"
+      "source": "./plugins/expresstext-plus/expresstext-editor-rows.js?v=15"
     }
   ]
 }

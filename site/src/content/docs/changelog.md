@@ -10,6 +10,7 @@ each line describes one visible change.
 
 ### Added
 
+- Material+ adds a **Bump** node. Connect a height map to **Height** and the result to **Output** › **Normal**. You can also combine it with an existing normal map.
 - After an update, the **What's new in Zoidium** window lists what changed since the
   version you last marked as read. You can hide it until the next update, or turn it
   off with **Settings** › **Update notes**. **Settings** › **What's new** opens it at
@@ -319,6 +320,8 @@ each line describes one visible change.
 
 ### Changed
 
+- PNG sequences preload the second frame when playback starts and avoid an extra image copy on supported browsers.
+- ExpressText+ reuses letter selections during each render to speed up long text with multiple effectors.
 - New Shape+ text is centered: its origin is the middle of the text, and
   **Alignment** starts at `center`. The new **Text Anchor** property can put the first
   baseline on the origin instead. Text in existing projects stays where it was.
@@ -469,6 +472,11 @@ each line describes one visible change.
 
 ### Fixed
 
+- Camera+ keeps text fragments opaque when nearby objects have stronger **Far Blur Level** settings.
+- Material+ now uses values and masks connected to **Normal strength** on the **Output** node.
+- In Shader+, pressing Escape no longer discards unapplied code or expression edits.
+- After you press Enter in a numeric field, Escape can close the floating window again.
+- Video decoders release samples when frame conversion fails.
 - Animated GIFs on image layers play again. They stayed on their first frame, even
   with the plugin turned on.
 - Text and preset shape layers keep their animation in place when a clip is cut or

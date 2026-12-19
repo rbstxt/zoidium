@@ -69,6 +69,11 @@
     catch (_error) { return Promise.resolve(); }
   }
 
+  function takeVideoFrame(sample) {
+    try { return sample.toVideoFrame(); }
+    finally { safeClose(sample); }
+  }
+
   function safeClose(resource) {
     if (!resource || typeof resource.close !== "function") return;
     try { resource.close(); }
@@ -522,8 +527,7 @@
             return null;
           }
 
-          const frame = sample.toVideoFrame();
-          safeClose(sample);
+          const frame = takeVideoFrame(sample);
           if (isAborted()) { safeClose(frame); return null; }
 
           const entry = insertEntry({
@@ -594,8 +598,7 @@
                 markUnsupported(key, opened);
                 return decodedCount;
               }
-              const frame = decoded.sample.toVideoFrame();
-              safeClose(decoded.sample);
+              const frame = takeVideoFrame(decoded.sample);
               if (isCancelled()) { safeClose(frame); return decodedCount; }
               const frameBytes = estimateFrameBytes(frame);
               if (batchBytes + frameBytes > maxBytes && batchProtected.size > 0) { safeClose(frame); return decodedCount; }

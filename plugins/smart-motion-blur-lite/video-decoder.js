@@ -55,7 +55,10 @@ function create(effect,THREE,root) {
     }
     let sample=source.peek;source.peek=null;
     if(!sample){const step=await source.iterator.next();if(step.done)return null;sample=step.value;}
-    for(;;){const step=await source.iterator.next();
+    for(;;){
+      let step;
+      try { step=await source.iterator.next(); }
+      catch(error){sample.close();throw error;}
       if(step.done){source.streamTime=time;return sample;}
       if(step.value.timestamp>time+1e-10){source.peek=step.value;source.streamTime=time;return sample;}
       sample.close();sample=step.value;
@@ -74,7 +77,7 @@ function create(effect,THREE,root) {
   async function run({item,time,isolated,context,renderer}){
     if(disposed||context?.exportPolicy||!renderer||typeof VideoDecoder==="undefined")return null;
     context?.resourcePolicy?.assertMedia?.(item.media);
-    let source;
+    let source, pendingFrame, pendingTexture;
     try{
       source=await open(item);if(disposed||!source||source.failed)return null;
       const verifying=!source.verified.has(renderer);
@@ -95,8 +98,9 @@ function create(effect,THREE,root) {
       if(!sample)return null;
       if(sample.rotation||sample.flip){sample.close();source.failed=true;stats.rejected++;return null;}
       const pts=sample.timestamp,end=source.peek?.timestamp??(sample.timestamp+sample.duration);
-      const frame=sample.toVideoFrame();sample.close();
-      const texture=textureFor(frame,isolated.texture);entry={time:target,pts,end,frame,texture};
+      let frame;try{frame=sample.toVideoFrame();}finally{sample.close();}
+      pendingFrame=frame;
+      const texture=pendingTexture=textureFor(frame,isolated.texture);entry={time:target,pts,end,frame,texture};
       if(disposed){texture.dispose();frame.close();return null;}
       if(verifying){
         if(!compare(renderer,isolated.texture,texture,frame.displayWidth,frame.displayHeight)){
@@ -104,10 +108,13 @@ function create(effect,THREE,root) {
         }
         source.verified.add(renderer);stats.verified++;
       }
-      source.frames.push(entry);stats.decoded++;
+      source.frames.push(entry);pendingFrame=pendingTexture=null;stats.decoded++;
       while(source.frames.length>4){const old=source.frames.shift();old.texture.dispose();old.frame.close();}
       return {texture};
-    }catch(error){if(source)source.failed=true;stats.rejected++;context?.exportPolicy?.check?.();return null;}
+    }catch(error){
+      pendingTexture?.dispose();pendingFrame?.close();
+      if(source){source.failed=true;source.peek?.close();source.peek=null;}
+      stats.rejected++;context?.exportPolicy?.check?.();return null;}
   }
   return {
     stats,

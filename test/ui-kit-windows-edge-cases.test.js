@@ -130,3 +130,20 @@ test("closing the last window clears the validity timer", () => {
   win.close();
   assert.deepEqual(s.cleared, [1]);
 });
+
+test("Enter restores floating window focus after a numeric edit without stealing it", async () => {
+  const { doc, windows } = surface();
+  const win = windows.openWindow({ id: "enter-focus", width: 300, height: 200 });
+  const root = win.element;
+  root.focus = () => { doc.activeElement = root; };
+  const target = doc.createElement("input");
+  const other = doc.createElement("button");
+  for (const next of [other, doc.body]) {
+    doc.activeElement = target;
+    root.dispatch("keydown", { key: "Enter", target });
+    doc.activeElement = next;
+    await Promise.resolve();
+    assert.equal(doc.activeElement === (next === other ? other : root), true);
+  }
+  win.close();
+});

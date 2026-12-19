@@ -17,7 +17,7 @@ let letterReads = null;
 
 function withLetterReads(frame, update) {
   const previous = letterReads;
-  letterReads = { frame, readers: new Map() };
+  letterReads = { frame, readers: new Map(), selections: new WeakMap() };
   try { return update(); }
   finally { letterReads = previous; }
 }
@@ -128,16 +128,26 @@ function staticProps(values) {
 // "plain-N" tokens resolve; slots counts the selected letters for
 // normalized (0..1) stagger shapes.
 function letterContext(props, prefix, frame, index, list, plainLists) {
-  const selected = resolveSelection(
-    readProp(props, `${prefix}Letters`, frame, ""),
-    list.total,
-    plainLists || []
-  );
-  const order = selected === null ? list.order : selectedListOrder(selected, list);
+  const value = readProp(props, `${prefix}Letters`, frame, "");
+  // References such as plain-2 depend on the live section lists. Only
+  // share literal selections within this synchronous render.
+  const cacheable = letterReads && typeof value === "string" && !/[a-z]/i.test(value);
+  let cache = cacheable && letterReads.selections.get(list.order);
+  if (cacheable && !cache) letterReads.selections.set(list.order, cache = new Map());
+  let plan = cache && cache.get(value);
+  if (!plan || plan.total !== list.total) {
+    const selected = resolveSelection(value, list.total, plainLists || []);
+    const order = selectedListOrder(selected, list);
+    const ranks = cache ? new Map() : null;
+    if (ranks) order.forEach((letter, i) => { if (!ranks.has(letter)) ranks.set(letter, i); });
+    plan = { selected, order, ranks, total: list.total };
+    if (cache && cache.size < 64) cache.set(value, plan);
+  }
+  const { selected, order, ranks } = plan;
   const slots = Math.max(1, order.length);
   const rank = delayRank(
     readProp(props, `${prefix}DelayOrder`, frame, 0),
-    order.indexOf(index),
+    ranks ? ranks.get(index) ?? -1 : order.indexOf(index),
     slots,
     readProp(props, `${prefix}Seed`, frame, 1)
   );

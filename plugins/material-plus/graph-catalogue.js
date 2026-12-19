@@ -22,6 +22,32 @@ module.exports = function catalogue(b) {
         return out;
     };
     const defs = {
+        bump: type("Bump", [port("height", "Height"), port("normal", "Normal")], [port("out", "Normal")], [
+            number("strength", "Strength", 1, 0, 1), number("distance", "Distance", .1, 0, 10),
+            option("invert", "Invert", ["Off", "On"]),
+        ], (size, inputs, p) => {
+            const result = b.newBuffer(size);
+            const height = (x, y) => b.luminanceAt(inputs.height, ((y + size) % size * size + (x + size) % size) * 4);
+            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                const i = (y * size + x) * 4;
+                p._pixel = i;
+                const scale = inputs.height ? b.clamp(p.strength, 0, 1) * Math.max(0, p.distance) * size * (p.invert ? -.5 : .5) : 0;
+                const base = inputs.normal;
+                let nx = base ? base[i] / 127.5 - 1 : 0;
+                let ny = base ? base[i + 1] / 127.5 - 1 : 0;
+                const nz = base ? base[i + 2] / 127.5 - 1 : 1;
+                if (scale) {
+                    nx += (height(x - 1, y) - height(x + 1, y)) * scale * nz;
+                    ny += (height(x, y + 1) - height(x, y - 1)) * scale * nz;
+                }
+                const length = Math.hypot(nx, ny, nz) || 1;
+                result[i] = (nx / length + 1) * 127.5;
+                result[i + 1] = (ny / length + 1) * 127.5;
+                result[i + 2] = (nz / length + 1) * 127.5;
+                result[i + 3] = 255;
+            }
+            return result;
+        }, "Shader"),
         colorRamp: type("Color Ramp", [], [port("out", "Color"), port("alpha", "Alpha")], [
             number("factor", "Factor", .5, 0, 1), option("interpolation", "Interpolation", ["Constant", "Linear", "Ease", "Cardinal"]),
             { key: "stops", name: "Stops", type: "ramp", value: [[0, 0, 0, 0, 1], [1, 1, 1, 1, 1]], sanitize: sanitizeStops },

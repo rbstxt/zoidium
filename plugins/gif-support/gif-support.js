@@ -272,7 +272,7 @@ const GifSupport = (() => {
             finishEmpty("Failed to decode " + kind + ": " + (asset.filename || asset.sha256 || "unknown"));
             return;
           }
-          for (const key of ["frames", "cumulative", "total", "lazy", "pick", "has", "ensure", "prepare"]) record[key] = decoded[key];
+          for (const key of ["frames", "cumulative", "total", "lazy", "pick", "has", "ensure", "prepare", "warm"]) record[key] = decoded[key];
           data.image = decoded.frames[0].canvas;
           if (dataInCurrentProject(data)) {
             state.records.add(record);
@@ -485,7 +485,11 @@ const GifSupport = (() => {
         const record = wrapper.data && wrapper.data.gif;
         if (!record || !record.frames || record.frames.length < 2 || !(record.total > 0)) continue;
         if (!record.lazy) applyFrameToWrapper(wrapper, pickFrameIndex(record.cumulative, record.total, mediaTime));
-        else if (consumer.own.has(wrapper)) applyFrameToWrapper(wrapper, record.pick(mediaTime));
+        else if (consumer.own.has(wrapper)) {
+          const index = record.pick(mediaTime);
+          applyFrameToWrapper(wrapper, index);
+          if (index === 0 && !state.missing) record.warm?.();
+        }
       } catch (_error) {
         // One bad consumer must never break the frame.
         if (!warnedSeekWrappers.has(wrapper)) {

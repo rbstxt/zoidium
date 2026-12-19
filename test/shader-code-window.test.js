@@ -19,6 +19,10 @@ test("code window does not apply a composing shortcut", () => {
   const api = installCodeWindows({ context, patch() {}, presetFont() {} });
   api.open(property, true);
   const input = body.querySelector(".zsp-code-input"); input.value = "new";
+  let blocked = false;
+  body.dispatch("keydown", { key: "Escape", preventDefault() { blocked = true; } });
+  assert.equal(blocked, true);
+  assert.equal(input.value, "new");
   for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
     input.onkeydown({ key: "Enter", ctrlKey: true, ...composition, preventDefault() {}, stopPropagation() {} });
     assert.equal(edits, 0);

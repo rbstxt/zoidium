@@ -336,3 +336,14 @@ test("a dropped folder gives the files in it", async () => {
   const files = [{ name: "b.mp4" }];
   assert.deepEqual(droppedFiles({ files, items: [item(loose)] }), files);
 });
+
+test("the preview warms frame one only when frame zero is shown", async () => {
+  const { layer, decoded, shown } = await runtime();
+  assert.deepEqual(decoded, [0]);
+  layer.update(0);
+  layer.update(0);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(decoded, [0, 1]);
+  layer.update(1);
+  assert.equal(shown(), 1);
+});

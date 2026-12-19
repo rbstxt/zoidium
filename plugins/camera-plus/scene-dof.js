@@ -161,10 +161,14 @@ parts.dof = (function () {
     "    float frontLimit = centerLinear - max( centerLinear * 0.01, 0.01 );",
     "    float backLimit = centerLinear + max( centerLinear * 0.01, 0.01 );",
     "    const int SAMPLES = 64;",
-    "    float share = maxRadius * maxRadius / float( SAMPLES );",
+    // Reserve one pixel of area for the center. Equal-area sampling left
+    // a hole of nearly 5 px at a 54 px tile radius, erasing small blur discs.
+    "    const float centerArea = 1.0 / 3.14159265;",
+    "    float inner = sqrt( centerArea );",
+    "    float span = maxRadius - inner;",
     // The pixel itself: one pixel's share of its own blur disc (all of it
     // when the disc is smaller than a pixel).
-    "    vec4 back = centerColor * min( 1.0 / ( 3.14159265 * centerRadius * centerRadius ), 1.0 );",
+    "    vec4 back = centerColor * centerArea / max( centerRadius * centerRadius, centerArea );",
     "    vec4 front = vec4( 0.0 );",
     // What the pixel's own blurred surface no longer covers shows the
     // surroundings behind it, which the color buffer only has around it:
@@ -174,14 +178,21 @@ parts.dof = (function () {
     "    float spin = 6.283185307 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );",
     "    for ( int i = 0; i < SAMPLES; i ++ ) {",
     "        float fi = float( i );",
-    "        float radius = sqrt( ( fi + 0.5 ) / float( SAMPLES ) ) * maxRadius;",
+    // Concentrate taps near the center. Integrate each annulus only up
+    // to the source disc edge, even when that edge falls between taps.
+    "        float t = ( fi + 1.0 ) / float( SAMPLES );",
+    "        float outer = sqrt( centerArea ) + span * t * t;",
+    "        float radius = inner;",
+    "        float tap = ( inner + outer ) * 0.5;",
+    "        inner = outer;",
     "        float angle = fi * 2.399963229728653 + spin;",
     // Snap to texel centers so color and (nearest) depth describe the same
     // pixel.
-    "        vec2 sampleUV = clamp( uv + vec2( cos( angle ), sin( angle ) ) * radius * texel, vec2( 0.0 ), uvScale - texel * 0.5 );",
+    "        vec2 sampleUV = clamp( uv + vec2( cos( angle ), sin( angle ) ) * tap * texel, vec2( 0.0 ), uvScale - texel * 0.5 );",
     "        sampleUV = ( floor( sampleUV / texel ) + 0.5 ) * texel;",
     "        vec4 sampleColor = texture2D( tColor, sampleUV );",
-    "        float nearness = 1.0 / ( 1.0 + radius * radius );",
+    "        float area = outer * outer - radius * radius;",
+    "        float nearness = area / ( 1.0 + tap * tap );",
     "        if ( sampleColor.a < 0.004 ) {",
     "            fillCount += nearness;",
     "            continue;",
@@ -201,10 +212,10 @@ parts.dof = (function () {
     // The hidden surface most likely continues the pixel's own, so count the
     // pixel in its place; dropping it would darken blur around the outline
     // of an in-focus object.
-    "            if ( sampleLinear < frontLimit && centerRadius >= radius ) back += centerColor * min( share / max( centerRadius * centerRadius, 1.0 ), 1.0 );",
+    "            if ( sampleLinear < frontLimit && centerRadius >= radius ) back += centerColor * min( area, centerRadius * centerRadius - radius * radius ) / ( centerRadius * centerRadius );",
     "            continue;",
     "        }",
-    "        vec4 contribution = sampleColor * min( share / max( sampleRadius * sampleRadius, 1.0 ), 1.0 );",
+    "        vec4 contribution = sampleColor * min( area, sampleRadius * sampleRadius - radius * radius ) / ( sampleRadius * sampleRadius );",
     "        if ( sampleLinear < frontLimit ) front += contribution;",
     "        else back += contribution;",
     "    }",

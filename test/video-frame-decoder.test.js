@@ -99,6 +99,7 @@ function createFakeMediabunny(tracksByBlob, opts = {}) {
             rotation: spec.rotation || 0,
             flip: spec.flip || false,
             toVideoFrame() {
+              if (spec.conversionError) throw spec.conversionError;
               const frame = {
                 displayWidth: spec.width ?? 16,
                 displayHeight: spec.height ?? 16,
@@ -672,4 +673,15 @@ test("a decode error still closes the held sample and marks the video unsupporte
   assert.equal(events.samplesClosed, 1);
   assert.equal(pool.isUnsupported(media), true);
   pool.dispose();
+});
+
+test("a failed frame conversion closes the sample and the pending lookahead", async () => {
+  const file = new Blob(["conversion"]);
+  const frames = makeFrames(2, 1 / 24);
+  frames[0].conversionError = new Error("Conversion failed");
+  const { bunny, events } = createFakeMediabunny(new Map([[file, { id: "clip", frames }]]));
+  const pool = createDecoderPool({ scope: createFakeScope(), loadBunny: async () => bunny });
+  assert.equal(await pool.getFrame({ file, sha256: "conversion" }, 0), null);
+  pool.dispose();
+  assert.equal(events.samplesClosed, 2);
 });

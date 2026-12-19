@@ -103,6 +103,14 @@ function installCodeWindows({ context, patch, presetFont }) {
           if (aids.key(event)) { event.preventDefault(); event.stopPropagation(); }
           else if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === "s" || event.key === "Enter")) { event.preventDefault(); commit(); }
         };
+        // Let completion and search consume Escape first. A draft must
+        // survive Escape even when focus has moved to the toolbar.
+        body.addEventListener("keydown", event => {
+          if (event.key !== "Escape" || event.isComposing || event.keyCode === 229 || input.value === saved) return;
+          event.preventDefault();
+          event.stopPropagation();
+          input.focus();
+        });
         const changed = expression ? property.onExpressionChanged : property.onChanged;
         changed.watch(refresh);
         if (!expression) object.onShaderError?.watch(error);

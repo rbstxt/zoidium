@@ -529,7 +529,7 @@ module.exports = function defineGraphTypes(buffers) {
             def.inputs.push({ key: p.key, name: p.name, parameter: true, type: p.type });
     }
 
-    const pixelTypes = new Set(["add", "blackbody", "checker", "clampTexture", "colorCorrection", "colorizer", "compare", "cosineMix", "dirt", "gaussianSpectrum", "gradient", "invert", "marble", "mix", "multiply", "noise", "rgbSpectrum", "ridgedFractal", "sineWave", "subtract", "turbulence", "colorRamp", "mapRange", "rgbCurves", "combineRGB", "combineHSV", "wave", "brick", "magic", "whiteNoise"]);
+    const pixelTypes = new Set(["bump", "add", "blackbody", "checker", "clampTexture", "colorCorrection", "colorizer", "compare", "cosineMix", "dirt", "gaussianSpectrum", "gradient", "invert", "marble", "mix", "multiply", "noise", "rgbSpectrum", "ridgedFractal", "sineWave", "subtract", "turbulence", "colorRamp", "mapRange", "rgbCurves", "combineRGB", "combineHSV", "wave", "brick", "magic", "whiteNoise"]);
     const latticeParams = new Set(["scale", "ratio", "octaves", "seed", "speedX", "speedY", "fractalScale"]);
     function pixelParameter(type, key) {
         if (["wave", "brick", "magic", "whiteNoise"].includes(type) && ["scale", "seed", "depth", "detail", "distortion"].includes(key)) return false;
