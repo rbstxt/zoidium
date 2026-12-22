@@ -706,6 +706,23 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
   background-color: var(--zui-bg);
 }
 
+/* CM3's property grid gives a dropdown's intrinsic minimum width priority
+   over the label. The settings sidebar can be much narrower than the native
+   panels, especially in a small editor window. Let both columns shrink and
+   wrap the label instead of drawing it underneath the control. */
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  column-gap: 6px;
+}
+
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > :first-child,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > div,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > input,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .zoidium-project-toast-close:focus {
   border-color: var(--zoidium-theme-focus, #384668);
   outline: 0;
