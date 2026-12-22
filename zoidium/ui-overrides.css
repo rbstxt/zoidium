@@ -711,7 +711,7 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
    panels, especially in a small editor window. Let both columns shrink and
    wrap the label instead of drawing it underneath the control. */
 .zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) {
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   column-gap: 6px;
 }
 
