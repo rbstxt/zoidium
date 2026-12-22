@@ -24,7 +24,7 @@ const float PI = 3.14159265359;
 const float SQRT3 = 1.7320508;
 
 vec2 rotate2d(vec2 p, float c, float s) {
-    return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    return vec2(c * p.x + s * p.y, c * p.y - s * p.x);
 }
 
 void main() {

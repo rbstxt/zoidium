@@ -28,7 +28,7 @@ void main() {
     float rad = radians(rotatePuddle);
     float s = sin(rad);
     float c = cos(rad);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    p = vec2(c * p.x + s * p.y, c * p.y - s * p.x);
 
     vec2 stretchedP = vec2(p.x, p.y / max(relHeight, 0.001));
     float dist = length(stretchedP);

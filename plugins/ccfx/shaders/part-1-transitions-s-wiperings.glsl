@@ -25,7 +25,7 @@ void main() {
     float rad = radians(rotate);
     float c = cos(rad);
     float s = sin(rad);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+    p = vec2(c * p.x + s * p.y, c * p.y - s * p.x);
     p.x /= max(0.001, relWidth);
 
     float dist = length(p);

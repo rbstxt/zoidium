@@ -24,7 +24,7 @@ vec2 rotate(vec2 v, float a) {
     float rad = radians(a);
     float s = sin(rad);
     float c = cos(rad);
-    return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+    return vec2(c * v.x + s * v.y, c * v.y - s * v.x);
 }
 
 void main() {
