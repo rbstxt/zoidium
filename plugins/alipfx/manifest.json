@@ -13,12 +13,14 @@
       "id": "s-glow",
       "name": "S_Glow",
       "description": "Creates a thresholded glow with separated color channels.",
+      "category": "Light & Glow",
       "source": "./plugins/alipfx/effects/s-glow.js?v=10"
     },
     {
       "id": "deep-glow",
       "name": "Deep Glow",
       "description": "Creates a multi-directional glow from bright source areas.",
+      "category": "Light & Glow",
       "source": "./plugins/alipfx/effects/deep-glow.js?v=10"
     }
   ],

@@ -121,3 +121,20 @@ for (const [kind, defaults] of [["s-glow", S_DEFAULTS], ["deep-glow", D_DEFAULTS
     counter.assertDisposed();
   });
 }
+
+test("s-glow hands Glow From Alpha to the bright pass and the composite", async () => {
+  const { effect } = makeEffect("s-glow");
+  await effect.load({ properties: { Glow_From_Alpha: { animated: false, keyframes: [{ frame: 0, value: 1, tween: 1 }] } } });
+  effect.update(0);
+  const seen = [];
+  const renderer = {
+    extensions: { get: () => null },
+    render(scene) {
+      const uniform = scene.children[0].material.uniforms.uGlowFromAlpha;
+      if (uniform) seen.push(uniform.value);
+    },
+  };
+  effect.pass.render(renderer, {}, { width: 320, height: 180, texture: {} });
+  assert.deepEqual(seen, [1, 1]);
+  effect.unload();
+});

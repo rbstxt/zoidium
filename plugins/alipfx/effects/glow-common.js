@@ -53,6 +53,35 @@ function sampleWeights(table, radius) {
   return w;
 }
 
+// Weights per pyramid level for the red, green and blue radii.
+function channelWeights(table, radii) {
+  const channels = radii.map((radius) => sampleWeights(table, radius));
+  return channels[0].map((_, level) => channels.map((channel) => channel[level]));
+}
+
+function setUniforms(material, values) {
+  for (const [name, value] of Object.entries(values)) {
+    const uniform = material.uniforms[name];
+    if (Array.isArray(value)) uniform.value.fromArray(value);
+    else uniform.value = value;
+  }
+}
+
+// Share of the Deep Glow kernel that falls inside a layer of this size.
+function kernelInsideLayer(spread, width, height) {
+  const halfW = width / 2, halfH = height / 2, n = 12;
+  if (spread <= Math.min(halfW, halfH)) return 1;
+  let mass = 0;
+  for (let iy = 0; iy < n; iy += 1) {
+    for (let ix = 0; ix < n; ix += 1) {
+      const r = Math.hypot(((ix + 0.5) / n) * width - halfW, ((iy + 0.5) / n) * height - halfH);
+      if (r < spread) mass += width * height / (n * n) / (1 + 5 * r);
+    }
+  }
+  const total = 2 * Math.PI / 25 * (5 * spread - Math.log(1 + 5 * spread));
+  return Math.min(1, mass / Math.max(total, 1e-6));
+}
+
 const VERTEX = "varying vec2 vUv;\nvoid main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}";
 const EDGE = `
 uniform vec2 uRot;
@@ -447,7 +476,7 @@ module.exports = function createGlow(effect, deep) {
     };
     const cached = {};
     state = {
-      common, bright, down, up, streak, border, composite, scene, camera, geometry, quad, targets, cached,
+      cached,
       dispose() {
         for (const t of targets.values()) t.dispose();
         targets.clear();
@@ -455,225 +484,114 @@ module.exports = function createGlow(effect, deep) {
         geometry.dispose();
       },
     };
-    this._glowState = state;
     this.pass = {
       enabled: true, needsSwap: true, clear: false, renderToScreen: false,
       uniforms: { uvScale: vec2() },
       render: (renderer, writeBuffer, readBuffer) => {
-        const c = cached, st = state;
-        const uv = this.pass.uniforms.uvScale.value;
-        const lw = Math.max(1, Math.round(readBuffer.width * uv.x));
-        const lh = Math.max(1, Math.round(readBuffer.height * uv.y));
-        let ref = [lw, lh];
-        try {
-          const r = this.parentLayer && this.parentLayer.properties.resolution.get();
-          if (r && r[0] > 0 && r[1] > 0) ref = r;
-        } catch (_error) { /* detached preview */ }
+        const c = cached;
+        const uUvScale = this.pass.uniforms.uvScale.value.toArray();
+        const tDiffuse = readBuffer.texture;
+        const lw = Math.max(1, Math.round(readBuffer.width * uUvScale[0]));
+        const lh = Math.max(1, Math.round(readBuffer.height * uUvScale[1]));
+        const resolution = this.parentLayer?.properties.resolution?.get();
+        const ref = resolution?.[0] > 0 && resolution[1] > 0 ? resolution : [lw, lh];
+        // Preview pixels per layer pixel, so the look does not depend on preview quality.
         const sx = lw / ref[0], sy = lh / ref[1];
-        const aspect = lw / lh;
-        let weights, ax = 1, ay = 1, rotation = null;
+        const spread = deep ? Math.max(c.Radius, 0) * 0.5 : 0;
+        const stretch = deep ? Math.max(c.Aspect_Ratio, 0.0001) : 1;
+        const angle = deep ? c.Aspect_Angle * Math.PI / 180 : 0;
+        let weights, rho;
         if (deep) {
-          const spread = Math.max(c.Radius, 0) * 0.5;
-          const ar = Math.max(c.Aspect_Ratio, 0.0001);
-          const rho = Math.max(1e-4, ar * sx / sy);
-          ax = 1 / Math.sqrt(rho); ay = Math.sqrt(rho);
-          const rad = spread * Math.sqrt(ar * sx * sy);
+          const radius = spread * Math.sqrt(stretch * sx * sy);
           const k = 0.2 * Math.min(1, Math.max(0, c.Chromatic));
-          const wr = sampleWeights(D_TABLE, rad * (1 + k));
-          const wg = sampleWeights(D_TABLE, rad);
-          const wb = sampleWeights(D_TABLE, rad * (1 - k));
-          weights = new Array(11);
-          for (let l = 0; l < 11; l += 1) weights[l] = [wr[l], wg[l], wb[l]];
-          const a = c.Aspect_Angle * Math.PI / 180;
-          if (Math.abs(c.Aspect_Angle) > 1e-6) rotation = [Math.cos(a), Math.sin(a)];
+          rho = stretch * sx / sy;
+          weights = channelWeights(D_TABLE, [radius * (1 + k), radius, radius * (1 - k)]);
         } else {
-          const base = Math.max(c.Glow_Width, 0);
           const wx = Math.max(c.Width_X, 0), wy = Math.max(c.Width_Y, 0);
-          const rho = Math.max(1e-4, (wx * sx) / Math.max(wy * sy, 1e-4));
-          ax = 1 / Math.sqrt(rho); ay = Math.sqrt(rho);
-          const geom = base * Math.sqrt(wx * wy * sx * sy);
-          const wr = sampleWeights(S_TABLE, geom * Math.max(c.Width_Red, 0));
-          const wg = sampleWeights(S_TABLE, geom * Math.max(c.Width_Green, 0));
-          const wb = sampleWeights(S_TABLE, geom * Math.max(c.Width_Blue, 0));
-          weights = new Array(11);
-          for (let l = 0; l < 11; l += 1) weights[l] = [wr[l], wg[l], wb[l]];
+          const radius = Math.max(c.Glow_Width, 0) * Math.sqrt(wx * wy * sx * sy);
+          rho = (wx * sx) / Math.max(wy * sy, 1e-4);
+          weights = channelWeights(S_TABLE,
+            [c.Width_Red, c.Width_Green, c.Width_Blue].map((width) => radius * Math.max(width, 0)));
         }
-        // Find the deepest level that carries weight.
-        let maxL = 0;
-        for (let l = 0; l < 11; l += 1) {
-          if (weights[l][0] + weights[l][1] + weights[l][2] > 1e-5) maxL = l;
-        }
-        const axd = Math.max(0.5, Math.min(2, ax)), ayd = Math.max(0.5, Math.min(2, ay));
-        const sizes = [[Math.max(1, Math.round(lw / 2)), Math.max(1, Math.round(lh / 2))]];
-        let last = 0;
-        for (let l = 1; l <= maxL; l += 1) {
-          const prev = sizes[l - 1];
-          if (prev[0] <= 1 && prev[1] <= 1) break;
-          const f = 1 << (l + 1);
-          sizes.push([
-            Math.max(1, Math.round(lw * (l === 0 ? 1 : axd) / f)) || 1,
-            Math.max(1, Math.round(lh * (l === 0 ? 1 : ayd) / f)) || 1,
-          ]);
-          last = l;
-        }
-        if (last < maxL) {
-          for (let l = last + 1; l <= maxL; l += 1) {
-            weights[last][0] += weights[l][0];
-            weights[last][1] += weights[l][1];
-            weights[last][2] += weights[l][2];
-          }
-          maxL = last;
-          sizes.length = maxL + 1;
-        }
-        const edge = deep ? 2 : (c.Edge_Mode < 0.5 ? 0 : 1);
-        st.common.uEdge.value = edge;
-        st.common.uAspect.value = aspect;
-        if (rotation) st.common.uRot.value.set(rotation[0], rotation[1]);
-        else st.common.uRot.value.set(1, 0);
+        rho = Math.sqrt(Math.max(1e-4, rho));
 
-        // Bright pass at half size.
-        const u = st.bright.uniforms;
-        u.tDiffuse.value = readBuffer.texture;
-        u.uUvScale.value.copy(uv);
-        u.uLayerSize.value.set(lw, lh);
+        // Level sizes, down to the deepest level that carries weight or one pixel.
+        const wanted = weights.reduce((deepest, w, level) => (w[0] + w[1] + w[2] > 1e-5 ? level : deepest), 0);
+        const squash = [1 / rho, rho].map((v) => Math.max(0.5, Math.min(2, v)));
+        const half = (size, level, factor) => Math.max(1, Math.round(size * factor / 2 ** (level + 1)));
+        const sizes = [[half(lw, 0, 1), half(lh, 0, 1)]];
+        while (sizes.length <= wanted && Math.max(...sizes[sizes.length - 1]) > 1) {
+          sizes.push([half(lw, sizes.length, squash[0]), half(lh, sizes.length, squash[1])]);
+        }
+        const last = sizes.length - 1;
+        for (let level = last + 1; level <= wanted; level += 1) {
+          weights[last] = weights[last].map((w, i) => w + weights[level][i]);
+        }
+
+        common.uEdge.value = deep ? 2 : (c.Edge_Mode < 0.5 ? 0 : 1);
+        common.uAspect.value = lw / lh;
+        common.uRot.value.set(Math.cos(angle), Math.sin(angle));
+
+        const seed = deep
+          ? { uThreshold: c.Threshold, uSoftKnee: c.SoftKnee }
+          : { uThreshold: c.Threshold, uThresholdAdd: c.Threshold_Add_Color, uGlowFromAlpha: c.Glow_From_Alpha };
+        const levels = [target("d0", ...sizes[0], renderer)];
+        setUniforms(bright, { tDiffuse, uUvScale, uLayerSize: [lw, lh], ...seed });
+        draw(renderer, bright, levels[0]);
+        for (let level = 1; level <= last; level += 1) {
+          const [w, h] = sizes[level - 1];
+          levels[level] = target("d" + level, ...sizes[level], renderer);
+          setUniforms(down, { uSource: levels[level - 1].texture, uSourceTexel: [1 / w, 1 / h] });
+          draw(renderer, down, levels[level]);
+        }
+
+        let glow = levels[last], glowScale = weights[last];
+        for (let level = last - 1; level >= 0; level -= 1) {
+          const out = target("u" + level, ...sizes[level], renderer);
+          setUniforms(up, {
+            uLow: glow.texture, uCurrent: levels[level].texture,
+            uLowHalfTexel: [0.5 / glow.width, 0.5 / glow.height],
+            uLowWeight: glowScale, uCurrentWeight: weights[level],
+          });
+          draw(renderer, up, out);
+          glow = out;
+          glowScale = [1, 1, 1];
+        }
+
+        const shared = { tDiffuse, uUvScale, uGlow: glow.texture, uGlowSize: sizes[0], uGlowScale: glowScale };
         if (deep) {
-          u.uThreshold.value = c.Threshold;
-          u.uSoftKnee.value = c.SoftKnee;
+          const uStreaks = Math.max(c.Streaks, 0), length = spread * 2.5;
+          let streaks = glow, corners = glow;
+          if (uStreaks > 0) {
+            streaks = target("streak", ...sizes[0], renderer);
+            setUniforms(streak, {
+              uSource: levels[0].texture, uWeightK: 2 * length,
+              uStreakMax: [Math.cos(angle) * length * stretch * sx / lw, Math.sin(angle) * length * stretch * sx / lh],
+            });
+            draw(renderer, streak, streaks);
+          }
+          const uNorm = kernelInsideLayer(spread, ref[0], ref[1]);
+          if (uNorm < 0.999) {
+            corners = target("border", 1, 1, renderer);
+            setUniforms(border, { tDiffuse, uUvScale });
+            draw(renderer, border, corners);
+          }
+          setUniforms(composite, {
+            ...shared, uStreak: streaks.texture, uStreakSize: sizes[0], uStreaks,
+            uBorderTex: corners.texture, uNorm,
+            uIntensity: c.Intensity, uSaturation: c.Saturation, uVignette: c.Vignette,
+            uTintMode: c.Tint_Mode, uTintBlend: c.Tint_Blend_Mode,
+            uColorInner: c.Color_Inner, uColorOuter: c.Color_Outer,
+          });
         } else {
-          u.uThreshold.value = c.Threshold;
-          u.uThresholdAdd.value.set(c.ThresholdAdd[0], c.ThresholdAdd[1], c.ThresholdAdd[2]);
-          u.uGlowFromAlpha.value = c.GlowFromAlpha;
+          setUniforms(composite, {
+            ...shared, ...seed, uColor: c.Color, uBrightness: c.Brightness, uShow: c.Show, uCombine: c.Combine,
+            uAffectAlpha: c.Affect_Alpha, uGlowUnderSource: c.Glow_Under_Source, uSourceOpacity: c.Source_Opacity,
+            uTime: c.time, uAtmosAmp: c.Atmosphere_Amp, uAtmosFreq: c.Atmosphere_Freq,
+            uAtmosDetail: c.Atmosphere_Detail, uAtmosSeed: c.Atmosphere_Seed, uAtmosSpeed: c.Atmosphere_Speed,
+          });
         }
-        const d = [];
-        d[0] = target("d0", sizes[0][0], sizes[0][1], renderer);
-        draw(renderer, st.bright, d[0]);
-
-        // Downsample chain.
-        for (let l = 1; l <= maxL; l += 1) {
-          const sw = sizes[l - 1][0], sh = sizes[l - 1][1];
-          const du = st.down.uniforms;
-          du.uSource.value = d[l - 1].texture;
-          du.uSourceTexel.value.set(1 / sw, 1 / sh);
-          d[l] = target("d" + l, sizes[l][0], sizes[l][1], renderer);
-          draw(renderer, st.down, d[l]);
-        }
-
-        // Upsample chain.
-        let glowTex, glowSize, glowScale = [1, 1, 1];
-        if (maxL === 0) {
-          glowTex = d[0].texture;
-          glowSize = sizes[0];
-          glowScale = weights[0];
-        } else {
-          let lowTex = d[maxL].texture, lowSize = sizes[maxL];
-          let lowWeight = weights[maxL];
-          for (let l = maxL - 1; l >= 0; l -= 1) {
-            const uu = st.up.uniforms;
-            uu.uLow.value = lowTex;
-            uu.uCurrent.value = d[l].texture;
-            uu.uLowHalfTexel.value.set(0.5 / lowSize[0], 0.5 / lowSize[1]);
-            uu.uLowWeight.value.set(lowWeight[0], lowWeight[1], lowWeight[2]);
-            uu.uCurrentWeight.value.set(weights[l][0], weights[l][1], weights[l][2]);
-            const out = target("u" + l, sizes[l][0], sizes[l][1], renderer);
-            draw(renderer, st.up, out);
-            lowTex = out.texture;
-            lowSize = sizes[l];
-            lowWeight = [1, 1, 1];
-          }
-          glowTex = lowTex;
-          glowSize = sizes[0];
-        }
-
-        if (deep) {
-          const streakAmt = Math.max(c.Streaks, 0);
-          let streakTex = glowTex, streakSize = sizes[0];
-          if (streakAmt > 0) {
-            const spread = Math.max(c.Radius, 0) * 0.5;
-            const ar = Math.max(c.Aspect_Ratio, 0.0001);
-            const rad = c.Aspect_Angle * Math.PI / 180;
-            const maxRef = spread * 2.5 * ar * sx;
-            const su = st.streak.uniforms;
-            su.uSource.value = d[0].texture;
-            su.uStreakMax.value.set(
-              Math.cos(rad) * maxRef / lw,
-              Math.sin(rad) * maxRef / lh,
-            );
-            su.uWeightK.value = 2 * spread * 2.5;
-            const out = target("streak", sizes[0][0], sizes[0][1], renderer);
-            draw(renderer, st.streak, out);
-            streakTex = out.texture;
-            streakSize = sizes[0];
-          }
-          const cu = st.composite.uniforms;
-          cu.tDiffuse.value = readBuffer.texture;
-          cu.uUvScale.value.copy(uv);
-          cu.uGlow.value = glowTex;
-          cu.uGlowSize.value.set(glowSize[0], glowSize[1]);
-          cu.uGlowScale.value.set(glowScale[0], glowScale[1], glowScale[2]);
-          cu.uStreak.value = streakTex;
-          cu.uStreakSize.value.set(streakSize[0], streakSize[1]);
-          cu.uStreaks.value = streakAmt;
-          const spreadRef = Math.max(c.Radius, 0) * 0.5;
-          const halfW = ref[0] * 0.5, halfH = ref[1] * 0.5;
-          let norm = 1;
-          if (spreadRef > Math.min(halfW, halfH)) {
-            let mass = 0;
-            const n = 12, cw = ref[0] / n, ch = ref[1] / n;
-            for (let iy = 0; iy < n; iy += 1) {
-              const y = -halfH + (iy + 0.5) * ch;
-              for (let ix = 0; ix < n; ix += 1) {
-                const x = -halfW + (ix + 0.5) * cw;
-                const r = Math.hypot(x, y);
-                if (r < spreadRef) mass += cw * ch / (1 + 5 * r);
-              }
-            }
-            const total = 2 * Math.PI / 25 * (5 * spreadRef - Math.log(1 + 5 * spreadRef));
-            norm = Math.min(1, mass / Math.max(total, 1e-6));
-          }
-          let borderTex = glowTex;
-          if (norm < 0.999) {
-            const bu = st.border.uniforms;
-            bu.tDiffuse.value = readBuffer.texture;
-            bu.uUvScale.value.copy(uv);
-            const bt = target("border", 1, 1, renderer);
-            draw(renderer, st.border, bt);
-            borderTex = bt.texture;
-          }
-          cu.uBorderTex.value = borderTex;
-          cu.uNorm.value = norm;
-          cu.uIntensity.value = c.Intensity;
-          cu.uSaturation.value = c.Saturation;
-          cu.uVignette.value = c.Vignette;
-          cu.uTintMode.value = c.Tint_Mode;
-          cu.uTintBlend.value = c.Tint_Blend_Mode;
-          cu.uColorInner.value.set(c.Color_Inner[0], c.Color_Inner[1], c.Color_Inner[2]);
-          cu.uColorOuter.value.set(c.Color_Outer[0], c.Color_Outer[1], c.Color_Outer[2]);
-          draw(renderer, st.composite, writeBuffer);
-        } else {
-          const cu = st.composite.uniforms;
-          cu.tDiffuse.value = readBuffer.texture;
-          cu.uUvScale.value.copy(uv);
-          cu.uGlow.value = glowTex;
-          cu.uGlowSize.value.set(glowSize[0], glowSize[1]);
-          cu.uGlowScale.value.set(glowScale[0], glowScale[1], glowScale[2]);
-          cu.uColor.value.set(c.Color[0], c.Color[1], c.Color[2]);
-          cu.uBrightness.value = c.Brightness;
-          cu.uShow.value = c.Show;
-          cu.uCombine.value = c.Combine;
-          cu.uAffectAlpha.value = c.Affect_Alpha;
-          cu.uGlowUnderSource.value = c.Glow_Under_Source;
-          cu.uSourceOpacity.value = c.Source_Opacity;
-          cu.uThreshold.value = c.Threshold;
-          cu.uThresholdAdd.value.set(c.ThresholdAdd[0], c.ThresholdAdd[1], c.ThresholdAdd[2]);
-          cu.uGlowFromAlpha.value = c.Glow_From_Alpha;
-          cu.uTime.value = c.time;
-          cu.uAtmosAmp.value = c.Atmosphere_Amp;
-          cu.uAtmosFreq.value = c.Atmosphere_Freq;
-          cu.uAtmosDetail.value = c.Atmosphere_Detail;
-          cu.uAtmosSeed.value = c.Atmosphere_Seed;
-          cu.uAtmosSpeed.value = c.Atmosphere_Speed;
-          draw(renderer, st.composite, writeBuffer);
-        }
+        draw(renderer, composite, writeBuffer);
       },
     };
     this.properties.load(data && data.properties);
@@ -685,30 +603,16 @@ module.exports = function createGlow(effect, deep) {
 
   effect.update = function (frame) {
     if (!this.pass || !state) return;
-    const p = this.properties, c = state.cached;
-    this.pass.enabled = Number(p.enabled.get(frame)) === 1;
-    const readNums = (names) => {
-      for (const name of names) c[name] = Number(p[name].get(frame));
-    };
-    const readColor = (name) => {
-      const v = p[name].get(frame);
-      return [Number(v[0]), Number(v[1]), Number(v[2])];
-    };
-    if (deep) {
-      readNums(["Radius", "Intensity", "Threshold", "SoftKnee", "Streaks", "Chromatic", "Saturation", "Vignette", "Aspect_Ratio", "Aspect_Angle", "Tint_Mode", "Tint_Blend_Mode"]);
-      c.Color_Inner = readColor("Color_Inner");
-      c.Color_Outer = readColor("Color_Outer");
-    } else {
-      readNums(["Brightness", "Threshold", "Glow_Width", "Width_X", "Width_Y", "Width_Red", "Width_Green", "Width_Blue", "Show", "Combine", "Edge_Mode", "Affect_Alpha", "Glow_From_Alpha", "Glow_Under_Source", "Source_Opacity", "time", "Atmosphere_Amp", "Atmosphere_Freq", "Atmosphere_Detail", "Atmosphere_Seed", "Atmosphere_Speed"]);
-      c.Color = readColor("Color");
-      c.ThresholdAdd = readColor("Threshold_Add_Color");
+    for (const name of Object.keys(this.propertyDefinitions)) {
+      const value = this.properties[name].get(frame);
+      state.cached[name] = Array.isArray(value) ? value.map(Number) : Number(value);
     }
+    this.pass.enabled = state.cached.enabled === 1;
   };
 
   effect.unload = function () {
     if (state) state.dispose();
     state = null;
-    this._glowState = null;
     this.pass = null;
   };
 };
