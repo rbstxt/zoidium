@@ -737,23 +737,23 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
    they have no column divider. Under about 340 px the bitrate and format
    controls squeezed their labels down to one or two characters. Stack the
    rows only inside a narrow export page; wide sidebars keep the CM3 layout. */
-.zoidium-device-export-page {
+.zoidium-export-page {
   container-type: inline-size;
 }
 
 @container (max-width: 340px) {
-  .zoidium-device-export-page .proprow:not(.proptitle):not(.spacer):not(.propbutton) {
+  .zoidium-export-page .proprow:not(.proptitle):not(.spacer):not(.propbutton) {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 3px;
   }
 
-  .zoidium-device-export-page .proprow > * {
+  .zoidium-export-page .proprow > * {
     min-width: 0;
     max-width: 100%;
   }
 
-  .zoidium-device-export-page .proprow input,
-  .zoidium-device-export-page .proprow select {
+  .zoidium-export-page .proprow input,
+  .zoidium-export-page .proprow select {
     box-sizing: border-box;
     min-width: 0;
     max-width: 100%;
