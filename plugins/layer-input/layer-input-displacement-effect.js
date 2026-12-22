@@ -9,18 +9,47 @@ function readLayerInputDisplacementNumber(property, frame, fallback) {
   }
 }
 
-function readLayerInputDisplacementVector(property, frame, fallback) {
+function readLayerInputDisplacementVec2(property, frame, fallbackX, fallbackY, out) {
   try {
     const value = property?.get?.(frame);
-    if (!Array.isArray(value) || value.length < fallback.length) return fallback;
-    return fallback.map((defaultValue, index) => {
-      const number = Number(value[index]);
-      return Number.isFinite(number) ? number : defaultValue;
-    });
+    if (Array.isArray(value) && value.length >= 2) {
+      const x = Number(value[0]);
+      const y = Number(value[1]);
+      out[0] = Number.isFinite(x) ? x : fallbackX;
+      out[1] = Number.isFinite(y) ? y : fallbackY;
+      return out;
+    }
   } catch (_error) {
-    return fallback;
+    // Use fallback below.
   }
+  out[0] = fallbackX;
+  out[1] = fallbackY;
+  return out;
 }
+
+function setLayerInputDisplacementVec3(property, frame, fallbackX, fallbackY, fallbackZ, target) {
+  try {
+    const value = property?.get?.(frame);
+    if (Array.isArray(value) && value.length >= 3) {
+      const x = Number(value[0]);
+      const y = Number(value[1]);
+      const z = Number(value[2]);
+      target.set(
+        Number.isFinite(x) ? x : fallbackX,
+        Number.isFinite(y) ? y : fallbackY,
+        Number.isFinite(z) ? z : fallbackZ
+      );
+      return;
+    }
+  } catch (_error) {
+    // Use fallback below.
+  }
+  target.set(fallbackX, fallbackY, fallbackZ);
+}
+
+const dispScratchScale = [1, 1];
+const dispScratchOffset = [0, 0];
+const dispScratchDispOffset = [0, 0];
 
 function updateLayerInputDisplacementWrap(effect, frame) {
   if (!effect?.pass?.uniforms?.wrapMode) return;
@@ -334,61 +363,48 @@ function updateLayerInputDisplacementWrap(effect, frame) {
   }),
   (this.update = function (frame) {
     const currentFrame = Number.isFinite(frame) ? frame : 0;
+    this._zoidiumLocalFrame = currentFrame;
     if (!this.pass) return;
-    const scale = readLayerInputDisplacementVector(this.properties.scale, currentFrame, [1, 1]);
+    const scale = readLayerInputDisplacementVec2(this.properties.scale, currentFrame, 1, 1, dispScratchScale);
     const scaleX = Math.abs(scale[0]) > 0.0001 ? scale[0] : 1;
     const scaleY = Math.abs(scale[1]) > 0.0001 ? scale[1] : 1;
     const aspect = Number.isFinite(this.aspect) && this.aspect > 0 ? this.aspect : 16 / 9;
-    const aspectScaleX = aspect * scaleX;
-    const displacementOffset = readLayerInputDisplacementVector(
+    const aspectScaleX = (aspect * scaleX) || 1;
+    const displacementOffset = readLayerInputDisplacementVec2(
       this.properties.displacementOffset,
       currentFrame,
-      [0, 0]
+      0,
+      0,
+      dispScratchDispOffset
     );
-    const offset = readLayerInputDisplacementVector(this.properties.offset, currentFrame, [0, 0]);
+    const offset = readLayerInputDisplacementVec2(this.properties.offset, currentFrame, 0, 0, dispScratchOffset);
     const rotation = readLayerInputDisplacementNumber(this.properties.rotation, currentFrame, 0);
     const cosine = Math.cos(rotation);
     const sine = Math.sin(rotation);
     const inverseScaleX = 1 / scaleX;
     const inverseScaleY = 1 / scaleY;
-    const transform = this.pass.uniforms.uvTransform.value;
-    transform.set(
-      inverseScaleX * cosine,
-      inverseScaleY * sine * scaleY / (aspectScaleX || 1),
-      -inverseScaleX * cosine * 0.5 -
-        inverseScaleY * sine * scaleY / (aspectScaleX || 1) * 0.5 -
-        offset[0] * cosine / (aspectScaleX || 1) -
-        offset[1] * sine / (aspectScaleX || 1) +
-        0.5,
-      -inverseScaleX * sine * (aspectScaleX || 1) / scaleY,
-      inverseScaleY * cosine,
-      inverseScaleX * sine * (aspectScaleX || 1) / scaleY * 0.5 -
-        inverseScaleY * cosine * 0.5 +
-        offset[0] * sine / scaleY -
-        offset[1] * cosine / scaleY +
-        0.5,
+    const m00 = inverseScaleX * cosine;
+    const m01 = sine / aspectScaleX;
+    const m10 = -inverseScaleX * sine * aspectScaleX / scaleY;
+    const m11 = inverseScaleY * cosine;
+    const uniforms = this.pass.uniforms;
+    uniforms.uvTransform.value.set(
+      m00,
+      m01,
+      -m00 * 0.5 - m01 * 0.5 - (offset[0] * cosine + offset[1] * sine) / aspectScaleX + 0.5,
+      m10,
+      m11,
+      -m10 * 0.5 - m11 * 0.5 + (offset[0] * sine - offset[1] * cosine) / scaleY + 0.5,
       0,
       0,
       1
     );
-    this.pass.uniforms.uDisplacement.value.set(
-      ...readLayerInputDisplacementVector(this.properties.uDisplacement, currentFrame, [1, 0, 0])
-    );
-    this.pass.uniforms.vDisplacement.value.set(
-      ...readLayerInputDisplacementVector(this.properties.vDisplacement, currentFrame, [1, 0, 0])
-    );
-    this.pass.uniforms.offset.value.set(displacementOffset[0], displacementOffset[1]);
-    this.pass.uniforms.amount.value = readLayerInputDisplacementNumber(
-      this.properties.amount,
-      currentFrame,
-      0.1
-    );
+    setLayerInputDisplacementVec3(this.properties.uDisplacement, currentFrame, 1, 0, 0, uniforms.uDisplacement.value);
+    setLayerInputDisplacementVec3(this.properties.vDisplacement, currentFrame, 1, 0, 0, uniforms.vDisplacement.value);
+    uniforms.offset.value.set(displacementOffset[0], displacementOffset[1]);
+    uniforms.amount.value = readLayerInputDisplacementNumber(this.properties.amount, currentFrame, 0.1);
     updateLayerInputDisplacementWrap(this, currentFrame);
-    this.pass.enabled = readLayerInputDisplacementNumber(
-      this.properties.enabled,
-      currentFrame,
-      1
-    ) === 1;
+    this.pass.enabled = readLayerInputDisplacementNumber(this.properties.enabled, currentFrame, 1) === 1;
   }),
   (this.resize = function () {
     try {

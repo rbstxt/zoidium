@@ -181,14 +181,10 @@ module.exports = function createUi(state, deps) {
         }
       }
       if (modeSelect) {
-        const modeOptions = deps.getSourceModeOptions();
-        const nextModeSignature = modeOptions
-          .map((option) => `${option.value}\u0000${option.label}`)
-          .join("\u0001");
-        if (nextModeSignature !== modeSignature && state.document.activeElement !== modeSelect) {
-          modeSignature = nextModeSignature;
+        if (!modeSignature && state.document.activeElement !== modeSelect) {
+          modeSignature = "ready";
           modeSelect.replaceChildren();
-          for (const option of modeOptions) {
+          for (const option of shared.SOURCE_MODE_OPTIONS) {
             const element = state.document.createElement("option");
             element.value = option.value;
             element.textContent = option.label;
@@ -197,9 +193,8 @@ module.exports = function createUi(state, deps) {
         }
         const currentMode = deps.getSourceMode(consumer, property);
         if (state.document.activeElement !== modeSelect) modeSelect.value = currentMode;
-        modeSelect.title = `Input mode: ${
-          modeOptions.find((option) => option.value === currentMode)?.label || "Effects & Masks"
-        }`;
+        const modeLabel = shared.SOURCE_MODE_OPTIONS.find((option) => option.value === currentMode)?.label || "Effects & Masks";
+        modeSelect.title = `Input mode: ${modeLabel}`;
       }
       let stored = "";
       try {
