@@ -34,9 +34,12 @@ function bundleStartup(stageRoot) {
       const file = path.posix.normalize(url.split("?")[0]);
       return wrap(file, read(file));
     }).join("");
-    const file = `zoidium/${name.replace(".", `.${hash(text)}.`)}`;
+    // Keep the path stable and put the content hash in the query. A browser
+    // that opens an older cached page after a deployment still finds the file;
+    // its immutable cache entry remains keyed by the old query.
+    const file = `zoidium/${name}`;
     fs.writeFileSync(path.join(stageRoot, file), text);
-    return `./${file}`;
+    return `./${file}?v=${hash(text)}`;
   };
   const overrides = {
     overlayStyles: [join("startup.css", runtime.overlayStyles, wrapStyle)],

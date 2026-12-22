@@ -43,9 +43,12 @@ test("a built page starts from joined files and keeps files that throw apart", (
     page.window = page;
     vm.runInNewContext(inline[0], page);
     const { overlayStyles, preInitScripts, pluginBundles } = page.ZOIDIUM_RUNTIME;
-    assert.match(fs.readFileSync(path.join(root, overlayStyles[0]), "utf8"), /url\("?\.\.\/fonts\/code\.woff2"?\)/);
+    assert.match(overlayStyles[0], /^\.\/zoidium\/startup\.css\?v=[0-9a-f]{12}$/);
+    assert.match(preInitScripts[0], /^\.\/zoidium\/startup-pre\.js\?v=[0-9a-f]{12}$/);
+    const assetFile = (url) => url.split("?", 1)[0];
+    assert.match(fs.readFileSync(path.join(root, assetFile(overlayStyles[0])), "utf8"), /url\("?\.\.\/fonts\/code\.woff2"?\)/);
     assert.equal(pluginBundles[0].enabled, true);
-    vm.runInNewContext(fs.readFileSync(path.join(root, preInitScripts[0]), "utf8"), page);
+    vm.runInNewContext(fs.readFileSync(path.join(root, assetFile(preInitScripts[0])), "utf8"), page);
     assert.deepEqual(page.reported, ["ReferenceError"]);
     assert.equal(page.ran, true);
   } finally {
