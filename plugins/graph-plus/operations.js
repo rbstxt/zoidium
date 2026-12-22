@@ -209,12 +209,18 @@ PZ.ui.graph.prototype.addKeyframeAtPlayhead = function () {
 };
 PZ.ui.graph.prototype.copySelected = function () {
   var map = {};
+  var tracks = [];
   var groups = this.propGroups();
   for (var gi = 0; gi < groups.length; gi++) {
     var gel = groups[gi];
     if (expressionOf(gel.pz_object) || gel.style.display === "none" || (this._selectedAxes?.size && !this._selectedAxes.has(gel.pz_object))) continue;
     var sel = Array.prototype.slice.call(gel._keys.getElementsByClassName("selected"));
-    if (sel.length) map[gel.pz_object.definition.name] = sel.map(function (e) { return e.pz_object; });
+    if (sel.length) {
+      var name = gel.pz_object.definition.name;
+      var keyframes = sel.map(function (e) { return e.pz_object; });
+      map[name] = keyframes;
+      tracks.push({ name: name, address: gel.pz_object.getAddress().join("."), keyframes: keyframes });
+    }
   }
   // The popup editor lives in a separate window: clipboard access goes
   // through its own navigator (permissions follow the focused document).
@@ -225,10 +231,12 @@ PZ.ui.graph.prototype.copySelected = function () {
   } catch (eNav2) {}
   try {
     var pack = new PZ.package(map, "propertyList");
-    var str = JSON.stringify([pack]);
+    var serialized = typeof pack.toJSON === "function" ? pack.toJSON() : pack;
+    serialized.tracks = tracks;
+    var str = JSON.stringify([serialized]);
     if (nav && nav.clipboard && nav.clipboard.writeText) nav.clipboard.writeText(str).catch(function () { /* The session clipboard remains available. */ });
     this._clipCache = str;
-    this.updateStatus("copied " + Object.keys(map).length + " curve(s)");
+    this.updateStatus("copied " + tracks.length + " curve(s)");
   } catch (e) { console.warn("[Zoidium] graph-plus: copying keyframes failed", e); this.updateStatus("copy failed"); }
 };
 PZ.ui.graph.prototype.pasteAtPlayhead = function () {
@@ -238,53 +246,100 @@ PZ.ui.graph.prototype.pasteAtPlayhead = function () {
     try { parsed = JSON.parse(str); } catch (e) { /* Non-graph clipboard text is not pastable; ignore it. */ return; }
     if (!Array.isArray(parsed)) return;
     var packages = [];
+    function parseKeyframes(raw) {
+      if (!Array.isArray(raw)) return null;
+      var parsedList = [];
+      for (var k = 0; k < raw.length; k++) {
+        var key = raw[k];
+        if (!key || typeof key !== "object" || !Number.isFinite(key.frame)) return null;
+        parsedList.push(key);
+      }
+      return parsedList;
+    }
     for (var e = 0; e < parsed.length; e++) {
       var entry = parsed[e];
       if (!entry || typeof entry !== "object" || entry.baseType !== "propertyList") return;
-      var source = entry.data;
-      if (!source || typeof source !== "object" || Array.isArray(source)) return;
-      var packageData = {};
+      var entries = [];
       var minFrame = Infinity;
-      var keys = Object.keys(source);
-      for (var s = 0; s < keys.length; s++) {
-        var raw = source[keys[s]];
-        if (!Array.isArray(raw)) return;
-        var parsedList = [];
-        for (var k = 0; k < raw.length; k++) {
-          var key = raw[k];
-          if (!key || typeof key !== "object" || !Number.isFinite(key.frame)) return;
-          parsedList.push(key);
+      if (Array.isArray(entry.tracks)) {
+        for (var t = 0; t < entry.tracks.length; t++) {
+          var track = entry.tracks[t];
+          if (!track || typeof track !== "object") return;
+          var trackList = parseKeyframes(track.keyframes);
+          if (!trackList) return;
+          if (!trackList.length) continue;
+          entries.push({ name: track.name, address: typeof track.address === "string" ? track.address : null, keyframes: trackList });
+          for (var tk = 0; tk < trackList.length; tk++) minFrame = Math.min(minFrame, trackList[tk].frame);
         }
-        if (!parsedList.length) continue;
-        packageData[keys[s]] = parsedList;
-        minFrame = Math.min(minFrame, parsedList[0].frame);
+      } else {
+        var source = entry.data;
+        if (!source || typeof source !== "object" || Array.isArray(source)) return;
+        var keys = Object.keys(source);
+        for (var s = 0; s < keys.length; s++) {
+          var dataList = parseKeyframes(source[keys[s]]);
+          if (!dataList) return;
+          if (!dataList.length) continue;
+          entries.push({ name: keys[s], address: null, keyframes: dataList });
+          for (var dk = 0; dk < dataList.length; dk++) minFrame = Math.min(minFrame, dataList[dk].frame);
+        }
       }
-      packages.push({ data: packageData, minFrame: minFrame });
+      if (entries.length) packages.push({ entries: entries, minFrame: minFrame });
     }
     if (!packages.length) return;
     var cf = currentFrame(self.editor);
     self.editor.history.startOperation();
     try {
       var groups = self.editableGroups ? self.editableGroups() : self.propGroups();
+      var targets = [];
+      var byAddress = new Map();
       for (var gi = 0; gi < groups.length; gi++) {
-        try {
-          var prop = groups[gi].pz_object;
-          if (expressionOf(prop) || groups[gi].style.display === "none") continue;
-          var off = groups[gi].pz_frameOffset || 0;
-          for (var ai = 0; ai < packages.length; ai++) {
-            var data = packages[ai].data;
-            var shift = cf - packages[ai].minFrame - off;
+        var targetProp = groups[gi].pz_object;
+        if (expressionOf(targetProp) || groups[gi].style.display === "none") continue;
+        targets.push(groups[gi]);
+        try { byAddress.set(targetProp.getAddress().join("."), groups[gi]); } catch (error) { gpWarnOnce("paste-address:" + gi, "reading a property address failed", error); }
+      }
+      for (var ai = 0; ai < packages.length; ai++) {
+        var pkg = packages[ai];
+        var pasted = new Set();
+        for (var ei = 0; ei < pkg.entries.length; ei++) {
+          var trackEntry = pkg.entries[ei];
+          if (!trackEntry.address) continue;
+          var target = byAddress.get(trackEntry.address);
+          if (!target || pasted.has(target)) continue;
+          pasted.add(target);
+          trackEntry.used = true;
+          try {
+            var trackProp = target.pz_object;
+            var trackShift = cf - pkg.minFrame - (target.pz_frameOffset || 0);
+            if (trackEntry.keyframes.length) self.ensureAnimated(trackProp, trackEntry.keyframes[0].frame + trackShift);
+            try { self.propertyOps.pasteKeyframes(trackProp, JSON.parse(JSON.stringify(trackEntry.keyframes)), trackShift); } catch (err) { gpWarnOnce("paste:" + ei + ":" + ai, "pasting keyframes failed", err); }
+          } catch (err) {
+            gpWarnOnce("paste-group:" + ei, "pasting keyframes failed", err);
+          }
+        }
+        var remaining = {};
+        for (var ri = 0; ri < pkg.entries.length; ri++) {
+          var remainingEntry = pkg.entries[ri];
+          if (!remainingEntry.used) remaining[remainingEntry.name] = remainingEntry.keyframes;
+        }
+        for (var fi = 0; fi < targets.length; fi++) {
+          var targetGroup = targets[fi];
+          if (pasted.has(targetGroup)) continue;
+          try {
+            var prop = targetGroup.pz_object;
+            var off = targetGroup.pz_frameOffset || 0;
+            var shift = cf - pkg.minFrame - off;
             var axis = self.axisInfo?.(prop)?.axis;
-            var sourceKey = pasteKey(data, prop.definition.name, axis, groups.length === 1);
-            var list = data[sourceKey];
+            var sourceKey = pasteKey(remaining, prop.definition.name, axis, targets.length === 1);
+            var list = sourceKey == null ? null : remaining[sourceKey];
             if (list) {
               if (list.length) self.ensureAnimated(prop, list[0].frame + shift);
-              try { self.propertyOps.pasteKeyframes(prop, JSON.parse(JSON.stringify(list)), shift); } catch (err) { gpWarnOnce("paste:" + gi + ":" + ai, "pasting keyframes failed", err); }
-              delete data[sourceKey];
+              try { self.propertyOps.pasteKeyframes(prop, JSON.parse(JSON.stringify(list)), shift); } catch (err) { gpWarnOnce("paste:" + fi + ":" + ai, "pasting keyframes failed", err); }
+              delete remaining[sourceKey];
             }
+          } catch (err) {
+            gpWarnOnce("paste-group:" + fi, "pasting keyframes failed", err);
           }
-        } catch (err) {
-          gpWarnOnce("paste-group:" + gi, "pasting keyframes failed", err);
         }
       }
     } finally {

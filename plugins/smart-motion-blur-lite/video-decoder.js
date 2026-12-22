@@ -7,11 +7,14 @@ function create(effect,THREE,root) {
   let bunny=null,disposed=false,queue=Promise.resolve();
   const sources=new Map(),resources=new Map();
   const stats={decoded:0,reused:0,verified:0,rejected:0,decodeMs:0};
-  function loadBunny(){
+  async function loadBunny(){
     if(bunny)return bunny;
     // Playback and export evaluate the same bundle. Reuse their module so the
     // page never loads Mediabunny twice and every source shares one codec.
-    const shared=globalThis[MEDIABUNNY_CACHE_KEY];
+    let shared=globalThis[MEDIABUNNY_CACHE_KEY];
+    if(shared&&(typeof shared==="object"||typeof shared==="function")){bunny=shared;return bunny;}
+    await effect._zoidiumGetAsset.loadOptional?.("mediabunny");
+    shared=globalThis[MEDIABUNNY_CACHE_KEY];
     if(shared&&(typeof shared==="object"||typeof shared==="function")){bunny=shared;return bunny;}
     const module={exports:{}};
     new Function("module","exports",effect._zoidiumGetAsset("text","/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs"))(module,module.exports);
@@ -30,7 +33,9 @@ function create(effect,THREE,root) {
   async function open(item){
     const url=item.media.url;let source=sources.get(url);
     if(source)return source;
-    const b=loadBunny(),file=item.media.file instanceof Blob?item.media.file:await(await fetch(url)).blob();
+    const b=await loadBunny();
+    if(disposed)return null;
+    const file=item.media.file instanceof Blob?item.media.file:await(await fetch(url)).blob();
     if(disposed)return null;
     const input=new b.Input({formats:b.ALL_FORMATS,source:new b.BlobSource(file)});
     let track;
