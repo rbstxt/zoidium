@@ -1,5 +1,7 @@
 # Smart Motion Blur validation
 
+> Historical record for Native FX version 27. The projective fit, RGBA8 storage fallback, and splat mesh described here were replaced by the shared half-float pyramid optical-flow solver.
+
 This reference records Native FX version 27 on Apple M2.
 The final measurements replace earlier implementation-round reports.
 The preceding implementation passed the image gates but took about 2.2 seconds for perspective motion at 768 by 512.
