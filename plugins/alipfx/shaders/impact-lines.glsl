@@ -138,6 +138,20 @@ void main() {
     float reach = Thickness * (0.6 * (1.0 + Thickness_Randomness / 100.0) + 1.5 * Rough_Edge);
     if (Line_Style > 0.5) reach += abs(Style_Amount);
 
+    // Per-pixel values shared by every line. The angular test uses a triangle
+    // lower bound for sine, so it never rejects a line that can be visible.
+    vec2 centerDelta = px - Center;
+    float centerDist = length(centerDelta);
+    float centerAngle = atan(centerDelta.y, centerDelta.x);
+    float yScaleAbs = max(abs(Radial_Y_Scale), 0.001);
+    float yScaleRoot = sqrt(yScaleAbs);
+    float shearPad = abs(atan(yScaleRoot) - atan(1.0 / yScaleRoot));
+
+    float speedAngleAll = (Rotation + Angle_Offset) * 0.01745329252;
+    vec2 speedDirAll = vec2(cos(speedAngleAll), sin(speedAngleAll));
+    vec2 speedPerpAll = vec2(-speedDirAll.y, speedDirAll.x);
+    float pixelSpeedPerp = dot(centerDelta, speedPerpAll);
+
     for (int i = 0; i < 300; i++) {
         if (i >= lineCount) break;
 
@@ -182,6 +196,10 @@ void main() {
                 baseAngle += (hash(lineSeed + 100.0 + evoTime * 0.1) - 0.5) * (Evolution_Rotation_Randomness / 100.0) * 6.28318530718 * evoAmt;
             }
 
+            float angleDelta = abs(mod(baseAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+            float lineAngle = min(angleDelta, 3.14159265359 - angleDelta) - shearPad;
+            if (centerDist * max(lineAngle, 0.0) * 0.63661977237 > reach) continue;
+
             lineDir = vec2(cos(baseAngle), sin(baseAngle));
             linePerp = vec2(-lineDir.y, lineDir.x);
 
@@ -210,9 +228,8 @@ void main() {
         } else {
             // ---- SPEED LINES ----
 
-            float speedAngle = (Rotation + Angle_Offset) * 0.01745329252;
-            lineDir = vec2(cos(speedAngle), sin(speedAngle));
-            linePerp = vec2(-lineDir.y, lineDir.x);
+            lineDir = speedDirAll;
+            linePerp = speedPerpAll;
 
             // Distribute along perpendicular axis
             float perpPos = 0.0;
@@ -228,6 +245,8 @@ void main() {
 
             // General variation
             perpPos += jitter(lineSeed + 4.0, varNorm * 200.0);
+
+            if (abs(perpPos - pixelSpeedPerp) > reach) continue;
 
             // Line length
             float sLen = Speed_Line_Length;
@@ -306,6 +325,10 @@ void main() {
         // --------------------------------------------------------
         // 3. DISTANCE TO LINE SEGMENT
         // --------------------------------------------------------
+        vec2 lo = min(p1, p2) - reach;
+        vec2 hi = max(p1, p2) + reach;
+        if (any(lessThan(px, lo)) || any(greaterThan(px, hi))) continue;
+
         vec2 ba = p2 - p1;
         float segLen = length(ba);
         if (segLen < 0.001) continue;
