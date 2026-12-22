@@ -301,10 +301,7 @@ function activate(context) {
       }
       this.updateDefines();
       // Update the shared shader parameters without starting a donor bake.
-      const oldKey = this.pzBakeKey;
-      this.pzBakeKey = this.graphBakeKey(clock / rate);
-      donor.update.call(this, frame);
-      this.pzBakeKey = oldKey;
+      donor.update.call(this, frame, true);
       if (nodeMode) {
         this.initReflection();
         this.threeObj.roughness = this.properties.roughness.get(frame);

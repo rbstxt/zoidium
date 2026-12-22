@@ -29,7 +29,7 @@ this.prepare = async function (e) {
         }
     }
 };
-this.update = function (e) {
+this.update = function (e, skipGraphBake) {
     var t = this.threeObj;
     var props = this.properties;
     var uniforms = this.pzUniforms;
@@ -43,7 +43,7 @@ this.update = function (e) {
     } catch (_error) { /* Detached materials use the default frame rate. */ }
     var time = ((e || 0) + (props.zoidiumClockOffset || 0)) / rate;
     this.pzTime = time;
-    if (!this.pzBaking && this.pzBakeKey !== this.graphBakeKey(time)) {
+    if (!skipGraphBake && !this.pzBaking && this.pzBakeKey !== this.graphBakeKey(time)) {
         
         this.bakeGraph(time);
     }

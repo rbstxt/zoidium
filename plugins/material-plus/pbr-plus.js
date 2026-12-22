@@ -106,7 +106,7 @@ function disposeTextureSlot(material, slot) {
   oldTexture?.dispose?.();
 }
 
-function applyTextureSettings(material, updateWrapping, frame) {
+function applyTextureSettings(material, updateWrapping, frame, onlySlot) {
   const wrap = getOptionValue(material.properties.wrap, 1);
   const currentFrame = Number.isFinite(Number(frame)) ? Number(frame) : 0;
   const repeat = readVector2(material.properties.repeat, currentFrame, [1, 1]);
@@ -114,7 +114,7 @@ function applyTextureSettings(material, updateWrapping, frame) {
   const center = readVector2(material.properties.center, currentFrame, [0, 0]);
   const rotation = readNumber(material.properties.rotation, currentFrame, 0);
 
-  for (const slot of textureSlots(material)) {
+  for (const slot of onlySlot ? [onlySlot] : textureSlots(material)) {
     const texture = slot.texture;
     if (!texture) continue;
     if (updateWrapping) {
@@ -149,7 +149,7 @@ function loadTextureSlot(material, slot, value) {
     slot.texture = texture;
     slot.value = value;
     material.threeObj[slot.materialProperty] = texture;
-    applyTextureSettings(material, true, 0);
+    applyTextureSettings(material, true, 0, slot);
     material.threeObj.needsUpdate = true;
 
     const loading = image.loading;

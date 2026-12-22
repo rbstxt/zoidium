@@ -60,6 +60,9 @@ function createGraphRuntime(PZ, document) {
 
     const parseCache = new Map();
     const MAX_PARSE_CACHE = 50;
+    const stableParsedGraphs = new WeakSet();
+    const cacheKeys = new WeakMap();
+    const MAX_CACHE_KEYS = 8;
 
     function parseGraph(json) {
         let graph;
@@ -123,6 +126,7 @@ function createGraphRuntime(PZ, document) {
         const hit = parseCache.get(json);
         if (hit) return hit;
         const parsed = parseGraph(json);
+        stableParsedGraphs.add(parsed);
         if (parseCache.size >= MAX_PARSE_CACHE) parseCache.delete(parseCache.keys().next().value);
         parseCache.set(json, parsed);
         return parsed;
@@ -168,7 +172,16 @@ function createGraphRuntime(PZ, document) {
         return graph.nodes.some(n => (["noise", "ridgedFractal", "turbulence", "marble", "dirt", "voronoi"].includes(n.type) && (n.params.speedX || n.params.speedY || graph.links.some(l => l.to === n.id && ["speedX", "speedY"].includes(l.toPort)))) || cache[n.params.asset]?.loaded?.data?.gif?.frames?.length > 1);
     };
     nodes.cacheKey = function (graph, resolution, frame, assets) {
-        return JSON.stringify([nodes.parse(graph), resolution, frame, assets]);
+        const parsed = stableParsedGraphs.has(graph) ? graph : nodes.parse(graph);
+        const scalarKey = resolution + "\n" + frame + "\n" + JSON.stringify(assets);
+        let entries = cacheKeys.get(parsed);
+        if (!entries) cacheKeys.set(parsed, entries = new Map());
+        const hit = entries.get(scalarKey);
+        if (hit) return hit;
+        const key = JSON.stringify([parsed, resolution, frame, assets]);
+        if (entries.size >= MAX_CACHE_KEYS) entries.delete(entries.keys().next().value);
+        entries.set(scalarKey, key);
+        return key;
     };
     // Output-only conversion. Central differences wrap at the bake boundary,
     // use UV units rather than pixel units, and never modify upstream buffers.
