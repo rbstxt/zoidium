@@ -40,16 +40,14 @@ function createCanvasSource(scope, bunny, options) {
   };
 }
 
-function createSampleSource(bunny, options, converter) {
+function createSampleSource(scope, bunny, options, converter) {
   const config = encoderConfig(bunny, options);
   // mediabunny calls this just before it muxes the packet, so the decoder
   // config the muxer stores carries the rewritten avcC and colour space.
   config.onEncodedPacket = options.onEncodedPacket;
   const source = new bunny.VideoSampleSource(config);
-  async function submitFrame(frame, timestamp, duration, checkBeforeSubmit) {
-    // Tag the original sRGB-encoded values as BT.709 for SDR video. Chromium
-    // displays both transfer tags with the same curve. YouTube converts sRGB tags.
-    const sample = new bunny.VideoSample(frame.data, {
+  function wrapFrame(frame, timestamp, duration) {
+    const init = {
       format: "I420",
       codedWidth: options.width,
       codedHeight: options.height,
@@ -57,7 +55,34 @@ function createSampleSource(bunny, options, converter) {
       timestamp,
       duration,
       colorSpace: { ...LIMITED_BT709 },
-    });
+    };
+    if (typeof scope.VideoFrame === "function") {
+      const data = frame.data;
+      const byteLength = data.byteLength;
+      const buffer = data.buffer;
+      const replaceData = typeof frame.replaceData === "function" ? frame.replaceData : null;
+      try {
+        const native = new scope.VideoFrame(data, {
+          ...init,
+          timestamp: Math.round(timestamp * 1000000),
+          duration: Math.round(duration * 1000000) || undefined,
+          ...(replaceData ? { transfer: [buffer] } : {}),
+        });
+        if (replaceData && buffer.byteLength === 0) replaceData(new Uint8Array(byteLength));
+        return new bunny.VideoSample(native, { timestamp, duration });
+      } catch (_error) {
+        // Some WebCodecs implementations reject raw frames although their
+        // encoder exists. mediabunny's buffer path below still reaches it.
+      }
+    }
+    // The export owns these bytes until the encoder accepts the native frame.
+    // mediabunny's defensive copy is pure overhead in this controlled path.
+    return new bunny.VideoSample(frame.data, { ...init, _doNotCopy: true });
+  }
+  async function submitFrame(frame, timestamp, duration, checkBeforeSubmit) {
+    // Tag the original sRGB-encoded values as BT.709 for SDR video. Chromium
+    // displays both transfer tags with the same curve. YouTube converts sRGB tags.
+    const sample = wrapFrame(frame, timestamp, duration);
     try {
       // VideoSampleSource.add does not close the sample, and the encoder has
       // copied the pixels once this resolves.
@@ -123,7 +148,7 @@ function createVideoSource(scope, bunny, options) {
     converter = null;
     setupError = new Error("The bundled MP4 writer has no VideoSample.");
   }
-  if (converter) return createSampleSource(bunny, options, converter);
+  if (converter) return createSampleSource(scope, bunny, options, converter);
   // A headless test harness has no drawing surface at all; only report the
   // fallback where an export could actually have painted.
   if (typeof scope.document !== "undefined" || typeof scope.OffscreenCanvas === "function") {
