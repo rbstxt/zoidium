@@ -83,7 +83,7 @@ void main() {
         return;
     }
 
-    vec2 baseDir = -baseVec;
+    vec2 baseDir = p1Corrected - p2Corrected;
     float baseAngle = atan(baseDir.y, baseDir.x);
 
     float wideRad = Wide * DEG2RAD;

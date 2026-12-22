@@ -29,7 +29,7 @@ vec2 rotate(vec2 v, float a) {
     float rad = radians(a);
     float s = sin(rad);
     float c = cos(rad);
-    return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+    return vec2(c * v.x + s * v.y, c * v.y - s * v.x);
 }
 
 void main() {
@@ -69,6 +69,6 @@ void main() {
     }
 
     vec4 texFrom = texture2D(tDiffuse, vUvScaled);
-    vec4 baseColor = texFrom * (1.0 - clamp(alphaMask, 0.0, 1.0));
+    vec4 baseColor = texFrom * (1.0 - alphaMask);
     gl_FragColor = mix(baseColor, vec4(borderColor, 1.0), finalBorderMask * borderOpacity);
 }
