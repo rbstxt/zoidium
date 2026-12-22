@@ -343,87 +343,63 @@
       global.document.querySelector(".toolbarpanel");
   }
 
+  // Puts the project name before CM3's file buttons. CM3 builds the toolbar
+  // once, before this script runs.
   function installProjectNameField() {
     var toolbar = findToolbar();
-    if (!toolbar) return false;
+    if (!toolbar) return;
     toolbar.classList.add("zoidium-project-toolbar");
-    var field = toolbar.querySelector(".zoidium-project-name");
-
-    if (!field) {
-      field = global.document.createElement("label");
-      field.className = "zoidium-project-name";
-      field.title = "Project name";
-      var input = global.document.createElement("input");
-      input.type = "text";
-      input.className = "pz-inputbox";
-      input.name = "project-name";
-      input.autocomplete = "off";
-      input.spellcheck = false;
-      input.maxLength = 120;
-      input.setAttribute("aria-label", "Project name");
-      input.value = projectFiles.displayNameForUi(projectFiles.getProjectName(editor));
+    var field = global.document.createElement("label");
+    field.className = "zoidium-project-name";
+    field.title = "Project name";
+    var input = global.document.createElement("input");
+    input.type = "text";
+    input.className = "pz-inputbox";
+    input.name = "project-name";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.maxLength = 120;
+    input.setAttribute("aria-label", "Project name");
+    function showName(name) {
+      input.value = projectFiles.displayNameForUi(name);
       input.title = input.value;
-      var nameEditProject = null;
-      input.addEventListener("focus", function () { nameEditProject = editor.project; });
-      input.addEventListener("input", function () {
-        if (nameEditProject && nameEditProject !== editor.project) return;
-        if (!nameEditProject) nameEditProject = editor.project;
-        projectFiles.setRawProjectName(editor, input.value);
-        input.title = input.value;
-      });
-      input.addEventListener("blur", function () {
-        var currentName = projectFiles.getProjectName(editor);
-        var displayName = projectFiles.displayNameForUi(currentName);
-        if (nameEditProject === editor.project && input.value !== displayName) {
-          currentName = projectFiles.setProjectName(editor, input.value);
-        }
-        nameEditProject = null;
-        input.value = projectFiles.displayNameForUi(currentName);
-        input.title = input.value;
-      });
-      input.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
-          event.preventDefault();
-          input.blur();
-        }
-        event.stopPropagation();
-      });
-      field.appendChild(input);
-      toolbar.insertBefore(field, toolbar.firstElementChild);
     }
-
-    var actions = toolbar.querySelector(".zoidium-project-actions");
-    if (!actions) {
-      actions = global.document.createElement("div");
-      actions.className = "zoidium-project-actions";
-    }
-    if (field && toolbar.firstElementChild === field &&
-        actions && toolbar.lastElementChild === actions) {
-      // The field and actions are already in place, so later toolbar
-      // mutations cost two queries and no DOM writes.
-      return true;
-    }
-    Array.from(toolbar.children).forEach(function (child) {
-      if (child !== field && child !== actions) actions.appendChild(child);
+    showName(projectFiles.getProjectName(editor));
+    var nameEditProject = null;
+    input.addEventListener("focus", function () { nameEditProject = editor.project; });
+    input.addEventListener("input", function () {
+      if (nameEditProject && nameEditProject !== editor.project) return;
+      if (!nameEditProject) nameEditProject = editor.project;
+      projectFiles.setRawProjectName(editor, input.value);
+      input.title = input.value;
     });
-    if (toolbar.firstElementChild !== field || toolbar.lastElementChild !== actions) {
-      toolbar.appendChild(field);
-      toolbar.appendChild(actions);
-    }
-    return true;
+    input.addEventListener("blur", function () {
+      var currentName = projectFiles.getProjectName(editor);
+      if (nameEditProject === editor.project && input.value !== projectFiles.displayNameForUi(currentName)) {
+        currentName = projectFiles.setProjectName(editor, input.value);
+      }
+      nameEditProject = null;
+      showName(currentName);
+    });
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        input.blur();
+      }
+      event.stopPropagation();
+    });
+    global.addEventListener("zoidium:project-name-changed", function (event) {
+      var detail = event.detail || {};
+      if (detail.editor === editor && global.document.activeElement !== input) showName(detail.name);
+    });
+    field.appendChild(input);
+    var actions = global.document.createElement("div");
+    actions.className = "zoidium-project-actions";
+    Array.from(toolbar.children).forEach(function (child) { actions.appendChild(child); });
+    toolbar.appendChild(field);
+    toolbar.appendChild(actions);
   }
 
-  // The project-name listener is registered once and looks the input up at
-  // event time, so toolbar rebuilds never stack duplicate listeners.
-  global.addEventListener("zoidium:project-name-changed", function (event) {
-    var detail = event.detail || {};
-    if (detail.editor !== editor) return;
-    var toolbar = findToolbar();
-    var input = toolbar ? toolbar.querySelector(".zoidium-project-name input") : null;
-    if (!input || global.document.activeElement === input) return;
-    input.value = projectFiles.displayNameForUi(detail.name);
-    input.title = input.value;
-  });
   global.addEventListener("zoidium:project-saved", function (event) {
     var detail = event.detail || {};
     if (detail.editor !== editor) return;
@@ -444,22 +420,7 @@
     showProjectError(detail);
   });
 
-  // The field must reappear wherever CM3 or a layout change rebuilds or
-  // re-parents the toolbar, so the whole document stays observed. Installed
-  // fields short-circuit inside installProjectNameField, so steady-state
-  // mutations cost two queries and no DOM writes.
-  var toolbarTimer = global.setInterval(function () {
-    if (installProjectNameField()) {
-      global.clearInterval(toolbarTimer);
-    }
-  }, 100);
-  var toolbarObserver = new MutationObserver(function () {
-    installProjectNameField();
-  });
-  toolbarObserver.observe(global.document.body, { childList: true, subtree: true });
-  if (installProjectNameField()) {
-    global.clearInterval(toolbarTimer);
-  }
+  installProjectNameField();
 
   parts.panel = {
     renderSnapshots: renderSnapshots,
@@ -507,12 +468,5 @@
   installProjectLoadGuard();
   refreshSnapshots();
   scheduleBackups(true);
-
-  global.addEventListener("beforeunload", function () {
-    if (state.backupTimer) global.clearInterval(state.backupTimer);
-    if (state.startupTimer) global.clearTimeout(state.startupTimer);
-    toolbarObserver.disconnect();
-    panelVisibilityObserver?.disconnect();
-  });
 })(window);
 

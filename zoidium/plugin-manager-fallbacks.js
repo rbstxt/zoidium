@@ -171,15 +171,6 @@
     }
   }
 
-  function eachKnownProject(rootEditors) {
-    const out = [];
-    const editors = rootEditors || [];
-    for (const editor of editors) {
-      if (editor && editor.project && !out.includes(editor.project)) out.push(editor.project);
-    }
-    return out;
-  }
-
   // A numeric placeholder layer is the clip's authored object (clip.object,
   // also in clip.children); track.layer only mirrors the current clip. The
   // placeholder set is used instead of CM.project so a project that is still
@@ -233,5 +224,5 @@
   }
 
   // END manager body
-  Object.assign(manager, { trackMissingNumericObject, untrackMissingNumericObject, createMissingNumericObject, createMissingNumericLayer, installNumericFallbacks, restoreMissingNumericObjects, eachKnownProject, restoreMissingNumericLayers });
+  Object.assign(manager, { trackMissingNumericObject, untrackMissingNumericObject, createMissingNumericObject, createMissingNumericLayer, installNumericFallbacks, restoreMissingNumericObjects, restoreMissingNumericLayers });
 })();

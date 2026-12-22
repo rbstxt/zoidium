@@ -11,7 +11,6 @@
     (window.ZOIDIUM_RUNTIME && window.ZOIDIUM_RUNTIME.registryUrl) ||
     "./plugins/registry.json?v=31";
   const STORAGE_PREFIX = "zoidium.plugin.enabled.";
-  const EFFECT_UUID_PROPERTY = "_zoidiumEffectUuid";
   const NATIVE_FX_PLUGIN_ID = "native-fx";
   const LAYER_INPUT_PLUGIN_ID = "layer-input";
   const LAYER_INPUT_EFFECT_ID = "layerinput";
@@ -156,7 +155,6 @@
   const missingNumericObjects = iterableWeakSet();
   const missingNumericLayers = iterableWeakSet();
   const debugUsageCounts = new Map();
-  const effectUuidByEntry = new WeakMap();
   let projectHooksInstalled = false;
   let editorHooksInstalled = false;
   let effectBadgeObserver = null;
@@ -176,5 +174,5 @@
   }
 
   // END manager body
-  Object.assign(manager, { reportFailureOnce, DEFAULT_IN_USE_REASON, REGISTRY_URL, STORAGE_PREFIX, EFFECT_UUID_PROPERTY, NATIVE_FX_PLUGIN_ID, LAYER_INPUT_PLUGIN_ID, LAYER_INPUT_EFFECT_ID, LAYER_INPUT_DISPLACEMENT_EFFECT_ID, LAYER_INPUT_MATERIAL_ID, MATERIAL_PLUS_PLUGIN_ID, TEXT_PLUS_PLUGIN_ID, PARTICLES_PLUS_PLUGIN_ID, OPENZOID_LEGACY_PLUGIN_ID, TRAPCODE_SUITE_PLUGIN_ID, OPTICAL_FLARES_PLUGIN_ID, EFFECTOR_PLUS_PLUGIN_ID, CAMERA_PLUS_PLUGIN_ID, LAYER_INPUT_SHADER_FEATURE_ID, TEXT_PLUS_SPACING_FEATURE_ID, TEXT_PLUS_BEVEL_FEATURE_ID, LAYER_INPUT_EFFECT_IDS, NATIVE_FX_EFFECTS, PLUGIN_MATERIAL_TYPES, NATIVE_EFFECT_PLUGINS, NUMERIC_OBJECT_TYPES, NUMERIC_LAYER_TYPES, PLUGIN_DEPENDENCY_INFO, DEFAULT_PLUGIN_COLORS, pluginStates, pluginGroups, pluginGroupByPluginId, trackedNativeEffects, missingNativeEffects, trackedPluginMaterials, missingPluginMaterials, trackedPluginObjects, missingPluginObjects, trackedPluginResources, missingPluginResources, missingNumericObjects, missingNumericLayers, debugUsageCounts, effectUuidByEntry, registryReady, projectHooksInstalled, editorHooksInstalled, effectBadgeObserver, effectBadgeUpdateScheduled, nativeFxSearchPatched, registryReadySettled, resolveRegistryReady });
+  Object.assign(manager, { reportFailureOnce, DEFAULT_IN_USE_REASON, REGISTRY_URL, STORAGE_PREFIX, NATIVE_FX_PLUGIN_ID, LAYER_INPUT_PLUGIN_ID, LAYER_INPUT_EFFECT_ID, LAYER_INPUT_DISPLACEMENT_EFFECT_ID, LAYER_INPUT_MATERIAL_ID, MATERIAL_PLUS_PLUGIN_ID, TEXT_PLUS_PLUGIN_ID, PARTICLES_PLUS_PLUGIN_ID, OPENZOID_LEGACY_PLUGIN_ID, TRAPCODE_SUITE_PLUGIN_ID, OPTICAL_FLARES_PLUGIN_ID, EFFECTOR_PLUS_PLUGIN_ID, CAMERA_PLUS_PLUGIN_ID, LAYER_INPUT_SHADER_FEATURE_ID, TEXT_PLUS_SPACING_FEATURE_ID, TEXT_PLUS_BEVEL_FEATURE_ID, LAYER_INPUT_EFFECT_IDS, NATIVE_FX_EFFECTS, PLUGIN_MATERIAL_TYPES, NATIVE_EFFECT_PLUGINS, NUMERIC_OBJECT_TYPES, NUMERIC_LAYER_TYPES, PLUGIN_DEPENDENCY_INFO, DEFAULT_PLUGIN_COLORS, pluginStates, pluginGroups, pluginGroupByPluginId, trackedNativeEffects, missingNativeEffects, trackedPluginMaterials, missingPluginMaterials, trackedPluginObjects, missingPluginObjects, trackedPluginResources, missingPluginResources, missingNumericObjects, missingNumericLayers, debugUsageCounts, registryReady, projectHooksInstalled, editorHooksInstalled, effectBadgeObserver, effectBadgeUpdateScheduled, nativeFxSearchPatched, registryReadySettled, resolveRegistryReady });
 })();

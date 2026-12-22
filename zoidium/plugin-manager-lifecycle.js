@@ -10,7 +10,6 @@
   const bundledText = (...args) => manager.bundledText(...args);
   const getEffectTypes = (...args) => manager.getEffectTypes(...args);
   const getMaterialTypes = (...args) => manager.getMaterialTypes(...args);
-  const ensureEffectEntryIds = (...args) => manager.ensureEffectEntryIds(...args);
   const scheduleEffectPickerBadges = (...args) => manager.scheduleEffectPickerBadges(...args);
   const getObjectTypes = (...args) => manager.getObjectTypes(...args);
   const insertEffectEntries = (...args) => manager.insertEffectEntries(...args);
@@ -204,7 +203,6 @@
             _zoidiumPluginEffectId: group.id,
           })),
         ];
-        ensureEffectEntryIds(entries);
         insertEffectEntries(effects, entries);
       }
     }
@@ -243,7 +241,6 @@
           _zoidiumPluginEffectId: effect.id,
         })),
       ];
-      ensureEffectEntryIds(entries);
       insertEffectEntries(effects, entries);
     }
 

@@ -1,7 +1,7 @@
 "use strict";
 
-// The project-name field must survive CM3 toolbar rebuilds without a
-// forever body-wide observer and without stacking name-changed listeners.
+// The project-name field in the CM3 toolbar, and the restore panel's page
+// lifecycle.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -181,7 +181,8 @@ function loadToolbarHarness() {
   const observers = [];
   const menubarTabs = [];
   const intervals = [];
-  let toolbarParent = new FakeElement("div");
+  const cleared = [];
+  const toolbarParent = new FakeElement("div");
   toolbarParent.id = "controls";
 
   const body = new FakeElement("body");
@@ -195,7 +196,7 @@ function loadToolbarHarness() {
     return toolbar;
   }
 
-  let toolbar = makeToolbar();
+  const toolbar = makeToolbar();
   toolbarParent.appendChild(toolbar);
 
   const documentObject = {
@@ -254,21 +255,14 @@ function loadToolbarHarness() {
       },
       confirm: async () => true,
     },
-    MutationObserver: class MutationObserver {
+    MutationObserver: class {
       constructor(callback) {
         this.callback = callback;
-        this.target = null;
-        this.options = null;
         observers.push(this);
       }
-
       observe(target, options) {
         this.target = target;
         this.options = options;
-      }
-
-      disconnect() {
-        this.target = null;
       }
     },
     CustomEvent: class CustomEvent {
@@ -289,7 +283,7 @@ function loadToolbarHarness() {
       intervals.push(callback);
       return intervals.length;
     },
-    clearInterval: () => {},
+    clearInterval: (id) => { cleared.push(id); },
     addEventListener: (type, listener) => {
       if (!globalListeners[type]) globalListeners[type] = [];
       globalListeners[type].push(listener);
@@ -309,16 +303,8 @@ function loadToolbarHarness() {
     vm.runInContext(readSource(relative), sandbox, { filename: relative });
   }
 
-  function fireObserver(index = 0) {
-    observers[index].callback();
-  }
-
   function fireGlobal(type, event) {
     for (const listener of globalListeners[type] || []) listener(event);
-  }
-
-  function countCreated(tag) {
-    return created.filter((element) => element.tagName === tag.toUpperCase()).length;
   }
 
   function fieldInput() {
@@ -326,71 +312,26 @@ function loadToolbarHarness() {
   }
 
   return {
-    sandbox, editor, projectFiles, menubarTabs, observers, globalListeners,
-    documentObject, fireObserver, fireGlobal, countCreated, fieldInput,
-    get toolbar() {
-      return toolbar;
-    },
-    get toolbarParent() {
-      return toolbarParent;
-    },
-    rebuildToolbar() {
-      toolbar.remove();
-      toolbar = makeToolbar();
-      toolbarParent.appendChild(toolbar);
-      return toolbar;
-    },
-    replaceToolbarParent() {
-      const wrapper = new FakeElement("div");
-      wrapper.id = "controls";
-      toolbar.remove();
-      wrapper.appendChild(toolbar);
-      body.appendChild(wrapper);
-      toolbarParent.remove();
-      toolbarParent = wrapper;
-      return wrapper;
-    },
+    sandbox, editor, projectFiles, menubarTabs, observers, globalListeners, intervals, cleared,
+    toolbar, documentObject, fireGlobal, fieldInput,
   };
 }
 
-test("the project-name field installs once and survives toolbar rebuilds", () => {
+test("the project-name field goes before the CM3 file buttons", () => {
   const harness = loadToolbarHarness();
-  assert.equal(harness.globalListeners["zoidium:project-name-changed"].length, 1);
-
-  // One observer watches the document body, so re-parented toolbars are seen.
-  assert.equal(harness.observers.length, 2);
-  assert.equal(harness.observers[0].target, harness.documentObject.body);
-  assert.equal(harness.observers[0].options.childList, true);
-  assert.equal(harness.observers[0].options.subtree, true);
-
+  const [field, actions] = harness.toolbar.children;
+  assert.equal(harness.toolbar.children.length, 2);
+  assert.equal(field.className, "zoidium-project-name");
+  assert.equal(actions.children.length, 2);
   const input = harness.fieldInput();
-  assert.ok(input, "expected the project-name input to be installed");
   assert.equal(input.value, "project");
+});
 
-  // Steady-state mutations do not rebuild the field.
-  const labels = harness.countCreated("label");
-  harness.fireObserver();
-  harness.fireObserver();
-  harness.fireObserver();
-  assert.equal(harness.countCreated("label"), labels);
-  assert.equal(harness.fieldInput(), input, "expected the same input element to survive");
-  assert.equal(harness.globalListeners["zoidium:project-name-changed"].length, 1);
-
-  // A rebuilt toolbar gets the field back without another listener.
-  harness.rebuildToolbar();
-  assert.equal(harness.fieldInput(), null);
-  harness.fireObserver();
-  const rebuilt = harness.fieldInput();
-  assert.ok(rebuilt, "expected the field to be reinstalled after a rebuild");
-  assert.equal(harness.globalListeners["zoidium:project-name-changed"].length, 1);
-
-  // A replaced parent is still inside the observed body and installs the field.
-  harness.replaceToolbarParent();
-  harness.rebuildToolbar();
-  harness.fireObserver();
-  assert.ok(harness.fieldInput(), "expected the field after the parent was replaced");
-  assert.equal(harness.observers.length, 2);
-  assert.equal(harness.globalListeners["zoidium:project-name-changed"].length, 1);
+test("a cancelled leave prompt keeps automatic backups running", () => {
+  const harness = loadToolbarHarness();
+  assert.equal(harness.intervals.length, 1, "expected the backup interval");
+  harness.fireGlobal("beforeunload", { preventDefault() {} });
+  assert.deepEqual(harness.cleared, []);
 });
 
 test("project name Enter does not blur during composition", () => {
@@ -420,7 +361,7 @@ test("finishing an old name edit cannot rename a newly opened project", () => {
   assert.equal(input.value, "new project");
 });
 
-test("the single name-changed listener resolves the input at event time", () => {
+test("name changes reach the unfocused field of this editor only", () => {
   const harness = loadToolbarHarness();
   const input = harness.fieldInput();
   harness.fireGlobal("zoidium:project-name-changed", {
@@ -440,13 +381,6 @@ test("the single name-changed listener resolves the input at event time", () => 
     detail: { editor: {}, name: "other editor" },
   });
   assert.equal(input.value, "renamed", "expected events from other editors to be ignored");
-
-  harness.rebuildToolbar();
-  harness.fireObserver();
-  harness.fireGlobal("zoidium:project-name-changed", {
-    detail: { editor: harness.editor, name: "after rebuild" },
-  });
-  assert.equal(harness.fieldInput().value, "after rebuild");
 });
 
 test("the restore panel keeps its header when the static markup is appended", () => {
@@ -466,6 +400,7 @@ test("Restore builds action rows only while its panel is visible", () => {
   const state = harness.sandbox.__zoidiumRestoreParts.store.state;
   const panel = harness.menubarTabs[0].panel;
   const observer = harness.observers.find(value => value.target === panel);
+  assert.equal(harness.observers.length, 1);
   assert.equal(observer.options.attributes, true);
   assert.equal(Array.from(observer.options.attributeFilter).join(), "style");
   state.snapshots = [{ id: "first", projectName: "Project", createdAt: 1, size: 100, assetCount: 0 }];

@@ -43,10 +43,6 @@
   var state = {
     dbPromise: null,
     dbDatabase: null,
-    // Store availability observed when a versionless fallback open was used
-    // (a newer build already bumped this origin's database). Null after a
-    // normal versioned open, where both stores are guaranteed.
-    compatStores: null,
     snapshots: [],
     panel: null,
     list: null,
@@ -287,23 +283,10 @@
 
     var databasePromise = openDatabaseWithVersion(DB_VERSION).catch(function (error) {
       // Another build already upgraded this origin's database past our
-      // version. Reopen without a version number and use the existing stores
-      // when they are compatible instead of surfacing the raw VersionError.
+      // version. Reopen without a version number instead of surfacing the raw
+      // VersionError.
       if (!isVersionError(error)) throw error;
-      return openDatabaseWithVersion(undefined).then(function (database) {
-        var stores = { snapshots: false, assets: false };
-        try {
-          stores.snapshots = database.objectStoreNames.contains(STORE_NAME);
-          stores.assets = database.objectStoreNames.contains(ASSET_STORE_NAME);
-        } catch (_storeError) {
-          // A store listing that cannot be read is treated as incompatible.
-        }
-        state.compatStores = stores;
-        if (!stores.snapshots) {
-          throw new Error("Restore-point storage is unavailable.");
-        }
-        return database;
-      });
+      return openDatabaseWithVersion(undefined);
     });
     state.dbPromise = databasePromise;
     databasePromise.catch(function () {
@@ -340,46 +323,6 @@
     return openDatabase().then(function (database) {
       var transaction = database.transaction(STORE_NAME, "readonly");
       return requestPromise(transaction.objectStore(STORE_NAME).get(id));
-    });
-  }
-
-  // Media blobs are stored once in the assets store, keyed by content id, so
-
-  function saveAssets(entries) {
-    var unique = Object.create(null);
-    var pending = (entries || []).filter(function (entry) {
-      if (!entry || !entry.id || !entry.file || unique[entry.id]) return false;
-      unique[entry.id] = true;
-      return true;
-    });
-    if (!pending.length) return Promise.resolve();
-
-    return openDatabase().then(function (database) {
-      if (!assetsAvailable(database)) return null;
-      return new Promise(function (resolve, reject) {
-        var transaction = database.transaction(ASSET_STORE_NAME, "readwrite");
-        var store = transaction.objectStore(ASSET_STORE_NAME);
-        pending.forEach(function (entry) {
-          var request = store.get(entry.id);
-          request.onsuccess = function () {
-            if (request.result) return;
-            store.put({
-              id: entry.id,
-              blob: entry.file,
-              size: entry.size,
-              type: entry.type,
-            });
-          };
-          request.onerror = function () {
-            try {
-              transaction.abort();
-            } catch (_error) {
-              // The transaction may already be aborting.
-            }
-          };
-        });
-        transactionDone(transaction, "Storing restore-point assets", blobBytes(pending)).then(resolve, reject);
-      });
     });
   }
 
@@ -648,9 +591,7 @@
     verifySnapshot: verifySnapshot,
     BACKUP_INTERVAL_MS: BACKUP_INTERVAL_MS,
     openDatabase: openDatabase,
-    assetsAvailable: assetsAvailable,
     getSnapshot: getSnapshot,
-    saveAssets: saveAssets,
     loadAssets: function (refs) { return bounded(loadAssets(refs), "Reading restore-point assets", null, blobBytes(refs)); },
     deleteOrphanAssets: deleteOrphanAssets,
     listSnapshots: listSnapshots,
