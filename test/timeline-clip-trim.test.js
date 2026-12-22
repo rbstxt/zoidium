@@ -613,3 +613,58 @@ test("multi-trim undo and redo restore start, length, and source times", () => {
   history.redo();
   assert.deepEqual(state(), after);
 });
+
+test("Escape cancels single-clip and multi-clip trims without modifying clips or history", () => {
+  const scene = buildScene([
+    { start: 0, length: 60, selected: true },
+    { start: 100, length: 90, selected: true },
+  ]);
+  const { tracks, history } = createTracks(scene);
+  const drag = beginTrim(tracks, scene.elements[0], HANDLE_RIGHT);
+  let removed = 0;
+  for (const proxy of drag.clip_proxies) proxy.remove = () => { removed += 1; };
+  moveTrim(drag, 40);
+  tracks.handleDragEnd.call(drag, { type: "keydown", key: "Escape" });
+  assert.equal(removed, 2, "proxies are cleaned up");
+  assert.equal(tracks.moveCalls || 0, 0, "moveClipProxies is skipped on Escape");
+  assert.equal(history.operations, 0, "no history operation is recorded");
+  assert.deepEqual(scene.elements.map(e => e.clip.length), [60, 90]);
+  assert.equal(scene.elements[1].right.classList.contains("selected"), false);
+});
+
+test("left trim sets pz_offset even when Time is animated, without touching time endpoints", () => {
+  const scene = buildScene([
+    { start: 0, length: 60, selected: true },
+    { start: 100, length: 90, selected: true },
+  ]);
+  scene.elements[0].clip.properties.time.animated = true;
+  scene.elements[1].clip.properties.time.animated = true;
+  const { tracks } = createTracks(scene);
+
+  // Multi-clip left trim
+  const multiDrag = beginTrim(tracks, scene.elements[0], HANDLE_LEFT);
+  multiDrag.adjustTime = false;
+  moveTrim(multiDrag, 15);
+  assert.equal(multiDrag.clip_proxies[0].pz_offset, -15);
+  assert.equal(multiDrag.clip_proxies[1].pz_offset, -15);
+  assert.equal(multiDrag.clip_proxies[0].pz_timeStart, undefined);
+
+  // Single-clip left trim (native update path)
+  const single = buildScene([{ start: 0, length: 60, selected: false }]);
+  single.elements[0].clip.properties.time.animated = true;
+  single.elements[0].left.classList.add("selected");
+  const singleTracks = createTracks(single).tracks;
+  const singleDrag = beginTrim(singleTracks, single.elements[0], HANDLE_LEFT);
+  singleDrag.adjustTime = false;
+  singleDrag.moved = true;
+  singleDrag.clip_proxies[0].pz_start = 15;
+  singleDrag.clip_proxies[0].pz_length = 45;
+  singleTracks.handleDragUpdate.call(singleDrag);
+  assert.equal(singleDrag.clip_proxies[0].pz_offset, -15);
+
+  // Rate stretch (Ctrl) must not set pz_offset
+  singleDrag.rateStretch = true;
+  singleDrag.clip_proxies[0].pz_offset = 0;
+  singleTracks.handleDragUpdate.call(singleDrag);
+  assert.equal(singleDrag.clip_proxies[0].pz_offset, 0);
+});

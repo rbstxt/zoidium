@@ -43,3 +43,24 @@ test("a heading released elsewhere keeps its next click", () => {
   for (const run of timers.splice(0)) run();
   assert.equal(click(), false, "the toggle or Settings click is not swallowed");
 });
+
+test("Escape cancels a native tree drag without committing the drop", () => {
+  let nativeEnds = 0, removed = 0, selected = 0;
+  const prototype = { itemDragStart() {}, itemDragUpdate() {}, itemDragEnd() { nativeEnds += 1; } };
+  const api = { move: () => false, duplicate: () => false, locked: () => false, nativeLocked: () => false,
+    propertyLocked: () => false, isList: () => false, name: () => "" };
+  const window = { PZ: { zoidium: { propertyGroups: api }, ui: { edit: { prototype } } } };
+  vm.runInNewContext(source, { window });
+  const drag = {
+    item: { pz_object: {} },
+    operation: 2,
+    indicatorEl: { remove() { removed += 1; } },
+    ctx: { columnAdjust: { style: { pointerEvents: "none" } }, selectItems() { selected += 1; } },
+  };
+  prototype.itemDragEnd.call(drag, { type: "keydown", key: "Escape" });
+  assert.equal(nativeEnds, 0);
+  assert.equal(drag.operation, 0);
+  assert.equal(removed, 1);
+  assert.equal(selected, 1);
+  assert.equal(drag.ctx.columnAdjust.style.pointerEvents, "");
+});

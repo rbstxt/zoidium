@@ -601,6 +601,16 @@
       "phase": "pre-init"
     },
     {
+      "id": "timeline-keyframe-rows",
+      "source": "./plugins/core/timeline-keyframe-rows.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "timeline-editing-fixes",
+      "source": "./plugins/core/timeline-editing-fixes.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "clipboard-assets",
       "source": "./plugins/core/clipboard-assets.js",
       "phase": "pre-init"

@@ -244,6 +244,16 @@
     const { splitClips } = prototype;
     if (typeof splitClips === "function") {
       prototype.splitClips = function splitClipsWithSourceEnd(elements) {
+        // Native splitClips allows offset === 0, which leaves a zero-length
+        // clip and a duplicate. Filter out boundary clips individually.
+        const frame = this.timeline?.editor?.playback?.currentFrame;
+        if (Number.isFinite(frame)) {
+          elements = Array.from(elements).filter(element => {
+            const clip = element?.pz_object;
+            return clip && frame > clip.start && frame < clip.start + clip.length;
+          });
+          if (!elements.length) return;
+        }
         const ends = Array.from(elements, element => {
           const clip = element.pz_object;
           const end = (clip.properties?.[OFFSET] || 0) + clip.length;
@@ -258,7 +268,7 @@
         }
         for (const property of seeded) setField(property, SEED, property.getAddress().join("."));
         let result;
-        try { result = splitClips.apply(this, arguments); }
+        try { result = splitClips.call(this, elements); }
         finally { for (const property of seeded) setField(property, SEED); }
         for (const { clip, length, end } of ends) {
           if (clip.length < length && hasClock(clip) && !clip.properties[END]) setSourceEnd.call(this, { clip: clip.getAddress(), end });
