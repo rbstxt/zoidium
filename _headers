@@ -1,6 +1,9 @@
+# Chrome now blocks unload handlers unless the document opts in; CM3 still
+# uses them for legacy window lifecycle cleanup.
 /*
   Content-Security-Policy: frame-ancestors 'self'; object-src 'none'
   X-Content-Type-Options: nosniff
+  Permissions-Policy: unload=self
 
 /
   Cache-Control: no-cache

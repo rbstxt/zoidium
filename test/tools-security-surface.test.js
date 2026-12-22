@@ -4,11 +4,12 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 
-test("deployed site sends framing, object, and MIME-sniffing protections", () => {
+test("deployed site sends framing, object, MIME-sniffing, and unload policy headers", () => {
   const fs = require("node:fs");
   const headers = fs.readFileSync(path.join(__dirname, "..", "_headers"), "utf8");
   assert.match(headers, /Content-Security-Policy: frame-ancestors 'self'; object-src 'none'/);
   assert.match(headers, /X-Content-Type-Options: nosniff/);
+  assert.match(headers, /Permissions-Policy: unload=self/);
   // The staged CM3 page carries inline scripts, so script-src would break it.
   assert.doesNotMatch(headers, /script-src/);
 });

@@ -329,10 +329,13 @@ function isAllowedHost(hostHeader, expectedPort) {
 }
 
 // The web deployment sends these headers for every response (see _headers);
-// the desktop server applies the same pair to each of its own responses.
+// the desktop server applies the same set to each of its own responses.
+// unload=self keeps CM3's legacy window lifecycle handlers working in
+// current Chromium.
 const desktopSecurityHeaders = {
   "X-Content-Type-Options": "nosniff",
   "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'",
+  "Permissions-Policy": "unload=self",
 };
 
 async function serveRequest(request, response) {
