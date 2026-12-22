@@ -847,7 +847,7 @@ function applyFragmentMotion(positions, stage, motion, matrix) {
   const offset = core.finiteOr(motion.offset, 0);
   const spin = core.finiteOr(motion.spin, 0);
   const field = motion.field || null;
-  const preparedField = core.prepareField(field, stage.positions, matrix);
+  const preparedField = core.compileField(core.prepareField(field, stage.positions, matrix));
   const direction = motion.direction || [0, 0, 0];
   const explicitRotation = motion.rotation || [0, 0, 0];
   const fragmentScale = core.finiteOr(motion.fragmentScale, 100);
@@ -868,7 +868,7 @@ function applyFragmentMotion(positions, stage, motion, matrix) {
     centroid[piece * 3] = local[0];
     centroid[piece * 3 + 1] = local[1];
     centroid[piece * 3 + 2] = local[2];
-    const fieldWeight = core.evaluateField(local[0], local[1], local[2], preparedField);
+    const fieldWeight = core.sampleCompiledField(local[0], local[1], local[2], preparedField);
     const variation = 1 - randomness * core.hash01(seed, piece, 40);
     const weight = fieldWeight * variation;
     const outward = normalize3(

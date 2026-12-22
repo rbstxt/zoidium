@@ -63,20 +63,16 @@ function axisBounds(positions, axis) {
 }
 
 function boundsOf(positions) {
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
+  let min0 = Infinity, min1 = Infinity, min2 = Infinity;
+  let max0 = -Infinity, max1 = -Infinity, max2 = -Infinity;
   for (let index = 0; index + 2 < positions.length; index += 3) {
-    for (let axis = 0; axis < 3; axis += 1) {
-      const value = positions[index + axis];
-      if (!Number.isFinite(value)) continue;
-      if (value < min[axis]) min[axis] = value;
-      if (value > max[axis]) max[axis] = value;
-    }
+    const x = positions[index], y = positions[index + 1], z = positions[index + 2];
+    if (Number.isFinite(x)) { if (x < min0) min0 = x; if (x > max0) max0 = x; }
+    if (Number.isFinite(y)) { if (y < min1) min1 = y; if (y > max1) max1 = y; }
+    if (Number.isFinite(z)) { if (z < min2) min2 = z; if (z > max2) max2 = z; }
   }
-  if (min[0] > max[0]) {
-    return { min: [0, 0, 0], max: [0, 0, 0] };
-  }
-  return { min, max };
+  if (min0 > max0) return { min: [0, 0, 0], max: [0, 0, 0] };
+  return { min: [min0, min1, min2], max: [max0, max1, max2] };
 }
 
 // Field weights in [0, 1]. Type 0 is infinite (always 1), 1 is linear along
@@ -161,42 +157,93 @@ function prepareField(field, positions, matrix) {
   return { ...field, rotation, position, worldScale: scale, low, high };
 }
 
-function evaluateField(x, y, z, field) {
-  if (!field) return 1;
+function compileField(field) {
+  if (!field) return { constant: true, weight: 1 };
   const type = clampIndex(field.type, 5);
-  if (!type) return field.invert ? 0 : 1;
+  if (!type) return { constant: true, weight: field.invert ? 0 : 1 };
   const rotation = field.rotation || [0, 0, 0];
-  const legacy = (field.legacy || field.falloff === undefined) && rotation.every(v => !v) &&
-    finiteOr(field.sweep, 100) === 100 && finiteOr(field.falloff, 100) === 100 && !field.curve && !field.invert;
-  if (legacy && type <= 3) return fieldWeight(x, y, z, type, field.position, field.scale);
+  const rx = finiteOr(rotation[0], 0), ry = finiteOr(rotation[1], 0), rz = finiteOr(rotation[2], 0);
+  const hasRot = Boolean(rx || ry || rz);
+  const falloffRaw = finiteOr(field.falloff, 100);
+  const sweepRaw = finiteOr(field.sweep, 100);
+  const legacy = (field.legacy || field.falloff === undefined) && !hasRot &&
+    sweepRaw === 100 && falloffRaw === 100 && !field.curve && !field.invert;
   const p = field.position || [0, 0, 0];
-  const q = rotateXYZ([x - p[0], y - p[1], z - p[2]], rotation, true);
-  const scale = field.worldScale || field.scale || [100, 100, 100];
-  const sx = Math.max(Math.abs(scale[0]), TINY), sy = Math.max(Math.abs(scale[1]), TINY), sz = Math.max(Math.abs(scale[2]), TINY);
-  const falloff = clampUnit(finiteOr(field.falloff, 100) / 100);
-  let weight = 1;
-  if (type === 1) {
-    const sweep = clampUnit(finiteOr(field.sweep, 100) / 100);
-    const low = finiteOr(field.low, -sx / 2), high = finiteOr(field.high, sx / 2);
-    const width = Math.max((high - low) * falloff, TINY);
-    const plane = low - width + (high - low + width) * sweep;
-    weight = sweep === 0 ? 0 : sweep === 1 ? 1 : falloff ? clampUnit((plane + width - q[0]) / width) : Number(q[0] <= plane);
-  } else if (type >= 2 && type <= 4) {
-    const dx = q[0] / (sx / 2), dy = q[1] / (sy / 2), dz = q[2] / (sz / 2);
-    const distance = type === 2 ? Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) :
-      type === 3 ? Math.hypot(dx, dy, dz) : Math.max(Math.hypot(dx, dz), Math.abs(dy));
-    weight = falloff ? clampUnit((1 - distance) / falloff) : Number(distance <= 1);
-  } else if (type === 5) {
-    const ns = Math.max(Math.abs(finiteOr(field.noiseScale, 100)) / 100, TINY);
-    const evolution = finiteOr(field.evolution, 0);
-    weight = valueNoise(q[0] / sx / ns + evolution, q[1] / sy / ns + evolution * 0.73, q[2] / sz / ns + evolution * 0.37, field.seed || 1);
-    weight = falloff ? clampUnit((weight - 0.5) / falloff + 0.5) : Number(weight >= 0.5);
+  const scale = (legacy ? field.scale : field.worldScale || field.scale) || [100, 100, 100];
+  const sx = Math.max(Math.abs(scale[0]), TINY);
+  const sy = Math.max(Math.abs(scale[1]), TINY);
+  const sz = Math.max(Math.abs(scale[2]), TINY);
+  const falloff = clampUnit(falloffRaw / 100);
+  const sweep = clampUnit(sweepRaw / 100);
+  const low = finiteOr(field.low, -sx / 2), high = finiteOr(field.high, sx / 2);
+  const width = Math.max((high - low) * falloff, TINY);
+  const plane = low - width + (high - low + width) * sweep;
+  const toRad = -Math.PI / 180;
+  return {
+    constant: false, type, legacy: legacy && type <= 3, hasRot,
+    px: p[0], py: p[1], pz: p[2], sx, sy, sz,
+    hsx: sx * 0.5, hsy: sy * 0.5, hsz: sz * 0.5,
+    cz: hasRot ? Math.cos(rz * toRad) : 1, szr: hasRot ? Math.sin(rz * toRad) : 0,
+    cy: hasRot ? Math.cos(ry * toRad) : 1, syr: hasRot ? Math.sin(ry * toRad) : 0,
+    cx: hasRot ? Math.cos(rx * toRad) : 1, sxr: hasRot ? Math.sin(rx * toRad) : 0,
+    falloff, sweep, width, plane,
+    ns: Math.max(Math.abs(finiteOr(field.noiseScale, 100)) / 100, TINY),
+    evolution: finiteOr(field.evolution, 0), seed: field.seed || 1,
+    curve: clampIndex(field.curve, 3), invert: Boolean(field.invert),
+  };
+}
+
+function sampleCompiledField(x, y, z, f) {
+  if (f.constant) return f.weight;
+  if (f.legacy) {
+    let weight = 1;
+    if (f.type === 1) weight = 1 - (x > f.px ? x - f.px : 0) / f.sx;
+    else if (f.type === 2) {
+      const dist = Math.max(Math.abs(x - f.px) / f.hsx, Math.abs(y - f.py) / f.hsy, Math.abs(z - f.pz) / f.hsz);
+      weight = dist <= 1 ? 1 : 2 - dist;
+    } else {
+      const dx = x - f.px, dy = y - f.py, dz = z - f.pz;
+      weight = 1 - Math.sqrt(dx * dx + dy * dy + dz * dz) / f.sx;
+    }
+    return weight <= 0 || !(weight === weight) ? 0 : weight >= 1 ? 1 : weight;
   }
-  const curve = clampIndex(field.curve, 3);
-  if (curve === 1) weight = weight * weight * (3 - 2 * weight);
-  if (curve === 2) weight *= weight;
-  if (curve === 3) weight = 1 - (1 - weight) * (1 - weight);
-  return field.invert ? 1 - weight : weight;
+  let qx = x - f.px, qy = y - f.py, qz = z - f.pz;
+  if (f.hasRot) {
+    const x1 = f.cz * qx - f.szr * qy; qy = f.szr * qx + f.cz * qy; qx = x1;
+    const z2 = f.cy * qz - f.syr * qx; qx = f.syr * qz + f.cy * qx; qz = z2;
+    const y3 = f.cx * qy - f.sxr * qz; qz = f.sxr * qy + f.cx * qz; qy = y3;
+  }
+  let weight = 1;
+  if (f.type === 1) {
+    if (f.sweep === 0) weight = 0;
+    else if (f.sweep === 1) weight = 1;
+    else if (f.falloff) {
+      weight = (f.plane + f.width - qx) / f.width;
+      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
+    } else weight = qx <= f.plane ? 1 : 0;
+  } else if (f.type <= 4) {
+    const dx = qx / f.hsx, dy = qy / f.hsy, dz = qz / f.hsz;
+    const distance = f.type === 2 ? Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) :
+      f.type === 3 ? Math.sqrt(dx * dx + dy * dy + dz * dz) : Math.max(Math.sqrt(dx * dx + dz * dz), Math.abs(dy));
+    if (f.falloff) {
+      weight = (1 - distance) / f.falloff;
+      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
+    } else weight = distance <= 1 ? 1 : 0;
+  } else {
+    weight = valueNoise(qx / f.sx / f.ns + f.evolution, qy / f.sy / f.ns + f.evolution * 0.73, qz / f.sz / f.ns + f.evolution * 0.37, f.seed);
+    if (f.falloff) {
+      weight = (weight - 0.5) / f.falloff + 0.5;
+      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
+    } else weight = weight >= 0.5 ? 1 : 0;
+  }
+  if (f.curve === 1) weight = weight * weight * (3 - 2 * weight);
+  else if (f.curve === 2) weight *= weight;
+  else if (f.curve === 3) weight = 1 - (1 - weight) * (1 - weight);
+  return f.invert ? 1 - weight : weight;
+}
+
+function evaluateField(x, y, z, field) {
+  return sampleCompiledField(x, y, z, compileField(field));
 }
 
 // Rotates vertices about one axis by a continuous angle (radians). The pivot is
@@ -219,10 +266,26 @@ function twistPositions(positions, angle, axis, offset, field, sharedBounds) {
   const size = bounds[1] - bounds[0];
   if (!(size > 0) || !Number.isFinite(size)) return positions;
   const pivot = 0.5 * (bounds[0] + bounds[1]) + finiteOr(offset, 0);
-  const prepared = prepareField(field, positions);
+  const compiled = compileField(prepareField(field, positions));
+  if (compiled.constant && !compiled.weight) return positions;
   const [first, second] = TWIST_PLANES[along];
+  const scale = angle / size;
+  if (compiled.constant) {
+    const s = scale * compiled.weight;
+    for (let index = 0; index + 2 < positions.length; index += 3) {
+      const theta = s * (positions[index + along] - pivot);
+      const cosine = Math.cos(theta);
+      const sine = Math.sin(theta);
+      const firstValue = positions[index + first];
+      const secondValue = positions[index + second];
+      positions[index + first] = firstValue * cosine - secondValue * sine;
+      positions[index + second] = firstValue * sine + secondValue * cosine;
+    }
+    return positions;
+  }
   for (let index = 0; index + 2 < positions.length; index += 3) {
-    const theta = angle * ((positions[index + along] - pivot) / size) * evaluateField(positions[index], positions[index + 1], positions[index + 2], prepared);
+    const theta = angle * ((positions[index + along] - pivot) / size) *
+      sampleCompiledField(positions[index], positions[index + 1], positions[index + 2], compiled);
     const cosine = Math.cos(theta);
     const sine = Math.sin(theta);
     const firstValue = positions[index + first];
@@ -260,9 +323,20 @@ function warpPositions(positions, strength, axis, offset, field, sharedBounds) {
   if (!(size > 0) || !Number.isFinite(size)) return positions;
   const pivot = 0.5 * (bounds[0] + bounds[1]) + finiteOr(offset, 0);
   const curvature = strength / size;
-  const prepared = prepareField(field, positions);
+  const compiled = compileField(prepareField(field, positions));
+  if (compiled.constant && !compiled.weight) return positions;
+  if (compiled.constant) {
+    const effective = curvature * compiled.weight;
+    for (let index = 0; index + 2 < positions.length; index += 3) {
+      const along = positions[index + alongAxis] - pivot;
+      const theta = effective * along;
+      positions[index + alongAxis] = pivot + along * sincSeries(theta);
+      positions[index + bendAxis] += along * oneMinusCosOverSeries(theta);
+    }
+    return positions;
+  }
   for (let index = 0; index + 2 < positions.length; index += 3) {
-    const weight = evaluateField(positions[index], positions[index + 1], positions[index + 2], prepared);
+    const weight = sampleCompiledField(positions[index], positions[index + 1], positions[index + 2], compiled);
     const effective = curvature * weight;
     if (!effective) continue;
     const along = positions[index + alongAxis] - pivot;
@@ -286,9 +360,17 @@ function shearPositions(positions, amount, axis, direction, pivot, field) {
   const along = clampIndex(axis, 2);
   const move = clampIndex(direction, 2);
   const pivotValue = finiteOr(pivot && pivot[along], 0);
-  const prepared = prepareField(field, positions);
+  const compiled = compileField(prepareField(field, positions));
+  if (compiled.constant && !compiled.weight) return positions;
+  if (compiled.constant) {
+    const s = amount * compiled.weight;
+    for (let index = 0; index + 2 < positions.length; index += 3) {
+      positions[index + move] += s * (positions[index + along] - pivotValue);
+    }
+    return positions;
+  }
   for (let index = 0; index + 2 < positions.length; index += 3) {
-    const weight = evaluateField(positions[index], positions[index + 1], positions[index + 2], prepared);
+    const weight = sampleCompiledField(positions[index], positions[index + 1], positions[index + 2], compiled);
     if (!weight) continue;
     positions[index + move] += amount * (positions[index + along] - pivotValue) * weight;
   }
@@ -559,10 +641,10 @@ function plainPositions(positions, stage, command) {
     for (let a = 0; a < 3; a++) sums[id * 3 + a] += positions[i * 3 + a];
   }
   const centers = [], rotations = [], scales = [], weights = [];
-  const field = prepareField(command.field, positions);
+  const compiled = compileField(prepareField(command.field, positions));
   for (let id = 0; id < count; id++) {
     const c = [0, 1, 2].map(a => sums[id * 3 + a] / (sizes[id] || 1)); centers.push(c);
-    const w = evaluateField(...c, field); weights.push(w);
+    const w = sampleCompiledField(c[0], c[1], c[2], compiled); weights.push(w);
     rotations.push(command.rotation.map(v => v * w));
     scales.push(command.scale.map(v => 1 + (v - 1) * w));
   }
@@ -665,12 +747,20 @@ function fitPieceTransforms(stage, positions, basis) {
 }
 
 function writePieceTransforms(positions, stage, basis, transforms) {
-  for (let v=0;v<stage.count;v++) {
-    const id=stage.pieceIds ? stage.pieceIds[v] : 0, t=transforms[id]; if (!t) continue;
-    const [x,y,z,w]=t.rotation, p=[0,1,2].map(a => (stage.positions[v*3+a]-basis.centers[id*3+a])*t.scale[a]);
-    const uv=[y*p[2]-z*p[1],z*p[0]-x*p[2],x*p[1]-y*p[0]];
-    const uuv=[y*uv[2]-z*uv[1],z*uv[0]-x*uv[2],x*uv[1]-y*uv[0]];
-    for(let a=0;a<3;a++) positions[v*3+a]=t.center[a]+p[a]+2*(w*uv[a]+uuv[a]);
+  const rest = stage.positions, bCenters = basis.centers, ids = stage.pieceIds;
+  for (let v = 0; v < stage.count; v++) {
+    const id = ids ? ids[v] : 0, t = transforms[id];
+    if (!t) continue;
+    const o = v * 3, c = id * 3;
+    const [x, y, z, w] = t.rotation;
+    const px = (rest[o] - bCenters[c]) * t.scale[0];
+    const py = (rest[o + 1] - bCenters[c + 1]) * t.scale[1];
+    const pz = (rest[o + 2] - bCenters[c + 2]) * t.scale[2];
+    const uvx = y * pz - z * py, uvy = z * px - x * pz, uvz = x * py - y * px;
+    const uuvx = y * uvz - z * uvy, uuvy = z * uvx - x * uvz, uuvz = x * uvy - y * uvx;
+    positions[o] = t.center[0] + px + 2 * (w * uvx + uuvx);
+    positions[o + 1] = t.center[1] + py + 2 * (w * uvy + uuvy);
+    positions[o + 2] = t.center[2] + pz + 2 * (w * uvz + uuvz);
   }
 }
 
@@ -694,6 +784,8 @@ module.exports = {
   subdivisionPolygons,
   budgetSubdivision,
   prepareField,
+  compileField,
+  sampleCompiledField,
   evaluateField,
   rotateXYZ,
   clampUnit,

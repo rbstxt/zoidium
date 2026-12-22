@@ -45,11 +45,30 @@ function compName(media) {
 
 function lengthOf(tracks) {
   let end = 0;
-  tracks.forEach(function (track) {
-    (track.clips || []).forEach(function (clip) {
-      end = Math.max(end, (clip.start || 0) + (clip.length || 0));
-    });
-  });
+  for (let i = 0; i < tracks.length; i++) {
+    const clips = tracks[i]?.clips;
+    if (!clips) continue;
+    for (let j = 0; j < clips.length; j++) {
+      const span = (clips[j].start || 0) + (clips[j].length || 0);
+      if (span > end) end = span;
+    }
+  }
+  return Math.max(1, end);
+}
+
+function liveLengthOf(seq) {
+  let end = 0;
+  for (const list of [seq?.videoTracks, seq?.audioTracks]) {
+    if (!list) continue;
+    for (let i = 0; i < list.length; i++) {
+      const clips = list[i]?.clips;
+      if (!clips) continue;
+      for (let j = 0; j < clips.length; j++) {
+        const span = (clips[j].start || 0) + (clips[j].length || 0);
+        if (span > end) end = span;
+      }
+    }
+  }
   return Math.max(1, end);
 }
 
@@ -183,15 +202,64 @@ function collectCompRefs(node, out) {
   return refs;
 }
 
+function collectLiveNodeRefs(node, refs) {
+  if (!node || typeof node !== "object") return;
+  if (node.type === COMP_TYPE && typeof node.compId === "string") {
+    refs.push(node.compId);
+    return;
+  }
+  const objects = node.objects;
+  if (objects && typeof objects.length === "number" && !objects.__zoidiumPrecompRenderCopies) {
+    for (let i = 0; i < objects.length; i++) collectLiveNodeRefs(objects[i], refs);
+  }
+}
+
+function collectLiveCompRefs(seq, out) {
+  const refs = out || [];
+  if (!seq) return refs;
+  for (const list of [seq.videoTracks, seq.audioTracks]) {
+    if (!list) continue;
+    for (let i = 0; i < list.length; i++) {
+      const clips = list[i]?.clips;
+      if (!clips) continue;
+      for (let j = 0; j < clips.length; j++) collectLiveNodeRefs(clips[j]?.object, refs);
+    }
+  }
+  return refs;
+}
+
+function collectSourceRefs(project, session, media, out) {
+  if (!media) {
+    if (session.activeId === null) return collectLiveCompRefs(project.sequence, out);
+    const json = session.mainJSON || {};
+    collectCompRefs(json.videoTracks, out);
+    return collectCompRefs(json.audioTracks, out);
+  }
+  if (session.activeId === media.comp.id) return collectLiveCompRefs(project.sequence, out);
+  return collectCompRefs(Array.isArray(media.data) ? media.data : [], out);
+}
+
 function usageOf(project, session, id) {
   const usage = [];
-  const mainCount = collectCompRefs(mainTracks(project, session)).filter(function (ref) { return ref === id; }).length;
+  let mainCount = 0;
+  for (const ref of collectSourceRefs(project, session, null, [])) if (ref === id) mainCount++;
   if (mainCount) usage.push({ name: "Main", count: mainCount });
-  compMedia(project).forEach(function (media) {
-    const count = collectCompRefs(compTracks(project, session, media)).filter(function (ref) { return ref === id; }).length;
+  for (const media of compMedia(project)) {
+    let count = 0;
+    for (const ref of collectSourceRefs(project, session, media, [])) if (ref === id) count++;
     if (count) usage.push({ name: compName(media), count: count });
-  });
+  }
   return usage;
+}
+
+function usageCounts(project, session) {
+  const counts = new Map();
+  const add = refs => {
+    for (let i = 0; i < refs.length; i++) counts.set(refs[i], (counts.get(refs[i]) || 0) + 1);
+  };
+  add(collectSourceRefs(project, session, null, []));
+  for (const media of compMedia(project)) add(collectSourceRefs(project, session, media, []));
+  return counts;
 }
 
 function describeUsage(usage) {
@@ -209,7 +277,7 @@ function reaches(project, session, roots, targetId) {
     if (seen.has(id)) continue;
     seen.add(id);
     const media = findComp(project, id);
-    if (media) collectCompRefs(compTracks(project, session, media), queue);
+    if (media) collectSourceRefs(project, session, media, queue);
   }
   return false;
 }
@@ -307,6 +375,7 @@ module.exports = {
   findComp: findComp,
   compName: compName,
   lengthOf: lengthOf,
+  liveLengthOf: liveLengthOf,
   liveTracks: liveTracks,
   liveMarkers: liveMarkers,
   compMarkers: compMarkers,
@@ -323,6 +392,7 @@ module.exports = {
   uniqueName: uniqueName,
   collectCompRefs: collectCompRefs,
   usageOf: usageOf,
+  usageCounts: usageCounts,
   describeUsage: describeUsage,
   reaches: reaches,
   collectAssetKeys: collectAssetKeys,

@@ -1,6 +1,6 @@
 // Stateless sequence depth compositing, following Davidium depth-passes.js.
 // Targets contain only the current sample and are cleared before every draw.
-parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, CameraLayer }) {
+parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, cachedMasterAt, CameraLayer }) {
   const owned = new Map();
   const SceneDof = parts.dof.createSceneDofClass(THREE);
 
@@ -134,9 +134,11 @@ parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, Came
   return {
     begin(compositor, frame) {
       const sequence = compositor._sequence;
-      const master = masterAt(sequence, frame);
+      const master = typeof cachedMasterAt === "function"
+        ? cachedMasterAt(compositor, sequence, frame)
+        : masterAt(sequence, frame);
       const settings = master instanceof Object && master.layer instanceof CameraLayer ? master.camera.readDepthOfField?.(master.local) : null;
-      if (!settings || settings.aperture <= 0) return;
+      if (!settings || !(settings.aperture > 0) || (!(settings.nearBlurLevel > 0) && !(settings.farBlurLevel > 0))) return;
       compositor.__cameraPlusGlobalDof = { master, settings };
       const entry = state(compositor);
       const color = compositor.renderer.getClearColor().clone(); const alpha = compositor.renderer.getClearAlpha();
@@ -148,9 +150,11 @@ parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, Came
       const entry = state(compositor);
       const settings = compositor.__cameraPlusGlobalDof.settings;
       const target = compositor.screenBuffers[0];
-      compositor.copyPass.uniforms.tDiffuse.value = compositor.accumBuffers[0].texture;
-      compositor.copyPass.uniforms.opacity.value = 1 / count;
-      compositor.copyPass.render(compositor.renderer, target, null, true);
+      if (count > 1) {
+        compositor.copyPass.uniforms.tDiffuse.value = compositor.accumBuffers[0].texture;
+        compositor.copyPass.uniforms.opacity.value = 1 / count;
+        compositor.copyPass.render(compositor.renderer, target, null, true);
+      }
       entry.dof.configure(Object.assign({}, settings, { orthographic: true, near: 0, far: 5000 }));
       entry.dof.composite(compositor.renderer, target.texture, entry.depth.texture, target.width, target.height, 1, 1, null, true);
       return true;

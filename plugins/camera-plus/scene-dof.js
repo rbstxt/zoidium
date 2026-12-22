@@ -123,12 +123,17 @@ parts.dof = (function () {
     "    vec2 tile = floor( gl_FragCoord.xy );",
     "    float largest = 0.0;",
     "    float scale = maxBlurRadius();",
+    "    float tileReach = ceil( scale / TILE );",
     "    for ( int y = -8; y <= 8; y ++ ) {",
+    "        float fy = float( y );",
+    "        if ( abs( fy ) > tileReach ) continue;",
     "        for ( int x = -8; x <= 8; x ++ ) {",
-    "            vec2 other = tile + vec2( float( x ), float( y ) );",
+    "            float fx = float( x );",
+    "            if ( abs( fx ) > tileReach ) continue;",
+    "            vec2 other = tile + vec2( fx, fy );",
     "            if ( other.x < 0.0 || other.y < 0.0 || other.x >= tileCount.x || other.y >= tileCount.y ) continue;",
     "            float radius = texture2D( tTiles, ( other + 0.5 ) / tileCount ).r * scale;",
-    "            float gap = ( max( abs( float( x ) ), abs( float( y ) ) ) - 1.0 ) * TILE;",
+    "            float gap = ( max( abs( fx ), abs( fy ) ) - 1.0 ) * TILE;",
     "            if ( gap <= radius ) largest = max( largest, radius );",
     "        }",
     "    }",
@@ -406,33 +411,48 @@ parts.dof = (function () {
 
     SceneDof.prototype.renderDepth = function (renderer, target, scene, camera, forceClear) {
       const previous = scene.overrideMaterial;
-      const hidden = [], changed = [], nodes = [], used = new Set();
-      scene.traverse?.(node => nodes.push(node));
-      const hasPoints = nodes.some(node => node.isPoints);
-      try {
-        for (const node of nodes) {
-          if (node.__zoidiumOpticalFlareQuad) {
-            hidden.push([node, node.visible]);
-            node.visible = false;
-          }
-          if (!hasPoints || !node.material) continue;
-          changed.push([node, node.material]);
-          const depth = source => {
-            if (source.visible === false) return source;
-            if (!node.isPoints) return this.depthMaterial;
-            used.add(source);
-            return this.pointDepthMaterial(source);
-          };
-          node.material = Array.isArray(node.material) ? node.material.map(depth) : depth(node.material);
+      let hidden = null;
+      let hasPoints = false;
+      scene.traverse?.(node => {
+        if (node.__zoidiumOpticalFlareQuad) {
+          if (!hidden) hidden = [];
+          hidden.push([node, node.visible]);
+          node.visible = false;
         }
-        scene.overrideMaterial = hasPoints ? null : this.depthMaterial;
+        if (node.isPoints) hasPoints = true;
+      });
+      let changed = null;
+      let used = null;
+      try {
+        if (hasPoints) {
+          changed = [];
+          used = new Set();
+          scene.traverse?.(node => {
+            if (!node.material) return;
+            changed.push([node, node.material]);
+            const depth = source => {
+              if (source.visible === false) return source;
+              if (!node.isPoints) return this.depthMaterial;
+              used.add(source);
+              return this.pointDepthMaterial(source);
+            };
+            node.material = Array.isArray(node.material) ? node.material.map(depth) : depth(node.material);
+          });
+          scene.overrideMaterial = null;
+        } else {
+          scene.overrideMaterial = this.depthMaterial;
+        }
         renderer.render(scene, camera, target, forceClear);
       } finally {
         scene.overrideMaterial = previous;
-        for (const [node, material] of changed) node.material = material;
-        for (const [node, visible] of hidden) node.visible = visible;
-        this.pointDepthScenes.set(scene, used);
-        this.prunePointDepthMaterials();
+        if (changed) for (let i = 0; i < changed.length; i++) changed[i][0].material = changed[i][1];
+        if (hidden) for (let i = 0; i < hidden.length; i++) hidden[i][0].visible = hidden[i][1];
+        if (used) {
+          this.pointDepthScenes.set(scene, used);
+          this.prunePointDepthMaterials();
+        } else if (this.pointDepthScenes.delete(scene) && this.pointDepthMaterials.size) {
+          this.prunePointDepthMaterials();
+        }
       }
     };
 

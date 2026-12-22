@@ -164,9 +164,15 @@ Object.assign(CompLayer, {
     const tracks = this.nestedTracks();
     const clips = this.activeClips;
     clips.length = 0;
+    const trackSwitches = globalThis.ZoidiumTrackSwitches;
+    let hasSolo = false;
+    if (trackSwitches) {
+      for (let i = 0; i < tracks.length; i++) if (tracks[i].zoidiumSolo) { hasSolo = true; break; }
+    }
     for (let i = tracks.length - 1; i >= 0; i--) {
-      if (tracks[i].enabled === false || globalThis.ZoidiumTrackSwitches?.excludedBySolo(tracks[i], tracks)) continue;
-      const clip = tracks[i].getCurrentClip(ct);
+      const track = tracks[i];
+      if (track.enabled === false || (hasSolo && trackSwitches.excludedBySolo(track, tracks))) continue;
+      const clip = track.getCurrentClip(ct);
       if (clip && clip.object) clips.push(clip);
     }
     const objects = this.objects;
@@ -180,7 +186,9 @@ Object.assign(CompLayer, {
     if (depth >= MAX_DEPTH) return;
     const ct = e + this.offset;
     this.setCompTime(ct);
-    for (const clip of this.activeClips.slice()) {
+    const clips = this.activeClips;
+    for (let i = 0; i < clips.length; i++) {
+      const clip = clips[i];
       clip.object.update(ct - clip.start, depth + 1);
     }
   },

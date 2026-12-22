@@ -41,6 +41,7 @@ function installRepeaterPoints(THREE, editor) {
   }
   let owner = null;
   let points = null;
+  let lastLength = -1;
   let disposed = false;
 
   function release() {
@@ -51,6 +52,7 @@ function installRepeaterPoints(THREE, editor) {
     }
     points = null;
     owner = null;
+    lastLength = -1;
   }
 
   function attached(target) {
@@ -69,14 +71,22 @@ function installRepeaterPoints(THREE, editor) {
     const positions = repeaterPointPositions(owner, frame);
     const array = points.geometry.attributes.position.array;
     const length = Math.min(positions.length, MAX_REPEATS, array.length / 3);
+    let dirty = length !== lastLength;
     for (let index = 0; index < length; index += 1) {
       const position = positions[index];
-      array[index * 3] = position[0];
-      array[index * 3 + 1] = position[1];
-      array[index * 3 + 2] = position[2];
+      const o = index * 3;
+      if (array[o] !== position[0] || array[o + 1] !== position[1] || array[o + 2] !== position[2]) {
+        array[o] = position[0];
+        array[o + 1] = position[1];
+        array[o + 2] = position[2];
+        dirty = true;
+      }
     }
-    points.geometry.setDrawRange?.(0, length);
-    points.geometry.attributes.position.needsUpdate = true;
+    if (dirty) {
+      lastLength = length;
+      points.geometry.setDrawRange?.(0, length);
+      points.geometry.attributes.position.needsUpdate = true;
+    }
     owner.threeObj.updateMatrixWorld?.(true);
     points.matrix?.copy?.(owner.threeObj.matrixWorld);
     points.matrixWorld?.copy?.(points.matrix);

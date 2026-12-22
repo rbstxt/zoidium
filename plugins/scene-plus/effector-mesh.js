@@ -120,17 +120,43 @@ function createMeshDeformer(THREE, jobs) {
     };
   }
 
+  function matchesCachedSource(base, cached) {
+    const attrs = base.attributes;
+    if (base.index !== cached.index || (base.index?.array) !== cached.indexArray ||
+      (base.index?.version || 0) !== cached.indexVersion) return false;
+    const groups = base.groups || [];
+    if (groups.length !== cached.groups.length) return false;
+    for (let i = 0; i < groups.length; i++) {
+      const a = groups[i], b = cached.groups[i];
+      if (a.start !== b.start || a.count !== b.count || a.materialIndex !== b.materialIndex) return false;
+    }
+    let count = 0;
+    for (const _ in attrs) count++;
+    if (count !== cached.names.length) return false;
+    for (let i = 0; i < count; i++) {
+      const attribute = attrs[cached.names[i]];
+      if (!attribute || attribute.array !== cached.arrays[i] ||
+        (attribute.version || 0) !== cached.versions[i] ||
+        attribute.itemSize !== cached.itemSizes[i] ||
+        Boolean(attribute.normalized) !== cached.normalized[i]) return false;
+    }
+    return true;
+  }
+
   function sourceStage(geometry) {
     const base = toBufferGeometry(geometry);
     const position = base.attributes && base.attributes.position;
     if (!position || !position.array || position.itemSize !== 3) return null;
+    const cached = sourceStages.get(base);
+    if (cached && matchesCachedSource(base, cached)) return cached.stage;
     const names = Object.keys(base.attributes).sort();
     const refs = [base.index, ...names.map(name => base.attributes[name])];
-    const versions = refs.map(attribute => attribute?.version || 0);
-    const arrays = refs.map(attribute => attribute?.array);
-    const layout = JSON.stringify([names, base.groups, ...refs.map(attribute => [attribute?.itemSize, attribute?.normalized])]);
-    const cached = sourceStages.get(base);
-    if (cached && cached.layout === layout && arrays.every((array, i) => array === cached.arrays[i] && versions[i] === cached.versions[i])) return cached.stage;
+    const versions = names.map(name => base.attributes[name]?.version || 0);
+    const arrays = names.map(name => base.attributes[name]?.array);
+    const itemSizes = names.map(name => base.attributes[name]?.itemSize);
+    const normalized = names.map(name => Boolean(base.attributes[name]?.normalized));
+    const groups = (base.groups || []).map(g => ({ start: g.start, count: g.count, materialIndex: g.materialIndex }));
+    const layout = JSON.stringify([names, groups, ...refs.map(attribute => [attribute?.itemSize, attribute?.normalized])]);
     const matches = candidate => candidate?.layout === layout && sameBytes(candidate.stage.positions, position.array) &&
       sameBytes(candidate.stage.index, base.index?.array) && names.every(name => name === "position" ||
         sameBytes(candidate.stage.attributes[name]?.array, base.attributes[name].array));
@@ -144,7 +170,10 @@ function createMeshDeformer(THREE, jobs) {
         attributes: Object.fromEntries(Object.entries(previous.stage.attributes).map(([name, attribute]) =>
           [name, { ...attribute, ref: base.attributes[name] }])) };
     } else stage = buildSourceStage(base);
-    sourceStages.set(base, { versions, arrays, layout, stage });
+    sourceStages.set(base, {
+      index: base.index, indexArray: base.index?.array, indexVersion: base.index?.version || 0,
+      names, versions, arrays, itemSizes, normalized, groups, layout, stage,
+    });
     sourceSnapshots.set(geometry, { layout, stage });
     sourceBytes -= sourceCandidates.get(stage.sourceId)?.bytes || 0;
     sourceCandidates.delete(stage.sourceId);
@@ -725,9 +754,13 @@ function computeFractureNormals(stage, positions, out) {
     const vw = cross(...v, ...w), wu = cross(...w, ...u), uv = cross(...u, ...v);
     const det = u[0] * vw[0] + u[1] * vw[1] + u[2] * vw[2];
     if (!(Math.abs(det) > 1e-20)) continue;
-    const m = piece * 18;
-    matrices.set([...ur, ...vr, ...wr], m);
-    matrices.set([...vw, ...wu, ...uv].map(value => value / det), m + 9);
+    const m = piece * 18, invDet = 1 / det;
+    matrices[m] = ur[0]; matrices[m + 1] = ur[1]; matrices[m + 2] = ur[2];
+    matrices[m + 3] = vr[0]; matrices[m + 4] = vr[1]; matrices[m + 5] = vr[2];
+    matrices[m + 6] = wr[0]; matrices[m + 7] = wr[1]; matrices[m + 8] = wr[2];
+    matrices[m + 9] = vw[0] * invDet; matrices[m + 10] = vw[1] * invDet; matrices[m + 11] = vw[2] * invDet;
+    matrices[m + 12] = wu[0] * invDet; matrices[m + 13] = wu[1] * invDet; matrices[m + 14] = wu[2] * invDet;
+    matrices[m + 15] = uv[0] * invDet; matrices[m + 16] = uv[1] * invDet; matrices[m + 17] = uv[2] * invDet;
     valid[piece] = 1;
   }
   for (let vertex = 0; vertex < positions.length / 3; vertex += 1) {

@@ -46,9 +46,10 @@ function findCyclicKeys(nodes, byKey) {
   const stack = [];
   const cyclic = new Set();
 
+  const filteredDeps = (key) => byKey.get(key).deps.filter((dep) => byKey.has(dep));
   for (const root of nodes) {
     if (indices.has(root.key)) continue;
-    const work = [{ key: root.key, next: 0 }];
+    const work = [{ key: root.key, deps: filteredDeps(root.key), next: 0 }];
     indices.set(root.key, index);
     lowlink.set(root.key, index);
     index += 1;
@@ -56,7 +57,7 @@ function findCyclicKeys(nodes, byKey) {
     onStack.add(root.key);
     while (work.length > 0) {
       const frame = work[work.length - 1];
-      const deps = byKey.get(frame.key).deps.filter((dep) => byKey.has(dep));
+      const deps = frame.deps;
       if (frame.next < deps.length) {
         const dep = deps[frame.next];
         frame.next += 1;
@@ -66,7 +67,7 @@ function findCyclicKeys(nodes, byKey) {
           index += 1;
           stack.push(dep);
           onStack.add(dep);
-          work.push({ key: dep, next: 0 });
+          work.push({ key: dep, deps: filteredDeps(dep), next: 0 });
         } else if (onStack.has(dep)) {
           lowlink.set(frame.key, Math.min(lowlink.get(frame.key), indices.get(dep)));
         }
