@@ -97,8 +97,6 @@ ZoidiumPluginApis.defineFrameSampler.call(vhsEffect, {
             const rs = Number(props.rollSpeed.get(e));
             s.rollSpeed.value = isFinite(rs) ? Math.min(5, Math.max(0, rs)) : 0;
 
-            pass.tubeUniforms.time.value = t;
-            pass.tubeUniforms.amount.value = amount;
             pass.enabled = Number(props.enabled.get(e)) === 1 && amount !== 0;
         },
         unload() {

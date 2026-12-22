@@ -1,11 +1,14 @@
 uniform sampler2D tBase;
 uniform sampler2D tTap;
+uniform sampler2D tDry;
 uniform vec2 uvScale;
 uniform float weight;
+uniform float strength;
 uniform float threshold;
 uniform float wsum;
 uniform float finalize;
-uniform float useScaledBase;
+uniform vec2 baseScale;
+uniform vec2 tapScale;
 
 varying vec2 vUv;
 varying vec2 vUvScaled;
@@ -21,9 +24,8 @@ float echoGate(vec3 c) {
 
 void main()
 {
-  vec2 buv = mix(vUv, vUvScaled, clamp(useScaledBase, 0.0, 1.0));
-  vec4 base = texture2D(tBase, buv);
-  vec4 tap = texture2D(tTap, vUv);
+  vec4 base = texture2D(tBase, vUv * baseScale);
+  vec4 tap = texture2D(tTap, vUv * tapScale);
   tap *= echoGate(tap.rgb) * weight;
 
   vec4 outc;
@@ -43,5 +45,7 @@ void main()
   outc = (finalize > 0.5) ? s / max(wsum, 0.0001) : s;
 #endif
 
-  gl_FragColor = outc;
+  gl_FragColor = finalize > 0.5
+    ? mix(texture2D(tDry, vUvScaled), outc, clamp(strength, 0.0, 1.0))
+    : outc;
 }

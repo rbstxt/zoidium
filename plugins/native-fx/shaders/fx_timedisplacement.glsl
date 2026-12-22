@@ -6,7 +6,7 @@
 // starts as the current input so the zero-offset slice needs no tap. The map
 // is the layer itself unless the Layer Input plugin resolves another video
 // track. Sampled with uv * uvScale because CM3 effect buffers can be larger
-// than the layer.
+// than the layer. Accumulation targets are layer-sized and use unit scale.
 precision highp float;
 
 uniform sampler2D tAcc;
@@ -16,7 +16,10 @@ uniform int uSlice;
 uniform int uSlices;
 uniform vec2 uMapScale;
 uniform vec2 uMapOffset;
+uniform vec2 accScale;
+uniform vec2 sliceScale;
 
+varying vec2 vUv;
 varying vec2 vUvScaled;
 
 float mapLuma(vec3 color) {
@@ -39,8 +42,8 @@ void main() {
     slice = uSlices - 1;
   }
   if (slice == uSlice) {
-    gl_FragColor = texture2D(tSlice, vUvScaled);
+    gl_FragColor = texture2D(tSlice, vUv * sliceScale);
   } else {
-    gl_FragColor = texture2D(tAcc, vUvScaled);
+    gl_FragColor = texture2D(tAcc, vUv * accScale);
   }
 }

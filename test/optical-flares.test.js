@@ -210,6 +210,13 @@ test("the render hook projects the source through the camera drawing the pass", 
 
   flare.quad.onBeforeRender(layerRenderer, null, camera([0, 0, 0], 180));
   assert.equal(u().uBrightness.value, 0, "a source behind the camera is hidden");
+  assert.equal(u().uElementCount.value, 0, "the hidden pass does not shade its elements");
+  assert.equal(flare.quad.visible, true, "another camera of the same frame can still see it");
+
+  flare.quad.onBeforeRender(layerRenderer, null, camera([0, 0, 0], 0));
+  assert.ok(u().uBrightness.value > 0);
+  assert.equal(u().uElementCount.value, flare._frame.elementCount, "a visible source restores the stack");
+  assert.equal(flare.quad.visible, true);
 });
 
 test("the render hook can be saved and restored without chaining itself", () => {

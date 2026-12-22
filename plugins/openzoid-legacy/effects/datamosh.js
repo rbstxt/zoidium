@@ -775,6 +775,13 @@ DatamoshPass.prototype = Object.assign(Object.create(THREE.Pass.prototype), {
         }
     },
     render: function (renderer, writeBuffer, readBuffer) {
+        const samples = this.resolveSamples();
+        const steps = samples.length;
+        if (!steps) {
+            this.needsSwap = false;
+            return;
+        }
+        this.needsSwap = true;
         if (readBuffer.width > 0 && readBuffer.height > 0) {
             this.resolution.set(readBuffer.width * this.uniforms.uvScale.value.x,
                 readBuffer.height * this.uniforms.uvScale.value.y);
@@ -782,10 +789,8 @@ DatamoshPass.prototype = Object.assign(Object.create(THREE.Pass.prototype), {
         const oldAutoClear = renderer.autoClear;
         renderer.autoClear = false;
         const output = writeBuffer || readBuffer;
-        const samples = this.resolveSamples();
-        const steps = samples.length;
         // Analytic legacy looks need the anchor but no motion-search passes.
-        const search = steps > 0 && this.warpUniforms.algorithm.value < 0.5;
+        const search = this.warpUniforms.algorithm.value < 0.5;
         if (search) this.accumulateMotion(renderer, readBuffer, samples);
         const warp = this.warpUniforms;
         warp.tOriginal.value = readBuffer.texture;
