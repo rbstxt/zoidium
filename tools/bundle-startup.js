@@ -8,6 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { createHash } = require("node:crypto");
 const { transformSync } = require("esbuild");
+const { hasIconLink, insertFaviconPlaceholder } = require("./runtime-resources-stage");
 
 const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
 const inline = (source) => source.replace(/<\/script/gi, "<\\/script");
@@ -60,6 +61,9 @@ function bundleStartup(stageRoot) {
     `window.ZOIDIUM_RUNTIME_OVERRIDES = ${inline(JSON.stringify(overrides))}; } catch (_single) { /* Single files. */ }\n` +
     `${inline(read("zoidium/runtime-config.js"))}</script>`);
   html = html.replace(/(src|href)="\.\/([^"?]+\.(?:js|css))"/g, (_match, name, file) => `${name}="./${file}?v=${hash(read(file))}"`);
+  // A cache restored from an older snapshot can predate the favicon patch.
+  // The built page must still declare it before the large inline bootstrap.
+  if (!hasIconLink(html)) html = insertFaviconPlaceholder(html);
   fs.writeFileSync(path.join(stageRoot, "index.html"), html);
 }
 

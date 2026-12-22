@@ -16,8 +16,10 @@ test("a built page starts from joined files and keeps files that throw apart", (
     fs.writeFileSync(path.join(root, file), text);
   };
   try {
-    write("index.html", patchIndexHtml('<html><head><link rel="stylesheet" href="./pz.css"></head><body><script src="./core-1.js"></script>' +
-      '<script src="./clipmaker-1.js"></script><script>initTool();</script></body></html>'));
+    // Older restored caches can contain a patched page from before the favicon rule.
+    const stalePatchedPage = patchIndexHtml('<html><head><link rel="stylesheet" href="./pz.css"></head><body><script src="./core-1.js"></script>' +
+      '<script src="./clipmaker-1.js"></script><script>initTool();</script></body></html>').replace('<link rel="icon" href="data:,">', "");
+    write("index.html", stalePatchedPage);
     write("pz.css", "a{}");
     write("core-1.js", "core");
     write("zoidium-runtime-profiles.js", "/* profiles */");
@@ -36,6 +38,7 @@ test("a built page starts from joined files and keeps files that throw apart", (
     assert.match(html, /core-1\.js\?v=[0-9a-f]{12}"/);
     assert.match(html, /pz\.css\?v=[0-9a-f]{12}"/);
     assert.doesNotMatch(html, /src="[^"]*zoidium/);
+    assert.ok(html.indexOf('<link rel="icon" href="data:,">') >= 0 && html.indexOf('<link rel="icon" href="data:,">') < html.indexOf("<script>"));
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
     assert.ok(html.indexOf("/* profiles */") < html.indexOf("core-1.js") && html.indexOf("core-1.js") < html.indexOf("/* loader"));
 
