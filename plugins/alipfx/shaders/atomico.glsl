@@ -108,9 +108,12 @@ void main() {
 
         if (nE > 0.5) {
             float orbitR = o1d + float(shell) * oSp;
-            float ring = dashedRing(p, orbitR, nE * 8.0, 0.45);
-            color = mix(color, vec3(1.0), ring * 0.65);
-            alpha = max(alpha, ring * 0.65);
+            float centerDist = length(p);
+            if (centerDist >= orbitR - 0.003 && centerDist <= orbitR + 0.002) {
+                float ring = dashedRing(p, orbitR, nE * 8.0, 0.45);
+                color = mix(color, vec3(1.0), ring * 0.65);
+                alpha = max(alpha, ring * 0.65);
+            }
         }
     }
 
@@ -130,16 +133,21 @@ void main() {
             float speed = t / (float(shell) + 1.0);
 
             for (int e = 0; e < 14; e++) {
-                if (float(e) < nE) {
-                    // Perfectly even spacing, no seed offset
-                    float baseAngle = (6.28318 / nE) * float(e);
-                    float angle     = baseAngle + speed;
+                if (float(e) >= nE) break;
 
-                    vec2 ePos = vec2(cos(angle), sin(angle)) * orbitR;
-                    float electron = softCircle(p, ePos, eSz);
+                // Perfectly even spacing, no seed offset
+                float baseAngle = (6.28318 / nE) * float(e);
+                float angle     = baseAngle + speed;
+
+                vec2 ePos = vec2(cos(angle), sin(angle)) * orbitR;
+                vec2 toElectron = p - ePos;
+                float distSq = dot(toElectron, toElectron);
+                if (distSq < eSz * eSz) {
+                    float dist = sqrt(distSq);
+                    float electron = smoothstep(eSz, eSz * 0.1, dist);
 
                     vec3 eColor = vec3(0.15, 0.95, 0.35);
-                    eColor = applyParticleStyle(eColor, length(p - ePos), eSz, Particles);
+                    eColor = applyParticleStyle(eColor, dist, eSz, Particles);
 
                     color = mix(color, eColor, electron);
                     alpha = max(alpha, electron);
@@ -157,19 +165,24 @@ void main() {
         float goldenAngle = 2.39996;
 
         for (int i = 0; i < 30; i++) {
-            if (float(i) < totalN) {
-                float isProton = float(i) < Protons ? 1.0 : 0.0;
+            if (float(i) >= totalN) break;
 
-                // Spread outward based on Nucleus_Size
-                float r = nuSz * sqrt((float(i) + 0.5) / max(totalN, 1.0));
+            float isProton = float(i) < Protons ? 1.0 : 0.0;
 
-                // SEED ONLY APPLIES HERE: Randomizes the angular position
-                float seedAngle = hash(vec2(float(i) * 7.3, Seed * 13.7)) * 6.28318;
-                float angle = goldenAngle * float(i) + seedAngle;
+            // Spread outward based on Nucleus_Size
+            float r = nuSz * sqrt((float(i) + 0.5) / max(totalN, 1.0));
 
-                vec2 nPos = vec2(cos(angle), sin(angle)) * r;
-                float dist = length(p - nPos);
-                float nucleon = softCircle(p, nPos, nSz * 0.5);
+            // SEED ONLY APPLIES HERE: Randomizes the angular position
+            float seedAngle = hash(vec2(float(i) * 7.3, Seed * 13.7)) * 6.28318;
+            float angle = goldenAngle * float(i) + seedAngle;
+
+            vec2 nPos = vec2(cos(angle), sin(angle)) * r;
+            float nucleonRadius = nSz * 0.5;
+            vec2 toNucleon = p - nPos;
+            float distSq = dot(toNucleon, toNucleon);
+            if (distSq < nucleonRadius * nucleonRadius) {
+                float dist = sqrt(distSq);
+                float nucleon = smoothstep(nucleonRadius, nucleonRadius * 0.1, dist);
 
                 vec3 nColor;
                 if (isProton > 0.5) {
@@ -178,7 +191,7 @@ void main() {
                     nColor = vec3(0.72, 0.72, 0.78);  // Grey neutrons
                 }
 
-                nColor = applyParticleStyle(nColor, dist, nSz * 0.5, Particles);
+                nColor = applyParticleStyle(nColor, dist, nucleonRadius, Particles);
 
                 color = mix(color, nColor, nucleon);
                 alpha = max(alpha, nucleon);

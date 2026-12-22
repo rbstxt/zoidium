@@ -180,70 +180,74 @@ vec3 xyzToLab(vec3 xyz) {
 
 void main() {
     vec4 finalColor = texture2D(tDiffuse, vUvScaled);
-    
-    // Spatial Box-Averaging over Sample Point Radius
-    vec4 sampledTexel = vec4(0.0);
-    float totalWeight = 0.0;
-    int rad = int(clamp(Sample_Point_Radius, 0.0, 5.0));
-    
-    for (int x = -5; x <= 5; x++) {
-        for (int y = -5; y <= 5; y++) {
-            // FIXED: Removed abs() around integer coordinates
-            if (x >= -rad && x <= rad && y >= -rad && y <= rad) {
-                sampledTexel += texture2D(tDiffuse, Sample_Point + vec2(float(x), float(y)) / resolution);
-                totalWeight += 1.0;
-            }
-        }
-    }
-    sampledTexel = (totalWeight > 0.0) ? (sampledTexel / totalWeight) : texture2D(tDiffuse, Sample_Point);
-    vec3 rgb = sampledTexel.rgb;
-    
-    // Convert Spaces
-    vec3 hsv = rgbToHsv(rgb);
-    vec3 lab = xyzToLab(rgbToXyz(rgb));
-    float hLch = atan(lab.z, lab.y) * 180.0 / 3.14159265;
-    vec3 lch = vec3(lab.x, sqrt(lab.y*lab.y + lab.z*lab.z), (hLch < 0.0) ? hLch + 360.0 : hLch);
 
     // Active Layout Toggles
     bool vis0 = (Show_LCH > 0.5);
     bool vis1 = (Show_LCH > 0.5 || Show_HSV > 0.5);
     bool vis2 = (Show_HSV > 0.5);
     bool vis3 = (Show_RGB > 0.5);
-    
+
     int numLines = 0;
     int pos0 = -1, pos1 = -1, pos2 = -1, pos3 = -1;
     if (vis0) { pos0 = numLines; numLines++; }
     if (vis1) { pos1 = numLines; numLines++; }
     if (vis2) { pos2 = numLines; numLines++; }
     if (vis3) { pos3 = numLines; numLines++; }
-    
+
     // Dynamic Layout Dimensions
     float swatchSize = (Show_Swatch > 0.5 && numLines > 0) ? float(numLines * 8 - 3) : 0.0;
     float textStartX = (Show_Swatch > 0.5 && numLines > 0) ? (8.0 + swatchSize) : 4.0;
     float totalWidth = textStartX + 56.0 + 4.0;
     float totalHeight = (numLines > 0) ? float(numLines * 8 - 3) + 8.0 : 8.0;
-    
+
     // Pixel Coordination Transform
     vec2 localPos = (vUv * resolution - (Sample_Point * resolution + vec2(Offset_X, Offset_Y))) / max(Scale, 0.001);
-    
+
     // Overlay Circle Visualizer Execution
     if (Show_Circle > 0.5) {
         if (abs(distance(vUv * resolution, Sample_Point * resolution) - Circle_Size) < 1.2) {
             finalColor = vec4(1.0, 0.0, 0.0, 1.0); // Consistent Quality Target Circle
         }
     }
-    
+
     // UI Panel Layer Assembly
     if (numLines > 0 && localPos.x >= 0.0 && localPos.x <= totalWidth && localPos.y >= 0.0 && localPos.y <= totalHeight) {
+        // Spatial Box-Averaging over Sample Point Radius
+        vec4 sampledTexel = vec4(0.0);
+        float totalWeight = 0.0;
+        int rad = int(clamp(Sample_Point_Radius, 0.0, 5.0));
+
+        if (rad == 0) {
+            sampledTexel = texture2D(tDiffuse, Sample_Point);
+            totalWeight = 1.0;
+        } else {
+            for (int x = -5; x <= 5; x++) {
+                if (x < -rad || x > rad) continue;
+                for (int y = -5; y <= 5; y++) {
+                    if (y < -rad || y > rad) continue;
+                    sampledTexel += texture2D(tDiffuse, Sample_Point + vec2(float(x), float(y)) / resolution);
+                    totalWeight += 1.0;
+                }
+            }
+        }
+        sampledTexel /= totalWeight;
+        vec3 rgb = sampledTexel.rgb;
+
+        // Convert Spaces
+        vec3 hsv = rgbToHsv(rgb);
+        vec3 lab = xyzToLab(rgbToXyz(rgb));
+        float hLch = atan(lab.z, lab.y) * 180.0 / 3.14159265;
+        vec3 lch = vec3(lab.x, sqrt(lab.y*lab.y + lab.z*lab.z), (hLch < 0.0) ? hLch + 360.0 : hLch);
+
         vec4 overlayUi = vec4(0.0, 0.0, 0.0, BG_Opacity / 100.0);
-        
+
         // Crisp Exterior Outline
         if (localPos.x < 1.0 || localPos.x > totalWidth - 1.0 || localPos.y < 1.0 || localPos.y > totalHeight - 1.0) {
             overlayUi = vec4(1.0, 1.0, 1.0, 1.0);
         }
         // Swatch Square Rendering
         else if (Show_Swatch > 0.5 && localPos.x >= 4.0 && localPos.x <= 4.0 + swatchSize && localPos.y >= 4.0 && localPos.y <= 4.0 + swatchSize) {
-            if (abs(localPos.x - 4.0) < 1.0 || abs(localPos.x - (4.0 + swatchSize)) < 1.0 || 
+            if (abs(localPos.x - 4.0) < 1.0 || abs(localPos.x - (4.0 + swatchSize)) < 1.0 ||
                 abs(localPos.y - 4.0) < 1.0 || abs(localPos.y - (4.0 + swatchSize)) < 1.0) {
                 overlayUi = vec4(1.0, 1.0, 1.0, 1.0);
             } else {
@@ -255,11 +259,11 @@ void main() {
             float relX = localPos.x - textStartX;
             int col = int(floor(relX / 4.0));
             float charLocalX = mod(relX, 4.0);
-            
+
             float fromTop = totalHeight - 4.0 - localPos.y;
             int visualLine = int(floor(fromTop / 8.0));
             float charLocalY = 5.0 - mod(fromTop, 8.0);
-            
+
             if (col >= 0 && col < 14 && charLocalX < 3.0 && visualLine >= 0 && visualLine < numLines && charLocalY >= 0.0 && charLocalY < 5.0) {
                 int dataLine = -1;
                 int currentVisual = 0;
@@ -267,7 +271,7 @@ void main() {
                 if (vis1) { if (currentVisual == visualLine) dataLine = 1; currentVisual++; }
                 if (vis2) { if (currentVisual == visualLine) dataLine = 2; currentVisual++; }
                 if (vis3) { if (currentVisual == visualLine) dataLine = 3; currentVisual++; }
-                
+
                 int ascii = getCharAt(dataLine, col, lch.x, lch.y / 100.0, lch.z, hsv.x * 360.0, hsv.y * 100.0, hsv.z * 100.0, rgb.r * 255.0, rgb.g * 255.0, rgb.b * 255.0);
                 if (getBit(getCharFontCode(ascii), int(charLocalX), int(charLocalY)) == 1) {
                     overlayUi = vec4(1.0, 1.0, 1.0, 1.0);

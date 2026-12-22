@@ -77,6 +77,11 @@ float kernel(vec2 x, float r) {
 
 void main() {
   vec2 uv = vUvScaled;
+  vec4 originalTexel = texture2D(tDiffuse, uv);
+  if (Burn <= 0.0) {
+    gl_FragColor = originalTexel;
+    return;
+  }
 
   // Center: AE-like pixels from TOP-LEFT -> flip Y for UV space
   vec2 centerPx = vec2(Center.x, resolution.y - Center.y);
@@ -244,7 +249,7 @@ void main() {
   // Sample source with tiny wobble near edge
   vec2 jitter = (hash22(q * 40.0 + seed) - 0.5);
   vec2 wobble = jitter * (0.006 * edge);
-  vec4 texel = texture2D(tDiffuse, uv + wobble);
+  vec4 texel = (edge > 0.0) ? texture2D(tDiffuse, uv + wobble) : originalTexel;
 
   vec3 rgb = texel.rgb;
 
