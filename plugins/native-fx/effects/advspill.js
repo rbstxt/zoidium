@@ -146,7 +146,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
   update(frame) {
     if (!this.pass) return;
     var uniforms = this.pass.uniforms;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
+    var enabled = Number(this.properties.enabled.get(frame)) === 1;
     var ultra = Number(this.properties.method.get(frame)) === 1;
     var key = this.properties.keyColor.get(frame);
     var order = aspPrimary(key);
@@ -154,7 +154,9 @@ ZoidiumPluginApis.defineFilter.call(this, {
     uniforms.keyOther1.value = order[1];
     uniforms.keyOther2.value = order[2];
     uniforms.keyHue.value = aspHue(key);
-    uniforms.suppression.value = this.properties.suppression.get(frame) / 100;
+    var suppression = this.properties.suppression.get(frame) / 100;
+    uniforms.suppression.value = suppression;
+    this.pass.enabled = enabled && suppression !== 0;
     if (ultra) {
       uniforms.tolerance.value = this.properties.tolerance.get(frame) / 100;
       uniforms.desaturate.value = this.properties.desaturate.get(frame) / 100;
