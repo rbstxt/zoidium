@@ -121,6 +121,24 @@ test("CC Page Turn and Radial Shadow accept string enabled keys", () => {
   }
 });
 
+test("Radial Shadow skips the pass only when a composited shadow is invisible", () => {
+  const { spec } = loadFilterEffect("radialshadow.js", {});
+  const properties = Object.fromEntries(Object.entries(spec.properties).map(([key, def]) =>
+    [key, { get: () => def.group ? def.objects.map(item => item.value) : def.value }]));
+  const uniforms = Object.fromEntries(Object.entries(spec.uniforms).map(([key]) => [key, { value: { set() {} } }]));
+  const bound = { properties, pass: { uniforms } };
+  properties.opacity.get = () => 0;
+  properties.shadowOnly.get = () => 0;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, false, "opacity 0 compositing is the identity");
+  properties.shadowOnly.get = () => 1;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true, "shadow-only output must stay transparent, not fall through");
+  properties.opacity.get = () => 1;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true);
+});
+
 test("CC Page Turn shader samples through uvScale and shades the curl", () => {
   const shader = fs.readFileSync(
     path.join(projectRoot, "plugins/native-fx/shaders/fx_ccpageturn.glsl"), "utf8");
