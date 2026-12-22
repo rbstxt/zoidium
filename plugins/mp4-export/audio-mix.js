@@ -44,7 +44,7 @@ async function planAudio(sequence, probeAudioTrack) {
   if (typeof probeAudioTrack !== "function") return { present: true, silent };
   const { medias, undecided } = scheduledMedias(sequence);
   let audible = 0;
-  for (const media of medias) {
+  await Promise.all(Array.from(medias, async (media) => {
     let state = null;
     try {
       state = await probeAudioTrack(media.file);
@@ -53,7 +53,7 @@ async function planAudio(sequence, probeAudioTrack) {
     }
     if (state === false) silent.add(media);
     else audible += 1;
-  }
+  }));
   // Keep the audio track unless every identified source is positively silent.
   return { present: undecided || audible > 0, silent };
 }

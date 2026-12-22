@@ -225,6 +225,23 @@ test("a probe failure keeps today's audio track", async () => {
   assert.equal(plan.silent.size, 0);
 });
 
+test("different audio sources are probed at the same time", async () => {
+  let active = 0, most = 0;
+  const probe = async () => {
+    active += 1;
+    most = Math.max(most, active);
+    await Promise.resolve();
+    active -= 1;
+    return true;
+  };
+  const plan = await planAudio(sequence([
+    { media: { file: fakeFile(mp4(["vide", "soun"])) } },
+    { media: { file: fakeFile(webm([1])) } },
+  ]), probe);
+  assert.equal(plan.present, true);
+  assert.equal(most, 2);
+});
+
 test("without a probe the plan matches the native audio decision", async () => {
   assert.equal((await planAudio(sequence([clip({})]), undefined)).present, true);
   assert.equal((await planAudio(sequence([]), undefined)).present, false);

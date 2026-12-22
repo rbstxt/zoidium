@@ -279,7 +279,10 @@ function createConverter(scope, width, height) {
         state.lost = true;
         throw new Error("The YUV converter context was lost.");
       }
-      return { data: state.pixels, layout: geometry.layout, width, height };
+      return {
+        data: state.pixels, layout: geometry.layout, width, height,
+        replaceData(data) { state.pixels = data; },
+      };
     },
     enqueue(sourceCanvas, meta) {
       if (!supportsPbo) throw new Error("The YUV converter does not support PBO readback.");
