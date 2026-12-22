@@ -52,8 +52,10 @@ function hasIconLink(html) {
 }
 
 function insertFaviconPlaceholder(html) {
-  if (/<\/head>/i.test(html)) {
-    return html.replace(/<\/head>/i, `${FAVICON_PLACEHOLDER}\n</head>`);
+  // Put the empty icon before the blocking CM3 scripts. A late icon can lose
+  // to the browser's speculative /favicon.ico request while those scripts load.
+  if (/<head\b[^>]*>/i.test(html)) {
+    return html.replace(/<head\b[^>]*>/i, match => `${match}\n${FAVICON_PLACEHOLDER}`);
   }
   return insertBeforeFirst(html, /<script\b/i, FAVICON_PLACEHOLDER, "head");
 }
