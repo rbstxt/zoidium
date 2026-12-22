@@ -20,6 +20,7 @@ const PLACEHOLDER = '<link rel="icon" href="data:,">';
 test("the staged page gets an empty data: icon when the source declares none", () => {
   const patched = patchIndexHtml(basePage());
   assert.equal(patched.split(PLACEHOLDER).length - 1, 1);
+  assert.ok(patched.indexOf(PLACEHOLDER) < patched.indexOf("<script src=\"core-"), "the icon precedes the blocking runtime scripts");
   assert.ok(patched.indexOf(PLACEHOLDER) < patched.indexOf("</head>"));
 });
 

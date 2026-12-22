@@ -1,7 +1,7 @@
 (function (global) {
   "use strict";
   function create(options) {
-    const { doc, node, gesture, change } = options, M = global.ZoidiumGradientModel;
+    const { node, gesture, change } = options, M = global.ZoidiumGradientModel;
     const panel = node("div", "zge-color"), sv = node("div", "zge-sv"), hue = node("input", "zge-hue"), alpha = node("input", "zge-alpha");
     const marker = node("span", "zge-sv-marker"); sv.append(marker); sv.tabIndex = 0;
     sv.setAttribute("role", "slider"); sv.setAttribute("aria-label", "Saturation and value");

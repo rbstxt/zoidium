@@ -54,7 +54,7 @@ function createAudioJob(scope, exporter, loadBunny) {
           const config = await firstSupported(scope.AudioEncoder, [{ codec: "mp4a.40.2", sampleRate: SAMPLE_RATE, numberOfChannels: 2, bitrate: 128000 }]);
           if (!config) throw new Error("AAC encoding is unavailable in this browser. Select .wav instead.");
           check();
-          const bunny = loadBunny();
+          const bunny = await loadBunny();
           storage = await createStorage(scope, bunny, { signal: controller.signal, hasAudio: true });
           output = new bunny.Output({ format: new bunny.Mp4OutputFormat({ fastStart: false }), target: storage.target });
           try {

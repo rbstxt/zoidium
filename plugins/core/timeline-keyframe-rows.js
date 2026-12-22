@@ -2,6 +2,9 @@
   "use strict";
 
   const PATCH_MARKER = "__zoidiumTimelineKeyframeRowsPatch";
+  const keyframeClipboard = typeof module === "object" && module.exports
+    ? require("./graph-keyframe-paste.js")
+    : global.ZoidiumKeyframeClipboard;
 
   function syncDiamondFrame(node) {
     if (node.pz_object && typeof node.pz_object.absoluteFrame === "number") {
@@ -84,96 +87,25 @@
     // Record source property addresses on keyframe copy so paste targets the
     // originating row first and retains name matching for other targets.
     if (typeof prototype.keydown === "function") {
-      const originalKeydown = prototype.keydown;
-      prototype.keydown = async function (event) {
-        const mod = Boolean(event?.ctrlKey || event?.metaKey);
-        const key = event?.key?.toLowerCase();
-        if (!mod || (key !== "c" && key !== "x" && key !== "v")) {
-          return originalKeydown.apply(this, arguments);
-        }
-        event.stopPropagation();
-        if (key === "c" || key === "x") {
-          const data = {};
-          const tracks = [];
-          for (const row of this.container.getElementsByClassName("kftrack")) {
-            const prop = row.pz_object;
-            if (!(prop instanceof PZ.property.dynamic.keyframes)) continue;
-            const selected = Array.from(row.getElementsByClassName("kfobject selected"));
-            if (!selected.length) continue;
-            const keyframes = selected.map(el => el.pz_object);
-            const name = prop.definition.name;
-            if (!data[name]) data[name] = keyframes;
-            tracks.push({ name, address: prop.getAddress().join("."), keyframes });
-          }
-          const serialized = new PZ.package(data, "propertyList").toJSON();
-          serialized.tracks = tracks;
-          host.navigator.clipboard.writeText(JSON.stringify([serialized]));
-          if (key === "x") {
-            const selected = this.container.querySelectorAll(".kfobject.selected");
-            this.timeline.editor.history.startOperation();
-            this.deleteKeyframes(selected);
-            this.timeline.editor.history.finishOperation();
-          }
-          return;
-        }
-        const text = await host.navigator.clipboard.readText();
-        let packages = [];
-        try { packages = JSON.parse(text); } catch { /* Invalid clipboard JSON. */ }
-        if (!Array.isArray(packages) || !packages.length) return;
-        for (const pkg of packages) {
-          if (pkg?.baseType !== "propertyList") return;
-        }
-        const targetRows = [];
-        for (const row of this.container.getElementsByClassName("kftrack")) {
-          if (row.pz_object instanceof PZ.property.dynamic.keyframes && row.style.display !== "none") {
-            targetRows.push(row.pz_object);
-          }
-        }
-        const currentFrame = this.timeline.editor.playback.currentFrame;
-        this.timeline.editor.history.startOperation();
-        for (const pkg of packages) {
-          const entries = Array.isArray(pkg.tracks)
-            ? pkg.tracks.map(entry => ({
-              name: entry.name,
-              address: typeof entry.address === "string" ? entry.address : null,
-              keyframes: Array.isArray(entry.keyframes) ? entry.keyframes : [],
-              used: false,
-            }))
-            : Object.entries(pkg.data || {}).map(([name, keyframes]) => ({
-              name,
-              address: null,
-              keyframes: Array.isArray(keyframes) ? keyframes : [],
-              used: false,
-            }));
-          let minFrame = Number.POSITIVE_INFINITY;
-          for (const entry of entries) {
-            for (const kf of entry.keyframes) {
-              if (kf.frame < minFrame) minFrame = kf.frame;
+      keyframeClipboard.installKeyframeClipboard(prototype, PZ, host, {
+        editor: panel => panel.timeline.editor,
+        sourceRows(panel) {
+          return Array.from(panel.container.getElementsByClassName("kftrack"), row => ({
+            property: row.pz_object,
+            selected: () => Array.from(row.getElementsByClassName("kfobject selected")),
+          }));
+        },
+        selection: panel => panel.container.querySelectorAll(".kfobject.selected"),
+        pasteTargets(panel) {
+          const targets = [];
+          for (const row of panel.container.getElementsByClassName("kftrack")) {
+            if (row.pz_object instanceof PZ.property.dynamic.keyframes && row.style.display !== "none") {
+              targets.push(row.pz_object);
             }
           }
-          if (!Number.isFinite(minFrame)) continue;
-          const pasted = new Set();
-          const byAddress = new Map();
-          for (const prop of targetRows) byAddress.set(prop.getAddress().join("."), prop);
-          for (const entry of entries) {
-            if (!entry.keyframes.length || !entry.address) continue;
-            const target = byAddress.get(entry.address);
-            if (!target || pasted.has(target)) continue;
-            this.propertyOps.pasteKeyframes(target, entry.keyframes, currentFrame - minFrame - target.frameOffset);
-            entry.used = true;
-            pasted.add(target);
-          }
-          for (const entry of entries) {
-            if (entry.used || !entry.keyframes.length) continue;
-            const target = targetRows.find(prop => !pasted.has(prop) && prop.definition.name === entry.name);
-            if (!target) continue;
-            this.propertyOps.pasteKeyframes(target, entry.keyframes, currentFrame - minFrame - target.frameOffset);
-            entry.used = true;
-            pasted.add(target);
-          }
-        }
-        this.timeline.editor.history.finishOperation();
-      };
+          return targets;
+        },
+      });
     }
 
     prototype[PATCH_MARKER] = true;

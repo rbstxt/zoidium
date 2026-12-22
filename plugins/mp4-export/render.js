@@ -53,7 +53,7 @@ function createJob(scope, PZ, exporter, loadBunny, hooks) {
         check();
         const codecs = await chooseCodecs(scope, params, PZ.av.profiles, audioPlan.present);
         check();
-        const bunny = loadBunny();
+        const bunny = await loadBunny();
         storage = await createStorage(scope, bunny, {
           signal: controller.signal,
         });

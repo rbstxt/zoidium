@@ -125,57 +125,26 @@
       return entry;
     }
 
-    for (const effect of trackedNativeEffects) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = effect.parentProject === project;
-      } catch (_error) {
-        // Detached effects are removed by their unload hook.
+    const groups = [
+      [trackedNativeEffects, "_zoidiumPluginMetadata", (entry, metadata) => metadata.effect && entry.effects.add(metadata.effect)],
+      [trackedPluginMaterials, "_zoidiumPluginMetadata", (entry, metadata) => metadata.material && entry.materials.add(metadata.material)],
+      [trackedPluginObjects, "_zoidiumPluginMetadata", (entry, metadata) => metadata.object && entry.objects.add(metadata.object)],
+      [trackedPluginResources, "_zoidiumPluginResourceMetadata", (entry, metadata) => {
+        if (metadata.sprite) entry.sprites.add(metadata.sprite);
+        if (metadata.feature) entry.features.add(metadata.feature);
+      }],
+    ];
+    for (const [items, field, add] of groups) {
+      for (const item of items) {
+        let belongsToProject = false;
+        try {
+          belongsToProject = item.parentProject === project;
+        } catch (_error) {
+          // Detached items are removed by their unload hook.
+        }
+        const metadata = belongsToProject && item[field];
+        if (metadata) add(getEntry(metadata), metadata);
       }
-      if (!belongsToProject || !effect._zoidiumPluginMetadata) continue;
-      const metadata = effect._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.effect) entry.effects.add(metadata.effect);
-    }
-
-    for (const material of trackedPluginMaterials) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = material.parentProject === project;
-      } catch (_error) {
-        // Detached materials are removed by their unload hook.
-      }
-      if (!belongsToProject || !material._zoidiumPluginMetadata) continue;
-      const metadata = material._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.material) entry.materials.add(metadata.material);
-    }
-
-    for (const object of trackedPluginObjects) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = object.parentProject === project;
-      } catch (_error) {
-        // Detached objects are removed by their unload hook.
-      }
-      if (!belongsToProject || !object._zoidiumPluginMetadata) continue;
-      const metadata = object._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.object) entry.objects.add(metadata.object);
-    }
-
-    for (const resource of trackedPluginResources) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = resource.parentProject === project;
-      } catch (_error) {
-        // Detached resources are removed by their unload hook.
-      }
-      if (!belongsToProject || !resource._zoidiumPluginResourceMetadata) continue;
-      const metadata = resource._zoidiumPluginResourceMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.sprite) entry.sprites.add(metadata.sprite);
-      if (metadata.feature) entry.features.add(metadata.feature);
     }
 
     return Array.from(used.values(), (entry) => {
@@ -223,13 +192,17 @@
       if (proto !== null && Object.getPrototypeOf(proto) !== null) return false;
       return Object.keys(value).every((key) => isJsonValue(value[key], depth + 1));
     };
-    const retainableSnapshot = (source) => {
+    // The host saves its child lists and a clip's layer itself. Copying them
+    // here would clone the whole project once per nesting level.
+    const savedByHost = (target, key) => PZ.objectList && target[key] instanceof PZ.objectList ||
+      key === "object" && PZ.clip && target instanceof PZ.clip;
+    const retainableSnapshot = (source, target) => {
       // Native Alt-drag passes a live clip/layer. Its serializer carries the
       // authored extensions without the renderer's enumerable runtime state.
       if (typeof source.toJSON === "function") source = source.toJSON() || {};
       const snapshot = {};
       for (const key of Object.keys(source)) {
-        if (RUNTIME_ONLY_FIELDS.has(key)) continue;
+        if (RUNTIME_ONLY_FIELDS.has(key) || savedByHost(target, key)) continue;
         const value = source[key];
         if (key === "properties" && value && typeof value === "object" && !Array.isArray(value)) {
           // Keep the properties that are plain JSON; a stray Blob must not
@@ -253,7 +226,7 @@
       prototype.load = function (data) {
         // Capture before the host or a plugin can mutate the caller's input.
         let snapshot = data && typeof data === "object" && typeof data.then !== "function"
-          ? retainableSnapshot(data) : null;
+          ? retainableSnapshot(data, this) : null;
         preserved.delete(this);
         const retain = (source) => {
           if (!source || typeof source !== "object") return;
@@ -273,7 +246,7 @@
         const args = Array.from(arguments);
         if (data && typeof data.then === "function") {
           args[0] = Promise.resolve(data).then((source) => {
-            snapshot = source && typeof source === "object" ? retainableSnapshot(source) : null;
+            snapshot = source && typeof source === "object" ? retainableSnapshot(source, this) : null;
             return source;
           });
         }

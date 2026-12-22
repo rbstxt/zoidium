@@ -150,6 +150,33 @@ test("the GPU path builds one I420 sample per frame with the packed layout", asy
   assert.equal(state.canvas.height, layout.rows);
 });
 
+test("synchronous converter frames transfer bytes and get a fresh readback buffer", async () => {
+  const state = newState();
+  state.gl = fakeGl(state);
+  let value = 0;
+  state.fill = (out) => out.fill(++value);
+  const native = [];
+  class FakeVideoFrame {
+    constructor(data, init) {
+      this.data = data;
+      this.first = data[0];
+      this.init = init;
+      native.push(this);
+      if (init.transfer?.includes(data.buffer)) data.buffer.transfer(0);
+    }
+  }
+  const bunny = fakeBunny(state);
+  const source = createVideoSource({ ...fakeScope(state), VideoFrame: FakeVideoFrame }, bunny,
+    { ...OPTIONS, canvas: { width: 8, height: 4 } });
+  await source.add(0, 1 / 30, { width: 8, height: 4 });
+  await source.add(1 / 30, 1 / 30, { width: 8, height: 4 });
+  assert.equal(native.length, 2);
+  assert.equal(native[0].init.transfer.length, 1);
+  assert.equal(native[0].data.byteLength, 0, "the converter transferred the frame buffer");
+  assert.deepEqual([native[0].first, native[1].first], [1, 2], "the next frame reads into a fresh buffer");
+  assert.equal(state.samples[0].closed, 1);
+});
+
 test("the sample is closed even when the encoder rejects the frame", async () => {
   const state = newState();
   state.gl = fakeGl(state);

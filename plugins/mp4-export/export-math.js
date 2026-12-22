@@ -95,9 +95,22 @@ async function chooseCodecs(scope, params, profiles, haveAudio) {
   );
   let audio = null;
   if (haveAudio) {
-    audio = await firstSupported(scope.AudioEncoder, ["mp4a.40.2", "opus"].map(
+    const configs = ["mp4a.40.2", "opus"].map(
       (codec) => ({ codec, sampleRate: SAMPLE_RATE, numberOfChannels: 2, bitrate: 128000 }),
-    ));
+    );
+    // AAC priming is measured by decoding one packet; without an AAC decoder
+    // the encoder alone cannot produce timed audio.
+    let decodesAac = false;
+    try {
+      decodesAac = typeof scope.AudioDecoder?.isConfigSupported === "function" &&
+        Boolean((await scope.AudioDecoder.isConfigSupported(
+          { codec: configs[0].codec, sampleRate: SAMPLE_RATE, numberOfChannels: 2 },
+        )).supported);
+    } catch (error) {
+      if (isMemoryError(error)) throw error;
+    }
+    if (!decodesAac) configs.shift();
+    audio = await firstSupported(scope.AudioEncoder, configs);
     if (!audio) throw new Error(
       "MP4 audio is unavailable in this browser because it cannot encode AAC or Opus. Try Google Chrome, the desktop app, or MKV/WebM.",
     );

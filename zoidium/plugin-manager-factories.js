@@ -330,14 +330,18 @@
     }
   }
 
-  function updatePluginObjectUsageUi(pluginId) {
+  function updatePluginItemUsageUi(pluginId, tracked, missing, metadataField) {
     const state = pluginStates.get(pluginId);
     if (!state || !pluginIsEnabled(state)) return;
-    const inUse = Array.from(trackedPluginObjects).some(
-      (object) => ownedByActiveProject(object) &&
-        object._zoidiumPluginMetadata?.id === pluginId && !missingPluginObjects.has(object)
+    const inUse = Array.from(tracked).some((item) =>
+      ownedByActiveProject(item) &&
+      item[metadataField]?.id === pluginId && !missing.has(item)
     );
     setPluginUsageUi(state, inUse);
+  }
+
+  function updatePluginObjectUsageUi(pluginId) {
+    updatePluginItemUsageUi(pluginId, trackedPluginObjects, missingPluginObjects, "_zoidiumPluginMetadata");
   }
 
   function trackPluginObject(object, metadata, missing) {
@@ -371,15 +375,7 @@
   }
 
   function updatePluginResourceUsageUi(pluginId) {
-    const state = pluginStates.get(pluginId);
-    if (!state || !pluginIsEnabled(state)) return;
-    const inUse = Array.from(trackedPluginResources).some(
-      (resource) =>
-        ownedByActiveProject(resource) &&
-        resource._zoidiumPluginResourceMetadata?.id === pluginId &&
-        !missingPluginResources.has(resource)
-    );
-    setPluginUsageUi(state, inUse);
+    updatePluginItemUsageUi(pluginId, trackedPluginResources, missingPluginResources, "_zoidiumPluginResourceMetadata");
   }
 
   function trackPluginResource(resource, metadata, missing) {

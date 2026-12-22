@@ -65,9 +65,14 @@ test("abandoned prepared materials release idle graph workers and Blob URLs", as
     const references = [], counts = [];
     for (const n of [5, 10, 20]) {
       while (references.length < n) references.push(await prepare());
-      await new Promise(resolve => setImmediate(resolve));
-      queryObjects(class CollectionTrigger {});
-      counts.push(references.filter(ref => ref.deref()).length);
+      // One collection can miss an object that a pending job still holds.
+      const alive = () => references.filter(ref => ref.deref()).length;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, attempt && 10));
+        queryObjects(class CollectionTrigger {});
+        if (!alive()) break;
+      }
+      counts.push(alive());
     }
     assert.deepEqual(counts, [0, 0, 0]);
     // Collection and FinalizationRegistry cleanup run in separate jobs.

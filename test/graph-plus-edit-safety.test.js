@@ -204,3 +204,51 @@ test("detached keyframe elements are skipped by Graph+ key edits", () => {
   assert.doesNotThrow(() => graph.applyEasingToSelected.call(easing, 7));
   assert.equal(history.finished, 1);
 });
+
+test("Graph+ copy pastes duplicate-named curves by property address", () => {
+  const { GraphPlus } = loadModule({ navigator: {} });
+  const PZ = makeFakePZ();
+  PZ.package = class Package {
+    constructor(data, baseType) { this.data = data; this.baseType = baseType; }
+    toJSON() { return { data: this.data, baseType: this.baseType, assets: [] }; }
+  };
+  const proto = GraphPlus.__test.gpDefineGraphEditor(PZ).graph.prototype;
+  const history = makeHistory();
+  const keyB = { frame: 2, value: 7 };
+  const makeProp = (address, selected) => {
+    const _keys = { getElementsByClassName: name => (name === "selected" ? selected.map(key => ({ pz_object: key })) : []) };
+    return { definition: { name: "Position.X" }, animated: true, expression: null, getAddress: () => address.split("."), _keys };
+  };
+  const propA = makeProp("0.1.0.0", []);
+  const propB = makeProp("0.1.0.1", [keyB]);
+  const groups = [propA, propB].map(prop => ({ pz_object: prop, style: { display: "" }, _keys: prop._keys, pz_frameOffset: 0 }));
+  const writes = [];
+  const self = {
+    editor: { history, playback: { currentFrame: 10 } },
+    propGroups: () => groups,
+    axisInfo: () => ({ axis: "X" }),
+    updateStatus() {},
+    ensureAnimated() {},
+    propertyOps: { pasteKeyframes: (target, list, shift) => writes.push([target, list, shift]) },
+  };
+  proto.copySelected.call(self);
+  const copied = JSON.parse(self._clipCache);
+  assert.equal(copied[0].baseType, "propertyList");
+  assert.equal(copied[0].tracks[0].address, "0.1.0.1");
+  proto.pasteAtPlayhead.call(self);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], propB, "copy paste keeps the source property address");
+  assert.equal(writes[0][1][0].value, 7);
+  assert.equal(writes[0][2], 8);
+
+  // A keyframe payload copied from the native timeline carries tracks too.
+  writes.length = 0;
+  self._clipCache = JSON.stringify([{
+    baseType: "propertyList", assets: [],
+    data: { "Position.X": [{ frame: 4, value: 3 }] },
+    tracks: [{ name: "Position.X", address: "0.1.0.1", keyframes: [{ frame: 4, value: 3 }] }],
+  }]);
+  proto.pasteAtPlayhead.call(self);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], propB, "pasted native tracks keep their source property address");
+});

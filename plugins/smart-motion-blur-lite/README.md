@@ -39,7 +39,8 @@ Eighth values to 1/2, now applies only to projects below version 2.
 | `video-decoder.js` | Preview sample decoding with bounded caching and a native parity check. |
 | `tooltips.js` | Host integration for hover text. |
 
-The preview decoder embeds Mediabunny 1.62.0 from `plugins/mp4-export/vendor/`
-in this plugin's bundle, so ZSMB works when the MP4 Export plugin is disabled.
+The preview decoder loads Mediabunny 1.62.0 from `plugins/mp4-export/vendor/`
+on demand through this plugin's optional bundle, so ZSMB works when the MP4
+Export plugin is disabled.
 
 Contributed by Zoidium contributors.

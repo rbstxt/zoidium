@@ -4,7 +4,7 @@ A failed save keeps your edits in the editor. Edits made while a save is running
 
 ## Restore points
 
-Zoidium stores restore points automatically every five minutes by default. To change the interval or turn automatic backups off, use **Automatic backup interval** in the **Restore** panel. Manual points are kept until you delete them. Open, New, Restore, and plugin disable store a restore point of the current project first. When that backup fails, for example because browser storage is full, you choose between keeping the current project and continuing without a backup.
+Zoidium stores restore points automatically every five minutes by default. To change the interval or turn automatic backups off, use **Backup interval** in the **Restore** panel. Manual points are kept until you delete them. Open, New, Restore, and plugin disable store a restore point of the current project first. When that backup fails, for example because browser storage is full, you choose between keeping the current project and continuing without a backup.
 
 Restore checks the selected point first, then backs up the current project before loading it. A failure keeps the current project. If storage is full, Zoidium removes the oldest extra automatic points and keeps the newest one for each project.
 

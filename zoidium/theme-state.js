@@ -19,8 +19,23 @@
     themes = clone(value.themes);
     Object.assign(host.get(), { themeId: value.themeId, theme: value.theme, hue: value.hue, saturation: value.saturation });
   }
+  var saveWarningShown = false;
   function changed() {
-    try { global.localStorage.setItem("zoidium.themes", JSON.stringify({ version: 1, themes: themes })); } catch (_error) { /* Session storage only. */ }
+    var saved = true;
+    try {
+      global.localStorage.setItem("zoidium.themes", JSON.stringify({ version: 1, themes: themes }));
+    } catch (_error) {
+      saved = false;
+    }
+    if (!saved && !saveWarningShown) {
+      saveWarningShown = true;
+      global.ZoidiumUI?.notify?.({
+        title: "Themes not saved",
+        message: "Browser storage is full or unavailable. Theme changes last for this session only.",
+      });
+    } else if (saved) {
+      saveWarningShown = false;
+    }
     // Settings applies the palette and notifies every open editor once.
     host.apply();
   }

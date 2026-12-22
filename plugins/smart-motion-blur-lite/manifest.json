@@ -50,17 +50,20 @@
     {
       "id": "decoder-mediabunny",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=56"
+      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=56",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-license",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/LICENSE?v=56"
+      "source": "/plugins/mp4-export/vendor/LICENSE?v=56",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-notice",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/README.md?v=56"
+      "source": "/plugins/mp4-export/vendor/README.md?v=56",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "tooltips",

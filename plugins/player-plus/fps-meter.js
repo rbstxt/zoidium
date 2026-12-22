@@ -41,8 +41,11 @@ function createMeter(win) {
   const tracker = createTracker();
   let storage;
   try { storage = win.localStorage; } catch (_error) { storage = null; }
-  let enabled = readEnabled(storage), element = null, lastUpdate = 0;
-  function hide() { tracker.reset(); if (element) element.hidden = true; }
+  let enabled = readEnabled(storage), element = null, lastUpdate = 0, tracking = false;
+  function hide() {
+    if (tracking) { tracker.reset(); tracking = false; }
+    if (element && !element.hidden) element.hidden = true;
+  }
   function setEnabled(value) { enabled = value; writeEnabled(storage, value); if (!value) hide(); }
   function sample(viewport) {
     if (!enabled || viewport.editor?.mainViewport !== viewport) return;
@@ -50,6 +53,7 @@ function createMeter(win) {
     if (!playback?.speed || viewport.renderMode || viewport.__zoidiumPlayerPlusPaused) { hide(); return; }
     const target = Number(playback.frameRate);
     const now = win.performance.now();
+    tracking = true;
     const result = tracker.sample(now, viewport.lastFrame, target);
     if (!result || now - lastUpdate < 200) return;
     lastUpdate = now;

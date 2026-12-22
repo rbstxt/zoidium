@@ -8,6 +8,35 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 343,
+      date: "2026-12-23",
+      added: [
+        "The **+ Add mask** menu on Scene and Adjustment layers can add a **Rectangle**, **Rounded rectangle**, **Ellipse**, **Polygon**, or **Star** centered on the layer, or let you draw one directly in the preview.",
+      ],
+      changed: [
+        "Major speed-ups across S_Glow, ZSMB, Smart Motion Blur (**Optical Flow**), Gaussian Blur, S_Glint, Volumetric Cloud Shader, Impact Lines, AZ Snowfall, Trapcode Suite and Particles+, Geometry+, and Material+. Drop Shadow, Timecode, Numbers, GIF decoding, and **Assets** search are also faster, and several effects cost nothing while their settings leave the picture unchanged.",
+        "The **Preview cache** keeps frames captured during playback, fills gaps near the playhead first when idle, drops the farthest frames when full, and clears only the range of an edited clip.",
+        "The **Masks** section now matches the controls, icons, and bright text of **Properties**, and property panels keep their label column at half width by default so values fit narrow sidebars.",
+        "In S_Glow, the **Blur Engine** option **Performance (legacy)** is now called **Compatibility (legacy)** because **AE Match (3-box)** is faster, and preview resolution now follows the viewport.",
+        "Card Wipe, CC Page Turn, Radial Shadow, and CC Pixel Polly used an upside-down vertical direction and now follow their setting names, and CC Pixel Polly fills smaller layers properly and shows both sides of turning pieces. Existing projects that use these four effects look different.",
+        "Existing projects also look different in AZ Snowfall, AZ Rainfall, and AZ Bubbles (new flake, drop, and bubble arrangement, and **Stochastic Wiggle** removed from AZ Snowfall) and in several AlipFX, AfterClip, and CCFX effects where semi-transparent colors and soft edges now blend correctly.",
+      ],
+      fixed: [
+        "Dragging a numeric value slowly now updates it smoothly instead of opening text editing when you release the mouse.",
+        "Dragging 2D or 3D viewport handles works on animated **Position** and **Scale** properties, and **Undo** after a 3D handle drag restores the original position.",
+        "Clicking a keyframe diamond without dragging no longer snaps it onto a nearby playhead or marker, and pressing Escape cancels clip trims, keyframe drags, and object-tree reorders.",
+        "Ctrl+Shift+Z now redoes instead of undoing another edit, and on macOS Cmd+C, Cmd+X, and Cmd+V copy, cut, and paste clips instead of splitting them.",
+        "Trimming the left edge of a clip with animated **Time** keeps the frame at the new start in place, and splitting a clip on its first frame no longer leaves a zero-length clip.",
+        "Moving a clip keeps the selection underline and keyframe diamonds in sync, renaming an object updates its keyframe heading right away, and zooming near the right edge keeps the frame under the pointer.",
+        "Undoing a split or added clip clears the removed clip from the selection, and holding Alt while dragging an item in the object tree drops the copy on the row you aimed at.",
+        "Copying and pasting keyframes when several selected objects share a property name puts each key back on its own row in the graph editor and **Graph Editor 2**.",
+        "MP4 export with audio now works in browsers that can encode but not decode AAC by using Opus audio. Starting a second export after **Back** renders the updated sequence length, and looping playback no longer flashes an empty frame past the end.",
+        "In **Assets**, creating a folder inside a collapsed folder shows its name field, and missing assets are reported for a project that is already open. In **Project media**, Delete and Ctrl+X in the search box no longer delete selected items.",
+        "Typing a color in the color picker applies reliably, Escape cancels the change, clearing a gradient percentage keeps the current value, and add pickers work from the keyboard.",
+        "A notice now appears when browser storage cannot save theme changes, automatic backups keep running after a cancelled leave prompt, and Impact Lines **Multiply** blend multiplies instead of adding.",
+      ],
+    },
+    {
       version: 342,
       date: "2026-12-20",
       added: [

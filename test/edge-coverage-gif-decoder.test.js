@@ -94,6 +94,19 @@ test("a full LZW dictionary stays usable when the encoder sends no clear code", 
   assert.deepEqual(decodedIndices(decoded, palette16), indices);
 });
 
+test("a damaged code stream cannot make the dictionary refer to itself", () => {
+  // Code 30 arrives before entry 30 exists, then entries 19 and 30 name each other.
+  const codes = [16, 0, 30, ...new Array(10).fill(1), 19, 1, 30, 17];
+  const bytes = [];
+  codes.forEach((code, index) => {
+    for (let bit = 0; bit < 5; bit++) {
+      const at = index * 5 + bit;
+      bytes[at >> 3] = (bytes[at >> 3] || 0) | (((code >> bit) & 1) << (at & 7));
+    }
+  });
+  assert.equal(decoder.decode(gifWithStream(40, 40, palette16, 4, Uint8Array.from(bytes)), makeFakeCanvas).frames.length, 1);
+});
+
 test("repeated colors use codes that the decoder has not stored yet", () => {
   const indices = new Array(40 * 40).fill(3);
   const { data } = lzwEncode(4, indices);

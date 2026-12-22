@@ -14,13 +14,7 @@
   var FIRST_WAIT_MS = 8000;
   var NEXT_WAIT_MS = 20000;
 
-  function settledWithin(promise, milliseconds) {
-    var timer;
-    return Promise.race([
-      Promise.resolve(promise).then(function () { return true; }, function () { return true; }),
-      new Promise(function (resolve) { timer = global.setTimeout(function () { resolve(false); }, milliseconds); }),
-    ]).finally(function () { global.clearTimeout(timer); });
-  }
+  var settledWithin = PZ.zoidium.projectFilesShared.settledWithin;
 
   function restorePanel() {
     var parts = global.__zoidiumRestoreParts;

@@ -7,6 +7,7 @@ const { createHash, webcrypto } = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const { loadManager } = require("./plugin-manager-overlays.test");
+const encode = (text) => new TextEncoder().encode(text);
 const digest = (text) => "sha256-" + createHash("sha256").update(text).digest("base64");
 function fixture(kind = "extension") {
   const { sandbox, manager } = loadManager();
@@ -15,22 +16,27 @@ function fixture(kind = "extension") {
   const text = JSON.stringify({ schemaVersion: 1, manifest, assets: { text: { "/main.js": "throw new Error('must not execute');" }, json: {} } }) + "\n";
   const plugin = { id: "fixture", name: "Fixture", version: "1", bundle: "bundle.json?v=1", integrity: digest(text) };
   sandbox.crypto = webcrypto;
-  sandbox.TextEncoder = TextEncoder;
+  sandbox.TextDecoder = TextDecoder;
   sandbox.btoa = (value) => Buffer.from(value, "binary").toString("base64");
   sandbox.isSecureContext = true;
   const requests = [];
-  sandbox.fetch = async (url, options) => { requests.push([url, options.cache]); return { ok: true, text: async () => text }; };
+  sandbox.fetch = async (url, options) => { requests.push([url, options.cache]); return { ok: true, arrayBuffer: async () => encode(text) }; };
   return { sandbox, manager, plugin, text, requests };
 }
 test("bundle integrity verifies exact UTF-8 bytes before parsing or source evaluation", async () => {
   const f = fixture();
   const result = await f.manager.loadPluginPackage(f.plugin);
   assert.equal(result.manifest.id, "fixture");
-  assert.deepEqual(f.requests, [["bundle.json?v=1", "no-cache"]]);
-  f.sandbox.fetch = async () => ({ ok: true, text: async () => "not JSON" });
+  assert.deepEqual(f.requests, [["bundle.json?v=1", "default"]]);
+  f.sandbox.fetch = async () => ({ ok: true, arrayBuffer: async () => encode("not JSON") });
   await assert.rejects(f.manager.loadPluginPackage(f.plugin), /integrity mismatch/);
   f.plugin.integrity = digest("not JSON");
   await assert.rejects(f.manager.loadPluginPackage(f.plugin), /Unexpected token/);
+});
+test("a stale cached bundle is downloaded again", async () => {
+  const f = fixture();
+  f.sandbox.fetch = async (_url, { cache }) => ({ ok: true, arrayBuffer: async () => encode(cache === "reload" ? f.text : "old") });
+  assert.equal((await f.manager.loadPluginPackage(f.plugin)).manifest.id, "fixture");
 });
 test("missing digests, unbundled manifests, insecure contexts and absent Web Crypto fail closed", async () => {
   const f = fixture();
@@ -48,7 +54,7 @@ test("stale registry and bundle combinations refuse mismatched digest or version
   f.plugin.version = "2";
   await assert.rejects(f.manager.loadPluginPackage(f.plugin), /version mismatch/);
   f.plugin.version = "1";
-  f.sandbox.fetch = async () => ({ ok: true, text: async () => f.text + " " });
+  f.sandbox.fetch = async () => ({ ok: true, arrayBuffer: async () => encode(f.text + " ") });
   await assert.rejects(f.manager.loadPluginPackage(f.plugin), /integrity mismatch/);
 });
 test("tampered activation records an English card error, warns once and leaves other plugins running", async () => {
@@ -158,7 +164,7 @@ test("a disabled project plugin verifies its bundle after user approval", async 
   assert.equal(f.requests.length, 0);
   f.sandbox.ZoidiumUI.confirm = async () => true;
   await f.manager.activateProjectPlugins({}, [{ id: "fixture", name: "Fixture" }]);
-  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.requests.map(request => request[1]), ["default", "reload"]);
   assert.deepEqual(notes, ["Plugin unavailable"]);
   assert.equal(state.card.dataset.phase, "error");
   assert.match(row.textContent, /integrity mismatch/);

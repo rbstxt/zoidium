@@ -13,6 +13,7 @@ const {
 } = require("./runtime-resources");
 
 const { buildDocs } = require("./build-docs");
+const { bundleStartup } = require("./bundle-startup");
 
 function run(command, args, cwd) {
   return new Promise((resolve, reject) => {
@@ -43,6 +44,7 @@ async function main() {
       includeDesktopFiles: true,
       offline: true,
     });
+    bundleStartup(stageRoot);
     await buildDocs(stageRoot);
     const packagePath = path.join(stageRoot, "package.json");
     const packageJson = JSON.parse(await fs.promises.readFile(packagePath, "utf8"));

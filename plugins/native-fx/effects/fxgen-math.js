@@ -523,18 +523,45 @@ function textCoverage(w, h, polys, r, strokeW) {
   return { fill, ring };
 }
 
+// Cropped coverage for the same polylines. The result uses buffer-pixel
+// coordinates, so the texture upload scales with the text instead of the frame.
+function textCoverageBounds(w, h, polys, r, strokeW) {
+  const pad = Math.max(r + Math.max(0, strokeW) * 0.5, 0.05) + 2;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const pl of polys) {
+    for (const q of pl) {
+      if (q[0] < minX) minX = q[0];
+      if (q[1] < minY) minY = q[1];
+      if (q[0] > maxX) maxX = q[0];
+      if (q[1] > maxY) maxY = q[1];
+    }
+  }
+  const x0 = Math.max(0, Math.floor(minX - pad));
+  const y0 = Math.max(0, Math.floor(minY - pad));
+  const x1 = Math.min(w, Math.ceil(maxX + pad));
+  const y1 = Math.min(h, Math.ceil(maxY + pad));
+  if (!(x1 > x0 && y1 > y0)) {
+    return { x: 0, y: 0, width: 0, height: 0, fill: new Float32Array(0), ring: null };
+  }
+  const shifted = polys.map((pl) => pl.map((q) => [q[0] - x0, q[1] - y0]));
+  const cov = textCoverage(x1 - x0, y1 - y0, shifted, r, strokeW);
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: cov.fill, ring: cov.ring };
+}
+
 // CPU text layer: an RGBA coverage texture (R = fill, G = stroke ring)
-// over the full buffer grid, rebuilt only when the text signature changes.
-// Rows are uploaded flipped (image row 0 at the texture top) so the shader
-// samples it with plain vUv. Coverage values are analytic (rasterSegs), so
-// every machine rasterises identical bytes; `opacity` is baked in.
+// over the cropped coverage grid, rebuilt only when the text signature changes.
+// Rows are uploaded flipped (image row 0 at the texture top). Coverage values
+// are analytic (rasterSegs), so every machine rasterises identical bytes.
 function createTextLayer(THREE) {
   const layer = {
     texture: null,
     w: 0,
     h: 0,
     key: null,
-    ensure(w, h, fill, ring, opacity) {
+    ensure(w, h, fill, ring) {
       if (!(w > 0 && h > 0)) return null;
       if (!layer.texture || layer.w !== w || layer.h !== h) {
         if (layer.texture) layer.texture.dispose();
@@ -550,14 +577,13 @@ function createTextLayer(THREE) {
         layer.h = h;
       }
       const data = layer.texture.image.data;
-      const op = clamp(opacity, 0, 1);
       for (let y = 0; y < h; y += 1) {
         const srcRow = y * w;
         const dstRow = (h - 1 - y) * w;
         for (let x = 0; x < w; x += 1) {
           const o = (dstRow + x) * 4;
-          data[o] = Math.round(clamp(fill[srcRow + x] * op, 0, 1) * 255);
-          data[o + 1] = ring ? Math.round(clamp(ring[srcRow + x] * op, 0, 1) * 255) : 0;
+          data[o] = Math.round(clamp(fill[srcRow + x], 0, 1) * 255);
+          data[o + 1] = ring ? Math.round(clamp(ring[srcRow + x], 0, 1) * 255) : 0;
           data[o + 2] = 0;
           data[o + 3] = 255;
         }
@@ -598,6 +624,7 @@ if (typeof module !== "undefined" && module.exports) {
     layoutLine,
     rasterSegs,
     textCoverage,
+    textCoverageBounds,
     textUnit,
     textWeight,
     createTextLayer,

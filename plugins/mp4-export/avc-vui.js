@@ -385,6 +385,50 @@ function rewriteAvcC(description) {
   return out;
 }
 
+function annexBStartLength(data, offset) {
+  if (data[offset] !== 0 || data[offset + 1] !== 0) return 0;
+  if (data[offset + 2] === 1) return 3;
+  if (data[offset + 2] === 0 && data[offset + 3] === 1) return 4;
+  return 0;
+}
+
+// Rewrites SPS NAL units in an Annex B sample. VideoToolbox can produce this
+// form even when the encoder asks for length-prefixed AVC. Only a stream
+// without an avcC record is Annex B: a length prefix of 256 to 511 looks like
+// a start code.
+function rewriteAnnexBSps(data) {
+  if (!annexBStartLength(data, 0)) return null;
+  const units = [];
+  let patched = false;
+  let offset = 0;
+  while (offset < data.length) {
+    const prefixLength = annexBStartLength(data, offset);
+    if (!prefixLength) return null;
+    const nalStart = offset + prefixLength;
+    let next = nalStart;
+    while (next < data.length && !annexBStartLength(data, next)) next++;
+    let nal = data.subarray(nalStart, next);
+    if ((nal[0] & 0x1f) === SPS_NAL_TYPE) {
+      nal = rewriteSps(nal);
+      patched = true;
+    }
+    units.push({ prefix: data.subarray(offset, nalStart), nal });
+    offset = next;
+  }
+  if (!patched) return null;
+  let total = 0;
+  for (const unit of units) total += unit.prefix.length + unit.nal.length;
+  const out = new Uint8Array(total);
+  let write = 0;
+  for (const unit of units) {
+    out.set(unit.prefix, write);
+    write += unit.prefix.length;
+    out.set(unit.nal, write);
+    write += unit.nal.length;
+  }
+  return out;
+}
+
 // Rewrites SPS NAL units inside a length-prefixed AVC sample. Returns null
 // when the sample holds no SPS, which is the normal case for avc1 tracks.
 function rewriteInBandSps(data, lengthSize) {
@@ -433,7 +477,7 @@ function rewriteInBandSps(data, lengthSize) {
 function createPacketTagger(warn) {
   const logger = typeof warn === "function" ? warn : (message) => console.warn(message);
   let warned = false;
-  let lengthSize = 4;
+  let lengthSize = 0;
   const state = { inBandSpsPatched: 0 };
   const report = (error) => {
     if (warned) return;
@@ -455,7 +499,9 @@ function createPacketTagger(warn) {
       }
       if (config) config.colorSpace = { ...LIMITED_BT709 };
       if (packet && packet.type === "key") {
-        const patchedData = rewriteInBandSps(packet.data, lengthSize);
+        const patchedData = lengthSize
+          ? rewriteInBandSps(packet.data, lengthSize)
+          : rewriteAnnexBSps(packet.data);
         if (patchedData) {
           packet.data = patchedData;
           packet.byteLength = patchedData.byteLength;
@@ -478,6 +524,7 @@ module.exports = {
   createPacketTagger,
   parseSps,
   rewriteAvcC,
+  rewriteAnnexBSps,
   rewriteInBandSps,
   rewriteSps,
 };

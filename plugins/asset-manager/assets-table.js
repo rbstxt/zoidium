@@ -190,6 +190,11 @@ function createTable(doc, icon, view, hooks) {
     hooks.sortChanged();
   }
 
+  function expandFolder(folderId) {
+    if (!collapsed.delete(folderId)) return;
+    writeCollapsed();
+  }
+
   function render(snapshot) {
     const open = new Set((snapshot && snapshot.folders ? snapshot.folders : [])
       .map((folder) => folder.id).filter((id) => !collapsed.has(id)));
@@ -452,7 +457,7 @@ function createTable(doc, icon, view, hooks) {
   }
 
   return {
-    wrap, head, body, empty, render, markSelected, startRename, startItemRename, rowEntry, dispose,
+    wrap, head, body, empty, render, markSelected, startRename, startItemRename, expandFolder, rowEntry, dispose,
     rows: () => rows,
   };
 }

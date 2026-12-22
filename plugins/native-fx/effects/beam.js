@@ -92,7 +92,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenBeamEffect, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = beamNumber(this.properties.enabled, frame, 1) === 1;
+    const enabled = beamNumber(this.properties.enabled, frame, 1) === 1;
     const uniforms = this.pass.uniforms;
     const start = beamVector(this.properties.startPoint, frame, [0.25, 0.5]);
     const end = beamVector(this.properties.endPoint, frame, [0.75, 0.5]);
@@ -101,6 +101,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenBeamEffect, {
     const t0 = tm * (1 - len);
     const inside = beamColor(this.properties.insideColor, frame, [1, 1, 1]);
     const outside = beamColor(this.properties.outsideColor, frame, [0.4, 0.4, 1]);
+    const composite = beamNumber(this.properties.composite, frame, 1) === 1 ? 1 : 0;
     uniforms.uStart.value.set(start[0], start[1]);
     uniforms.uEnd.value.set(end[0], end[1]);
     uniforms.uWindow.value.set(t0, t0 + len, len);
@@ -112,6 +113,8 @@ ZoidiumPluginApis.defineFilter.call(fxgenBeamEffect, {
     uniforms.uInside.value.set(inside[0], inside[1], inside[2]);
     uniforms.uOutside.value.set(outside[0], outside[1], outside[2]);
     uniforms.uPersp.value = beamNumber(this.properties.perspective, frame, 1) === 1 ? 1 : 0;
-    uniforms.uComposite.value = beamNumber(this.properties.composite, frame, 1) === 1 ? 1 : 0;
+    uniforms.uComposite.value = composite;
+    // A zero-length beam composited on the original is an exact pass-through.
+    this.pass.enabled = enabled && !(len <= 0 && composite === 1);
   },
 });

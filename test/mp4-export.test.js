@@ -58,8 +58,9 @@ test("MP4 bitrate follows the native resolution, rate, profile and multiplier fo
 });
 
 test("H.264 high and AAC-LC are preferred, with exact output config probes", async () => {
-  const chosen = await chooseCodecs({ VideoEncoder: supports(() => true), AudioEncoder: supports(() => true) },
-    { ...params, width: 641, rate: 60, bitrateScale: 2 }, profiles, true);
+  const chosen = await chooseCodecs({
+    VideoEncoder: supports(() => true), AudioEncoder: supports(() => true), AudioDecoder: supports(() => true),
+  }, { ...params, width: 641, rate: 60, bitrateScale: 2 }, profiles, true);
   assert.equal(chosen.video.codec, "avc1.640034");
   assert.equal(chosen.video.width, 642);
   assert.equal(chosen.video.framerate, 60);
@@ -79,6 +80,16 @@ test("config fallback tries baseline and Opus; video-only does not require Audio
   assert.equal(await firstSupported({ isConfigSupported() { throw new Error("unsupported"); } }, [{}]), null);
 });
 
+test("AAC without an AAC decoder falls back to Opus", async () => {
+  const VideoEncoder = supports(() => true);
+  const AudioEncoder = supports(() => true);
+  const AudioDecoder = supports((config) => config.codec === "opus");
+  const chosen = await chooseCodecs({ VideoEncoder, AudioEncoder, AudioDecoder }, params, profiles, true);
+  assert.equal(chosen.audio.codec, "opus");
+  const missing = await chooseCodecs({ VideoEncoder, AudioEncoder }, params, profiles, true);
+  assert.equal(missing.audio.codec, "opus");
+});
+
 test("missing encoders and rejected audio support produce clear errors", async () => {
   await assert.rejects(chooseCodecs({}, params, profiles, false), /cannot encode H.264/);
   await assert.rejects(chooseCodecs({ VideoEncoder: supports(() => true) }, params, profiles, true), /cannot encode AAC or Opus/);
@@ -87,6 +98,10 @@ test("missing encoders and rejected audio support produce clear errors", async (
 test("capability probes preserve allocation failures for the memory error page", async () => {
   const error = new RangeError("Allocation failed");
   await assert.rejects(firstSupported({ isConfigSupported() { throw error; } }, [{}]), (value) => value === error);
+  await assert.rejects(chooseCodecs({
+    VideoEncoder: supports(() => true), AudioEncoder: supports(() => true),
+    AudioDecoder: { isConfigSupported() { throw error; } },
+  }, params, profiles, true), (value) => value === error);
 });
 
 test("audio passes native segment timing, source offset, gain and pan through the mixer", async () => {

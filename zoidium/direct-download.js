@@ -208,18 +208,7 @@
   }
 
   function findDownloadButton(page) {
-    if (!page) return null;
-    var last = page.lastElementChild;
-    if (last && String(last.tagName || "").toLowerCase() === "button") return last;
-    if (typeof page.querySelectorAll !== "function") return last || null;
-    var buttons = page.querySelectorAll("button");
-    for (var index = buttons.length - 1; index >= 0; index -= 1) {
-      var label = String(
-        buttons[index].innerText || buttons[index].textContent || "",
-      ).toLowerCase();
-      if (label.indexOf("download") !== -1) return buttons[index];
-    }
-    return null;
+    return (page && page.lastElementChild) || null;
   }
 
   var EXPORT_FORMATS = ["mkv", "webm", "mp4", "png", "jpeg", "webp", "gif", "zip"];
@@ -243,44 +232,26 @@
     return Number.isFinite(number) ? number : null;
   }
 
-  function debugExportApi(globalObject) {
+  function recordExport(globalObject, method, args) {
+    var api = globalObject && globalObject.ZOIDIUM_DEBUG_LOG;
+    if (!api || typeof api[method] !== "function") return;
     try {
-      var api = globalObject && globalObject.ZOIDIUM_DEBUG_LOG;
-      if (api && typeof api === "object") return api;
-    } catch (_error) {
-      // Diagnostics must never interrupt the download flow.
-    }
-    return null;
-  }
-
-  function recordExportComplete(globalObject, details) {
-    var api = debugExportApi(globalObject);
-    if (!api || typeof api.recordExportComplete !== "function") return;
-    try {
-      api.recordExportComplete(details);
-    } catch (_error) {
-      // Diagnostics must never interrupt the download flow.
-    }
-  }
-
-  function recordExportStart(globalObject, details) {
-    var api = debugExportApi(globalObject);
-    if (!api || typeof api.recordExportStart !== "function") return;
-    try {
-      api.recordExportStart(details);
+      api[method].apply(api, args);
     } catch (_error) {
       // Diagnostics must never interrupt the export flow.
     }
   }
 
+  function recordExportComplete(globalObject, details) {
+    recordExport(globalObject, "recordExportComplete", [details]);
+  }
+
+  function recordExportStart(globalObject, details) {
+    recordExport(globalObject, "recordExportStart", [details]);
+  }
+
   function recordExportError(globalObject, error, details) {
-    var api = debugExportApi(globalObject);
-    if (!api || typeof api.recordExportError !== "function") return;
-    try {
-      api.recordExportError(error, details);
-    } catch (_error) {
-      // Diagnostics must never interrupt the download flow.
-    }
+    recordExport(globalObject, "recordExportError", [error, details]);
   }
 
   function exportFormatForParams(params) {
@@ -335,21 +306,11 @@
   }
 
   function stashRenderFailure(instance, error) {
-    try {
-      if (instance && (typeof instance === "object" || typeof instance === "function")) {
-        renderFailures.set(instance, error);
-      }
-    } catch (_ignored) {
-      // A frozen instance still fails; only its diagnosis is lost.
-    }
+    renderFailures.set(instance, error);
   }
 
   function isPluginExport(instance) {
-    try {
-      return /^(mp4_h264|audio_wav|audio_m4a|gif|png_sequence)$/.test(instance.params.format);
-    } catch (_error) {
-      return false;
-    }
+    return /^(mp4_h264|audio_wav|audio_m4a|gif|png_sequence)$/.test(String(instance?.params?.format || ""));
   }
 
   function patchDeviceLifecycle(prototype, globalObject) {
@@ -364,24 +325,16 @@
     ) {
       var originalProgress = prototype.createProgressPage;
       var wrappedProgress = function createProgressPageWithExportStart() {
-        try {
-          var params = (this && this.params) || {};
-          if (!isPluginExport(this)) {
-            try {
-              renderStartTimes.set(this, Date.now());
-            } catch (_ignored) {
-              // A frozen or sealed instance still exports without timing.
-            }
-            recordExportStart(globalObject, {
-              format: exportFormatForParams(params),
-              width: finiteOrNull(params.width),
-              height: finiteOrNull(params.height),
-              fps: finiteOrNull(params.rate),
-              bitrateScale: finiteOrNull(params.bitrateScale),
-            });
-          }
-        } catch (_ignored) {
-          // A missing params shape must not stop the export.
+        var params = (this && this.params) || {};
+        if (!isPluginExport(this)) {
+          renderStartTimes.set(this, Date.now());
+          recordExportStart(globalObject, {
+            format: exportFormatForParams(params),
+            width: finiteOrNull(params.width),
+            height: finiteOrNull(params.height),
+            fps: finiteOrNull(params.rate),
+            bitrateScale: finiteOrNull(params.bitrateScale),
+          });
         }
         return originalProgress.apply(this, arguments);
       };
@@ -432,27 +385,23 @@
     ) {
       var originalError = prototype.createErrorPage;
       var wrappedError = function createErrorPageWithExportError() {
-        try {
-          // A failure stashed by the render wrapper carries the real message
-          // and cause chain. Without one, CM3 passes the page its own text
-          // (for example an empty output), which is recorded as given.
-          if (!isPluginExport(this)) {
-            var failure = null;
-            if (renderFailures.has(this)) {
-              failure = renderFailures.get(this);
-              renderFailures.delete(this);
-            } else if (typeof arguments[0] === "string" && arguments[0]) {
-              failure = new Error(arguments[0]);
-            }
-            if (failure) {
-              recordExportError(globalObject, failure, {
-                format: exportFormatForParams((this && this.params) || {}),
-                stage: "render",
-              });
-            }
+        // A failure stashed by the render wrapper carries the real message
+        // and cause chain. Without one, CM3 passes the page its own text
+        // (for example an empty output), which is recorded as given.
+        if (!isPluginExport(this)) {
+          var failure = null;
+          if (renderFailures.has(this)) {
+            failure = renderFailures.get(this);
+            renderFailures.delete(this);
+          } else if (typeof arguments[0] === "string" && arguments[0]) {
+            failure = new Error(arguments[0]);
           }
-        } catch (_ignored) {
-          // A missing params shape must not stop the error page.
+          if (failure) {
+            recordExportError(globalObject, failure, {
+              format: exportFormatForParams((this && this.params) || {}),
+              stage: "render",
+            });
+          }
         }
         return originalError.apply(this, arguments);
       };
@@ -520,24 +469,12 @@
       error && error.message
         ? error.message
         : "The requested export is no longer available.";
-    try {
-      if (typeof globalObject.dispatchEvent === "function") {
-        globalObject.dispatchEvent(
-          new globalObject.CustomEvent("zoidium:download-error", {
-            detail: { message: message },
-          }),
-        );
-      }
-    } catch (_error) {
-      // A missing optional event listener must not open the legacy blank page.
-    }
-    try {
-      if (globalObject.console && globalObject.console.error) {
-        globalObject.console.error("Zoidium: " + message);
-      }
-    } catch (_error) {
-      // Console diagnostics are optional.
-    }
+    globalObject?.dispatchEvent?.(
+      new globalObject.CustomEvent("zoidium:download-error", {
+        detail: { message: message },
+      }),
+    );
+    globalObject?.console?.error?.("Zoidium: " + message);
   }
 
   function emitMissingArtifact(globalObject, filename) {

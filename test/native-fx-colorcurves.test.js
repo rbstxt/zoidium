@@ -57,6 +57,10 @@ test("Color Curves accepts string enabled keys", () => {
     pass: {}, _zoidiumCurveValue: "same", _zoidiumCurvesDirty: false };
   spec.update.call(effect, 0, {});
   assert.equal(effect.pass.enabled, true);
+  effect._zoidiumCurveIdentity = true;
+  spec.update.call(effect, 0, {});
+  assert.equal(effect.pass.enabled, false, "an identity LUT is a pass-through");
+  effect._zoidiumCurveIdentity = false;
   value = "0";
   spec.update.call(effect, 0, {});
   assert.equal(effect.pass.enabled, false);

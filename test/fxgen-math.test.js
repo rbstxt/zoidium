@@ -275,6 +275,24 @@ test("glyph raster covers the stroke core", () => {
   assert.ok(stroked.ring instanceof Float32Array, "stroke ring is rasterised");
 });
 
+test("cropped text coverage matches the same pixels in the full grid", () => {
+  const polys = M.layoutLine("12:34", 30, 25, 24, 0, true);
+  const full = M.textCoverage(120, 50, polys, M.textWeight(24), 2);
+  const crop = M.textCoverageBounds(120, 50, polys, M.textWeight(24), 2);
+  assert.ok(crop.width > 0 && crop.width < 120);
+  assert.ok(crop.height > 0 && crop.height < 50);
+  for (let y = 0; y < crop.height; y += 1) {
+    for (let x = 0; x < crop.width; x += 1) {
+      const local = y * crop.width + x;
+      const fullIndex = (crop.y + y) * 120 + crop.x + x;
+      assert.equal(crop.fill[local], full.fill[fullIndex]);
+      assert.equal(crop.ring[local], full.ring[fullIndex]);
+    }
+  }
+  const empty = M.textCoverageBounds(120, 50, [], 1, 0);
+  assert.equal(empty.width, 0);
+});
+
 // ---------------------------------------------------------------- effect wiring
 
 function fakeVec4Array(n) {
@@ -305,6 +323,14 @@ test("radio waves effect fills the wave tables for the frame", () => {
   assert.equal(effect.pass.uniforms.uWaveCount.value, 2, "freq 1, lifespan 2 at t=1.5s");
   const first = effect.pass.uniforms.uWavesA.value[0];
   assert.ok(Math.abs(first.z - 150) < 1e-6, "oldest wave radius is expansion*age");
+  assert.equal(effect.pass.enabled, true);
+
+  effect.properties.opacity = stubProp(0);
+  spec.update.call(effect, 45);
+  assert.equal(effect.pass.enabled, false, "invisible waves over the original are a pass-through");
+  effect.properties.composite = stubProp(0);
+  spec.update.call(effect, 45);
+  assert.equal(effect.pass.enabled, true, "invisible waves on transparency still clear the layer");
 });
 
 test("beam effect writes the length/time window", () => {
@@ -328,6 +354,13 @@ test("beam effect writes the length/time window", () => {
   };
   spec.update.call(effect, 0);
   assert.deepEqual([window.x, window.y, window.z], [0.5, 1, 0.5]);
+  effect.properties.length = stubProp(0);
+  effect.properties.composite = stubProp(1);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, false, "zero length composited on the original is a pass-through");
+  effect.properties.composite = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, true, "zero length on transparency still clears the layer");
 });
 
 test("numbers and timecode effects rebuild the text layer", () => {
@@ -344,6 +377,7 @@ test("numbers and timecode effects rebuild the text layer", () => {
       uBoxRect: { value: { set() {} } },
       uBoxColor: { value: { set() {} } },
       uBoxOn: { value: 0 },
+      uTextRect: { value: { set() {} } },
     };
     effect.pass = { enabled: true, uniforms };
     spec.onLoad.call(effect, effect);
@@ -375,11 +409,51 @@ test("numbers layer png bytes match the analytic coverage", () => {
     uBoxRect: { value: { set() {} } },
     uBoxColor: { value: { set() {} } },
     uBoxOn: { value: 0 },
+    uTextRect: { value: { set() {} } },
   };
   effect.pass = { enabled: true, uniforms };
   spec.onLoad.call(effect, effect);
   spec.update.call(effect, 0);
   assert.match(effect._fxgenLayer.key, /^8\|/, "the layer key starts with the drawn string");
+});
+
+test("timecode opacity edits update the fill uniform without rebuilding coverage", () => {
+  const spec = loadEffectSpec("timecode.js");
+  const effect = fakeEffect(spec, { opacity: stubProp(25) });
+  let alpha = 0;
+  const uniforms = {
+    resolution: { value: { x: 0, y: 0, set(x, y) { this.x = x; this.y = y; } } },
+    uText: { value: null },
+    uFill: { value: { set(_r, _g, _b, a) { alpha = a; } } },
+    uStroke: { value: { set() {} } },
+    uDisplay: { value: 0 },
+    uComposite: { value: 0 },
+    uBoxRect: { value: { set() {} } },
+    uBoxColor: { value: { set() {} } },
+    uBoxOn: { value: 0 },
+    uTextRect: { value: { set() {} } },
+  };
+  effect.pass = { enabled: true, uniforms };
+  spec.onLoad.call(effect, effect);
+  let uploads = 0;
+  const ensure = effect._fxgenLayer.ensure;
+  effect._fxgenLayer.ensure = function () { uploads++; return ensure.apply(this, arguments); };
+  spec.update.call(effect, 0);
+  assert.equal(alpha, 0.25);
+  assert.equal(uploads, 1);
+  const key = effect._fxgenLayer.key;
+  effect.properties.opacity = stubProp(50);
+  spec.update.call(effect, 0);
+  assert.equal(alpha, 0.5, "opacity reaches the shader immediately");
+  assert.equal(effect._fxgenLayer.key, key, "glyph coverage is independent of opacity");
+  assert.equal(uploads, 1, "an opacity-only edit does not upload the texture again");
+  effect.properties.opacity = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, false, "zero opacity over the original is a pass-through");
+  effect.properties.renderOnOriginal = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, true, "zero opacity on transparency still clears the layer");
+  spec.onUnload.call(effect, effect);
 });
 
 

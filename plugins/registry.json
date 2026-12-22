@@ -526,7 +526,7 @@
       "category": "utilities",
       "defaultEnabled": true,
       "tagline": "H.264 MP4 video export",
-      "description": "Export MP4 from the native Export panel with AAC or Opus audio. Requires WebCodecs encoder support.",
+      "description": "Export H.264 MP4 with AAC or Opus audio, animated GIF, PNG sequence, WAV and M4A from the native Export panel.",
       "manifest": "./plugins/mp4-export/manifest.json?v=24",
       "integrity": "sha256-UagtumrUzGGN+Hl4vRihA7dFqWJmK86losvy7JIUD7k=",
       "bundle": "./plugins/mp4-export/bundle.json?v=24"
@@ -534,7 +534,7 @@
     {
       "id": "smart-motion-blur-lite",
       "category": "adjustment",
-      "name": "ZSMB (beta 1.0)",
+      "name": "ZSMB (beta 1.1)",
       "author": "Zoidium contributors",
       "version": "56",
       "itemCount": 1,
@@ -549,7 +549,7 @@
     {
       "id": "sglow-hq-v2-preview",
       "category": "adjustment",
-      "name": "S_Glow (beta 1.0)",
+      "name": "S_Glow (beta 1.1)",
       "author": "MOUSEIIIIII",
       "version": "21",
       "itemCount": 1,

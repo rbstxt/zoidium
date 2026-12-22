@@ -11,7 +11,7 @@
   }
 
   async function fetchJson(url) {
-    const response = await fetch(url, { cache: "no-cache" });
+    const response = await fetch(url);
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
     return response.json();
   }
@@ -20,6 +20,19 @@
     const response = await fetch(url, { cache: "default" });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
     return response.text();
+  }
+
+  // Bundle URLs are versioned and cached for good, so a normal start needs no
+  // request. A cached copy that misses its digest is downloaded again once.
+  async function fetchVerified(url, integrity) {
+    for (const cache of ["default", "reload"]) {
+      const response = await fetch(url, { cache });
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
+      const bytes = await response.arrayBuffer();
+      const hash = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+      if ("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))) === integrity) return new TextDecoder().decode(bytes);
+    }
+    return null;
   }
 
   function pluginAssetKey(url) {
@@ -47,11 +60,8 @@
         if (!entry || !/^sha256-[A-Za-z0-9+/]{43}=$/.test(entry.integrity)) throw new Error("Invalid optional plugin bundle: " + id);
         const url = new URL(entry.source, window.location.href);
         if (url.origin !== window.location.origin || !/^\/plugins\/[a-z0-9-]+\/[a-z0-9_-]+\.bundle\.json$/.test(url.pathname)) throw new Error("Invalid optional plugin bundle URL");
-        const response = await fetch(url.href, { cache: "no-cache" });
-        if (!response.ok) throw new Error("Optional plugin bundle request failed: " + response.status);
-        const text = await response.text();
-        const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-        if ("sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))) !== entry.integrity) throw new Error("Optional plugin bundle integrity mismatch: " + id);
+        const text = await fetchVerified(url.href, entry.integrity);
+        if (text === null) throw new Error("Optional plugin bundle integrity mismatch: " + id);
         const bundle = JSON.parse(text);
         if (bundle.schemaVersion !== 1 || !bundle.assets || typeof bundle.assets !== "object" || Array.isArray(bundle.assets)) throw new Error("Invalid optional plugin bundle data: " + id);
         for (const type of ["text", "json"]) {
@@ -362,14 +372,9 @@
       if (!globalThis.crypto?.subtle || globalThis.isSecureContext === false) {
         throw new Error(`Plugin integrity verification requires a secure context: ${plugin.id}. Use HTTPS or localhost.`);
       }
-      // Revalidate both registry and bundle requests; version queries alone do
-      // not protect a stale cache. Never parse unverified response text.
-      const response = await fetch(plugin.bundle, { cache: "no-cache" });
-      if (!response.ok) throw new Error(`HTTP ${response.status}: ${plugin.bundle}`);
-      const text = await response.text();
-      const hash = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-      const digest = "sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash)));
-      if (digest !== plugin.integrity) throw new Error(`Plugin integrity mismatch: ${plugin.id}. Reload to obtain matching plugin files.`);
+      // Never parse unverified response text.
+      const text = await fetchVerified(plugin.bundle, plugin.integrity);
+      if (text === null) throw new Error(`Plugin integrity mismatch: ${plugin.id}. Reload to obtain matching plugin files.`);
       const bundle = JSON.parse(text);
       if (
         !bundle ||

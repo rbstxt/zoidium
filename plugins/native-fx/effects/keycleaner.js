@@ -19,6 +19,8 @@ ZoidiumPluginApis.defineFilter.call(this, {
     strength: { type: "f", value: 1 },
     estSigma: { type: "f", value: 1.5 },
     estStep: { type: "f", value: 1 },
+    estW1: { type: "f", value: 1 },
+    estW2: { type: "f", value: 1 },
   },
   properties: {
     enabled: {
@@ -69,13 +71,27 @@ ZoidiumPluginApis.defineFilter.call(this, {
   update(frame) {
     if (!this.pass) return;
     var uniforms = this.pass.uniforms;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
-    uniforms.chatter.value = Number(this.properties.reduceChatter.get(frame)) === 1 ? 1 : 0;
-    uniforms.contrast.value = this.properties.alphaContrast.get(frame) / 100;
-    uniforms.strength.value = this.properties.strength.get(frame) / 100;
+    var enabled = Number(this.properties.enabled.get(frame)) === 1;
+    var chatter = Number(this.properties.reduceChatter.get(frame)) === 1;
+    var contrast = this.properties.alphaContrast.get(frame) / 100;
+    var strength = this.properties.strength.get(frame) / 100;
+    uniforms.chatter.value = chatter ? 1 : 0;
+    uniforms.contrast.value = contrast;
+    uniforms.strength.value = strength;
     var radius = Math.max(0, this.properties.additionalEdgeRadius.get(frame));
     var sigma = radius * 0.5;
+    var step = Math.min(4, Math.max(1, sigma * 0.75));
     uniforms.estSigma.value = sigma;
-    uniforms.estStep.value = Math.min(4, Math.max(1, sigma * 0.75));
+    uniforms.estStep.value = step;
+    if (sigma > 0.001) {
+      var k = (step * step) / (2 * sigma * sigma);
+      uniforms.estW1.value = Math.exp(-k);
+      uniforms.estW2.value = Math.exp(-4 * k);
+    } else {
+      uniforms.estW1.value = 1;
+      uniforms.estW2.value = 1;
+    }
+    // Skip the pass when the default copy-through settings leave every pixel unchanged.
+    this.pass.enabled = enabled && (chatter || contrast !== 1 || (sigma > 0.001 && strength > 0.001));
   },
 });

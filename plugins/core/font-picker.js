@@ -77,13 +77,9 @@
   }
 
   function currentEditor(buttonDiv) {
-    try {
-      var list = buttonDiv && typeof buttonDiv.closest === "function" && buttonDiv.closest("ul");
-      var pzControls = list && list.pz_controls;
-      if (pzControls && pzControls.editor) return pzControls.editor;
-    } catch (_error) {
-      // Fall through to the global below.
-    }
+    var list = buttonDiv && buttonDiv.closest("ul");
+    var pzControls = list && list.pz_controls;
+    if (pzControls && pzControls.editor) return pzControls.editor;
     if (global.CM && global.CM.playback) return global.CM;
     return null;
   }
@@ -93,20 +89,12 @@
     if (!property || !property.animated) return undefined;
     // editStart stores the operation frame on the button's parent, which
     // is the buttonDiv passed here; fall back to the live playback frame.
-    try {
-      var stored = buttonDiv && buttonDiv.pz_frame;
-      if (typeof stored === "number" && isFinite(stored)) return stored;
-    } catch (_error) {
-      // Fall through to the playback computation below.
-    }
-    try {
-      var host = currentEditor(buttonDiv);
-      var current = host && host.playback && host.playback.currentFrame;
-      var offset = property.frameOffset || 0;
-      if (typeof current === "number" && isFinite(current)) return current - offset;
-    } catch (_error) {
-      // No frame available; callers fall back to the stored frame.
-    }
+    var stored = buttonDiv && buttonDiv.pz_frame;
+    if (typeof stored === "number" && isFinite(stored)) return stored;
+    var host = currentEditor(buttonDiv);
+    var current = host && host.playback && host.playback.currentFrame;
+    var offset = property.frameOffset || 0;
+    if (typeof current === "number" && isFinite(current)) return current - offset;
     return undefined;
   }
 
@@ -118,46 +106,26 @@
   function findParts(control) {
     var parts = Array.isArray(control) ? control : [control];
     var buttonDiv = parts[0] || null;
-    var button = null;
-    try {
-      button = buttonDiv && buttonDiv.children && buttonDiv.children[0];
-    } catch (_error) {
-      button = null;
-    }
-    var span = null;
-    try {
-      span = button && button.children && button.children[0];
-    } catch (_error) {
-      span = null;
-    }
+    var button = buttonDiv && buttonDiv.children && buttonDiv.children[0];
+    var span = button && button.children && button.children[0];
     return { buttonDiv: buttonDiv, fileDiv: parts[1] || null, button: button, span: span };
   }
 
   function clearSpan(span) {
     if (!span) return;
-    try {
-      span.classList.remove("zoidium-font-none");
-      span.classList.remove("zoidium-font-project");
-      span.classList.remove("zoidium-font-text");
-      span.classList.remove("zoidium-font-failed");
-      span.classList.remove("zoidium-font-missing");
-      span.textContent = "";
-      var canvas = span.querySelector && span.querySelector("canvas");
-      if (canvas && canvas.parentNode === span) span.removeChild(canvas);
-    } catch (_error) {
-      // Display cleanup must not break the update.
+    for (var name of ["none", "project", "text", "failed", "missing"]) {
+      span.classList.remove("zoidium-font-" + name);
     }
+    span.textContent = "";
+    var canvas = span.querySelector && span.querySelector("canvas");
+    if (canvas && canvas.parentNode === span) span.removeChild(canvas);
   }
 
   function setSpanText(span, text, className) {
     clearSpan(span);
     if (!span) return;
-    try {
-      span.textContent = text;
-      if (className) span.classList.add(className);
-    } catch (_error) {
-      // Display cleanup must not break the update.
-    }
+    span.textContent = text;
+    if (className) span.classList.add(className);
   }
 
   function entryForKey(assets, key) {
@@ -287,22 +255,17 @@
   }
 
   function paintCanvasInto(span, cached) {
-    if (!span || !cached) return false;
-    try {
-      var doc = span.ownerDocument || global.document;
-      var canvas = doc.createElement("canvas");
-      canvas.width = PREVIEW_WIDTH;
-      canvas.height = PREVIEW_HEIGHT;
-      canvas.className = "zoidium-font-preview";
-      var context = canvas.getContext("2d");
-      context.drawImage(cached, 0, 0);
-      clearSpan(span);
-      span.classList.add("zoidium-font-project");
-      span.appendChild(canvas);
-      return true;
-    } catch (_error) {
-      return false;
-    }
+    if (!span || !cached) return;
+    var doc = span.ownerDocument || global.document;
+    var canvas = doc.createElement("canvas");
+    canvas.width = PREVIEW_WIDTH;
+    canvas.height = PREVIEW_HEIGHT;
+    canvas.className = "zoidium-font-preview";
+    var context = canvas.getContext("2d");
+    context.drawImage(cached, 0, 0);
+    clearSpan(span);
+    span.classList.add("zoidium-font-project");
+    span.appendChild(canvas);
   }
 
   function paintButtonProject(parts, entry) {
@@ -316,15 +279,11 @@
         return;
       }
       setSpanText(parts.span, fileNameOf(entry), "zoidium-font-text");
-      try {
-        parts.span.classList.add("zoidium-font-failed");
-        var badge = (parts.span.ownerDocument || global.document).createElement("span");
-        badge.className = "zoidium-font-badge";
-        badge.textContent = "failed";
-        parts.span.appendChild(badge);
-      } catch (_error) {
-        // The file name alone still identifies the row.
-      }
+      parts.span.classList.add("zoidium-font-failed");
+      var badge = (parts.span.ownerDocument || global.document).createElement("span");
+      badge.className = "zoidium-font-badge";
+      badge.textContent = "failed";
+      parts.span.appendChild(badge);
       repaintOpenRow(key);
     });
     var cachedNow = cachedPreview(entry.asset);
@@ -380,23 +339,19 @@
     if (isEmptyValue(value)) {
       if (property.animated) {
         var fileDiv = parts.fileDiv;
-        try {
-          if (allowsEmpty(property)) {
-            setSpanText(parts.span, "None", "zoidium-font-none");
-            if (fileDiv) fileDiv.style.display = "none";
-          } else {
-            clearSpan(parts.span);
-            if (fileDiv) {
-              fileDiv.style.display = "";
-              var row = fileDiv.querySelector ? fileDiv.querySelector("span") : null;
-              if (row) {
-                row.textContent = "(none)";
-                row.title = "";
-              }
+        if (allowsEmpty(property)) {
+          setSpanText(parts.span, "None", "zoidium-font-none");
+          if (fileDiv) fileDiv.style.display = "none";
+        } else {
+          clearSpan(parts.span);
+          if (fileDiv) {
+            fileDiv.style.display = "";
+            var row = fileDiv.querySelector ? fileDiv.querySelector("span") : null;
+            if (row) {
+              row.textContent = "(none)";
+              row.title = "";
             }
           }
-        } catch (_error) {
-          // Display cleanup must not break the update.
         }
         return;
       }
@@ -418,19 +373,11 @@
       if (isProjectKey(value)) {
         var entry = entryForKey(assets, value);
         if (entry) {
-          try {
-            if (parts.fileDiv) parts.fileDiv.style.display = "none";
-          } catch (_error) {
-            // Display cleanup must not break the update.
-          }
+          if (parts.fileDiv) parts.fileDiv.style.display = "none";
           paintButtonProject(parts, entry);
         }
       } else {
-        try {
-          parts.button._zoidiumFontKey = value;
-        } catch (_error) {
-          // Bookkeeping must not break the update.
-        }
+        parts.button._zoidiumFontKey = value;
       }
       return;
     }
@@ -441,64 +388,44 @@
     var name = presetNameFromKey(value);
     var presets = PZ.asset.font.preset;
     if (typeof value === "string" && value.charAt(0) === "/" && name !== null && presets.indexOf(name) >= 0) {
-      try {
-        parts.button._zoidiumFontKey = value;
-        if (parts.fileDiv) parts.fileDiv.style.display = "none";
-      } catch (_error) {
-        // Display cleanup must not break the update.
-      }
+      parts.button._zoidiumFontKey = value;
+      if (parts.fileDiv) parts.fileDiv.style.display = "none";
       clearSpan(parts.span);
-      try {
-        parts.span.style.backgroundPositionY = -25 * presets.indexOf(name) + "px";
-      } catch (_error) {
-        // Display cleanup must not break the update.
-      }
+      parts.span.style.backgroundPositionY = -25 * presets.indexOf(name) + "px";
       return;
     }
     if (isProjectKey(value)) {
       var entry = entryForKey(assets, value);
       if (entry) {
-        try {
-          if (parts.fileDiv) parts.fileDiv.style.display = "none";
-        } catch (_error) {
-          // Display cleanup must not break the update.
-        }
+        if (parts.fileDiv) parts.fileDiv.style.display = "none";
         paintButtonProject(parts, entry);
         return;
       }
     }
     clearSpan(parts.span);
-    try {
-      if (parts.fileDiv) {
-        parts.fileDiv.style.display = "";
-        var row = parts.fileDiv.querySelector ? parts.fileDiv.querySelector("span") : null;
-        if (row) {
-          row.textContent = "(none)";
-          row.title = "";
-        }
+    if (parts.fileDiv) {
+      parts.fileDiv.style.display = "";
+      var row = parts.fileDiv.querySelector ? parts.fileDiv.querySelector("span") : null;
+      if (row) {
+        row.textContent = "(none)";
+        row.title = "";
       }
-      parts.span.style.backgroundPositionY = -25 * presets.length + "px";
-    } catch (_error) {
-      // Display cleanup must not break the update.
     }
+    parts.span.style.backgroundPositionY = -25 * presets.length + "px";
   }
 
   function renderMissing(parts, value) {
-    try {
-      parts.button._zoidiumFontKey = value;
-      setSpanText(parts.span, "Missing font", "zoidium-font-text");
-      parts.span.classList.add("zoidium-font-missing");
-      var fileDiv = parts.fileDiv;
-      if (fileDiv) {
-        fileDiv.style.display = "";
-        var row = fileDiv.querySelector ? fileDiv.querySelector("span") : null;
-        if (row) {
-          row.textContent = "(missing)";
-          row.title = String(value);
-        }
+    parts.button._zoidiumFontKey = value;
+    setSpanText(parts.span, "Missing font", "zoidium-font-text");
+    parts.span.classList.add("zoidium-font-missing");
+    var fileDiv = parts.fileDiv;
+    if (fileDiv) {
+      fileDiv.style.display = "";
+      var row = fileDiv.querySelector ? fileDiv.querySelector("span") : null;
+      if (row) {
+        row.textContent = "(missing)";
+        row.title = String(value);
       }
-    } catch (_error) {
-      // Display cleanup must not break the update.
     }
   }
 
@@ -576,19 +503,15 @@
   }
 
   function markRowFailed(doc, span, entry) {
-    try {
-      clearSpan(span);
-      span.className = "zoidium-font-text zoidium-font-failed";
-      span.style.cssText = "display:block; width:200px; height:25px;";
-      span.textContent = fileNameOf(entry);
-      span.title = fileNameOf(entry);
-      var badge = doc.createElement("span");
-      badge.className = "zoidium-font-badge";
-      badge.textContent = "failed";
-      span.appendChild(badge);
-    } catch (_error) {
-      // The file name alone still identifies the row.
-    }
+    clearSpan(span);
+    span.className = "zoidium-font-text zoidium-font-failed";
+    span.style.cssText = "display:block; width:200px; height:25px;";
+    span.textContent = fileNameOf(entry);
+    span.title = fileNameOf(entry);
+    var badge = doc.createElement("span");
+    badge.className = "zoidium-font-badge";
+    badge.textContent = "failed";
+    span.appendChild(badge);
   }
 
   function repaintOpenRow(key) {
@@ -629,12 +552,8 @@
     var property = (button && button._zoidiumFontProperty) || null;
     var assets = property ? projectAssets(property) : null;
     if (!assets) {
-      try {
-        var project = global.CM && global.CM.project;
-        assets = project && project.assets;
-      } catch (_error) {
-        assets = null;
-      }
+      var project = global.CM && global.CM.project;
+      assets = project && project.assets;
     }
     var list = (assets && assets.list) || {};
     var collected = sortProjectFonts(collectProjectFonts(list, PZ));
@@ -653,12 +572,7 @@
         row = projectRow(doc, { key: descriptor.key, asset: list[descriptor.key] });
       } else {
         row = spriteRow(doc, presets.length);
-        try {
-          var label = row.children[0];
-          label.title = CUSTOM_LABEL;
-        } catch (_error) {
-          // The sprite row still selects the file input.
-        }
+        row.children[0].title = CUSTOM_LABEL;
       }
       row._zoidiumDescriptorIndex = i;
       rows.push(row);
@@ -675,20 +589,9 @@
       // Rows are the dropdown's own children. The host reads
       // parentElement here, which is the page body, so its arrows never
       // reach the rows; the picker navigates its rows instead.
-      function rowsOf(node) {
-        try {
-          return Array.prototype.slice.call(node.children);
-        } catch (_error) {
-          return [];
-        }
-      }
-      var rows = rowsOf(this);
+      var rows = Array.prototype.slice.call(this.children);
       var active = rows.findIndex(function (child) {
-        try {
-          return child.classList.contains("pz-active");
-        } catch (_error) {
-          return false;
-        }
+        return child.classList.contains("pz-active");
       });
       if (key === "Enter") {
         var at = active >= 0 ? active : descriptorIndexForValue(descriptors, presets, currentButtonValue(button));
@@ -703,65 +606,41 @@
       var delta = key === "ArrowUp" ? -1 : 1;
       var start = active >= 0 ? active : descriptorIndexForValue(descriptors, presets, currentButtonValue(button));
       var next = stepIndex(descriptors, start < 0 ? (delta > 0 ? -1 : descriptors.length) : start, delta);
-      try {
-        rows.forEach(function (child) {
-          child.classList.remove("pz-active");
-        });
-        var target = rows[next];
-        if (target) target.classList.add("pz-active");
-        if (typeof this.pz_scrollTo === "function") this.pz_scrollTo(next);
-      } catch (_error) {
-        // Keyboard feedback must not break selection.
-      }
+      rows.forEach(function (child) {
+        child.classList.remove("pz-active");
+      });
+      var target = rows[next];
+      if (target) target.classList.add("pz-active");
+      if (typeof this.pz_scrollTo === "function") this.pz_scrollTo(next);
       event.preventDefault();
     };
     for (var r = 0; r < rows.length; r += 1) {
       (function (row, descriptor) {
         if (descriptor.kind === "separator") return;
         row.onmouseenter = function () {
-          try {
-            Array.prototype.forEach.call(this.parentElement.children, function (child) {
-              child.classList.remove("pz-active");
-            });
-            this.classList.add("pz-active");
-          } catch (_error) {
-            // Hover feedback must not break selection.
-          }
+          Array.prototype.forEach.call(this.parentElement.children, function (child) {
+            child.classList.remove("pz-active");
+          });
+          this.classList.add("pz-active");
         };
         row.onclick = function () {
           dispatchFromDropdown(dropdown, descriptor);
-          try {
-            dropdown.blur();
-          } catch (_error) {
-            // Selection already applied.
-          }
+          dropdown.blur();
         };
       })(rows[r], descriptors[r]);
     }
     var value = currentButtonValue(button);
     var activeIndex = descriptorIndexForValue(descriptors, presets, value);
-    try {
-      if (rows[activeIndex]) rows[activeIndex].classList.add("pz-active");
-      if (typeof dropdown.pz_scrollTo === "function") dropdown.pz_scrollTo(activeIndex);
-    } catch (_error) {
-      // Highlighting must not break the open.
-    }
+    if (rows[activeIndex]) rows[activeIndex].classList.add("pz-active");
+    if (typeof dropdown.pz_scrollTo === "function") dropdown.pz_scrollTo(activeIndex);
   }
 
   function currentButtonValue(button) {
-    try {
-      if (button && typeof button._zoidiumFontValue === "function") return button._zoidiumFontValue();
-    } catch (_error) {
-      // Fall through to the stored row value below.
-    }
-    try {
-      if (button && typeof button.pz_value === "number") {
-        var presets = PZ.asset.font.preset;
-        if (button.pz_value < presets.length) return presetPath(presets[button.pz_value]);
-        return null;
-      }
-    } catch (_error) {
-      // No value available.
+    if (button && typeof button._zoidiumFontValue === "function") return button._zoidiumFontValue();
+    if (button && typeof button.pz_value === "number") {
+      var presets = PZ.asset.font.preset;
+      if (button.pz_value < presets.length) return presetPath(presets[button.pz_value]);
+      return null;
     }
     return null;
   }
@@ -789,17 +668,9 @@
 
   var originalShow = editor.showFontDropDown;
   editor.showFontDropDown = function (button) {
-    try {
-      if (editor.fontDropDown) {
-        try {
-          editor.fontDropDown.remove();
-        } catch (_error) {
-          // Rebuilding continues below.
-        }
-        editor.fontDropDown = undefined;
-      }
-    } catch (_error) {
-      // Rebuilding continues below.
+    if (editor.fontDropDown) {
+      editor.fontDropDown.remove();
+      editor.fontDropDown = undefined;
     }
     var result = originalShow.call(this, button);
     try {
@@ -811,35 +682,4 @@
     return result;
   };
   editor.showFontDropDown.__zoidiumFontPicker = true;
-
-  // An open list reflects the project at open time. Close it when the
-  // project changes so a stale list can never select a removed asset.
-  try {
-    if (editor.onProjectChanged && typeof editor.onProjectChanged.watch === "function" &&
-        !editor.__zoidiumFontPickerWatched) {
-      editor.__zoidiumFontPickerWatched = true;
-      editor.onProjectChanged.watch(function () {
-        try {
-          var dropdown = editor.fontDropDown;
-          if (dropdown && dropdown.parentElement) {
-            try {
-              dropdown.blur();
-            } catch (_error) {
-              // Fall through to the forced removal below.
-            }
-            try {
-              if (dropdown.parentElement) dropdown.remove();
-            } catch (_error) {
-              // The list is gone or going.
-            }
-          }
-          editor.fontDropDown = undefined;
-        } catch (_error) {
-          // Project teardown must not fail because of the picker.
-        }
-      });
-    }
-  } catch (_error) {
-    // Watching is best-effort; the list still rebuilds on every open.
-  }
 })(globalThis);

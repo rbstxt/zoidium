@@ -9,6 +9,14 @@
   const { buildLut, createCurveControl, defaultValue } = curveRequire("./material-plus/graph-curves.js");
   const LUT_SIZE = 256;
 
+  function isIdentityLut(lut) {
+    for (let index = 0; index < LUT_SIZE; index += 1) {
+      const offset = index * 4;
+      if (lut[offset] !== index || lut[offset + 1] !== index || lut[offset + 2] !== index) return false;
+    }
+    return true;
+  }
+
   function installStyle(getAsset) {
     if (!global.document || global.document.getElementById(STYLE_ID)) return;
     const bundled = typeof getAsset === "function" ? getAsset("text", STYLE_URL) : null;
@@ -67,8 +75,9 @@
       },
     },
     onLoad(effect) {
+      const lut = ColorCurves.buildLut(effect.properties.curves.get());
       const texture = new global.THREE.DataTexture(
-        ColorCurves.buildLut(effect.properties.curves.get()),
+        lut,
         LUT_SIZE,
         1,
         global.THREE.RGBAFormat,
@@ -83,6 +92,7 @@
       texture.needsUpdate = true;
       effect._zoidiumCurveTexture = texture;
       effect._zoidiumCurveValue = null;
+      effect._zoidiumCurveIdentity = isIdentityLut(lut);
       effect._zoidiumCurvesDirty = true;
       effect.pass.uniforms.curveLUT.value = texture;
     },
@@ -91,12 +101,16 @@
       effect._zoidiumCurveTexture = null;
     },
     update(frame, uniforms) {
-      this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
+      const enabled = Number(this.properties.enabled.get(frame)) === 1;
+      this.pass.enabled = enabled && this._zoidiumCurveIdentity !== true;
       const value = this.properties.curves.get();
       if (!this._zoidiumCurvesDirty && value === this._zoidiumCurveValue) return;
-      this._zoidiumCurveTexture.image.data.set(ColorCurves.buildLut(value));
+      const lut = ColorCurves.buildLut(value);
+      this._zoidiumCurveTexture.image.data.set(lut);
       this._zoidiumCurveTexture.needsUpdate = true;
       uniforms.curveLUT.value = this._zoidiumCurveTexture;
+      this._zoidiumCurveIdentity = isIdentityLut(lut);
+      this.pass.enabled = enabled && !this._zoidiumCurveIdentity;
       this._zoidiumCurveValue = value;
       this._zoidiumCurvesDirty = false;
     },

@@ -279,7 +279,10 @@ function createConverter(scope, width, height) {
         state.lost = true;
         throw new Error("The YUV converter context was lost.");
       }
-      return { data: state.pixels, layout: geometry.layout, width, height };
+      return {
+        data: state.pixels, layout: geometry.layout, width, height,
+        replaceData(data) { state.pixels = data; },
+      };
     },
     enqueue(sourceCanvas, meta) {
       if (!supportsPbo) throw new Error("The YUV converter does not support PBO readback.");
@@ -367,7 +370,12 @@ function createConverter(scope, width, height) {
           state.lost = true;
           throw new Error("The YUV converter context was lost.");
         }
-        return { data: slot.pixels, layout: geometry.layout, width, height, meta };
+        return {
+          data: slot.pixels, layout: geometry.layout, width, height, meta,
+          // VideoFrame may take ownership of the bytes. The slot then needs a
+          // fresh target before its next GPU readback.
+          replaceData(data) { slot.pixels = data; },
+        };
       } finally {
         if (slot.sync) {
           try { gl.deleteSync(slot.sync); } catch (_cleanupError) { /* Preserve readback error. */ }
