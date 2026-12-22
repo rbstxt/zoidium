@@ -552,13 +552,13 @@ void main() {
             // Normal alpha blend
             lineAccum.rgb = mix(lineAccum.rgb, lc.rgb, lc.a);
             lineAccum.a = lineAccum.a + lc.a * (1.0 - lineAccum.a);
-        } else if (Blend_Mode > 0.5) {
+        } else if (Blend_Mode < 1.5) {
             // Add
             lineAccum += lc;
         } else {
             // Multiply
-            lineAccum.rgb *= mix(vec3(1.0), lc.rgb, lc.a);
-            lineAccum.a = max(lineAccum.a, lc.a);
+            lineAccum.rgb *= mix(vec3(1.0), lineColor, alpha);
+            lineAccum.a = max(lineAccum.a, alpha);
         }
     }
 
@@ -572,14 +572,13 @@ void main() {
 
     if (Output_Mode < 0.5) {
         // Composite over input
-        if (Blend_Mode > 0.5) {
+        if (Blend_Mode > 1.5) {
+            // Multiply blend over input
+            finalColor = vec4(inputColor.rgb * lineAccum.rgb, inputColor.a);
+        } else if (Blend_Mode > 0.5) {
             // Add blend over input
             finalColor = inputColor + lineAccum;
             finalColor.a = min(inputColor.a + lineAccum.a, 1.0);
-        } else if (Blend_Mode > 1.5) {
-            // Multiply blend over input
-            finalColor.rgb = inputColor.rgb * mix(vec3(1.0), lineAccum.rgb, lineAccum.a);
-            finalColor.a = inputColor.a;
         } else {
             // Normal blend over input
             finalColor = mix(inputColor, lineAccum, lineAccum.a);
