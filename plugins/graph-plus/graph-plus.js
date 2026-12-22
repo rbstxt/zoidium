@@ -291,6 +291,9 @@ const GraphPlus = (() => {
             }
             if (mounted.isPoppedOut?.() && (event.ctrlKey || event.metaKey) && /^[zys]$/i.test(event.key || "")) return;
             if (typeof editor.keydown === "function") editor.keydown(event);
+            // An unconsumed Escape belongs to the host window, which closes.
+            // editor.keydown marks the keys it handles with stopPropagation.
+            if (event.key === "Escape" && !event.cancelBubble) return;
             event.stopPropagation();
           };
           const space = (event) => {
