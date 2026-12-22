@@ -29,22 +29,24 @@ this.prepare = async function (e) {
         }
     }
 };
-this.update = function (e, skipGraphBake) {
+this.update = function (e, skipGraphBake, knownTime) {
     var t = this.threeObj;
     var props = this.properties;
     var uniforms = this.pzUniforms;
-    var rate = 30;
-    try {
-        // This getter walks up to the project on every read.
-        var project = this.parentProject;
-        if (project && project.sequence && project.sequence.properties && project.sequence.properties.rate) {
-            rate = project.sequence.properties.rate.get() || 30;
-        }
-    } catch (_error) { /* Detached materials use the default frame rate. */ }
-    var time = ((e || 0) + (props.zoidiumClockOffset || 0)) / rate;
+    var time = knownTime;
+    if (time === undefined) {
+        var rate = 30;
+        try {
+            // This getter walks up to the project on every read.
+            var project = this.parentProject;
+            if (project && project.sequence && project.sequence.properties && project.sequence.properties.rate) {
+                rate = project.sequence.properties.rate.get() || 30;
+            }
+        } catch (_error) { /* Detached materials use the default frame rate. */ }
+        time = ((e || 0) + (props.zoidiumClockOffset || 0)) / rate;
+    }
     this.pzTime = time;
     if (!skipGraphBake && !this.pzBaking && this.pzBakeKey !== this.graphBakeKey(time)) {
-        
         this.bakeGraph(time);
     }
     t.color.setRGB(1, 1, 1);
@@ -67,10 +69,16 @@ this.update = function (e, skipGraphBake) {
     uniforms.uPzOffset.value.set(offset[0], offset[1]);
     uniforms.uPzCenter.value.set(center[0], center[1]);
     uniforms.uPzRotation.value = rotation;
-    uniforms.uPzProjRotation.value.set(...props.projRotation.get(e));
+    v = props.projRotation.get(e);
+    uniforms.uPzProjRotation.value.set(v[0], v[1], v[2]);
     var scale = props.projScale.get(e);
-    uniforms.uPzProjScale.value.set(...(Number(props.projLockAspect.get()) === 1 ? [scale[0], scale[0], scale[0]] : scale));
-    uniforms.uPzProjTranslate.value.set(...props.projTranslate.get(e));
+    if (Number(props.projLockAspect.get()) === 1) {
+        uniforms.uPzProjScale.value.set(scale[0], scale[0], scale[0]);
+    } else {
+        uniforms.uPzProjScale.value.set(scale[0], scale[1], scale[2]);
+    }
+    v = props.projTranslate.get(e);
+    uniforms.uPzProjTranslate.value.set(v[0], v[1], v[2]);
     v = props.emissive.get(e);
     t.emissive.setRGB(v[0], v[1], v[2]);
     // A connected graph Fresnel node wins over the channel controls.

@@ -275,6 +275,13 @@ test("loading another PBR map does not reupload an unchanged texture", async () 
   assert.equal(baseTexture.needsUpdate, false, "the base texture pixels are unchanged");
   assert.equal(material.threeObj.roughnessMap.needsUpdate, true, "the new texture is uploaded");
 
+  // Swapping an existing map to another image updates the uniform without recompiling.
+  material.threeObj.needsUpdate = false;
+  material.properties.texture.set("base-texture-2");
+  assert.equal(material.threeObj.needsUpdate, false, "texture swap does not force shader recompile");
+  material.properties.texture.set(null);
+  assert.equal(material.threeObj.needsUpdate, true, "clearing a map recompiles shader");
+
   material.unload();
   PbrPlus.deactivate();
 });

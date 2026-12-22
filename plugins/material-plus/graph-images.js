@@ -59,8 +59,15 @@ module.exports = function attachGraphImages(nodes, env) {
         return true;
     };
     nodes.dependencySignature = function (graph, material) {
-        const cache = nodes.getImageCache(material);
-        return graph.nodes.filter(n => n.params.asset).map(n => [n.params.asset, cache[n.params.asset]?.revision || 0]);
+        let result = null;
+        let cache = null;
+        for (let i = 0; i < graph.nodes.length; i++) {
+            const asset = graph.nodes[i].params.asset;
+            if (!asset) continue;
+            if (!result) { result = []; cache = nodes.getImageCache(material); }
+            result.push([asset, cache[asset]?.revision || 0]);
+        }
+        return result || [];
     };
     nodes.prepareImages = async function (graph, material, time = 0) {
         const cache = nodes.getImageCache(material);

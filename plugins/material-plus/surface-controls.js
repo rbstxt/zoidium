@@ -33,9 +33,10 @@ module.exports = function installSurfaceControls(target, { PZ, THREE, document }
                 if (!m.pzLoading && !m._zoidiumLoading && m.threeObj) m.pzSyncShadowSide();
             } },
     });
+    const SHADOW_SIDES = THREE ? [null, THREE.FrontSide, THREE.BackSide, THREE.DoubleSide] : null;
     target.pzSyncShadowSide = function () {
         const side = Number(this.properties.shadowSide.get());
-        this.threeObj.shadowSide = side ? [null, THREE.FrontSide, THREE.BackSide, THREE.DoubleSide][side]
+        this.threeObj.shadowSide = side ? (SHADOW_SIDES ? SHADOW_SIDES[side] : [null, THREE.FrontSide, THREE.BackSide, THREE.DoubleSide][side])
             : Number(this.properties.side.get()) === 2 ? THREE.BackSide : null;
     };
     target.pzDisposeEnvironment = function () {

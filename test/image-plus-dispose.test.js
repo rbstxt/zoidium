@@ -137,3 +137,16 @@ test("unloaded materials are not released twice on disable", async () => {
   assert.equal(h.unloaded.length, 1, "disable does not unload again");
   assert.equal(h.PZ.material.fnList.imageplus, undefined);
 });
+
+test("Image+ recompiles only when map presence changes, not on image swap", async () => {
+  const h = harness();
+  ImagePlus.activate(h.context);
+  const { material } = await loadTextured(h, "first.png");
+  material.threeObj.needsUpdate = false;
+  material.properties.texture.set("second.png");
+  assert.equal(material.threeObj.needsUpdate, false, "swapping image does not recompile");
+  material.properties.texture.set(null);
+  assert.equal(material.threeObj.needsUpdate, true, "clearing image triggers shader recompile");
+  material.unload();
+  for (const dispose of h.disposers.reverse()) dispose();
+});
