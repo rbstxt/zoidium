@@ -126,22 +126,9 @@ const timeRemapLifecycle = {
       depthTest: false,
       depthWrite: false,
     });
-    const copyMaterial = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.clone(THREE.CopyShader.uniforms),
-      vertexShader: THREE.CopyShader.vertexShader,
-      fragmentShader: THREE.CopyShader.fragmentShader,
-      transparent: true,
-      premultipliedAlpha: true,
-      blending: THREE.NoBlending,
-      depthTest: false,
-      depthWrite: false,
-    });
     const blendPass = new THREE.ShaderPass(material);
-    const copyPass = new THREE.ShaderPass(copyMaterial);
     timeRemapEffect._zoidiumTimeRemapMaterial = material;
-    timeRemapEffect._zoidiumTimeRemapCopyMaterial = copyMaterial;
     timeRemapEffect._zoidiumTimeRemapBlendPass = blendPass;
-    timeRemapEffect._zoidiumTimeRemapCopyPass = copyPass;
     timeRemapEffect._zoidiumTimeRemapTaps = null;
     timeRemapEffect.pass = {
       enabled: false,
@@ -149,19 +136,16 @@ const timeRemapLifecycle = {
       needsSwap: true,
       clear: false,
       renderToScreen: false,
-      render(renderer, writeBuffer, readBuffer) {
+      render(renderer, writeBuffer) {
         const temporal = PZ.zoidium?.temporal;
         const samples = temporal?.resolveFrameSamples?.(timeRemapEffect) || [];
         const taps = timeRemapEffect._zoidiumTimeRemapTaps;
-        const uvScale = timeRemapEffect.pass.uniforms.uvScale.value;
         if (samples.length !== 2 || !taps) {
-          copyPass.uniforms.uvScale.value.copy(uvScale);
-          copyPass.uniforms.uvOffset.value.set(0, 0);
-          copyPass.uniforms.opacity.value = 1;
-          copyPass.uniforms.tDiffuse.value = readBuffer.texture;
-          copyPass.render(renderer, writeBuffer, readBuffer, true);
+          timeRemapEffect.pass.needsSwap = false;
           return;
         }
+        timeRemapEffect.pass.needsSwap = true;
+        const uvScale = timeRemapEffect.pass.uniforms.uvScale.value;
         blendPass.uniforms.uvScale.value.copy(uvScale);
         blendPass.uniforms.tFrameA.value = samples[0].texture;
         blendPass.uniforms.tFrameB.value = samples[1].texture;
@@ -180,7 +164,7 @@ const timeRemapLifecycle = {
     // On an ordinary layer the update frame is the mapped source clock, so an
     // integer source time needs no taps and the pass can be skipped. An
     // adjustment layer's mapped clock is known only to the host, so its pass
-    // stays enabled and copies the input when no taps exist.
+    // stays enabled and leaves the input untouched when no taps exist.
     if (active && blend === 1 && !timeRemapIsAdjustmentLayer(timeRemapEffect)) {
       active = timeRemapMath.blendTaps(frame).fraction > timeRemapMath.EPSILON;
     }
@@ -190,13 +174,9 @@ const timeRemapLifecycle = {
   resize() {},
   unload() {
     timeRemapEffect._zoidiumTimeRemapMaterial?.dispose?.();
-    timeRemapEffect._zoidiumTimeRemapCopyMaterial?.dispose?.();
     timeRemapEffect._zoidiumTimeRemapMaterial = null;
-    timeRemapEffect._zoidiumTimeRemapCopyMaterial = null;
     timeRemapEffect._zoidiumTimeRemapBlendPass?.quad?.geometry?.dispose?.();
-    timeRemapEffect._zoidiumTimeRemapCopyPass?.quad?.geometry?.dispose?.();
     timeRemapEffect._zoidiumTimeRemapBlendPass = null;
-    timeRemapEffect._zoidiumTimeRemapCopyPass = null;
     timeRemapEffect._zoidiumTimeRemapTaps = null;
     timeRemapEffect.pass = null;
   },

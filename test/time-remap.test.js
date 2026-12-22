@@ -60,7 +60,12 @@ function loadEffect(values = {}, options = {}) {
       layer: class {}, sequence: class {}, clip: class {},
       zoidium: { temporal },
     },
-    THREE: {},
+    THREE: {
+      Vector2: class { constructor(x, y) { this.x = x; this.y = y; } copy(v) { this.x = v.x; this.y = v.y; } },
+      ShaderMaterial: class { constructor(options) { Object.assign(this, options); } },
+      ShaderPass: class { constructor(material) { this.material = material; this.uniforms = material.uniforms; } render() {} },
+      NoBlending: 1,
+    },
     ZoidiumPluginApis: {
       defineTemporal(spec) {
         effect.temporalSpec = spec;
@@ -230,6 +235,25 @@ test("the blend pass is skipped at integer source times", () => {
   reserved.pass = { enabled: null };
   reserved.temporalSpec.lifecycle.update(10);
   assert.equal(reserved.pass.enabled, true);
+});
+
+test("time remap skips the copy pass when source taps are missing", () => {
+  const effect = loadEffect({ blend: 1 });
+  effect.properties.load = () => {};
+  effect.temporalSpec.lifecycle.load();
+  let renders = 0;
+  effect._zoidiumTimeRemapBlendPass.render = () => { renders += 1; };
+  effect.pass.needsSwap = true;
+  effect.pass.render({}, {}, {});
+  assert.equal(effect.pass.needsSwap, false, "missing taps leave the input untouched");
+  assert.equal(renders, 0);
+  effect.__temporal.resolveFrameSamples = () => [{ texture: "a" }, { texture: "b" }];
+  effect._zoidiumTimeRemapTaps = { mix: 0.5 };
+  effect.pass.render({}, {}, {});
+  assert.equal(effect.pass.needsSwap, true, "blending swaps again");
+  assert.equal(renders, 1);
+  effect.temporalSpec.lifecycle.unload();
+  assert.equal(effect.pass, null);
 });
 
 test("mapping does not depend on request order and repeated calls match", () => {
