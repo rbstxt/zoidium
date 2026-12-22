@@ -111,6 +111,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "property-control-fixes",
+      "source": "./plugins/core/property-control-fixes.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "video-seek-policy",
       "source": "./plugins/core/video-seek-policy.js",
       "phase": "pre-init"
