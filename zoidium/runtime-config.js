@@ -153,6 +153,8 @@
       "./plugins/core/property-groups-drag.js",
       "./plugins/core/marker-groups.js",
       "./plugins/core/marker-groups-ui.js",
+      "./plugins/core/timeline-keyframe-rows.js",
+      "./plugins/core/timeline-editing-fixes.js",
       "./plugins/core/clipboard-assets.js"
     ],
     postInitScripts: [
