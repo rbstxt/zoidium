@@ -30,7 +30,7 @@ Zoidium provides three motion-blur options depending on what is moving:
 
 ### Tuning tips
 
-- **Shutter Samples cost:** Each uncached frame runs `32` scene evaluations at **Balanced** quality and `64` at **High**. While editing heavy scenes, lower **Player+** preview quality to **1/8** or **1/4** with **Pause drawing** and **Render once**, then switch to **Full quality** for final checks. See [Preview and cache](/docs/workflow/preview-and-cache/).
+- **Shutter Samples cost:** Each uncached frame runs up to `32` scene evaluations at **Balanced** quality and `64` at **High** (fewer for short shutters). While editing heavy scenes, lower **Player+** preview quality to **1/8** or **1/4** with **Pause drawing** and **Render once**, then switch to **Full quality** for final checks. See [Preview and cache](/docs/workflow/preview-and-cache/).
 - **Optical Flow tuning:** If fast motion is missed, raise **Motion Sensitivity** or **Max Displacement (px/frame)** (keep max displacement near the expected pixel movement per frame). Raise **Vector Smoothness** to smooth noisy estimates; lower it when separate objects cross paths. Switch **View** to **Motion Vectors** or **Confidence** to inspect tracking, then return to **Result**.
 
 ### Smart Motion Blur properties
@@ -42,7 +42,7 @@ Zoidium provides three motion-blur options depending on what is moving:
 | **Vector Smoothness** | `50` | `0` to `100` | Regularization between nearby optical-flow estimates. |
 | **Max Displacement (px/frame)** | `256` | `1` to `256` | Maximum tracked shift in project pixels per frame. |
 | **Analysis Frames** | **Both** | **Both**, **Previous**, **Next** | Neighboring frames analyzed for optical flow (single direction mirrors velocity for the other half). |
-| **Quality** | **Balanced** | **Balanced**, **High** | **Balanced** captures `32` shutter taps; **High** captures `64`. |
+| **Quality** | **Balanced** | **Balanced**, **High** | **Balanced** analyses at 1/8 project width and captures up to `32` shutter taps; **High** analyses at 1/4 and captures up to `64`. |
 | **View** | **Result** | **Result**, **Motion Vectors**, **Confidence** | Diagnostic views always run optical flow regardless of **Reconstruction**. |
 | **Reconstruction** | **Automatic** | **Automatic**, **Optical Flow**, **Shutter Samples** | **Automatic** picks **Shutter Samples** on 3D Scene layers and **Optical Flow** elsewhere. |
 
@@ -68,7 +68,7 @@ Zoidium provides three motion-blur options depending on what is moving:
 
 | Quality | Analysis width | Trade-off |
 | --- | --- | --- |
-| **Full** | Project width | Reference detail; slowest. |
+| **Full** | 1/4 of project width | Highest detail; slowest. |
 | **1/2** | 1/8 of project width | Default; much faster than **Full** with slightly softer detail. |
 | **1/4** | 1/16 of project width | Faster than **1/2**, softer detail. |
 | **1/8** | 1/32 of project width | Fastest level. |

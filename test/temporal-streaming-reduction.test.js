@@ -8,7 +8,7 @@ function setup(count, adjustment = false, offsets) {
   h.request = {
     frames: offsets || Array.from({ length: count }, (_, i) => (i + 0.5) / count - 0.5),
     reduceSamples(_renderer, output, samples) {
-      assert.ok(samples.length === 4 || samples.length === 8);
+      assert.ok([1, 2, 4, 8].includes(samples.length));
       assert.ok(samples.every(sample => sample.target !== output));
       assert.ok(samples.every(sample => !sample.target.disposed));
       output.value = samples.reduce((sum, sample) => sum + sample.target.value, 0) / samples.length;
@@ -27,7 +27,7 @@ function setup(count, adjustment = false, offsets) {
   return h;
 }
 
-for (const count of [32, 64]) for (const adjustment of [false, true]) {
+for (const count of [8, 16, 32, 64]) for (const adjustment of [false, true]) {
   test(`stream ${count} taps on ${adjustment ? "adjustment" : "ordinary"} layer with bounded targets`, async () => {
     const h = setup(count, adjustment);
     await h.state.prepareFrameSamples(h.effect, 20, { sequence: h.sequence });

@@ -1,135 +1,57 @@
 "use strict";
 
-const smartMotionBlurEffect = this;
-const smartMotionBlurGetAsset = this._zoidiumGetAsset?.bind(this);
-if (!smartMotionBlurGetAsset)
-  throw new Error("[Zoidium] Smart Motion Blur requires bundled assets.");
-const smartMotionBlurRequire = ZoidiumPluginApis.modules.createRequire(
-  smartMotionBlurGetAsset,
-  {
-    root: "./plugins/native-fx/smart-motion-blur/",
-  },
-);
-const smartMotionBlurMath = smartMotionBlurRequire("./math.js");
-const smartMotionBlurPipeline = smartMotionBlurRequire("./pipeline.js");
-const smartMotionBlurShutter = smartMotionBlurRequire("./shutter.js");
-function smartMotionBlurUsesShutter(effect, settings) {
-  const Scene = PZ.layer?.scene;
-  return smartMotionBlurMath.usesShutterSamples(
-    settings, Boolean(Scene && effect.parentLayer instanceof Scene),
-  );
-}
-function smartMotionBlurReduce(renderer, output, samples) {
-  if (!smartMotionBlurEffect._smartMotionBlurShutter) {
-    smartMotionBlurEffect._smartMotionBlurShutter = smartMotionBlurShutter.create(
-      THREE, ZoidiumPluginApis.gl, smartMotionBlurGetAsset,
-    );
-    smartMotionBlurEffect._smartMotionBlur?.dispose();
-    smartMotionBlurEffect._smartMotionBlur = null;
-  }
-  smartMotionBlurEffect._smartMotionBlurShutter.reduceBatch(renderer, output, samples);
-}
+const effect = this, getAsset = this._zoidiumGetAsset.bind(this);
+const load = ZoidiumPluginApis.modules.createRequire(getAsset, { root: "./plugins/native-fx/smart-motion-blur/" });
+const math = load("./math.js"), flow = load("./flow.js"), shutter = load("./shutter.js");
+const active = settings => settings.enabled === 1 && settings.amount > 0 && settings.sensitivity > 0;
+const usesShutter = settings => math.usesShutterSamples(settings,
+  Boolean(PZ.layer?.scene && effect.parentLayer instanceof PZ.layer.scene));
 
 ZoidiumPluginApis.defineFrameSampler.call(this, {
-  displayName: smartMotionBlurMath.DISPLAY_NAME,
-  properties: smartMotionBlurMath.properties(PZ.property.type),
-  getRequest(effect, frame) {
-    const settings = smartMotionBlurMath.readSettings(effect.properties, frame);
-    const shutter = smartMotionBlurUsesShutter(effect, settings);
+  displayName: math.DISPLAY_NAME,
+  properties: math.properties(PZ.property.type),
+  getRequest(_effect, frame) {
+    const settings = math.readSettings(effect.properties, frame);
+    if (!active(settings)) return { enabled: false };
+    if (!usesShutter(settings)) return { preserveInputRGB: true, frames: math.offsets(settings.analysis) };
     return {
-      enabled: settings.enabled === 1 && settings.amount > 0 && settings.sensitivity > 0,
       preserveInputRGB: true,
-      reduceSamples: shutter ? smartMotionBlurReduce : undefined,
-      frames: shutter
-        ? smartMotionBlurMath.shutterTimes(settings.amount, smartMotionBlurMath.captureCount(settings.quality))
-        : smartMotionBlurMath.offsets(settings.analysis),
+      reduceSamples: effect._smartMotionBlurShutter.reduceBatch,
+      frames: math.shutterTimes(settings.amount, math.captureCount(settings.quality, settings.amount)),
     };
   },
   lifecycle: {
     load(data) {
-      this._smartMotionBlur = smartMotionBlurPipeline.create(
-        THREE,
-        ZoidiumPluginApis.gl,
-        smartMotionBlurGetAsset,
-      );
-      this._smartMotionBlurShutter = null;
+      this._smartMotionBlur = flow.create(THREE, ZoidiumPluginApis.gl, getAsset);
+      this._smartMotionBlurShutter = shutter.create(THREE, ZoidiumPluginApis.gl, getAsset);
       this.pass = {
-        enabled: true,
-        needsSwap: true,
-        clear: false,
-        renderToScreen: false,
+        enabled: true, needsSwap: true, clear: false, renderToScreen: false,
         uniforms: { uvScale: { value: new THREE.Vector2(1, 1) } },
-        render(renderer, writeBuffer, readBuffer) {
-          const effect = smartMotionBlurEffect;
-          const frame = effect._zoidiumFrameSamplerFrame || 0;
-          const clip = effect.parentLayer?.tryGetParentOfType?.(PZ.clip);
-          const currentFrame = frame + (clip?.start || 0);
-          const settings = smartMotionBlurMath.readSettings(
-            effect.properties,
-            frame,
-          );
-          const samples = PZ.zoidium.temporal.resolveFrameSamples(effect) || [];
-          let project =
-            effect.parentLayer?.properties?.resolution?.get?.(frame);
-          if (!Array.isArray(project) || !(project[0] > 0 && project[1] > 0)) {
-            project =
-              effect.parentProject?.sequence?.properties?.resolution?.get?.(
-                frame,
-              );
-          }
-          if (!Array.isArray(project) || !(project[0] > 0 && project[1] > 0))
-            project = [readBuffer.width, readBuffer.height];
-          const scale = effect.pass.uniforms.uvScale.value;
-          if (smartMotionBlurUsesShutter(effect, settings) && settings.amount && settings.sensitivity) {
-            if (!effect._smartMotionBlurShutter) {
-              effect._smartMotionBlurShutter = smartMotionBlurShutter.create(
-                THREE, ZoidiumPluginApis.gl, smartMotionBlurGetAsset,
-              );
-              // Release optical-flow scratch storage after changing modes.
-              effect._smartMotionBlur?.dispose?.();
-              effect._smartMotionBlur = null;
-            }
-            effect._smartMotionBlurShutter.render(
-              renderer, writeBuffer, readBuffer, samples, [scale.x, scale.y],
-            );
-            return;
-          }
-          effect._smartMotionBlurShutter?.dispose();
-          effect._smartMotionBlurShutter = null;
-          if (!effect._smartMotionBlur) effect._smartMotionBlur = smartMotionBlurPipeline.create(
-            THREE, ZoidiumPluginApis.gl, smartMotionBlurGetAsset,
-          );
-          // This explicit testing switch is not serialized or quality-dependent.
-          const forcePacked =
-            PZ.zoidium.debugForceSmartMotionBlurRGBA8 === true;
-          settings.forceGather =
-            PZ.zoidium.debugForceSmartMotionBlurGather === true;
-          effect._smartMotionBlur.render(
-            renderer,
-            writeBuffer,
-            readBuffer,
-            samples,
-            currentFrame,
-            project,
-            [scale.x, scale.y],
-            settings,
-            forcePacked,
-          );
+        render(renderer, output, input) {
+          const frame = effect._zoidiumFrameSamplerFrame || 0, settings = math.readSettings(effect.properties, frame);
+          const samples = PZ.zoidium.temporal.resolveFrameSamples(effect);
+          const uv = effect.pass.uniforms.uvScale.value, scale = [uv.x, uv.y];
+          if (usesShutter(settings)) return effect._smartMotionBlurShutter.render(renderer, output, input, samples, scale);
+          const project = effect.parentProject.sequence.properties.resolution.get();
+          effect._smartMotionBlur.render(renderer, output, input, samples,
+            frame + (effect.parentLayer.tryGetParentOfType(PZ.clip)?.start || 0), {
+              scale, amount: settings.amount, view: settings.view,
+              detail: project[0] / (settings.quality ? 4 : 8), smoothing: settings.smoothness / 40,
+              limit: settings.maxDisplacement * settings.sensitivity / 100 / project[1],
+            });
         },
       };
       this.properties.load(data?.properties);
     },
     update(frame) {
-      if (this.pass) this.pass.enabled = smartMotionBlurMath.readSettings(this.properties, frame).enabled === 1;
+      if (this.pass) this.pass.enabled = active(math.readSettings(this.properties, frame));
     },
     async prepare() {},
-    resize() {}, // Allocation is keyed by physical input size and active UV region at render time.
+    resize() {},
     unload() {
       this._smartMotionBlur?.dispose();
       this._smartMotionBlurShutter?.dispose();
-      this._smartMotionBlurShutter = null;
-      this._smartMotionBlur = null;
-      this.pass = null;
+      this._smartMotionBlur = this._smartMotionBlurShutter = this.pass = null;
     },
   },
 });

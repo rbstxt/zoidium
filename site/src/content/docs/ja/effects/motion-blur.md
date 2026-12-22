@@ -30,7 +30,7 @@ Zoidium には動きの種類に応じて選べる 3 つのモーションブラ
 
 ### 調整のコツ
 
-- **Shutter Samples の負荷軽減:** 未キャッシュ 1 フレームあたり **Balanced** で `32` 回、**High** で `64` 回のシーン評価を行います。編集中は [プレビューとキャッシュ](/docs/ja/workflow/preview-and-cache/) の **Pause drawing**、**1/8** / **1/4** 品質、**Render once** を使い、最終確認時だけ **Full quality** にしてください。
+- **Shutter Samples の負荷軽減:** 未キャッシュ 1 フレームあたり **Balanced** で最大 `32` 回、**High** で最大 `64` 回のシーン評価を行います (短いシャッターでは少なくなります)。編集中は [プレビューとキャッシュ](/docs/ja/workflow/preview-and-cache/) の **Pause drawing**、**1/8** / **1/4** 品質、**Render once** を使い、最終確認時だけ **Full quality** にしてください。
 - **Optical Flow の調整:** 速い動きを取りこぼす場合は **Motion Sensitivity** または **Max Displacement (px/frame)** を上げます (最大移動量は 1 フレームあたりの実移動ピクセル付近に保ちます)。ベクトルの荒れを抑えるには **Vector Smoothness** を上げ、別方向に動く物体がすれ違う場面では下げます。**View** を **Motion Vectors** や **Confidence** に切り替えて追跡状態を確認したら、必ず **Result** へ戻してください。
 
 ### Smart Motion Blur のプロパティ
@@ -42,7 +42,7 @@ Zoidium には動きの種類に応じて選べる 3 つのモーションブラ
 | **Vector Smoothness** | `50` | `0` ～ `100` | 近傍ベクトル間の平滑化重み。 |
 | **Max Displacement (px/frame)** | `256` | `1` ～ `256` | 1 フレームあたりの最大追跡距離 (プロジェクト px)。 |
 | **Analysis Frames** | **Both** | **Both**, **Previous**, **Next** | オプティカルフロー解析に使う隣接フレーム (片側指定時は反対側へ速度を反転流用)。 |
-| **Quality** | **Balanced** | **Balanced**, **High** | **Balanced** は `32` サンプル、**High** は `64` サンプル。 |
+| **Quality** | **Balanced** | **Balanced**, **High** | **Balanced** はプロジェクト幅の 1/8 で解析し最大 `32` サンプル、**High** は 1/4 で解析し最大 `64` サンプル。 |
 | **View** | **Result** | **Result**, **Motion Vectors**, **Confidence** | 診断ビューは **Reconstruction** に関係なくオプティカルフローで描画されます。 |
 | **Reconstruction** | **Automatic** | **Automatic**, **Optical Flow**, **Shutter Samples** | **Automatic** は 3D Scene で **Shutter Samples**、他レイヤーで **Optical Flow** を選択。 |
 
@@ -68,7 +68,7 @@ Zoidium には動きの種類に応じて選べる 3 つのモーションブラ
 
 | Quality | 解析幅 | 特徴 |
 | --- | --- | --- |
-| **Full** | プロジェクト幅 | 基準品質。最も低速。 |
+| **Full** | プロジェクト幅の 1/4 | 最高細部。最も低速。 |
 | **1/2** | プロジェクト幅の 1/8 | 既定。**Full** より大幅に高速で実用的な細部。 |
 | **1/4** | プロジェクト幅の 1/16 | **1/2** より高速、細部はやや柔らかめ。 |
 | **1/8** | プロジェクト幅の 1/32 | 最速レベル。 |
