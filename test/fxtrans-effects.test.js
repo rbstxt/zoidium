@@ -142,7 +142,8 @@ test("Radial Shadow skips the pass only when a composited shadow is invisible", 
 test("CC Page Turn shader samples through uvScale and shades the curl", () => {
   const shader = fs.readFileSync(
     path.join(projectRoot, "plugins/native-fx/shaders/fx_ccpageturn.glsl"), "utf8");
-  assert.match(shader, /texture2D\(tDiffuse, luv \* uvScale\)/);
+  assert.match(shader, /texture2D\(tDiffuse, vec2\(luv\.x, 1\.0 - luv\.y\) \* uvScale\)/);
+  assert.match(shader, /vec2 s = vec2\(vUv\.x, 1\.0 - vUv\.y\) \* ar/);
   assert.match(shader, /asin\(clamp\(d \/ r/);
   assert.match(shader, /0\.6 \+ 0\.4 \* cos\(a\)/);
 });
