@@ -12,7 +12,7 @@ const { installReset } = require("./reset.js");
 function installEditor({ context, patch, presetFont }) {
   const { PZ, editor: CM, document: doc, window: win } = context;
   const rows = new Set(), connectedRows = new WeakSet();
-  const rowViews = new WeakMap(), showHidden = new WeakMap(), buttons = new Set();
+  const rowViews = new WeakMap(), rowLabels = new WeakMap(), showHidden = new WeakMap(), buttons = new Set();
   const groups = PZ.zoidium?.propertyGroups;
   const { resetCustom } = installReset({ context, patch });
   require("./group-menu.js").installGroupMenu({ context, patch });
@@ -521,9 +521,21 @@ function installEditor({ context, patch, presetFont }) {
     const owner = effect.customProperties.find(item => item.properties.name.get() === condition.property);
     return !!owner && matchesController(condition, owner, owner.get(frame));
   }
+  function findLabel(row) {
+    let label = rowLabels.get(row);
+    if (label && label.parentElement === row.firstElementChild) return label;
+    const children = row.firstElementChild?.children;
+    label = null;
+    if (children) for (let i = 0; i < children.length; i++) {
+      if (children[i].tagName === "SPAN") { label = children[i]; break; }
+    }
+    if (label) rowLabels.set(row, label);
+    return label;
+  }
   function sync() {
     if (openPanel && (!openPanel.row.isConnected || !effectOf(openPanel.p))) closeSettings();
-    const lists = new Set(), views = new Map();
+    if (!rows.size) return;
+    let lists = null, views = null, groupCache = null;
     for (const ref of rows) {
       const row = ref.deref();
       if (!row) { rows.delete(ref); continue; }
@@ -533,23 +545,40 @@ function installEditor({ context, patch, presetFont }) {
       if (!effect) { rows.delete(ref); continue; }
       const frame = CM.playback.currentFrame - p.frameOffset;
       const meta = p.definition.zoidiumShader || {};
-      const shown = displayName(effect, p, meta, frame), label = Array.from(row.firstElementChild?.children || []).find(child => child.tagName === "SPAN");
-      if (label && label.innerText !== shown) label.innerText = shown;
+      if (meta.renameWhen?.length) {
+        const shown = displayName(effect, p, meta, frame), label = findLabel(row);
+        if (label && label.innerText !== shown) label.innerText = shown;
+      }
       const when = meta.visibleWhen, controller = when && effect.customProperties.find(q => q.properties.name.get() === when.property);
       const own = !when || !!controller && matchesController(when, controller, controller.get(frame));
       const group = groups ? groups.name(p) : "";
-      const groupOk = !group || groups.members(p.parent, group).every(q => groupMemberPasses(q, effect, frame));
+      let groupOk = true;
+      if (group) {
+        if (!groupCache) groupCache = new Map();
+        let perList = groupCache.get(p.parent);
+        if (!perList) groupCache.set(p.parent, perList = new Map());
+        if (perList.has(group)) groupOk = perList.get(group);
+        else {
+          groupOk = groups.members(p.parent, group).every(q => groupMemberPasses(q, effect, frame));
+          perList.set(group, groupOk);
+        }
+      }
       const visible = own && groupOk;
       const reveal = !visible && !!showHidden.get(rowViews.get(row));
-      row.hidden = !visible && !reveal;
+      const nextHidden = !visible && !reveal;
+      if (row.hidden !== nextHidden) row.hidden = nextHidden;
       row.classList.toggle("zsp-hidden-property", reveal);
       if (group) {
+        if (!lists) { lists = new Set(); views = new Map(); }
         lists.add(row.parentElement);
         if (!views.has(row.parentElement)) views.set(row.parentElement, rowViews.get(row));
       }
-      if (row.nextElementSibling?.tagName === "UL" && p.definition.group) row.nextElementSibling.hidden = row.hidden;
-      if (meta.help) { row.title = meta.help; row.firstElementChild.title = meta.help; }
+      if (row.nextElementSibling?.tagName === "UL" && p.definition.group && row.nextElementSibling.hidden !== nextHidden) {
+        row.nextElementSibling.hidden = nextHidden;
+      }
+      if (meta.help && row.title !== meta.help) { row.title = meta.help; row.firstElementChild.title = meta.help; }
     }
+    if (!lists) return;
     for (const parent of lists) {
       if (!parent) continue;
       for (const child of parent.children) {
@@ -557,7 +586,8 @@ function installEditor({ context, patch, presetFont }) {
         const peers = groups.members(child.zpg.list, child.zpg.name), first = peers[0], owner = first && effectOf(first);
         const hidden = !owner || !peers.every(q => groupMemberPasses(q, owner, CM.playback.currentFrame - first.frameOffset));
         const reveal = hidden && !!showHidden.get(views.get(parent));
-        child.style.display = !hidden || reveal ? "" : "none";
+        const nextDisplay = !hidden || reveal ? "" : "none";
+        if (child.style.display !== nextDisplay) child.style.display = nextDisplay;
       }
     }
   }

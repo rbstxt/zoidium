@@ -47,40 +47,76 @@ function normalizeStops(value) {
 // matching the zLut() macro.
 function bakeGradient(value, options = {}) {
   if (typeof value === "string") { options = { ...parseJSON(value), ...options }; value = options.stops; }
-  const stops = normalizeStops(value), space = SPACES[options.space] || SPACES.srgb;
+  const stops = normalizeStops(value), spaceName = Object.hasOwn(SPACES, options.space) ? options.space : "srgb";
+  const space = SPACES[spaceName];
   const mode = ["linear", "constant", "ease", "cardinal"].includes(options.interpolation) ? options.interpolation : "linear";
   const cyclic = !!options.cyclic && stops.length > 1;
   const opacityStops = Array.isArray(options.opacityStops) ? options.opacityStops.map(s => ({ position: clamp01(Number(s.position)), alpha: clamp01(Number(s.alpha)), midpoint: s.midpoint })).sort((a, b) => a.position-b.position) : [];
   const data = new Uint8Array(SIZE * 4);
   const mixed = stops.map(stop => ({ ...stop, mixed: space.to(stop.color) }));
-  function blend(a, b, f, before = a, after = b) {
+  const scratch = [0, 0, 0, 1];
+  function blendInto(a, b, f, before, after) {
     f = midpoint(f, a.midpoint);
     if (mode === "constant") f = f < 1 ? 0 : 1;
     else if (mode === "ease") f = f * f * (3 - 2 * f);
-    const mix = (p, x, y, n) => mode === "cardinal" ? .5 * (2*x + (-p+y)*f + (2*p-5*x+4*y-n)*f*f + (-p+3*x-3*y+n)*f*f*f) : x + (y-x)*f;
-    const c = space.from(a.mixed.map((v, i) => mix(before.mixed[i], v, b.mixed[i], after.mixed[i])));
-    return [...c.map(clamp01), clamp01(mix(before.color[3], a.color[3], b.color[3], after.color[3]))];
+    const am = a.mixed, bm = b.mixed;
+    let c0, c1, c2, alpha;
+    if (mode === "cardinal") {
+      const f2 = f * f, f3 = f2 * f, pm = before.mixed, nm = after.mixed;
+      c0 = .5 * (2*am[0] + (-pm[0]+bm[0])*f + (2*pm[0]-5*am[0]+4*bm[0]-nm[0])*f2 + (-pm[0]+3*am[0]-3*bm[0]+nm[0])*f3);
+      c1 = .5 * (2*am[1] + (-pm[1]+bm[1])*f + (2*pm[1]-5*am[1]+4*bm[1]-nm[1])*f2 + (-pm[1]+3*am[1]-3*bm[1]+nm[1])*f3);
+      c2 = .5 * (2*am[2] + (-pm[2]+bm[2])*f + (2*pm[2]-5*am[2]+4*bm[2]-nm[2])*f2 + (-pm[2]+3*am[2]-3*bm[2]+nm[2])*f3);
+      const pa = before.color[3], aa = a.color[3], ba = b.color[3], na = after.color[3];
+      alpha = .5 * (2*aa + (-pa+ba)*f + (2*pa-5*aa+4*ba-na)*f2 + (-pa+3*aa-3*ba+na)*f3);
+    } else {
+      c0 = am[0] + (bm[0] - am[0]) * f;
+      c1 = am[1] + (bm[1] - am[1]) * f;
+      c2 = am[2] + (bm[2] - am[2]) * f;
+      alpha = a.color[3] + (b.color[3] - a.color[3]) * f;
+    }
+    if (spaceName === "oklab") {
+      const l = (c0 + 0.3963377774 * c1 + 0.2158037573 * c2) ** 3;
+      const m = (c0 - 0.1055613458 * c1 - 0.0638541728 * c2) ** 3;
+      const s = (c0 - 0.0894841775 * c1 - 1.291485548 * c2) ** 3;
+      scratch[0] = clamp01(toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s));
+      scratch[1] = clamp01(toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s));
+      scratch[2] = clamp01(toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s));
+    } else if (spaceName === "linear") {
+      scratch[0] = clamp01(toSrgb(c0));
+      scratch[1] = clamp01(toSrgb(c1));
+      scratch[2] = clamp01(toSrgb(c2));
+    } else {
+      scratch[0] = clamp01(c0);
+      scratch[1] = clamp01(c1);
+      scratch[2] = clamp01(c2);
+    }
+    scratch[3] = clamp01(alpha);
+    return scratch;
   }
+  const first = mixed[0], last = mixed[mixed.length - 1], count = mixed.length;
   for (let i = 0; i < SIZE; i++) {
     const t = i / (SIZE - 1);
     let color;
-    const first = mixed[0], last = mixed[mixed.length - 1];
     if (t < first.position || t > last.position) {
       if (!cyclic) color = (t < first.position ? first : last).color;
       else {
         const span = first.position + 1 - last.position;
         const f = span > 0 ? ((t < first.position ? t + 1 : t) - last.position) / span : 0;
-        color = blend(last, first, f, mixed[Math.max(0, mixed.length - 2)], mixed[Math.min(1, mixed.length - 1)]);
+        color = blendInto(last, first, f, mixed[Math.max(0, count - 2)], mixed[Math.min(1, count - 1)]);
       }
     } else {
       let index = 0;
-      while (index < mixed.length - 2 && t > mixed[index + 1].position) index++;
-      const a = mixed[index], b = mixed[Math.min(index + 1, mixed.length - 1)];
+      while (index < count - 2 && t > mixed[index + 1].position) index++;
+      const a = mixed[index], b = mixed[Math.min(index + 1, count - 1)];
       const span = b.position - a.position;
-      color = span > 0 ? blend(a, b, (t - a.position) / span, mixed[index > 0 ? index - 1 : cyclic ? mixed.length - 1 : 0], mixed[index + 2 < mixed.length ? index + 2 : cyclic ? 0 : mixed.length - 1]) : (t < b.position ? a : b).color;
+      color = span > 0 ? blendInto(a, b, (t - a.position) / span, mixed[index > 0 ? index - 1 : cyclic ? count - 1 : 0], mixed[index + 2 < count ? index + 2 : cyclic ? 0 : count - 1]) : (t < b.position ? a : b).color;
     }
-    if (opacityStops.length) color[3] = opacityAt(opacityStops, t, !!options.cyclic, mode);
-    for (let c = 0; c < 4; c++) data[i * 4 + c] = Math.round(clamp01(color[c]) * 255);
+    const alpha = opacityStops.length ? opacityAt(opacityStops, t, !!options.cyclic, mode) : color[3];
+    const base = i * 4;
+    data[base] = Math.round(clamp01(color[0]) * 255);
+    data[base + 1] = Math.round(clamp01(color[1]) * 255);
+    data[base + 2] = Math.round(clamp01(color[2]) * 255);
+    data[base + 3] = Math.round(clamp01(alpha) * 255);
   }
   return data;
 }
@@ -113,8 +149,8 @@ function opacityAt(stops, t, cyclic, mode) {
 // Curve state is the shared Color Curves format. RGB hold the per-channel
 // curves applied after the composite curve (zCurves); A holds the composite
 // curve alone (zCurve).
-function parseCurve(value, curves) {
-  const raw = parseJSON(value), state = curves.parseState(raw);
+function parseCurve(value, curves, parsed) {
+  const raw = parsed || parseJSON(value), state = curves.parseState(raw);
   if (!raw.composite && raw.points) state.composite = curves.parseState({ composite: raw.points }).composite;
   if ((raw.composite || raw.points)?.some?.(p => p?.[3])) state.composite = pointsWithHandles(raw.composite || raw.points, curves);
   state.alpha = curves.parseState({ composite: raw.alpha }).composite;
@@ -126,15 +162,31 @@ function parseCurve(value, curves) {
   return state;
 }
 function bakeCurve(value, curves, half = false) {
-  const state = parseCurve(value, curves);
   const raw = parseJSON(value);
-  const composite = createGraphSampler(raw.composite || raw.points || state.composite, curves), red = createGraphSampler(state.red, curves);
-  const green = createGraphSampler(state.green, curves), blue = createGraphSampler(state.blue, curves), alpha = createGraphSampler(state.alpha, curves);
+  const state = parseCurve(value, curves, raw);
+  const composite = createGraphSampler(raw.composite || raw.points || state.composite, curves);
+  const isRgba = state.channels === "rgba";
+  const red = isRgba ? createGraphSampler(state.red, curves) : null;
+  const green = isRgba ? createGraphSampler(state.green, curves) : null;
+  const blue = isRgba ? createGraphSampler(state.blue, curves) : null;
+  const alpha = isRgba ? createGraphSampler(state.alpha, curves) : null;
   const data = half ? new Float32Array(CURVE_SIZE * 4) : new Uint8Array(CURVE_SIZE * 4);
   for (let i = 0; i < CURVE_SIZE; i++) {
     const x = i / (CURVE_SIZE - 1), common = composite(x);
-    const samples = state.channels === "rgba" ? [red(common), green(common), blue(common), alpha(x)] : [common, common, common, common];
-    for (let c = 0; c < 4; c++) data[i * 4 + c] = half ? samples[c] : Math.round(clamp01(samples[c]) * 255);
+    const o = i * 4;
+    if (isRgba) {
+      if (half) {
+        data[o] = red(common); data[o + 1] = green(common); data[o + 2] = blue(common); data[o + 3] = alpha(x);
+      } else {
+        data[o] = Math.round(clamp01(red(common)) * 255);
+        data[o + 1] = Math.round(clamp01(green(common)) * 255);
+        data[o + 2] = Math.round(clamp01(blue(common)) * 255);
+        data[o + 3] = Math.round(clamp01(alpha(x)) * 255);
+      }
+    } else {
+      const v = half ? common : Math.round(clamp01(common) * 255);
+      data[o] = data[o + 1] = data[o + 2] = data[o + 3] = v;
+    }
   }
   return data;
 }
