@@ -112,7 +112,6 @@ for (const [name, invalidate] of [
   ["cache resize", h => h.api.setSizeMiB(1)],
   ["resolution", h => h.project.sequence.properties.resolution.onChanged.update()],
   ["plugin change", h => h.docEvents.get("zoidium:plugin-state-change")()],
-  ["edit signal", h => h.events.get("input")({ type: "input" })],
   ["release", h => h.api.release(h.viewport)],
   ["dispose", h => h.api.dispose()],
 ]) test(name + " while verification is pending cannot publish a stale frame", async () => {
@@ -138,15 +137,25 @@ test("an error after invalidation still lowers the session ceiling before later 
   h.api.dispose();
 });
 
-test("four unchecked frames stop further copies until checks catch up", async () => {
+test("playback keeps every frame while input postpones the check", async () => {
   const h = await prepared();
+  h.events.get("pointerdown")({ type: "pointerdown" });
   for (let frame = 1; frame <= 20; frame++) h.api.capturePreview(h.viewport, frame);
-  assert.equal(h.api.debug.pendingFrames, 4);
-  assert.equal(h.api.debug.pendingBytes, 256);
-  assert.equal(h.counts.copies, 5);
-  assert.equal(h.checks.size, 1);
+  assert.equal(h.api.debug.pendingFrames, 20);
+  h.events.get("pointerup")({ type: "pointerup" });
   await checked(h);
-  assert.equal(h.api.debug.entries, 5);
+  assert.equal(h.api.debug.entries, 21);
+  h.api.dispose();
+});
+
+test("an edit during the deferred check drops the frame at the next draw", async () => {
+  const h = await prepared();
+  h.api.capturePreview(h.viewport, 1);
+  h.project.sequence.value = 2;
+  h.events.get("input")({ type: "input" });
+  h.viewport._render();
+  await checked(h);
+  assert.equal(h.api.ranges(h.viewport).some(([start, end]) => start <= 1 && end > 1), false);
   h.api.dispose();
 });
 
@@ -162,8 +171,8 @@ test("unchecked bytes are bounded and share the cache memory budget", async () =
     host: h.window, THREE: h.window.THREE });
   const controller = h.viewport.__zoidiumOutputFrames;
   const pending = [];
-  for (let i = 0; i < 8; i++) pending.push(q.capture(controller, i, () => 0));
-  assert.equal(q.pending.size, 2);
+  for (let i = 0; i < 8; i++) pending.push(q.capture(controller, i));
+  assert.equal(q.checks, 3, "a full queue is checked instead of losing frames");
   assert.equal(q.bytes, 64 * 1048576);
   assert.equal(q.bytes + store.bytes <= store.effectiveLimit, true);
   q.check();
@@ -186,7 +195,7 @@ test("deferred verification waits during gestures and native history operations"
   assert.equal(h.counts.checks, checks);
   h.history.operation = null;
   await checked(h);
-  assert.equal(h.api.debug.entries, 1, "input invalidated the private capture");
+  assert.equal(h.api.debug.entries, 2);
   assert.equal(h.api.debug.pendingFrames, 0);
   h.api.dispose();
 });

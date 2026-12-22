@@ -294,60 +294,23 @@ for (const failure of ["copy", "storage"]) {
   });
 }
 
-test("input and visibility cancellations do not spend private copy retries", async t => {
-  const h = harness({ prefetch: true, manualChecks: true });
+test("a changed key gives a frame that could not be copied its own retries", async t => {
+  const h = harness({ prefetch: true });
   t.after(() => h.api.dispose());
   h.project.sequence.length = 3;
-  await h.warm(); h.check(); await flush(); h.cool();
-  for (const cancel of [
-    () => input(h, "keydown", { key: " ", target: h.document.body }),
-    () => {
-      h.document.hidden = true; h.docEvents.get("visibilitychange")();
-      h.document.hidden = false; h.docEvents.get("visibilitychange")();
-    },
-  ]) {
-    await h.idle();
-    assert.equal(h.api.debug.pendingFrames, 1);
-    cancel();
-    h.cool(); h.check(); await flush();
-    assert.equal(h.api.debug.pendingFrames, 0);
-  }
-  for (let i = 0; i < 2; i++) {
-    h.viewport.renderer.context.copyError = 1282;
-    await h.idle();
-    h.check(); await flush();
-  }
-  await h.idle(); h.check(); await flush();
-  assert.deepEqual(h.counts.privateFrames, [1, 1, 1, 1, 2]);
-  assert.equal(h.api.debug.prefetched, 1);
-});
-
-test("a changed key cancels pending prefetch and gives the new key its own retries", async t => {
-  const h = harness({ prefetch: true, manualChecks: true });
-  t.after(() => h.api.dispose());
-  h.project.sequence.length = 3;
-  await h.warm(); h.check(); await flush(); h.cool();
-  h.viewport.renderer.context.copyError = 1282;
-  await h.idle(); h.check(); await flush();
-  await h.idle();
-  assert.deepEqual(h.counts.privateFrames, [1, 1]);
-  assert.equal(h.api.debug.pendingFrames, 1);
-
+  const render = h.Compositor.prototype.renderSequence;
+  h.Compositor.prototype.renderSequence = function (frame) {
+    render.call(this, frame);
+    if (frame === 1) this.renderer.context.copyError = 1282;
+  };
+  await h.warm(); h.cool(); await h.idle();
+  assert.deepEqual(h.counts.privateFrames, [1, 1, 2]);
   h.project.sequence.value = "new key";
   h.api.touch("property");
-  h.viewport._render();
-  assert.equal(h.api.debug.pendingFrames, 0);
-  h.cool(); h.check(); await flush();
   h.viewport._render(); await flush();
-  await h.idle(); h.check(); await flush();
-  assert.equal(h.api.debug.entries, 1, "the new key retains only the current frame");
-
-  for (let i = 0; i < 2; i++) {
-    h.viewport.renderer.context.copyError = 1282;
-    await h.idle(); h.check(); await flush();
-  }
-  await h.idle(); h.check(); await flush();
-  assert.deepEqual(h.counts.privateFrames, [1, 1, 1, 1, 2]);
+  h.viewport._render(); await flush();
+  h.cool(); await h.idle();
+  assert.deepEqual(h.counts.privateFrames, [1, 1, 2, 1, 1, 2]);
 });
 
 for (const action of ["viewport Space", "Play Enter", "Play click", "ruler scrub", "Play click from an editable control"]) {
@@ -427,26 +390,17 @@ for (const mode of ["Pause drawing", "playback", "clear", "Undo"]) {
   });
 }
 
-test("activity cancels a copy and permits one redraw once input settles", async t => {
+test("a click during the deferred check does not discard the frame", async t => {
   const h = harness({ manualChecks: true });
   t.after(() => h.api.dispose());
   h.api.debug.prefetchDisabled = true;
-  h.viewport._render(); await flush();
-  h.viewport._render(); await flush();
-  h.viewport._render();
+  await h.warm();
   assert.equal(h.api.debug.pendingFrames, 1);
-
-  const epoch = h.editSignals.mutationEpoch;
   input(h, "pointerdown", { target: h.document.body, buttons: 1, pointerId: 1 });
   input(h, "pointerup", { target: h.document.body, buttons: 0, pointerId: 1 });
   h.cool(); h.check(); await flush();
-  assert.equal(h.api.debug.entries, 0);
-  assert.equal(h.editSignals.mutationEpoch, epoch);
-
-  await h.idle(); h.check(); await flush();
-  assert.equal(h.counts.copies, 2);
   assert.equal(h.api.debug.entries, 1);
-  assert.equal(h.timers.size + h.checks.size, 0);
+  assert.equal(h.counts.copies, 1);
 });
 
 for (const interruption of ["lostpointercapture", "pointermove"]) {
