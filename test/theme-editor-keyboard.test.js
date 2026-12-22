@@ -43,6 +43,18 @@ test("theme rename and color fields leave composition untouched", () => {
   assert.deepEqual(calls, [["rename", "New"]]);
 });
 
+test("Escape cancels a hex edit and releases focus so the window can close next", () => {
+  const { win, calls } = setup();
+  const color = win.body.querySelector(".zoidium-theme-hex");
+  color.value = "#ff0000";
+  let blurred = 0;
+  color.blur = () => blurred++;
+  color.dispatch("keydown", { key: "Escape" });
+  assert.equal(color.value, "#111111");
+  assert.equal(blurred, 1);
+  assert.deepEqual(calls, []);
+});
+
 test("theme undo ignores composing and editable targets", () => {
   const { win, calls } = setup();
   for (const extra of [{ isComposing: true }, { keyCode: 229 }, { target: { tagName: "SELECT", closest: () => ({}) } }]) {
