@@ -11,16 +11,17 @@
       pending = null;
       if (disposed) return;
       const width = timeline.timerule.clientWidth;
-      canvas.width = width;
-      canvas.height = 3;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== 3) canvas.height = 3;
       const context = canvas.getContext("2d");
       if (!context) return;
       context.clearRect(0, 0, width, 3);
       context.fillStyle = "#53c86b";
       const scroll = timeline.scrollBar.scrollLeft;
       for (const [start, end] of cache.ranges(timeline.editor.mainViewport)) {
-        const left = Math.max(0, timeline.frameToPx(start) - scroll);
-        const right = Math.min(width, timeline.frameToPx(end) - scroll);
+        // Whole pixels, so that a gap below one pixel does not show.
+        const left = Math.max(0, Math.floor(timeline.frameToPx(start) - scroll));
+        const right = Math.min(width, Math.ceil(timeline.frameToPx(end) - scroll));
         if (right > left) context.fillRect(left, 0, right - left, 3);
       }
     }

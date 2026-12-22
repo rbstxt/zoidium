@@ -83,6 +83,7 @@
       this.contextLosses = 0;
       this.bytes = 0;
       this.entries = new Map();
+      this.focus = 0;
       this.generation = 0;
       this.listeners = new Set();
       this.rangeCache = new Map();
@@ -94,13 +95,20 @@
       return this.rangeCache.get(owner).map(range => range.slice());
     }
     get effectiveLimit() { return this.contextLost ? 0 : Math.min(this.limit, this.ceiling); }
-    get(key) {
-      const entry = this.entries.get(key);
-      if (entry) {
-        this.entries.delete(key);
-        this.entries.set(key, entry);
+    get(key) { return this.entries.get(key); }
+    // The entry farthest from the playhead is the next to go, so the frames
+    // that stay are one piece around it.
+    farthest() {
+      let farthest, distance = -1;
+      for (const entry of this.entries) {
+        const away = Math.abs(entry[1].frame - this.focus);
+        if (away > distance) { farthest = entry; distance = away; }
       }
-      return entry;
+      return farthest;
+    }
+    // Whether `count` more frames fit without an eviction.
+    room(bytes, count) {
+      return this.bytes + bytes * count <= this.effectiveLimit && this.entries.size + count <= this.maxEntries;
     }
     delete(key, notify = true) {
       const entry = this.entries.get(key);
@@ -115,8 +123,7 @@
       if (!(bytes > 0) || bytes > this.effectiveLimit) return null;
       let recycled = null;
       while (this.bytes + bytes > this.effectiveLimit || this.entries.size >= this.maxEntries) {
-        const key = this.entries.keys().next().value;
-        const entry = this.entries.get(key);
+        const [key, entry] = this.farthest();
         if (!recycled && matches?.(entry)) {
           // Remove ownership before overwriting. No key may display these pixels
           // until the caller completes a fresh full-frame copy and put().
@@ -136,7 +143,6 @@
       }
       this.delete(key);
       if (!this.reserve(entry.bytes)) { if (!this.contextLost) entry.dispose(); return false; }
-      while (this.entries.size >= this.maxEntries) this.delete(this.entries.keys().next().value);
       this.entries.set(key, entry);
       this.bytes += entry.bytes;
       this.changed();
@@ -148,7 +154,7 @@
       this.trim();
     }
     trim() {
-      while (this.bytes > this.effectiveLimit) this.delete(this.entries.keys().next().value);
+      while (this.bytes > this.effectiveLimit) this.delete(this.farthest()[0]);
     }
     memoryPressure() {
       const usage = this.bytes;

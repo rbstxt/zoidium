@@ -8,23 +8,22 @@ function viewportState({ frame = 0, length = 350, reason = null, keyReason = nul
     editor: { playback: { currentFrame: frame, speed: 0 }, project: { sequence: { length } } } };
 }
 
-function entry(bytes = 16, complete = true) {
-  return { bytes, complete, released: 0, dispose() { this.released += 1; } };
+function entry(bytes = 16, complete = true, frame = 0) {
+  return { bytes, complete, frame, released: 0, dispose() { this.released += 1; } };
 }
 
-test("finished output LRU counts all entries and releases evicted textures once", () => {
-  const cache = new FrameStore(32), a = entry(), b = entry(), c = entry();
-  cache.put("a", a); cache.put("b", b); cache.get("a"); cache.put("c", c);
-  assert.equal(cache.bytes, 32);
-  assert.equal(cache.get("b"), undefined);
-  assert.equal(b.released, 1);
+test("memory for a new frame comes from the frame farthest from the playhead", () => {
+  const cache = new FrameStore(48), entries = [10, 11, 12].map(frame => entry(16, true, frame));
+  for (const item of entries) cache.put(item.frame, item);
+  cache.focus = 11;
+  cache.put(13, entry(16, true, 13));
+  assert.deepEqual(Array.from(cache.entries.keys()), [11, 12, 13]);
+  cache.focus = 9;
   cache.resize(16);
-  assert.equal(a.released, 1);
-  assert.equal(c.released, 0);
-  cache.resize(0);
-  assert.equal(c.released, 1);
+  assert.deepEqual(Array.from(cache.entries.keys()), [11]);
+  assert.deepEqual(entries.map(item => item.released), [1, 0, 1]);
   cache.clear();
-  assert.equal(c.released, 1);
+  assert.equal(entries[1].released, 1);
 });
 
 test("reserve evicts before allocation and rejects oversized frames", () => {
@@ -546,8 +545,8 @@ test("large preferences preserve the default and enforce the byte limit before a
 });
 
 test("an evicted target transfers ownership only after a complete fresh capture", () => {
-  const cache = new FrameStore(32), a = entry(), b = entry();
-  cache.put("a", a); cache.put("b", b); cache.get("a");
+  const cache = new FrameStore(32), a = entry(), b = entry(16, true, 1);
+  cache.put("a", a); cache.put("b", b);
   const reservation = cache.take(16, () => true);
   assert.equal(reservation.recycled, b);
   assert.equal(cache.entries.has("b"), false);
