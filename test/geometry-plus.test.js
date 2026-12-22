@@ -273,13 +273,13 @@ test("lathe and hollow cylinder builders emit fixed vertex and face counts", () 
       ],
       4
     );
-    assert.equal(lathe.vertices.length, 7);
+    assert.equal(lathe.vertices.length, 6);
     assert.equal(lathe.faces.length, 8);
     const capped = plugin._test.createHollowCylinderGeometry(2, 1, 4, 3, true);
-    assert.equal(capped.vertices.length, 16);
+    assert.equal(capped.vertices.length, 12);
     assert.equal(capped.faces.length, 24);
     const open = plugin._test.createHollowCylinderGeometry(2, 1, 4, 3, false);
-    assert.equal(open.vertices.length, 16);
+    assert.equal(open.vertices.length, 12);
     assert.equal(open.faces.length, 12);
   } finally {
     plugin.deactivate();

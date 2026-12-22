@@ -106,9 +106,15 @@ test("Geometry+ malformed values stay finite and do not abort updates", () => {
     assert.ok(spline.threeObj.geometry.vertices.every((v) => [v.x, v.y, v.z].every(Number.isFinite)));
 
     const cone = createShape(classes, "cone");
-    cone.properties.position.get = () => null;
-    cone.properties.rotation.get = () => "bad";
-    cone.properties.scale.get = () => [2, "bad", 4];
+    for (const [key, values] of [
+      ["position", [null, null, null]],
+      ["rotation", ["bad", "bad", "bad"]],
+      ["scale", [2, "bad", 4]],
+    ]) {
+      cone.properties[key].objects.forEach((component, index) => {
+        component.get = () => values[index];
+      });
+    }
     cone.properties.eulerOrder.get = () => 42;
     assert.doesNotThrow(() => cone.update(0));
     assert.deepEqual(Array.from(cone.threeObj.position.toArray()), [0, 0, 0]);
@@ -130,7 +136,6 @@ test("Geometry+ unload releases geometry state and materials after a dispose fai
     assert.throws(() => shape.unload(), /dispose failed/);
     assert.equal(shape.threeObj.geometry, null);
     assert.equal(shape.geometryNeedsUpdate, true);
-    assert.equal(shape._geometrySignature, undefined);
     assert.equal(unloaded, 1);
 
     const detached = {};
@@ -138,5 +143,40 @@ test("Geometry+ unload releases geometry state and materials after a dispose fai
       get() { throw new TypeError("detached"); },
     });
     assert.doesNotThrow(() => markGeometryDirty.call(detached));
+  } finally { plugin.deactivate(); }
+});
+
+test("Spline point values survive reducing and restoring the point count", () => {
+  const { classes } = activateShapes();
+  try {
+    const spline = createShape(classes, "spline");
+    spline.properties.point3.set([7, 8, 9], 0);
+    spline.properties.points.set(2);
+    assert.equal(spline.properties.point3, undefined, "inactive points stay out of the serialized property list");
+    spline.properties.points.set(3);
+    assert.deepEqual(Array.from(spline.properties.point3.get(0)), [7, 8, 9]);
+  } finally { plugin.deactivate(); }
+});
+
+test("A trimmed closed spline uses its end caps", () => {
+  const { classes } = activateShapes();
+  try {
+    const countsFor = (caps) => {
+      const spline = createShape(classes, "spline");
+      setValues(spline, {
+        closed: 1,
+        start: 0.25,
+        end: 0.75,
+        pathSegments: 4,
+        radialSegments: 3,
+        caps,
+      });
+      spline.update(0);
+      return {
+        vertices: spline.threeObj.geometry.vertices.length,
+        faces: spline.threeObj.geometry.faces.length,
+      };
+    };
+    assert.notDeepEqual(countsFor("Both"), countsFor("None"));
   } finally { plugin.deactivate(); }
 });

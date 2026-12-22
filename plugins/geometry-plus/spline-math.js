@@ -58,9 +58,9 @@ function premultipliedRed(color) {
   return Math.min(1, Math.max(0, (color.r * color.a) / 255));
 }
 
-function sampleThicknessGradient(stops, position) {
-  if (!Array.isArray(stops) || stops.length === 0) return 1;
-  const parsed = stops
+function prepareThicknessGradient(stops) {
+  if (!Array.isArray(stops) || stops.length === 0) return null;
+  return stops
     .map((stop) => {
       const entry = stop && typeof stop === "object" ? stop : {};
       return {
@@ -69,6 +69,10 @@ function sampleThicknessGradient(stops, position) {
       };
     })
     .sort((a, b) => a.position - b.position);
+}
+
+function samplePreparedThicknessGradient(parsed, position) {
+  if (!parsed) return 1;
   const amount = Math.min(1, Math.max(0, numberValue(position, 0)));
   const first = parsed[0];
   const last = parsed[parsed.length - 1];
@@ -87,6 +91,10 @@ function sampleThicknessGradient(stops, position) {
     }
   }
   return premultipliedRed(last.color);
+}
+
+function sampleThicknessGradient(stops, position) {
+  return samplePreparedThicknessGradient(prepareThicknessGradient(stops), position);
 }
 
 function sampleLinearSpline(points, amount, closed) {
@@ -140,14 +148,8 @@ function sampleCatmullRomSpline(points, amount, closed, tension) {
   return sampleHermiteSpan(p0, p1, p2, p3, t, tension);
 }
 
-function sampleAkimaSpline(points, amount, closed) {
+function computeAkimaTangents(points, closed) {
   const count = points.length;
-  const spans = closed ? count : count - 1;
-  const scaled = Math.min(Math.max(amount, 0), 1) * spans;
-  const index = Math.min(Math.floor(scaled), spans - 1);
-  const t = scaled - index;
-  const t2 = t * t;
-  const t3 = t2 * t;
   const tangents = [];
   for (let axis = 0; axis < 3; axis++) {
     const values = points.map((point) => point[axis]);
@@ -188,18 +190,42 @@ function sampleAkimaSpline(points, amount, closed) {
         );
       }
     }
-    const y0 = values[index];
-    const y1 = values[(index + 1) % count];
-    const m0 = pointTangents[index];
-    const m1 = pointTangents[(index + 1) % count];
-    tangents.push(
+    tangents.push(pointTangents);
+  }
+  return tangents;
+}
+
+function sampleAkimaSplineWithTangents(points, amount, closed, tangents) {
+  const count = points.length;
+  const spans = closed ? count : count - 1;
+  const scaled = Math.min(Math.max(amount, 0), 1) * spans;
+  const index = Math.min(Math.floor(scaled), spans - 1);
+  const t = scaled - index;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const result = [];
+  for (let axis = 0; axis < 3; axis++) {
+    const y0 = points[index][axis];
+    const y1 = points[(index + 1) % count][axis];
+    const m0 = tangents[axis][index];
+    const m1 = tangents[axis][(index + 1) % count];
+    result.push(
       (2 * t3 - 3 * t2 + 1) * y0 +
         (t3 - 2 * t2 + t) * m0 +
         (-2 * t3 + 3 * t2) * y1 +
         (t3 - t2) * m1
     );
   }
-  return tangents;
+  return result;
+}
+
+function sampleAkimaSpline(points, amount, closed) {
+  return sampleAkimaSplineWithTangents(
+    points,
+    amount,
+    closed,
+    computeAkimaTangents(points, closed)
+  );
 }
 
 function sampleBSplineSpline(points, amount, closed) {
@@ -260,6 +286,19 @@ function sampleSplineCurve(points, interpolation, amount, closed, tension) {
   if (interpolation === "B-Spline") return sampleBSplineSpline(points, amount, closed);
   return sampleCatmullRomSpline(points, amount, closed, tension);
 }
+
+function createSplineSampler(points, interpolation, closed, tension) {
+  if (!closed && points.length === 2) {
+    return (amount) => sampleLinearSpline(points, amount, false);
+  }
+  if (interpolation === "Linear") return (amount) => sampleLinearSpline(points, amount, closed);
+  if (interpolation === "Akima") {
+    const tangents = computeAkimaTangents(points, closed);
+    return (amount) => sampleAkimaSplineWithTangents(points, amount, closed, tangents);
+  }
+  if (interpolation === "B-Spline") return (amount) => sampleBSplineSpline(points, amount, closed);
+  return (amount) => sampleCatmullRomSpline(points, amount, closed, tension);
+}
 module.exports = {
   SPLINE_MAX_POINTS,
   SPLINE_DEFAULT_POINTS,
@@ -269,6 +308,8 @@ module.exports = {
   isZero3,
   parseRgbaColor,
   premultipliedRed,
+  prepareThicknessGradient,
+  samplePreparedThicknessGradient,
   sampleThicknessGradient,
   sampleLinearSpline,
   sampleHermiteSpan,
@@ -276,4 +317,5 @@ module.exports = {
   sampleAkimaSpline,
   sampleBSplineSpline,
   sampleSplineCurve,
+  createSplineSampler,
 };

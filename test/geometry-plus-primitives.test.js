@@ -408,18 +408,20 @@ test("mesh object base factories and shading helpers share the dirty marker", ()
   assert.equal(base.applyShading(geometry, 1), geometry);
   assert.deepEqual(calls, ["flat", "smooth"]);
 
+  assert.equal(base.applyShading(geometry, 1, true), geometry);
+  assert.deepEqual(calls, ["flat", "smooth", "face", "smooth"]);
+
   const faceOnly = {
     computeFaceNormals() {
       calls.push("face");
     },
   };
   assert.equal(base.applyShading(faceOnly, 0), faceOnly);
-  assert.deepEqual(calls, ["flat", "smooth", "face"]);
+  assert.deepEqual(calls, ["flat", "smooth", "face", "smooth", "face"]);
 
-  const parent = { geometryNeedsUpdate: false, _geometrySignature: "sig" };
+  const parent = { geometryNeedsUpdate: false };
   markGeometryDirty.call({ parentObject: parent });
   assert.equal(parent.geometryNeedsUpdate, true);
-  assert.equal(parent._geometrySignature, undefined);
   assert.doesNotThrow(() => markGeometryDirty.call({}));
 });
 
@@ -457,6 +459,27 @@ test("GeometryObject updates transforms, caches geometry and rebuilds on edits",
     object.properties.topRadius.set(5, 0);
     object.update(0);
     assert.notEqual(object.threeObj.geometry, first, "property edit rebuilds geometry");
+  } finally {
+    plugin.deactivate();
+  }
+});
+
+test("GeometryObject follows vector mutations and keyframed geometry values", () => {
+  const { PZ, classes } = activateShapes();
+  try {
+    const box = createShape(classes, "rounded-box");
+    box.update(0);
+    const flatBox = box.threeObj.geometry;
+    box.properties.size.get(0)[0] = 60;
+    box.update(0);
+    assert.notEqual(box.threeObj.geometry, flatBox, "in-place vector edits rebuild geometry");
+
+    const cone = createShape(classes, "cone");
+    cone.properties.bottomRadius.keyframes.push(new PZ.keyframe(30, 20, 1));
+    cone.update(0);
+    const wide = cone.threeObj.geometry;
+    cone.update(10);
+    assert.notEqual(cone.threeObj.geometry, wide, "interpolated values rebuild geometry");
   } finally {
     plugin.deactivate();
   }

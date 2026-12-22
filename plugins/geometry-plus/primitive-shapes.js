@@ -18,7 +18,6 @@ function createPrimitiveClasses(scope) {
     optionProperty,
     shadingProperty,
     applyShading,
-    markGeometryDirty,
     createLatheProfileGeometry,
     createHollowCylinderGeometry,
     createHelixGeometry,
@@ -29,8 +28,7 @@ function createPrimitiveClasses(scope) {
       super();
       this.defaultName = "Rounded Box";
       this.properties.addAll({
-        size: PZ.property.create({
-          dynamic: !0,
+        size: numericProperty({
           name: "Size",
           type: PZ.property.type.VECTOR3,
           subtitle1: "width",
@@ -40,20 +38,17 @@ function createPrimitiveClasses(scope) {
           min: 0.1,
           step: 1,
           decimals: 1,
-          changed: markGeometryDirty,
+          geometryVector: true,
         }),
-        cornerRadius: PZ.property.create({
-          dynamic: !0,
+        cornerRadius: numericProperty({
           name: "Corner radius",
           type: PZ.property.type.NUMBER,
           value: 3,
           min: 0,
           step: 0.1,
           decimals: 2,
-          changed: markGeometryDirty,
         }),
-        cornerSegments: PZ.property.create({
-          dynamic: !0,
+        cornerSegments: numericProperty({
           name: "Corner segments",
           type: PZ.property.type.NUMBER,
           value: 6,
@@ -61,20 +56,16 @@ function createPrimitiveClasses(scope) {
           max: 32,
           step: 1,
           decimals: 0,
-          changed: markGeometryDirty,
         }),
-        bevelSize: PZ.property.create({
-          dynamic: !0,
+        bevelSize: numericProperty({
           name: "Bevel size",
           type: PZ.property.type.NUMBER,
           value: 0.6,
           min: 0,
           step: 0.1,
           decimals: 2,
-          changed: markGeometryDirty,
         }),
-        bevelSegments: PZ.property.create({
-          dynamic: !0,
+        bevelSegments: numericProperty({
           name: "Bevel segments",
           type: PZ.property.type.NUMBER,
           value: 2,
@@ -82,20 +73,9 @@ function createPrimitiveClasses(scope) {
           max: 8,
           step: 1,
           decimals: 0,
-          changed: markGeometryDirty,
         }),
       });
       this.properties.name.set("Rounded Box");
-    }
-
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.size.get(frame),
-        this.properties.cornerRadius.get(frame),
-        this.properties.cornerSegments.get(frame),
-        this.properties.bevelSize.get(frame),
-        this.properties.bevelSegments.get(frame),
-      ]);
     }
 
     generateGeometry(frame) {
@@ -180,26 +160,21 @@ function createPrimitiveClasses(scope) {
       super();
       this.defaultName = "Polyhedron";
       this.properties.addAll({
-        shape: PZ.property.create({
-          dynamic: !0,
+        shape: optionProperty({
           name: "Shape",
           type: PZ.property.type.OPTION,
           items: "tetrahedron;octahedron;icosahedron;dodecahedron",
           value: 0,
-          changed: markGeometryDirty,
         }),
-        radius: PZ.property.create({
-          dynamic: !0,
+        radius: numericProperty({
           name: "Radius",
           type: PZ.property.type.NUMBER,
           value: 12,
           min: 0.1,
           step: 1,
           decimals: 1,
-          changed: markGeometryDirty,
         }),
-        detail: PZ.property.create({
-          dynamic: !0,
+        detail: numericProperty({
           name: "Detail",
           type: PZ.property.type.NUMBER,
           value: 0,
@@ -207,27 +182,10 @@ function createPrimitiveClasses(scope) {
           max: 5,
           step: 1,
           decimals: 0,
-          changed: markGeometryDirty,
         }),
-        shading: PZ.property.create({
-          dynamic: !0,
-          name: "Shading",
-          type: PZ.property.type.OPTION,
-          items: "flat;smooth",
-          value: 0,
-          changed: markGeometryDirty,
-        }),
+        shading: shadingProperty(),
       });
       this.properties.name.set("Polyhedron");
-    }
-
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.shape.get(frame),
-        this.properties.radius.get(frame),
-        this.properties.detail.get(frame),
-        this.properties.shading.get(frame),
-      ]);
     }
 
     generateGeometry(frame) {
@@ -294,17 +252,6 @@ function createPrimitiveClasses(scope) {
         shading: shadingProperty(),
       });
       this.properties.name.set("Cone");
-    }
-
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.topRadius.get(frame),
-        this.properties.bottomRadius.get(frame),
-        this.properties.height.get(frame),
-        this.properties.segments.get(frame),
-        this.properties.endCaps.get(frame),
-        this.properties.shading.get(frame),
-      ]);
     }
 
     generateGeometry(frame) {
@@ -375,16 +322,6 @@ function createPrimitiveClasses(scope) {
       this.properties.name.set("Capsule");
     }
 
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.radius.get(frame),
-        this.properties.height.get(frame),
-        this.properties.segments.get(frame),
-        this.properties.radialSegments.get(frame),
-        this.properties.shading.get(frame),
-      ]);
-    }
-
     generateGeometry(frame) {
       const radius = Math.max(0.1, numberValue(this.properties.radius.get(frame), 8));
       const height = Math.max(0.1, numberValue(this.properties.height.get(frame), 32));
@@ -417,7 +354,7 @@ function createPrimitiveClasses(scope) {
       }
 
       const geometry = createLatheProfileGeometry(profile, radialSegments);
-      return applyShading(geometry, this.properties.shading.get(frame));
+      return applyShading(geometry, this.properties.shading.get(frame), true);
     }
   }
 
@@ -470,17 +407,6 @@ function createPrimitiveClasses(scope) {
       this.properties.name.set("Tube");
     }
 
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.outerRadius.get(frame),
-        this.properties.innerRadius.get(frame),
-        this.properties.height.get(frame),
-        this.properties.radialSegments.get(frame),
-        this.properties.endCaps.get(frame),
-        this.properties.shading.get(frame),
-      ]);
-    }
-
     generateGeometry(frame) {
       const outerRadius = Math.max(
         0.1,
@@ -505,7 +431,7 @@ function createPrimitiveClasses(scope) {
         radialSegments,
         capped
       );
-      return applyShading(geometry, this.properties.shading.get(frame));
+      return applyShading(geometry, this.properties.shading.get(frame), true);
     }
   }
 
@@ -576,19 +502,6 @@ function createPrimitiveClasses(scope) {
         shading: shadingProperty(),
       });
       this.properties.name.set("Gear");
-    }
-
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.teeth.get(frame),
-        this.properties.innerRadius.get(frame),
-        this.properties.outerRadius.get(frame),
-        this.properties.thickness.get(frame),
-        this.properties.toothWidth.get(frame),
-        this.properties.bevelSize.get(frame),
-        this.properties.bevelSegments.get(frame),
-        this.properties.shading.get(frame),
-      ]);
     }
 
     generateGeometry(frame) {
@@ -717,18 +630,6 @@ function createPrimitiveClasses(scope) {
         shading: shadingProperty(),
       });
       this.properties.name.set("Helix");
-    }
-
-    getGeometrySignature(frame) {
-      return JSON.stringify([
-        this.properties.radius.get(frame),
-        this.properties.height.get(frame),
-        this.properties.turns.get(frame),
-        this.properties.tubeRadius.get(frame),
-        this.properties.pathSegments.get(frame),
-        this.properties.radialSegments.get(frame),
-        this.properties.shading.get(frame),
-      ]);
     }
 
     generateGeometry(frame) {

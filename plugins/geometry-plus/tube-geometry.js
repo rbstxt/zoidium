@@ -12,10 +12,22 @@ const {
   normalize3,
 } = require("./spline-math.js");
 
+function ringTrigonometry(segmentCount) {
+  const cosines = new Array(segmentCount);
+  const sines = new Array(segmentCount);
+  for (let index = 0; index < segmentCount; index++) {
+    const angle = (Math.PI * 2 * index) / segmentCount;
+    cosines[index] = Math.cos(angle);
+    sines[index] = Math.sin(angle);
+  }
+  return { cosines, sines };
+}
+
 function createLatheProfileGeometry(THREE, profile, radialSegments) {
   const geometry = new THREE.Geometry();
   const rings = [];
   const segmentCount = integerValue(radialSegments, 8, 3);
+  const ringAngles = ringTrigonometry(segmentCount);
 
   for (const entry of profile) {
     const radius = Math.max(0, numberValue(entry.radius, 0));
@@ -27,14 +39,13 @@ function createLatheProfileGeometry(THREE, profile, radialSegments) {
     }
 
     const ring = [];
-    for (let index = 0; index <= segmentCount; index += 1) {
-      const angle = (Math.PI * 2 * index) / segmentCount;
+    for (let index = 0; index < segmentCount; index += 1) {
       ring.push(geometry.vertices.length);
       geometry.vertices.push(
         new THREE.Vector3(
-          radius * Math.cos(angle),
+          radius * ringAngles.cosines[index],
           y,
-          radius * Math.sin(angle)
+          radius * ringAngles.sines[index]
         )
       );
     }
@@ -50,7 +61,7 @@ function createLatheProfileGeometry(THREE, profile, radialSegments) {
           new THREE.Face3(
             lower.pole,
             upper.ring[index],
-            upper.ring[index + 1]
+            upper.ring[(index + 1) % segmentCount]
           )
         );
       }
@@ -59,31 +70,30 @@ function createLatheProfileGeometry(THREE, profile, radialSegments) {
         geometry.faces.push(
           new THREE.Face3(
             upper.pole,
-            lower.ring[index + 1],
+            lower.ring[(index + 1) % segmentCount],
             lower.ring[index]
           )
         );
       }
     } else if (lower.ring && upper.ring) {
       for (let index = 0; index < segmentCount; index += 1) {
+        const next = (index + 1) % segmentCount;
         geometry.faces.push(
           new THREE.Face3(
             lower.ring[index],
             upper.ring[index],
-            upper.ring[index + 1]
+            upper.ring[next]
           ),
           new THREE.Face3(
             lower.ring[index],
-            upper.ring[index + 1],
-            lower.ring[index + 1]
+            upper.ring[next],
+            lower.ring[next]
           )
         );
       }
     }
   }
 
-  geometry.computeFaceNormals();
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -96,19 +106,19 @@ function createHollowCylinderGeometry(THREE,
 ) {
   const geometry = new THREE.Geometry();
   const segmentCount = integerValue(radialSegments, 8, 3);
+  const ringAngles = ringTrigonometry(segmentCount);
   const halfHeight = height / 2;
   const rings = [];
 
   function addRing(radius, y) {
     const ring = [];
-    for (let index = 0; index <= segmentCount; index += 1) {
-      const angle = (Math.PI * 2 * index) / segmentCount;
+    for (let index = 0; index < segmentCount; index += 1) {
       ring.push(geometry.vertices.length);
       geometry.vertices.push(
         new THREE.Vector3(
-          radius * Math.cos(angle),
+          radius * ringAngles.cosines[index],
           y,
-          radius * Math.sin(angle)
+          radius * ringAngles.sines[index]
         )
       );
     }
@@ -124,7 +134,7 @@ function createHollowCylinderGeometry(THREE,
   const [outerBottom, outerTop, innerBottom, innerTop] = rings;
 
   for (let index = 0; index < segmentCount; index += 1) {
-    const next = index + 1;
+    const next = (index + 1) % segmentCount;
     geometry.faces.push(
       new THREE.Face3(outerBottom[index], outerTop[index], outerTop[next]),
       new THREE.Face3(outerBottom[index], outerTop[next], outerBottom[next]),
@@ -141,8 +151,6 @@ function createHollowCylinderGeometry(THREE,
     }
   }
 
-  geometry.computeFaceNormals();
-  geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -177,6 +185,7 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
   const ringCount = centerline.length;
   if (ringCount < 2) return geometry;
   const segmentCount = integerValue(radialSegments, 8, 3);
+  const { cosines: ringCosines, sines: ringSines } = ringTrigonometry(segmentCount);
 
   const diffs = [];
   for (let i = 0; i < ringCount - 1; i++) {
@@ -234,9 +243,8 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
     const radius = Math.max(numberValue(radii && radii[i], 1e-4), 1e-4);
     const ring = [];
     for (let j = 0; j < segmentCount; j++) {
-      const angle = (Math.PI * 2 * j) / segmentCount;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
+      const cos = ringCosines[j];
+      const sin = ringSines[j];
       ring.push(geometry.vertices.length);
       geometry.vertices.push(
         new THREE.Vector3(
@@ -303,9 +311,8 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
       }
       const ring = [];
       for (let j = 0; j < segmentCount; j++) {
-        const theta = (Math.PI * 2 * j) / segmentCount;
-        const cos = Math.cos(theta);
-        const sin = Math.sin(theta);
+        const cos = ringCosines[j];
+        const sin = ringSines[j];
         ring.push(geometry.vertices.length);
         geometry.vertices.push(
           new THREE.Vector3(
@@ -342,7 +349,6 @@ function createSplineTubeGeometry(THREE, centerline, radii, radialSegments, caps
     else addFlatCap(rings[ringCount - 1], centerline[ringCount - 1], true);
   }
 
-  geometry.computeFaceNormals();
   return geometry;
 }
 module.exports = {
