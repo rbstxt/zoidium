@@ -74,7 +74,9 @@ const D_DEFAULTS = {
   Tint_Blend_Mode: 0, Color_Inner: [1, 0, 0], Color_Outer: [1, 0.5019607843137255, 0],
 };
 
-for (const [kind, defaults] of [["s-glow", S_DEFAULTS], ["deep-glow", D_DEFAULTS]]) {
+const BLUR_DEFAULTS = { Blurriness: 18.49, Blur_Dimensions: 0, Repeat_Edge_Pixels: 0 };
+
+for (const [kind, defaults] of [["s-glow", S_DEFAULTS], ["deep-glow", D_DEFAULTS], ["gaussian-blur", BLUR_DEFAULTS]]) {
   test(`${kind} keeps its user parameters and omits dead controls`, async () => {
     const { effect } = makeEffect(kind);
     await effect.load(undefined);
@@ -90,7 +92,7 @@ for (const [kind, defaults] of [["s-glow", S_DEFAULTS], ["deep-glow", D_DEFAULTS
       assert.equal(effect.propertyDefinitions.Glow_Width.name, "Glow Width");
       assert.equal(effect.propertyDefinitions.Threshold_Add_Color.name, "Threshold Add Color");
       assert.equal(effect.properties.Atmosphere, undefined);
-    } else {
+    } else if (kind === "deep-glow") {
       assert.equal(effect.propertyDefinitions.SoftKnee.name, "SoftKnee");
       assert.equal(effect.properties.Gamma_Correction, undefined);
       assert.equal(effect.properties.Scene_Gamma, undefined);
@@ -137,4 +139,27 @@ test("s-glow hands Glow From Alpha to the bright pass and the composite", async 
   effect.pass.render(renderer, {}, { width: 320, height: 180, texture: {} });
   assert.deepEqual(seen, [1, 1]);
   effect.unload();
+});
+
+test("gaussian-blur draws only the directions and sizes it needs", async () => {
+  const steps = async (Blurriness, Blur_Dimensions) => {
+    const { effect } = makeEffect("gaussian-blur");
+    const key = value => ({ animated: false, keyframes: [{ frame: 0, value, tween: 1 }] });
+    await effect.load({ properties: { Blurriness: key(Blurriness), Blur_Dimensions: key(Blur_Dimensions) } });
+    effect.update(0);
+    const drawn = [], output = { width: 320, height: 180 };
+    const render = (scene, camera, target) => {
+      const { uAxis, uSigma } = scene.children[0].material.uniforms;
+      drawn.push(`${uAxis ? "blur " + uAxis.value.toArray() + " " + uSigma.value.toFixed(1) : "copy"} ${target.width}x${target.height}`);
+    };
+    effect.pass.render({ extensions: { get: () => null }, render }, output, { width: 320, height: 180, texture: {} });
+    effect.unload();
+    return drawn;
+  };
+  assert.deepEqual(await steps(0, 0), ["copy 320x180"]);
+  assert.deepEqual(await steps(8, 0), ["blur 1,0 8.0 320x180", "blur 0,1 8.0 320x180"]);
+  assert.deepEqual(await steps(8, 1), ["blur 1,0 8.0 320x180"]);
+  assert.deepEqual(await steps(16, 2), ["copy 320x90", "blur 0,1 8.0 320x90", "copy 320x180"]);
+  assert.deepEqual(await steps(32, 0),
+    ["copy 160x90", "copy 80x45", "blur 1,0 8.0 80x45", "blur 0,1 8.0 80x45", "copy 320x180"]);
 });
