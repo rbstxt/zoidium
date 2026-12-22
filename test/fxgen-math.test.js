@@ -323,6 +323,14 @@ test("radio waves effect fills the wave tables for the frame", () => {
   assert.equal(effect.pass.uniforms.uWaveCount.value, 2, "freq 1, lifespan 2 at t=1.5s");
   const first = effect.pass.uniforms.uWavesA.value[0];
   assert.ok(Math.abs(first.z - 150) < 1e-6, "oldest wave radius is expansion*age");
+  assert.equal(effect.pass.enabled, true);
+
+  effect.properties.opacity = stubProp(0);
+  spec.update.call(effect, 45);
+  assert.equal(effect.pass.enabled, false, "invisible waves over the original are a pass-through");
+  effect.properties.composite = stubProp(0);
+  spec.update.call(effect, 45);
+  assert.equal(effect.pass.enabled, true, "invisible waves on transparency still clear the layer");
 });
 
 test("beam effect writes the length/time window", () => {
