@@ -14,6 +14,10 @@ uniform float Repeat_Edge_Pixels;   // 0=Off, 1=On
 // ===== Performance caps (tune to taste) =====
 #define MAX_RADIUS_1D   128   // Max ±radius for 1D
 #define MAX_RADIUS_BOTH  24   // Max ±radius for 2D (heavy)
+#define BOTH_SIDE        6    // ±lattice steps for large 2D radii
+#define BOTH_COUNT       13   // 2 * BOTH_SIDE + 1
+#define BOTH_ROT_C       0.9925461516
+#define BOTH_ROT_S       0.1218693434
 
 // ---- int helpers ----
 int imin_int(int a, int b) { return (a < b) ? a : b; }
@@ -51,49 +55,54 @@ vec4 blur1D_full(vec2 uv, vec2 stepUV, float sigma, bool repeatEdges) {
     int r = int(ceil(3.0 * sigma));
     r = imin_int(r, MAX_RADIUS_1D);
 
-    // Precompute recurrence constants
-    float invSigma2 = 1.0 / max(sigma * sigma, 1e-12);
-    float r_i   = exp(-0.5 * invSigma2); // ratio for i=1
-    float rStep = exp(-1.0 * invSigma2); // growth per step
-    float w_i   = 1.0;                   // w_0
-
     // Center
     vec4  c0 = repeatEdges ? sample_clamped(uv) : sample_if_inside(uv);
-    vec3  accPremul = c0.rgb * c0.a; // * w0 (w0=1)
-    float accAlpha  = c0.a;          // * w0
+    vec3  accPremul = c0.rgb * c0.a;
+    float accAlpha  = c0.a;
     float wSum      = 1.0;
 
-    // Symmetric pairs (±i)
-    for (int i = 1; i <= MAX_RADIUS_1D; ++i) {
-        if (i > r) break;
+    // One bilinear tap represents the neighbouring pair (1,2), (3,4), ... .
+    // The tap position is the Gaussian-weighted average of the pair.
+    float invSigma2 = 1.0 / max(sigma * sigma, 1e-12);
+    float pairRatioStep = exp(-4.0 * invSigma2);
+    float wa = exp(-0.5 * invSigma2); // weight at 1
+    float wb = exp(-2.0 * invSigma2); // weight at 2
+    float ra = exp(-4.0 * invSigma2); // ratio from 1 to 3
+    float rb = exp(-6.0 * invSigma2); // ratio from 2 to 4
 
-        // advance recurrence
-        w_i *= r_i;     // now w_i = exp(-i^2/(2σ^2))
-        r_i *= rStep;   // prepare ratio for next i (i+1)
-
-        vec2 o = float(i) * stepUV;
+    for (int pair = 0; pair < 64; ++pair) {
+        float af = float(pair * 2 + 1);
+        if (af > float(r)) break;
+        float bf = af + 1.0;
+        float bw = (bf <= float(r)) ? wb : 0.0;
+        float w = wa + bw;
+        float pos = (af * wa + bf * bw) / max(w, EPS);
+        vec2 o = pos * stepUV;
 
         if (repeatEdges) {
             vec4 p = sample_clamped(uv + o);
             vec4 n = sample_clamped(uv - o);
-            accPremul += (p.rgb * p.a + n.rgb * n.a) * w_i;
-            accAlpha  += (p.a + n.a) * w_i;
+            accPremul += (p.rgb * p.a + n.rgb * n.a) * w;
+            accAlpha  += (p.a + n.a) * w;
         } else {
             vec2 up = uv + o, un = uv - o;
             if (inside01(up)) {
                 vec4 p = texture2D(tDiffuse, up);
-                accPremul += (p.rgb * p.a) * w_i;
-                accAlpha  += p.a * w_i;
+                accPremul += (p.rgb * p.a) * w;
+                accAlpha  += p.a * w;
             }
             if (inside01(un)) {
                 vec4 n = texture2D(tDiffuse, un);
-                accPremul += (n.rgb * n.a) * w_i;
-                accAlpha  += n.a * w_i;
+                accPremul += (n.rgb * n.a) * w;
+                accAlpha  += n.a * w;
             }
         }
 
-        // IMPORTANT: keep kernel sum even if samples are OOB (AE darkening)
-        wSum += 2.0 * w_i;
+        wSum += 2.0 * w;
+        wa *= ra;
+        wb *= rb;
+        ra *= pairRatioStep;
+        rb *= pairRatioStep;
     }
 
     vec3 premul = accPremul / max(wSum, EPS);
@@ -110,119 +119,109 @@ vec4 blurBoth_full(vec2 uv, vec2 texelSize, float sigma, bool repeatEdges) {
     r = imin_int(r, MAX_RADIUS_BOTH);
 
     float invSigma2 = 1.0 / max(sigma * sigma, 1e-12);
+    int side = imin_int(r, BOTH_SIDE);
+    float width = float(r);
+    float baseSpacing = width / float(side);
 
-    // 1D sum for exact normalization in 2D: (sum1D)^2
-    // Use recurrence to build sum1D fast.
-    float sum1D = 1.0;
-    float r_i   = exp(-0.5 * invSigma2); // ratio for i=1
-    float rStep = exp(-1.0 * invSigma2);
-    float w_i   = 1.0;
-    for (int i = 1; i <= MAX_RADIUS_BOTH; ++i) {
-        if (i > r) break;
-        w_i *= r_i;
-        r_i *= rStep;
-        sum1D += 2.0 * w_i;
+    // A slightly rotated lattice has the same radial Gaussian weights, but its
+    // missing-texel pattern does not line up with the pixel rows and columns.
+    // Shrinking the outer lattice trades a little of the faint tail for much
+    // denser coverage of the strong part of the kernel. Dense small radii
+    // remain axis-aligned and exact.
+    float coarse = smoothstep(1.0, 2.0, baseSpacing);
+    float compressedWidth = max(1.0, min(width - 1.4, 2.45 * sigma));
+    float sampleWidth = mix(width, compressedWidth, coarse);
+    float spacing = sampleWidth / float(side);
+    float rotC = mix(1.0, BOTH_ROT_C, coarse);
+    float rotS = mix(0.0, BOTH_ROT_S, coarse);
+
+    float x0 = -sampleWidth;
+    float xRatio = exp(-(2.0 * x0 * spacing + spacing * spacing) * 0.5 * invSigma2);
+    float ratioStep = exp(-spacing * spacing * invSigma2);
+    float xWeight = exp(-x0 * x0 * 0.5 * invSigma2);
+
+    float sum1D = 0.0;
+    float nw = xWeight;
+    float nr = xRatio;
+    for (int i = 0; i < BOTH_COUNT; ++i) {
+        if (i > 2 * side) break;
+        sum1D += nw;
+        nw *= nr;
+        nr *= ratioStep;
     }
     float norm2D = max(sum1D * sum1D, EPS);
+
+    vec2 xStep = vec2(rotC * texelSize.x, rotS * texelSize.y) * spacing;
+    vec2 yStep = vec2(-rotS * texelSize.x, rotC * texelSize.y) * spacing;
+    vec2 rowUV = uv - (xStep + yStep) * float(side);
 
     vec3 accPremul = vec3(0.0);
     float accAlpha = 0.0;
 
-    // Y-direction recurrence
-    float ry  = exp(-0.5 * invSigma2); // ratio for j=1
-    float rys = rStep;
-    float wy  = 1.0;
+    float wy = xWeight;
+    float ry = xRatio;
+    if (r > BOTH_SIDE) {
+        // Large radii always use the full lattice. Constant trip counts let the
+        // shader compiler flatten the loop instead of paying for a dynamic
+        // break around every texture read.
+        for (int iy = 0; iy < BOTH_COUNT; ++iy) {
+            float wx = xWeight;
+            float rx = xRatio;
+            vec2 u = rowUV;
+            for (int ix = 0; ix < BOTH_COUNT; ++ix) {
+                float keep = 1.0;
+                if (!repeatEdges) {
+                    vec2 inside = step(vec2(0.0), u) * step(u, vec2(1.0));
+                    keep = inside.x * inside.y;
+                }
+                vec4 smp = texture2D(tDiffuse, clamp(u, vec2(0.0), vec2(1.0)));
+                float w = wx * wy * keep;
+                accPremul += (smp.rgb * smp.a) * w;
+                accAlpha += smp.a * w;
 
-    // Row j = 0 (center row)
-    {
-        // X recurrence fresh for each row
-        float rx  = exp(-0.5 * invSigma2);
-        float rxs = rStep;
-        float wx  = 1.0;
-
-        // center
-        vec4 c = repeatEdges ? sample_clamped(uv) : sample_if_inside(uv);
-        float w0 = 1.0;
-        accPremul += (c.rgb * c.a) * (w0 * wy); // wy=1
-        accAlpha  += c.a * (w0 * wy);
-
-        // ±x
-        for (int ix = 1; ix <= MAX_RADIUS_BOTH; ++ix) {
-            if (ix > r) break;
-            wx *= rx; rx *= rxs;
-
-            vec2 o = vec2(float(ix), 0.0) * texelSize;
-            if (repeatEdges) {
-                vec4 p = sample_clamped(uv + o);
-                vec4 n = sample_clamped(uv - o);
-                float w = wx * wy;
-                accPremul += (p.rgb*p.a + n.rgb*n.a) * w;
-                accAlpha  += (p.a + n.a) * w;
-            } else {
-                vec2 up = uv + o, un = uv - o;
-                float w = wx * wy;
-                if (inside01(up)) { vec4 s = texture2D(tDiffuse, up); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-                if (inside01(un)) { vec4 s = texture2D(tDiffuse, un); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
+                wx *= rx;
+                rx *= ratioStep;
+                u += xStep;
             }
+
+            wy *= ry;
+            ry *= ratioStep;
+            rowUV += yStep;
         }
-    }
+    } else {
+        // Small radii are dense and exact, so stop at the real radius.
+        for (int iy = 0; iy < BOTH_COUNT; ++iy) {
+            if (iy > 2 * side) break;
 
-    // Rows j = 1..r (handle ±j symmetrically)
-    for (int jy = 1; jy <= MAX_RADIUS_BOTH; ++jy) {
-        if (jy > r) break;
-        wy *= ry; ry *= rys;
+            float wx = xWeight;
+            float rx = xRatio;
+            vec2 u = rowUV;
+            for (int ix = 0; ix < BOTH_COUNT; ++ix) {
+                if (ix > 2 * side) break;
+                float keep = 1.0;
+                if (!repeatEdges) {
+                    vec2 inside = step(vec2(0.0), u) * step(u, vec2(1.0));
+                    keep = inside.x * inside.y;
+                }
+                vec4 smp = texture2D(tDiffuse, clamp(u, vec2(0.0), vec2(1.0)));
+                float w = wx * wy * keep;
+                accPremul += (smp.rgb * smp.a) * w;
+                accAlpha += smp.a * w;
 
-        vec2 oy = vec2(0.0, float(jy)) * texelSize;
-
-        // X recurrence per row
-        float rx  = exp(-0.5 * invSigma2);
-        float rxs = rStep;
-        float wx  = 1.0;
-
-        // Axis points (ix = 0): (0, +j) and (0, -j)
-        {
-            float w = wx * wy; // wx=1
-            if (repeatEdges) {
-                vec4 p = sample_clamped(uv + oy);
-                vec4 n = sample_clamped(uv - oy);
-                accPremul += (p.rgb*p.a + n.rgb*n.a) * w;
-                accAlpha  += (p.a + n.a) * w;
-            } else {
-                vec2 up = uv + oy, un = uv - oy;
-                if (inside01(up)) { vec4 s = texture2D(tDiffuse, up); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-                if (inside01(un)) { vec4 s = texture2D(tDiffuse, un); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
+                wx *= rx;
+                rx *= ratioStep;
+                u += xStep;
             }
-        }
 
-        // Quadrants (±ix, ±jy), ix = 1..r
-        for (int ix = 1; ix <= MAX_RADIUS_BOTH; ++ix) {
-            if (ix > r) break;
-            wx *= rx; rx *= rxs;
-
-            float w = wx * wy;
-            vec2 ox = vec2(float(ix), 0.0) * texelSize;
-
-            // (+x, +y), (+x, -y), (-x, +y), (-x, -y)
-            if (repeatEdges) {
-                vec4 s1 = sample_clamped(uv + ox + oy);
-                vec4 s2 = sample_clamped(uv + ox - oy);
-                vec4 s3 = sample_clamped(uv - ox + oy);
-                vec4 s4 = sample_clamped(uv - ox - oy);
-                accPremul += (s1.rgb*s1.a + s2.rgb*s2.a + s3.rgb*s3.a + s4.rgb*s4.a) * w;
-                accAlpha  += (s1.a + s2.a + s3.a + s4.a) * w;
-            } else {
-                vec2 u1 = uv + ox + oy, u2 = uv + ox - oy, u3 = uv - ox + oy, u4 = uv - ox - oy;
-                if (inside01(u1)) { vec4 s = texture2D(tDiffuse, u1); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-                if (inside01(u2)) { vec4 s = texture2D(tDiffuse, u2); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-                if (inside01(u3)) { vec4 s = texture2D(tDiffuse, u3); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-                if (inside01(u4)) { vec4 s = texture2D(tDiffuse, u4); accPremul += (s.rgb*s.a) * w; accAlpha += s.a * w; }
-            }
+            wy *= ry;
+            ry *= ratioStep;
+            rowUV += yStep;
         }
     }
 
     vec3 premul = accPremul / norm2D;
-    float a     = accAlpha  / norm2D;
-    vec3 rgb    = premul / max(a, EPS);
+    float a = accAlpha / norm2D;
+    vec3 rgb = premul / max(a, EPS);
     return vec4(rgb, a);
 }
 

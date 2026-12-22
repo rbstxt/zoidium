@@ -100,7 +100,6 @@ uniform float Blend_Mode;              // 0=Normal, 1=Add, 2=Multiply
 float hash(float n) { return fract(sin(n) * 43758.5453123); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-// Random offset within +-0.5 * amount and random factor in low..low + range; free while the amount is 0
 float jitter(float seed, float amount) { return amount == 0.0 ? 0.0 : (hash(seed) - 0.5) * amount; }
 float scatter(float seed, float low, float range, float percent) {
     return percent == 0.0 ? 1.0 : mix(1.0, low + hash(seed) * range, percent / 100.0);
@@ -135,8 +134,30 @@ void main() {
     float varNorm = clamp(Variation / 100.0, 0.0, 1.0);
 
     // No line is visible farther than this from its straight center
-    float reach = Thickness * (0.6 * (1.0 + Thickness_Randomness / 100.0) + 1.5 * Rough_Edge);
+    float thicknessReach = 1.0 + max(Thickness_Randomness / 100.0, 0.0) + max(-Thickness_Randomness * 0.008, 0.0);
+    float reach = Thickness * (0.6 * thicknessReach + 1.5 * abs(Rough_Edge));
     if (Line_Style > 0.5) reach += abs(Style_Amount);
+
+    // Per-pixel values shared by every line. The angular test uses a triangle
+    // lower bound for sine, so it never rejects a line that can be visible.
+    vec2 centerDelta = px - Center;
+    float centerDist = length(centerDelta);
+    float centerAngle = atan(centerDelta.y, centerDelta.x);
+    float yScaleAbs = max(abs(Radial_Y_Scale), 0.001);
+    float yScaleRoot = sqrt(yScaleAbs);
+    float shearPad = abs(atan(yScaleRoot) - atan(1.0 / yScaleRoot));
+    float angleNoisePad = 0.5 * varNorm
+        + 0.5 * abs(Angle_Randomness / 100.0) * 1.57079632679
+        + 0.5 * abs(Rotation_Randomness / 100.0) * 1.57079632679;
+    if (Evolution_Enable > 0.5) {
+        angleNoisePad += abs(Evolution_Angle / 100.0) * evoAmt * 1.57079632679
+            + abs(Evolution_Rotation_Randomness / 100.0) * 3.14159265359 * evoAmt;
+    }
+
+    float speedAngleAll = (Rotation + Angle_Offset) * 0.01745329252;
+    vec2 speedDirAll = vec2(cos(speedAngleAll), sin(speedAngleAll));
+    vec2 speedPerpAll = vec2(-speedDirAll.y, speedDirAll.x);
+    float pixelSpeedPerp = dot(centerDelta, speedPerpAll);
 
     for (int i = 0; i < 300; i++) {
         if (i >= lineCount) break;
@@ -166,6 +187,16 @@ void main() {
             // Global rotation
             baseAngle += Rotation * 0.01745329252;
 
+            // Conservative angular reject before any per-line hash work. Random
+            // and evolutionary angle offsets are bounded by angleNoisePad.
+            float testAngle = baseAngle;
+            if (Evolution_Enable > 0.5) testAngle += evoVal * Evolution_Rotation * 0.01745329252;
+            if (Radial_Y_Scale >= 0.0) {
+                float testDelta = abs(mod(testAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+                float testLineAngle = min(testDelta, 3.14159265359 - testDelta) - shearPad - angleNoisePad;
+                if (centerDist * max(testLineAngle, 0.0) * 0.63661977237 > reach) continue;
+            }
+
             // Variation (simplified all-in-one)
             baseAngle += jitter(lineSeed + 1.0, varNorm);
 
@@ -181,6 +212,11 @@ void main() {
                 baseAngle += evoVal * Evolution_Rotation * 0.01745329252;
                 baseAngle += (hash(lineSeed + 100.0 + evoTime * 0.1) - 0.5) * (Evolution_Rotation_Randomness / 100.0) * 6.28318530718 * evoAmt;
             }
+
+            float scaledAngle = abs(Radial_Y_Scale) < 0.0001 ? 0.0 : atan(sin(baseAngle) * Radial_Y_Scale, cos(baseAngle));
+            float angleDelta = abs(mod(scaledAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+            float lineAngle = min(angleDelta, 3.14159265359 - angleDelta);
+            if (centerDist * max(lineAngle, 0.0) * 0.63661977237 > reach) continue;
 
             lineDir = vec2(cos(baseAngle), sin(baseAngle));
             linePerp = vec2(-lineDir.y, lineDir.x);
@@ -210,9 +246,8 @@ void main() {
         } else {
             // ---- SPEED LINES ----
 
-            float speedAngle = (Rotation + Angle_Offset) * 0.01745329252;
-            lineDir = vec2(cos(speedAngle), sin(speedAngle));
-            linePerp = vec2(-lineDir.y, lineDir.x);
+            lineDir = speedDirAll;
+            linePerp = speedPerpAll;
 
             // Distribute along perpendicular axis
             float perpPos = 0.0;
@@ -220,14 +255,22 @@ void main() {
                 perpPos = (fi / (Lines - 1.0) - 0.5) * max(resolution.x, resolution.y) * 1.5;
             }
 
+            float testPerp = perpPos + 0.5 * Speed_Spacing_Randomness;
+            float perpPad = 0.5 * abs(Speed_Position_Randomness)
+                + 0.5 * abs(Speed_Spacing_Randomness)
+                + 0.5 * varNorm * 200.0;
+            if (abs(testPerp - pixelSpeedPerp) > reach + perpPad) continue;
+
             // Speed position randomness
             perpPos += jitter(lineSeed + 2.0, Speed_Position_Randomness);
 
             // Speed spacing randomness
-            perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
+            if (Speed_Spacing_Randomness != 0.0) perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
 
             // General variation
             perpPos += jitter(lineSeed + 4.0, varNorm * 200.0);
+
+            if (abs(perpPos - pixelSpeedPerp) > reach) continue;
 
             // Line length
             float sLen = Speed_Line_Length;
@@ -306,6 +349,10 @@ void main() {
         // --------------------------------------------------------
         // 3. DISTANCE TO LINE SEGMENT
         // --------------------------------------------------------
+        vec2 lo = min(p1, p2) - reach;
+        vec2 hi = max(p1, p2) + reach;
+        if (any(lessThan(px, lo)) || any(greaterThan(px, hi))) continue;
+
         vec2 ba = p2 - p1;
         float segLen = length(ba);
         if (segLen < 0.001) continue;
