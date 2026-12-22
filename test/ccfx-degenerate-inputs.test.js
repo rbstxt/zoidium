@@ -3,7 +3,7 @@
 // CCFX Voronoi Cell Pattern wraps cell ids by the Tiling cell count. The count
 // defaults to 0, so ticking Enable Tiling wrapped by zero and filled the layer
 // with NaN. A zero period now leaves the value unwrapped, as uCycle = 0 already
-// does for Cycle Evolution, and the CCFX builder applies the same fix.
+// does for Cycle Evolution.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -28,12 +28,4 @@ test("Voronoi tiling with a zero cell count stays finite", () => {
   assert.match(shader, /float fmod\(float x, float y\) \{\s*if \(y == 0\.0\) return x;/);
   assert.match(shader, /vec2 fmod2\(vec2 x, vec2 y\) \{\s*return vec2\(fmod\(x\.x, y\.x\), fmod\(x\.y, y\.y\)\);/);
   assert.doesNotMatch(shader, /vec2 fmod2\([^)]*\) \{\s*return x - y \* floor/);
-});
-
-test("the CCFX builder writes the same Voronoi guard", () => {
-  const builder = read("tools/build-ccfx-plugin.js");
-  assert.ok(builder.includes("\"part-1-backgrounds-voronoi-cell-pattern\": (source) => source"));
-  assert.ok(builder.includes("\"$1    if (y == 0.0) return x;\\n\""));
-  assert.ok(builder.includes("\"$1    return vec2(fmod(x.x, y.x), fmod(x.y, y.y));\""));
-  assert.match(builder, /writeShader\(shaderFile, fixedShader\(id, normalizedShader\(/);
 });

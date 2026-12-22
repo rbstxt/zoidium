@@ -129,34 +129,10 @@ hand-edited JSON is cleared from the offending source property and marked as cir
 The plugin is intentionally Zoidium-only because it uses the CM3 compositor and material
 factory extension APIs.
 
-The optional AfterClip pack is generated from the separate AfterClip source tree with:
-
-```bash
-pnpm run generate:afterclip -- "/path/to/AfterClip/src"
-```
-
-It includes the non-VHS, non-Twitch AfterClip shaders and group presets, normalized for
-Zoidium's WebGL 1 and premultiplied source-over conventions.
-
-Afterzoid Shader Pack 4 is generated from the user-provided source pack with:
-
-```bash
-pnpm run generate:alipfx -- "/path/to/Afterzoid Shader Pack 4"
-```
-
-The generated plugin keeps the pack's GLSL and preset data under `plugins/alipfx/`.
-The original source-pack dumps and CM3 runtime directories are not included in the
+The AfterClip pack (without its Twitch and VHS shaders), Afterzoid Shader Pack 4
+(`plugins/alipfx/`), and the CCFX Shader Pack were imported from their source packs once.
+Their shaders and presets are edited here by hand. The original dumps are not part of the
 repository.
-
-CCFX Shader Pack is generated from the user-provided source pack with:
-
-```bash
-pnpm run generate:ccfx -- "/path/to/CCFX Shader Pack"
-```
-
-The generated plugin keeps the pack's GLSL, presets, and group data under
-`plugins/ccfx/`. The original source-pack dumps and project files are not included
-in the repository.
 
 ## Manifest schema
 

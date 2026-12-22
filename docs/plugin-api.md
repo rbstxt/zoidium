@@ -43,7 +43,6 @@ node tools/new-plugin.js --kind=native-fx --template=temporal --id=my-time-fx
 - Single effects use effects[] (one shader plus one preset).
   Groups use groups[] (one preset plus N shaders).
 - Pure declarations, no JavaScript. CCFX (plugins/ccfx/) is the reference.
-- Bulk importers such as tools/build-afterclip-plugin.js convert pack dumps.
 
 ### native-fx: filter and temporal
 
