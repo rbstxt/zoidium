@@ -76,6 +76,31 @@ test("zero Weight keeps the normalized blur finite", () => {
   assert.equal(normalize(0, 0.9, [0.2, 0.8]), normalize(1, 0.9, [0.2, 0.8]));
 });
 
+test("zero Angle skips the normalized pass only when Overbright is off", () => {
+  const spec = loadFilterSpec();
+  const zero = { get: () => 0 };
+  const one = { get: () => 1 };
+  const make = (defines) => ({
+    properties: {
+      enabled: one, decay: zero, density: zero, dither: zero, weight: zero,
+      center: { get: () => [0, 0] },
+    },
+    pass: {
+      uniforms: {
+        decay: {}, density: {}, dither: {}, weight: {},
+        center: { value: { set() {} } },
+      },
+      material: { defines },
+    },
+  });
+  const normalized = make({ CONSTANT_BRIGHTNESS: 1 });
+  spec.update.call(normalized, 0);
+  assert.equal(normalized.pass.enabled, false, "all taps sample the same point");
+  const overbright = make({});
+  spec.update.call(overbright, 0);
+  assert.equal(overbright.pass.enabled, true, "overbright still grades the image");
+});
+
 test("dynamic OPTION keys retain strings across load and drive Radial Blur", () => {
   const { PZ } = require("./expressions-plus-harness").nativeHost();
   const definition = { dynamic: true, type: PZ.property.type.OPTION, value: 1, items: "off;on" };

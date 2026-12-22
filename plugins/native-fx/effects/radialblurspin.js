@@ -112,12 +112,16 @@ ZoidiumPluginApis.defineFilter.call(this, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
+    const enabled = Number(this.properties.enabled.get(frame)) === 1;
+    const density = this.properties.density.get(frame);
+    const defines = this.pass.material && this.pass.material.defines;
     this.pass.uniforms.decay.value = this.properties.decay.get(frame);
-    this.pass.uniforms.density.value = this.properties.density.get(frame);
+    this.pass.uniforms.density.value = density;
     this.pass.uniforms.dither.value = this.properties.dither.get(frame);
     this.pass.uniforms.weight.value = this.properties.weight.get(frame);
     const center = this.properties.center.get(frame);
     this.pass.uniforms.center.value.set(center[0], center[1]);
+    // Angle 0 samples one point only; the normalized path is the exact input.
+    this.pass.enabled = enabled && !(Number(density) === 0 && defines && defines.CONSTANT_BRIGHTNESS);
   },
 });
