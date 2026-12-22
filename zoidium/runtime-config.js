@@ -114,6 +114,7 @@
       "./plugins/core/shader-program-cache.js",
       "./plugins/core/timeline-clip-move.js",
       "./plugins/core/timeline-track-lock.js",
+      "./plugins/core/editor-add-picker.js",
       "./plugins/core/timeline-track-insert.js",
       // Keeps the editor's main preview reachable as editor.mainViewport. It
       // must be installed before initTool() builds the viewport.
