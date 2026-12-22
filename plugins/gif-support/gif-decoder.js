@@ -9,86 +9,78 @@
 
 const MAX_FRAMES = 512;
 const MAX_PIXELS = 67108864;
-const MIN_FRAME_SECONDS = 0.1;
 
-  function defaultCreateCanvas(width, height, doc) {
-    const target = doc || (typeof document !== "undefined" ? document : null);
-    if (!target || typeof target.createElement !== "function") return null;
-    const canvas = target.createElement("canvas");
-    if (!canvas) return null;
-    canvas.width = width;
-    canvas.height = height;
-    return canvas;
+function defaultCreateCanvas(width, height, doc) {
+  const target = doc || (typeof document !== "undefined" ? document : null);
+  if (!target || typeof target.createElement !== "function") return null;
+  const canvas = target.createElement("canvas");
+  if (!canvas) return null;
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+function lzwDecode(minCodeSize, data, pixelCount) {
+  const clearCode = 1 << minCodeSize;
+  const endCode = clearCode + 1;
+  const prefix = new Int32Array(4096).fill(-1);
+  const suffix = new Uint8Array(4096);
+  const stack = new Uint8Array(4097);
+  for (let i = 0; i < clearCode; i++) suffix[i] = i;
+  const output = new Uint8Array(pixelCount);
+  let outputIndex = 0;
+  let codeSize = minCodeSize + 1;
+  let nextCode = endCode + 1;
+  let previous = -1;
+  let previousFirst = 0;
+  let bitBuffer = 0;
+  let bitCount = 0;
+  let byteIndex = 0;
+
+  function readCode() {
+    while (bitCount < codeSize) {
+      if (byteIndex >= data.length) return -1;
+      bitBuffer |= data[byteIndex++] << bitCount;
+      bitCount += 8;
+    }
+    const code = bitBuffer & ((1 << codeSize) - 1);
+    bitBuffer >>= codeSize;
+    bitCount -= codeSize;
+    return code;
   }
 
-  function hasCanvas2D(doc) {
-    try {
-      const canvas = defaultCreateCanvas(1, 1, doc);
-      const ctx = canvas && canvas.getContext && canvas.getContext("2d");
-      return Boolean(ctx && typeof ctx.createImageData === "function" && typeof ctx.putImageData === "function");
-    } catch (_error) {
-      return false;
+  while (outputIndex < pixelCount) {
+    const code = readCode();
+    if (code < 0) break;
+    if (code === clearCode) {
+      codeSize = minCodeSize + 1;
+      nextCode = endCode + 1;
+      previous = -1;
+      continue;
     }
+    if (code === endCode) break;
+    const known = code < nextCode;
+    if (!known && previous < 0) break;
+    let length = 0, first;
+    for (let current = known ? code : previous; current >= 0;) {
+      stack[length++] = suffix[current];
+      current = prefix[current];
+    }
+    first = known ? stack[length - 1] : previousFirst;
+    let at = length;
+    while (at > 0 && outputIndex < pixelCount) output[outputIndex++] = stack[--at];
+    if (!known && outputIndex < pixelCount) output[outputIndex++] = previousFirst;
+    if (previous >= 0 && nextCode < 4096) {
+      prefix[nextCode] = previous;
+      suffix[nextCode] = first;
+      nextCode++;
+      if (nextCode === (1 << codeSize) && codeSize < 12) codeSize++;
+    }
+    previous = code;
+    previousFirst = first;
   }
-
-  function lzwDecode(minCodeSize, data, pixelCount) {
-    const clearCode = 1 << minCodeSize;
-    const endCode = clearCode + 1;
-    let codeSize = minCodeSize + 1;
-    let nextCode = endCode + 1;
-    let dictionary = [];
-    for (let i = 0; i < clearCode; i++) dictionary[i] = [i];
-    const output = new Uint8Array(pixelCount);
-    let outputIndex = 0;
-    let previous = null;
-    let bitBuffer = 0;
-    let bitCount = 0;
-    let byteIndex = 0;
-
-    function readCode() {
-      while (bitCount < codeSize) {
-        if (byteIndex >= data.length) return -1;
-        bitBuffer |= data[byteIndex++] << bitCount;
-        bitCount += 8;
-      }
-      const code = bitBuffer & ((1 << codeSize) - 1);
-      bitBuffer >>= codeSize;
-      bitCount -= codeSize;
-      return code;
-    }
-
-    while (outputIndex < pixelCount) {
-      const code = readCode();
-      if (code < 0) break;
-      if (code === clearCode) {
-        codeSize = minCodeSize + 1;
-        nextCode = endCode + 1;
-        dictionary = [];
-        for (let i = 0; i < clearCode; i++) dictionary[i] = [i];
-        previous = null;
-        continue;
-      }
-      if (code === endCode) break;
-      let entry;
-      if (code < nextCode && dictionary[code]) {
-        entry = dictionary[code];
-      } else if (previous) {
-        entry = previous.concat(previous[0]);
-      } else {
-        break;
-      }
-      for (let i = 0; i < entry.length && outputIndex < pixelCount; i++) {
-        output[outputIndex++] = entry[i];
-      }
-      if (previous) {
-        dictionary[nextCode] = previous.concat(entry[0]);
-        nextCode++;
-        if (nextCode === (1 << codeSize) && codeSize < 12) codeSize++;
-      }
-      previous = entry;
-    }
-    return output.subarray(0, outputIndex);
-  }
+  return output.subarray(0, outputIndex);
+}
 
   // Note: OpenZoid used a step of 8 for every pass, which drops rows for
   // most heights. The GIF89a spec steps are 8, 8, 4, 2 per pass.
@@ -307,10 +299,12 @@ const MIN_FRAME_SECONDS = 0.1;
     if (t < 0) t += total;
     // Guard against -0 and rounding at the loop seam.
     if (t < 0) t = 0;
-    for (let i = 0; i < cumulative.length; i++) {
-      if (t < cumulative[i]) return i;
+    let low = 0, high = cumulative.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (t < cumulative[middle]) high = middle; else low = middle + 1;
     }
-    return cumulative.length - 1;
+    return Math.min(low, cumulative.length - 1);
   }
 
   function isGifAsset(asset) {
@@ -323,7 +317,6 @@ const MIN_FRAME_SECONDS = 0.1;
 module.exports = {
   MAX_FRAMES,
   MAX_PIXELS,
-  MIN_FRAME_SECONDS,
   defaultCreateCanvas,
   decode,
   pickFrameIndex,

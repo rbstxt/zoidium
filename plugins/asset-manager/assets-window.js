@@ -20,7 +20,7 @@ function readView() {
     const saved = JSON.parse(localStorage.getItem(VIEW_KEY) || "{}");
     return {
       filter: model.FILTERS.some((entry) => entry.id === saved.filter) ? saved.filter : "all",
-      kind: typeof saved.kind === "string" ? saved.kind : "all",
+      kind: typeof saved.kind === "string" && Object.hasOwn(model.KINDS, saved.kind) ? saved.kind : "all",
       sort: {
         column: model.COLUMNS.some((entry) => entry.id === saved.column) ? saved.column : "name",
         direction: saved.direction === "desc" ? "desc" : "asc",
@@ -250,6 +250,7 @@ function createAssetsWindow(session) {
     while (folders.some((folder) => folder.name === "Untitled " + index)) index += 1;
     const id = api.createFolder("Untitled " + index, parent === undefined ? null : parent);
     if (!id) return;
+    if (parent) parts.table.expandFolder(parent);
     view.selectedId = model.folderRowId(id);
     parts.table.startRename(id);
   }
@@ -400,7 +401,7 @@ function createAssetsWindow(session) {
     const bar = make(doc, "div", "zam-toolbar");
     const search = make(doc, "input", "pz-inputbox zoidium-text zam-search");
     search.type = "search";
-    search.placeholder = "Search";
+    search.placeholder = "Search assets";
     search.setAttribute("aria-label", "Search assets");
     search.addEventListener("input", () => {
       view.query = search.value;
@@ -473,8 +474,7 @@ function createAssetsWindow(session) {
     if (entry.count) {
       const approved = await session.kit.confirm({
         title: "Delete folder",
-        message: 'Delete folder "' + entry.folder.name + '"? Its ' + model.plural(entry.count, "item moves", "items move") +
-          " to the folder above. You can undo this.",
+        message: 'Delete folder "' + entry.folder.name + '"? Its contents move to the folder above. You can undo this.',
         confirmLabel: "Delete",
         cancelLabel: "Cancel",
         danger: true,
@@ -563,7 +563,7 @@ function createAssetsWindow(session) {
       return null;
     }
     fontPreviews = createFontPreviews(body.ownerDocument || doc, session.window.FontFace, item => {
-      if (parts && selectedItem() === item) renderInfo();
+      if (parts && selectedItem()?.id === item.id) renderInfo();
     });
     const info = make(doc, "div", "zam-info");
     const toolbar = buildToolbar();

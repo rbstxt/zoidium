@@ -111,6 +111,7 @@ function createFakePboGl(state) {
       assert.equal(target, GL_CONSTANTS.PIXEL_PACK_BUFFER);
       assert.equal(srcByteOffset, 0);
       assert.ok(boundPackBuffer, "getBufferSubData must bind PIXEL_PACK_BUFFER");
+      state.subDataTargets.push(dstData);
       dstData.set(boundPackBuffer.data);
       state.subDataReads++;
     },
@@ -196,6 +197,7 @@ function newGlState(extra = {}) {
     pboReads: 0,
     syncReads: 0,
     subDataReads: 0,
+    subDataTargets: [],
     waitCalls: 0,
     flushes: 0,
     lost: false,
@@ -249,6 +251,8 @@ test("PBO pipeline delivers 3 frames + flush in FIFO order with bytes identical 
     assert.equal(bunnyState.submitted[i].bytes.length, layout.byteLength);
     assert.deepEqual(bunnyState.submitted[i].bytes, expected[i], `frame ${i + 1} matches sync convert()`);
     assert.equal(bunnyState.submitted[i].sample.closed, 1, `frame ${i + 1} sample is closed`);
+    assert.equal(bunnyState.submitted[i].sample.init._doNotCopy, true,
+      `frame ${i + 1} does not copy the readback before WebCodecs`);
   }
   assert.equal(pboState.pboReads, 3);
   assert.equal(pboState.subDataReads, 3);
@@ -257,6 +261,52 @@ test("PBO pipeline delivers 3 frames + flush in FIFO order with bytes identical 
 
   source.dispose();
   assert.equal(pboState.deletedBuffers.length, 2, "both PBO buffers are deleted on dispose");
+});
+
+
+test("PBO bytes transfer into native VideoFrames and the slot gets a fresh target", async () => {
+  const pboState = newGlState();
+  const gl = createFakePboGl(pboState);
+  const submitted = [];
+  const nativeFrames = [];
+  class FakeVideoFrame {
+    constructor(data, init) {
+      this.data = data;
+      this.init = init;
+      nativeFrames.push(this);
+      if (init.transfer?.includes(data.buffer)) data.buffer.transfer(0);
+    }
+  }
+  const bunny = {
+    Quality: class {},
+    VideoSampleSource: class {
+      async add(sample) { submitted.push(sample); }
+    },
+    VideoSample: class {
+      constructor(data, init) { this.data = data; this.init = init; this.closed = 0; }
+      close() { this.closed++; }
+    },
+  };
+  const source = createVideoSource(
+    { ...fakeScope(gl), VideoFrame: FakeVideoFrame },
+    bunny,
+    { ...OPTIONS, canvas: { width: 8, height: 4 } },
+  );
+  await source.add(0, 1 / 30, { width: 8, height: 4, frameId: 1 });
+  await source.add(1 / 30, 1 / 30, { width: 8, height: 4, frameId: 2 });
+  await source.add(2 / 30, 1 / 30, { width: 8, height: 4, frameId: 3 });
+  await source.flush();
+
+  assert.equal(submitted.length, 3);
+  assert.equal(nativeFrames.length, 3);
+  assert.ok(submitted.every((sample) => sample.data instanceof FakeVideoFrame));
+  assert.equal(nativeFrames[0].init.timestamp, 0);
+  assert.equal(nativeFrames[1].init.timestamp, 33333);
+  assert.equal(nativeFrames[1].init.duration, 33333);
+  assert.equal(nativeFrames[1].init.format, "I420");
+  assert.equal(new Set(pboState.subDataTargets).size, 3,
+    "a transferred buffer is never used for another GPU readback");
+  source.dispose();
 });
 
 test("dispose cleans up live pending fence syncs and PBO buffers", () => {

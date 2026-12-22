@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } =
   require("../plugins/mp4-export/vendor/mediabunny-1.62.0.cjs");
 const {
-  avcCLengthSize, createPacketTagger, parseSps, rewriteAvcC, rewriteInBandSps, rewriteSps,
+  avcCLengthSize, createPacketTagger, parseSps, rewriteAvcC, rewriteAnnexBSps, rewriteInBandSps, rewriteSps,
 } = require("../plugins/mp4-export/avc-vui.js");
 
 function hex(value) {
@@ -18,6 +18,24 @@ function hex(value) {
 
 function toHex(bytes) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function annexBUnits(data) {
+  const starts = [];
+  for (let index = 0; index < data.length; index++) {
+    let length = 0;
+    if (data[index] === 0 && data[index + 1] === 0) {
+      if (data[index + 2] === 1) length = 3;
+      else if (data[index + 2] === 0 && data[index + 3] === 1) length = 4;
+    }
+    if (!length) continue;
+    starts.push({ offset: index, length });
+    index += length - 1;
+  }
+  return starts.map((start, index) => {
+    const end = index + 1 < starts.length ? starts[index + 1].offset : data.length;
+    return { prefixLength: start.length, nal: data.subarray(start.offset + start.length, end) };
+  });
 }
 
 // Main profile (77), level 41, pic_order_cnt_type 2, crop, VUI with timing.
@@ -211,6 +229,44 @@ test("a packet without a SPS is left alone", () => {
   assert.equal(rewriteInBandSps(packet, 4), null);
   assert.equal(rewriteInBandSps(new Uint8Array(0), 4), null);
   assert.equal(rewriteInBandSps(Uint8Array.of(0, 0, 0, 9, 1), 4), null);
+});
+
+test("Annex B key packets rewrite the SPS and keep both start-code forms", () => {
+  const sps = hex(HIGH_SPS);
+  const pps = hex(HIGH_PPS);
+  const idr = hex("6588840015ff");
+  const packet = Uint8Array.from([
+    0, 0, 0, 1, ...sps,
+    0, 0, 1, ...pps,
+    0, 0, 0, 1, ...idr,
+  ]);
+  const patched = rewriteInBandSps(packet, 4);
+  assert.ok(patched);
+  const units = annexBUnits(patched);
+  assert.deepEqual(units.map((unit) => unit.prefixLength), [4, 3, 4]);
+  assert.equal(parseSps(units[0].nal).videoSignalTypePresent, 1);
+  assert.equal(parseSps(units[0].nal).transferCharacteristics, 1);
+  assert.equal(toHex(units[1].nal), HIGH_PPS);
+  assert.equal(toHex(units[2].nal), toHex(idr));
+  assert.equal(rewriteAnnexBSps(Uint8Array.from([0, 0, 1, ...idr])), null);
+});
+
+test("a VideoToolbox Annex B SPS is tagged without a warning", () => {
+  // SPS bytes captured from VideoToolbox: High profile, level 3.0, with a VUI.
+  const sps = hex("2764001eac5680a02ff966a020202040");
+  const pps = hex("28ee3cb0");
+  const idr = hex("6588840015ff");
+  const packet = Uint8Array.from([0, 0, 0, 1, ...sps, 0, 0, 0, 1, ...pps, 0, 0, 0, 1, ...idr]);
+  const warnings = [];
+  const tagger = createPacketTagger((message) => warnings.push(message));
+  const encoded = { type: "key", data: packet.slice(), byteLength: packet.byteLength };
+  tagger.handle(encoded, { decoderConfig: { codec: "avc1.64001e" } });
+  assert.deepEqual(warnings, []);
+  const units = annexBUnits(encoded.data);
+  assert.equal(parseSps(units[0].nal).videoSignalTypePresent, 1);
+  assert.equal(parseSps(units[0].nal).transferCharacteristics, 1);
+  assert.equal(toHex(units[1].nal), toHex(pps));
+  assert.equal(toHex(units[2].nal), toHex(idr));
 });
 
 test("every length size is honoured", () => {

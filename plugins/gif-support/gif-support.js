@@ -61,6 +61,13 @@ const GifSupport = (() => {
       has(value) { return references.has(value); },
       delete(value) { entries.delete(references.get(value)); references.delete(value); },
       clear() { entries.clear(); references = new WeakMap(); },
+      hasAny() {
+        for (const ref of entries) {
+          if (ref.deref()) return true;
+          entries.delete(ref);
+        }
+        return false;
+      },
       *[Symbol.iterator]() {
         for (const ref of entries) { const value = ref.deref(); if (value) yield value; else entries.delete(ref); }
       },
@@ -331,7 +338,7 @@ const GifSupport = (() => {
       if (value instanceof state.ImageAsset) {
         if (value.data?.gif) {
           found.push(value);
-          if (!nested) consumer.own.add(value);
+          if (!nested && value.data.gif.lazy) consumer.own.add(value);
           if (value.__gifTextures?.length) state.wrappers.add(value);
         }
         continue;
@@ -449,7 +456,7 @@ const GifSupport = (() => {
     syncProject();
     // Texture registration invalidates the ownership cache synchronously.
     // Ordinary frame evaluation only visits this layer's registered consumers.
-    if (!state.records[Symbol.iterator]().next().value) return null;
+    if (!state.records.hasAny()) return null;
     let consumer = state.consumers.get(layer);
     if (!consumer) {
       consumer = { epoch: -1, dirty: true, hooks: new Set(), wrappers: [], own: new Set() };
@@ -467,11 +474,12 @@ const GifSupport = (() => {
   }
 
   async function prepareLayerWrappers(layer, localFrame) {
+    if (!state.cache) return;
     const consumer = consumerOf(layer);
-    if (!consumer) return;
+    if (!consumer || !consumer.own.size) return;
     const mediaTime = layerMediaTime(layer, localFrame);
     if (!Number.isFinite(mediaTime)) return;
-    await Promise.all(Array.from(consumer.own, wrapper => wrapper.data?.gif?.prepare?.(mediaTime)));
+    await Promise.all(Array.from(consumer.own, wrapper => wrapper.data.gif.prepare(mediaTime)));
   }
 
   function seekLayerWrappers(layer, localFrame) {
@@ -621,7 +629,7 @@ const GifSupport = (() => {
         if (!this.__gifTextures) this.__gifTextures = [];
         if (this.__gifTextures.indexOf(texture) < 0) { this.__gifTextures.push(texture); state.epoch++; }
         state.wrappers.add(this);
-        state.records.add(record);
+        if (record.frames) state.records.add(record);
         if (record.frames && record.frames.length) {
           const index = Math.min(currentFrameIndex(this), record.frames.length - 1);
           this.__gifApplied = false;
@@ -641,7 +649,9 @@ const GifSupport = (() => {
                 if (list.length === 0) {
                   state.wrappers.delete(wrapper);
                   state.epoch++;
-                  if (!Array.from(state.wrappers).some(item => item.data?.gif === record)) state.records.delete(record);
+                  let live = false;
+                  for (const item of state.wrappers) if (item.data?.gif === record) { live = true; break; }
+                  if (!live) state.records.delete(record);
                 }
               }
             } catch (_error) {
@@ -712,9 +722,8 @@ const GifSupport = (() => {
                 if (record.data.gif !== record) { state.records.delete(record); continue; }
                 try {
                   if (!record.lazy && record.frames && record.frames.length > 1 && record.total > 0) {
-                    record.data.image = record.frames[
-                      pickFrameIndex(record.cumulative, record.total, mediaTime)
-                    ].canvas;
+                    const canvas = record.frames[pickFrameIndex(record.cumulative, record.total, mediaTime)].canvas;
+                    if (record.data.image !== canvas) record.data.image = canvas;
                   }
                 } catch (_error) {
                   // One bad record must never break the render.

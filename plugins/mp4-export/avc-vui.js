@@ -385,10 +385,54 @@ function rewriteAvcC(description) {
   return out;
 }
 
-// Rewrites SPS NAL units inside a length-prefixed AVC sample. Returns null
-// when the sample holds no SPS, which is the normal case for avc1 tracks.
+function annexBStartLength(data, offset) {
+  if (data[offset] !== 0 || data[offset + 1] !== 0) return 0;
+  if (data[offset + 2] === 1) return 3;
+  if (data[offset + 2] === 0 && data[offset + 3] === 1) return 4;
+  return 0;
+}
+
+// Rewrites SPS NAL units in an Annex B sample. VideoToolbox can produce this
+// form even when the encoder asks for length-prefixed AVC; emulation
+// prevention keeps start codes unambiguous inside NAL payloads.
+function rewriteAnnexBSps(data) {
+  if (!annexBStartLength(data, 0)) return null;
+  const units = [];
+  let patched = false;
+  let offset = 0;
+  while (offset < data.length) {
+    const prefixLength = annexBStartLength(data, offset);
+    if (!prefixLength) return null;
+    const nalStart = offset + prefixLength;
+    let next = nalStart;
+    while (next < data.length && !annexBStartLength(data, next)) next++;
+    let nal = data.subarray(nalStart, next);
+    if ((nal[0] & 0x1f) === SPS_NAL_TYPE) {
+      nal = rewriteSps(nal);
+      patched = true;
+    }
+    units.push({ prefix: data.subarray(offset, nalStart), nal });
+    offset = next;
+  }
+  if (!patched) return null;
+  let total = 0;
+  for (const unit of units) total += unit.prefix.length + unit.nal.length;
+  const out = new Uint8Array(total);
+  let write = 0;
+  for (const unit of units) {
+    out.set(unit.prefix, write);
+    write += unit.prefix.length;
+    out.set(unit.nal, write);
+    write += unit.nal.length;
+  }
+  return out;
+}
+
+// Rewrites SPS NAL units inside an in-band AVC sample. Returns null when the
+// sample holds no SPS, which is the normal case for avc1 tracks.
 function rewriteInBandSps(data, lengthSize) {
   if (!data || data.length === 0) return null;
+  if (annexBStartLength(data, 0)) return rewriteAnnexBSps(data);
   const size = lengthSize > 0 && lengthSize <= 4 ? lengthSize : 4;
   const parts = [];
   let patched = false;
@@ -478,6 +522,7 @@ module.exports = {
   createPacketTagger,
   parseSps,
   rewriteAvcC,
+  rewriteAnnexBSps,
   rewriteInBandSps,
   rewriteSps,
 };

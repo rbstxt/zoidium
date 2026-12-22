@@ -31,6 +31,10 @@ function createTransparencyGrid(window) {
 
   function updateButton() {
     button?.setAttribute("aria-pressed", String(enabled));
+    if (button) {
+      button.title = enabled ? "Hide transparency grid" : "Show transparency grid";
+      button.setAttribute("aria-label", button.title);
+    }
   }
 
   const grid = {

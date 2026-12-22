@@ -220,32 +220,30 @@ function detailText(item) {
   return parts.join(" · ");
 }
 
-function matchesQuery(item, query) {
-  if (!query) return true;
-  const haystack = [
-    item.name,
-    kindLabel(item.kind),
-    statusLabel(item.status),
-    sourceLabel(item.source),
-    detailText(item),
-  ].join(" ").toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((word) => haystack.includes(word));
+const haystacks = new WeakMap();
+function matchesWords(item, words) {
+  if (!words.length) return true;
+  let haystack = haystacks.get(item);
+  if (!haystack) {
+    haystack = (item.name + " " + kindLabel(item.kind) + " " + statusLabel(item.status) + " " +
+      sourceLabel(item.source) + " " + detailText(item)).toLowerCase();
+    haystacks.set(item, haystack);
+  }
+  for (let i = 0; i < words.length; i++) if (!haystack.includes(words[i])) return false;
+  return true;
 }
 
 function filterItems(items, options) {
   const filter = (options && options.filter) || "all";
   const kind = (options && options.kind) || "all";
-  const query = String((options && options.query) || "").trim();
+  const query = String((options && options.query) || "").trim().toLowerCase();
+  const words = query ? query.split(/\s+/).filter(Boolean) : [];
   return (items || []).filter((item) => {
     if (kind !== "all" && item.kind !== kind) return false;
     if (filter === "used" && !usageCount(item)) return false;
     if (filter === "unused" && usageCount(item)) return false;
     if (filter === "problems" && !isProblem(item)) return false;
-    return matchesQuery(item, query);
+    return matchesWords(item, words);
   });
 }
 
