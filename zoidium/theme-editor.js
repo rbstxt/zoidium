@@ -110,7 +110,7 @@
             if (event.key === "Enter") { event.preventDefault(); applyInput(); }
             if (event.key === "Escape") {
               event.preventDefault(); event.stopPropagation();
-              input.value = currentColor(); input.setAttribute("aria-invalid", "false"); refresh();
+              input.value = currentColor(); input.setAttribute("aria-invalid", "false"); input.blur(); win.element.focus({ preventScroll: true }); refresh();
             }
           });
           var mode, reset;

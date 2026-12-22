@@ -174,7 +174,9 @@ test("aspect device page adds ratio rows and resyncs on resolution change", () =
   resolutionSelect.changed = false;
   resolutionSelect.onchange = function () { resolutionSelect.changed = true; };
   resolutionSelect.parentElement = inner;
+  const pageClasses = [];
   const page = {
+    classList: { add: (name) => pageClasses.push(name) },
     querySelector: () => resolutionSelect,
     querySelectorAll: () => [],
     appendChild: () => {},
@@ -186,6 +188,7 @@ test("aspect device page adds ratio rows and resyncs on resolution change", () =
   assert.equal(owner.params.__zoidiumDeviceRender, true);
   assert.deepEqual(Array.from(owner.params.aspectRatio), [16, 9]);
   assert.equal(owner.params.aspectRatioMode, 0);
+  assert.ok(pageClasses.includes("zoidium-export-page"), "page marked for narrow layouts");
   assert.equal(inserted.length, 2, "ratio row and mode row inserted");
   assert.equal(typeof inserted[0].pz_update, "function", "ratio row refreshes");
   assert.equal(inserted[1].dropdown.title, "Aspect ratio mode");

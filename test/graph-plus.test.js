@@ -111,6 +111,30 @@ test("deleteKeyframes deletes every selected key in one history step", () => {
   assert.equal(keyHistory.finished, 1);
 });
 
+test("Escape closes an idle graph window after selection is clear", () => {
+  const { GraphPlus } = loadModule();
+  const PZ = makeFakePZ();
+  const proto = GraphPlus.__test.gpDefineGraphEditor(PZ).graph.prototype;
+  let stopped = 0;
+  let deselected = 0;
+  const event = { key: "Escape", stopPropagation: () => { stopped += 1; } };
+  const idle = {
+    selectedKeys: () => [],
+    deselectAllKeyframes: () => { deselected += 1; },
+  };
+  proto.keydown.call(idle, event);
+  assert.equal(stopped, 0, "idle Escape reaches the floating window close handler");
+  assert.equal(deselected, 0);
+
+  const selected = {
+    selectedKeys: () => ["key"],
+    deselectAllKeyframes: () => { deselected += 1; },
+  };
+  proto.keydown.call(selected, event);
+  assert.equal(stopped, 1, "selected keys still consume Escape first");
+  assert.equal(deselected, 1);
+});
+
 test("tangent and interpolation toggles write through propertyOps", () => {
   const { GraphPlus } = loadModule();
   const PZ = makeFakePZ();

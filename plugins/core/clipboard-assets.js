@@ -56,7 +56,12 @@
     const keydown = prototype.keydown;
     prototype.keydown = function (event) {
       if (event.isComposing || event.keyCode === 229) return;
-      if (!retained?.files.size || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "v" ||
+      const key = event.key.toLowerCase();
+      if (timeline && (event.ctrlKey || event.metaKey) && (key === "c" || key === "x") && !this.selection.length) {
+        event.stopPropagation();
+        return;
+      }
+      if (!retained?.files.size || !(event.ctrlKey || event.metaKey) || key !== "v" ||
           PZ.ui.toolbar.prototype.shouldIgnoreKeydown(event.target, event.key)) {
         return keydown.apply(this, arguments);
       }

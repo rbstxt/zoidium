@@ -41,6 +41,13 @@ async function fixture() {
       editor, selection: [object], el: {}, list: { children: [] },
     });
   }
+  function timelineTracks(selection = []) {
+    return Object.assign(Object.create(PZ.ui.timeline.tracks.prototype), {
+      selection, timeline: { editor },
+      videoContainer: { children: [] }, audioContainer: { children: [] },
+      container: { querySelectorAll: () => [] },
+    });
+  }
   const key = (view, name, tagName = "DIV") => view.keydown({ key: name, ctrlKey: true,
     target: { tagName }, stopPropagation() {} });
   const original = project();
@@ -48,9 +55,21 @@ async function fixture() {
   const asset = await original.value.assets.createFromFile(null, file, "clipboard-image");
   const effect = PZ.effect.create("clipboard-probe"); original.list.push(effect);
   await effect.load({ properties: { texture: asset.key } });
-  return { PZ, editor, project, original, asset, effect, edit, key,
+  return { PZ, editor, project, original, asset, effect, edit, timelineTracks, key,
     clipboard: () => clipboard, write: text => { clipboard = text; } };
 }
+
+test("timeline copy and cut with no selected clips leave the clipboard unchanged", { skip: !fs.existsSync(core) }, async () => {
+  const f = await fixture();
+  for (const [name, modifier] of [["c", "ctrlKey"], ["x", "ctrlKey"], ["c", "metaKey"]]) {
+    f.write("keep");
+    let stopped = false;
+    await f.timelineTracks().keydown({ key: name, [modifier]: true,
+      target: { tagName: "DIV" }, stopPropagation() { stopped = true; } });
+    assert.equal(f.clipboard(), "keep");
+    assert.equal(stopped, true);
+  }
+});
 
 test("native cross-project paste restores files before loading consumers without sharing asset state", { skip: !fs.existsSync(core) }, async () => {
   const f = await fixture();

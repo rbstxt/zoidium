@@ -409,9 +409,11 @@
         }
         width = clampNumber(width, minWidth, Math.max(minWidth, vw - WINDOW_MARGIN * 2));
         height = clampNumber(height, minHeight, Math.max(minHeight, vh - WINDOW_MARGIN * 2));
-        // Keep at least the title bar reachable.
-        x = clampNumber(x, WINDOW_MARGIN - width + 80, vw - 80);
-        y = clampNumber(y, WINDOW_MARGIN, vh - 32);
+        // Keep the window fully inside the editor when it fits, as on open
+        // and during dragging. A window wider than the viewport still keeps
+        // its title bar reachable at the margin.
+        x = clampNumber(x, WINDOW_MARGIN, Math.max(WINDOW_MARGIN, vw - WINDOW_MARGIN - width));
+        y = clampNumber(y, WINDOW_MARGIN, Math.max(WINDOW_MARGIN, vh - WINDOW_MARGIN - height));
         root.style.left = Math.round(x) + "px";
         root.style.top = Math.round(y) + "px";
         root.style.width = Math.round(width) + "px";

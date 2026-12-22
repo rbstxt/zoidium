@@ -46,7 +46,7 @@ function surface() {
   view.CM = { project: { id: 1 } };
   view.window = view;
   vm.runInNewContext(fs.readFileSync("zoidium/ui-kit-windows.js", "utf8"), { window: view, console, Object });
-  return { view, doc, storage, timers, cleared, windows: view.ZoidiumUIBuilder.windows };
+  return { view, doc, storage, timers, cleared, listeners, windows: view.ZoidiumUIBuilder.windows };
 }
 
 test("window geometry ignores non-object storage and restores normal persistence", () => {
@@ -145,5 +145,23 @@ test("Enter restores floating window focus after a numeric edit without stealing
     await Promise.resolve();
     assert.equal(doc.activeElement === (next === other ? other : root), true);
   }
+  win.close();
+});
+
+test("shrinking the editor keeps a floating window fully visible", () => {
+  const s = surface();
+  const win = s.windows.openWindow({
+    id: "resize-clamp", persistKey: "resize-clamp", width: 620, height: 560, x: 560, y: 60,
+  });
+  assert.equal(parseFloat(win.element.style.left) + parseFloat(win.element.style.width) <= 1280, true);
+  s.view.innerWidth = 1100;
+  s.view.innerHeight = 700;
+  s.listeners.resize.forEach(fn => fn());
+  const left = parseFloat(win.element.style.left), top = parseFloat(win.element.style.top);
+  const width = parseFloat(win.element.style.width), height = parseFloat(win.element.style.height);
+  assert.equal(left + width <= 1100 - 8 + 0.5, true, "right edge inside: left=" + left + " width=" + width);
+  assert.equal(top + height <= 700 - 8 + 0.5, true, "bottom edge inside: top=" + top + " height=" + height);
+  assert.equal(left >= 8, true);
+  assert.equal(top >= 8, true);
   win.close();
 });

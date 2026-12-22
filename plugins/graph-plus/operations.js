@@ -573,10 +573,14 @@ PZ.ui.graph.prototype.keydown = function (e) {
     try { this.resetHandles(s4); }
     finally { this.editor.history.finishOperation(); }
   } else if (e.key === "Escape") {
+    if (this.gestureCard) {
+      e.stopPropagation();
+      this.gestureCard.remove(); this.gestureCard = null;
+      this.toolbarEl?.querySelector('[aria-label="Gesture help"]')?.setAttribute("aria-expanded", "false"); return;
+    }
+    if (this.easePopup) { e.stopPropagation(); this.closeEasePopup(); return; }
+    if (!this.selectedKeys().length) return;
     e.stopPropagation();
-    if (this.gestureCard) { this.gestureCard.remove(); this.gestureCard = null;
-      this.toolbarEl?.querySelector('[aria-label="Gesture help"]')?.setAttribute("aria-expanded", "false"); return; }
-    if (this.easePopup) { this.closeEasePopup(); return; }
     this.deselectAllKeyframes();
   } else if (e.key && e.key.indexOf("Arrow") === 0) {
     var valueKeys = this.selectedKeys();

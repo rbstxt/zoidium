@@ -706,6 +706,67 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
   background-color: var(--zui-bg);
 }
 
+/* CM3's property grid gives a dropdown's intrinsic minimum width priority
+   over the label. The settings sidebar can be much narrower than the native
+   panels, especially in a small editor window. Let both columns shrink and
+   wrap the label instead of drawing it underneath the control. */
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) {
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  column-gap: 6px;
+}
+
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > :first-child,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > div,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > input,
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* A description row holds one lone span. In the two-column grid it would
+   squeeze into the label column and wrap one word per line, so let it use the
+   full row like the notes below it. */
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > span:only-child {
+  grid-column: 1 / -1;
+}
+
+/* The cache control only needs room for four digits and its unit. Leaving the
+   rest of the row to the label keeps "Preview cache" intact in a narrow panel. */
+.zoidium-settings-panel .zoidium-field {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.zoidium-settings-panel .zoidium-number {
+  width: 56px;
+}
+
+/* Export pages use the same fixed two-column rows as property panels, but
+   they have no column divider. Under about 340 px the bitrate and format
+   controls squeezed their labels down to one or two characters. Stack the
+   rows only inside a narrow export page; wide sidebars keep the CM3 layout. */
+.zoidium-export-page {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .zoidium-export-page .proprow:not(.proptitle):not(.spacer):not(.propbutton) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 3px;
+  }
+
+  .zoidium-export-page .proprow > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .zoidium-export-page .proprow input,
+  .zoidium-export-page .proprow select {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .zoidium-project-toast-close:focus {
   border-color: var(--zoidium-theme-focus, #384668);
   outline: 0;
