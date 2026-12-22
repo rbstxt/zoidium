@@ -133,70 +133,6 @@ var PZ = PZ || {};
         return v < 0 ? 0 : v > 1 ? 1 : v;
     }
 
-    function boxPoint(x, y, z, totalX, totalY, totalZ, size) {
-        var sx = size[0];
-        var sy = size[1];
-        var sz = size[2];
-        return [
-            (totalX > 0 ? x / totalX - 0.5 : 0) * sx,
-            (totalY > 0 ? y / totalY - 0.5 : 0) * sy,
-            (totalZ > 0 ? z / totalZ - 0.5 : 0) * sz,
-        ];
-    }
-
-    function spherePoint(x, y, z, counts, size, perAxis) {
-        var i = z * counts[0] * counts[1] + y * counts[0] + x;
-        var total = counts[0] * counts[1] * counts[2];
-        var phi = Math.acos(1 - (2 * (i + 0.5)) / total);
-        var theta = Math.PI * (1 + Math.sqrt(5)) * i;
-        var r = (size[0] + size[1] + size[2]) / 6;
-        // Keep the original arithmetic for equal sizes, including animated ones.
-        var stretch = perAxis && (size[0] !== size[1] || size[1] !== size[2]);
-        var rx = stretch ? size[0] / 2 : r;
-        var ry = stretch ? size[1] / 2 : r;
-        var rz = stretch ? size[2] / 2 : r;
-        return [Math.sin(phi) * Math.cos(theta) * rx, Math.cos(phi) * ry, Math.sin(phi) * Math.sin(theta) * rz];
-    }
-
-    function sphereGridPoint(x, y, z, counts, size, perAxis) {
-        var u = counts[0] > 1 ? x / (counts[0] - 1) : 0.5;
-        var v = counts[1] > 1 ? y / (counts[1] - 1) : 0.5;
-        var w = counts[2] > 1 ? z / (counts[2] - 1) : 0.5;
-        var phi = v * Math.PI;
-        var theta = u * Math.PI * 2;
-        var r = ((size[0] + size[1] + size[2]) / 6) * (0.6 + 0.4 * w);
-        var stretch = perAxis && (size[0] !== size[1] || size[1] !== size[2]);
-        var rx = stretch ? (size[0] / 2) * (0.6 + 0.4 * w) : r;
-        var ry = stretch ? (size[1] / 2) * (0.6 + 0.4 * w) : r;
-        var rz = stretch ? (size[2] / 2) * (0.6 + 0.4 * w) : r;
-        return [Math.sin(phi) * Math.cos(theta) * rx, Math.cos(phi) * ry, Math.sin(phi) * Math.sin(theta) * rz];
-    }
-
-    function cylinderPoint(x, y, z, counts, size, perAxis) {
-        var angle = (x / counts[0]) * Math.PI * 2;
-        var radius = (size[0] + size[2]) / 4;
-        var rx = perAxis && size[0] !== size[2] ? size[0] / 2 : radius;
-        var rz = perAxis && size[0] !== size[2] ? size[2] / 2 : radius;
-        var height = (counts[1] > 1 ? y / (counts[1] - 1) - 0.5 : 0) * size[1];
-        return [Math.cos(angle) * rx, height, Math.sin(angle) * rz];
-    }
-
-    function circlePoint(x, y, z, counts, size, perAxis) {
-        var angle = (y / counts[1]) * Math.PI * 2;
-        var ring = counts[0] > 1 ? x / (counts[0] - 1) : 0;
-        var radius = ((size[0] + size[1]) / 4) * ring;
-        var rx = perAxis && size[0] !== size[1] ? (size[0] / 2) * ring : radius;
-        var ry = perAxis && size[0] !== size[1] ? (size[1] / 2) * ring : radius;
-        var depth = (counts[2] > 1 ? z / (counts[2] - 1) - 0.5 : 0) * size[2];
-        return [Math.cos(angle) * rx, Math.sin(angle) * ry, depth];
-    }
-
-    function planePoint(x, y, z, counts, size) {
-        var p = boxPoint(x, y, 0, counts[0] - 1, counts[1] - 1, 0, size);
-        return [p[0], p[1], 0];
-    }
-
-
     // Shared with form-fields.js, which loads after this file.
     T.formSampling = {
         rand: rand,
@@ -253,36 +189,38 @@ var PZ = PZ || {};
         var t = PZ.trapcode.currentTime;
         var base = this.properties.base;
         var maps = this.properties.layerMaps;
-        var project = T.findParent(this, PZ.project);
+        var project = null;
+        var self = this;
+        function getProject() { return project || (project = T.findParent(self, PZ.project)); }
         var entries = [];
         var type = Number(base.baseFormType.get(t));
         if (type === 6) {
-            entries.push(this._assets.request("model", base.modelAsset.get(t), function (value) {
-                return T.loadGeometryPositions(project, value);
-            }));
+            var modelEntry = this._assets.request("model", base.modelAsset.get(t), function (value) {
+                return T.loadGeometryPositions(getProject(), value);
+            });
+            if (modelEntry) entries.push(modelEntry);
         }
         if (type === 7) {
-            entries.push(this._assets.request("mask", base.maskAsset.get(t), function (value) {
-                return T.sampleImageAsset(project, value, 256);
-            }));
+            var maskEntry = this._assets.request("mask", base.maskAsset.get(t), function (value) {
+                return T.sampleImageAsset(getProject(), value, 256);
+            });
+            if (maskEntry) entries.push(maskEntry);
         }
         for (var i = 0; i < LAYER_MAPS.length; i++) {
             if (Number(maps[LAYER_MAPS[i][0]].get(t)) !== 1) continue;
-            var layer = maps[LAYER_MAPS[i][1]].get(t);
-            entries.push(this._assets.request("layer", layer, function (value) {
-                return T.sampleImageAsset(project, value, 128);
-            }));
+            var layerEntry = this._assets.request("layer", maps[LAYER_MAPS[i][1]].get(t), function (value) {
+                return T.sampleImageAsset(getProject(), value, 128);
+            });
+            if (layerEntry) entries.push(layerEntry);
         }
-        // Decoded audio for the reactors (offline analysis, never live).
-        // Requested only while at least one reactor is on.
         var formAudio = this.properties.audio;
         if (formAudio && this.audioReactorsOn(t)) {
-            var audioProject = T.findParent(this, PZ.project);
-            entries.push(this._assets.request("audio", formAudio.audioLayer.get(t), function (value) {
-                return T.audioAnalysis.load(audioProject, value);
-            }));
+            var audioEntry = this._assets.request("audio", formAudio.audioLayer.get(t), function (value) {
+                return T.audioAnalysis.load(getProject(), value);
+            });
+            if (audioEntry) entries.push(audioEntry);
         }
-        return entries.filter(Boolean);
+        return entries;
     };
     // Called when any asset settles: re-run the frame that was last shown.
     PZ.object3d.form.instance.prototype.assetSettled = function () {
@@ -345,47 +283,129 @@ var PZ = PZ || {};
         geometry.addAttribute("vcolor", this.colorAttribute);
         this.points.geometry = geometry;
         this._stringKey = null;
+        this._deformKey = null;
+        this._sizeModDirty = false;
+        this._alphaModDirty = false;
+        this._stringColorKey = null;
     };
-    // Fills basePositions for the current grid and base type.
+    // Fills basePositions for the current grid and base type without per-point array allocations.
     PZ.object3d.form.instance.prototype.fillBase = function (counts) {
         var t = PZ.trapcode.currentTime;
         var base = this.properties.base;
-        var count = counts[0] * counts[1] * counts[2];
+        var nx = counts[0], ny = counts[1], nz = counts[2];
+        var count = nx * ny * nz;
         var size = base.baseFormSize.get(t);
+        var sx = size[0], sy = size[1], sz = size[2];
         var perAxis = base.baseSizeMode.get(t) === 0;
         var type = Number(base.baseFormType.get(t));
         if (!this.basePositions || this.basePositions.length !== count * 3) {
             this.basePositions = new Float32Array(count * 3);
         }
+        this._deformKey = null;
         var positions = this.basePositions;
-        var index = 0;
-        var write = function (p) {
-            positions[index * 3] = p[0];
-            positions[index * 3 + 1] = p[1];
-            positions[index * 3 + 2] = p[2];
-            index++;
-        };
         if (type === 6 || type === 7) {
             var sampled = type === 6
                 ? this.sampleModel(count, size, this._assets.ready("model", base.modelAsset.get(t)))
                 : this.sampleMask(count, size, this._assets.ready("mask", base.maskAsset.get(t)));
-            for (var m = 0; m < count; m++) write(sampled[m] || [0, 0, 0]);
+            for (var m = 0; m < count; m++) {
+                var sp = sampled[m];
+                var m3 = m * 3;
+                positions[m3] = sp ? sp[0] : 0;
+                positions[m3 + 1] = sp ? sp[1] : 0;
+                positions[m3 + 2] = sp ? sp[2] : 0;
+            }
             return;
         }
-        var totalX = counts[0] - 1;
-        var totalY = counts[1] - 1;
-        var totalZ = counts[2] - 1;
-        for (var z = 0; z < counts[2]; z++) {
-            for (var y = 0; y < counts[1]; y++) {
-                for (var x = 0; x < counts[0]; x++) {
-                    var p;
-                    if (type === 1) p = spherePoint(x, y, z, counts, size, perAxis);
-                    else if (type === 2) p = sphereGridPoint(x, y, z, counts, size, perAxis);
-                    else if (type === 3) p = cylinderPoint(x, y, z, counts, size, perAxis);
-                    else if (type === 4) p = circlePoint(x, y, z, counts, size, perAxis);
-                    else if (type === 5) p = planePoint(x, y, z, counts, size);
-                    else p = boxPoint(x, y, z, totalX, totalY, totalZ, size);
-                    write(p);
+        var totalX = nx - 1, totalY = ny - 1, totalZ = nz - 1;
+        var idx = 0;
+        var z, y, x;
+        if (type === 1) {
+            var rSphere = (sx + sy + sz) / 6;
+            var stretch1 = perAxis && (sx !== sy || sy !== sz);
+            var rx1 = stretch1 ? sx / 2 : rSphere, ry1 = stretch1 ? sy / 2 : rSphere, rz1 = stretch1 ? sz / 2 : rSphere;
+            var golden = Math.PI * (1 + Math.sqrt(5));
+            for (var i = 0; i < count; i++) {
+                var phi = Math.acos(1 - (2 * (i + 0.5)) / count);
+                var theta = golden * i;
+                var sp1 = Math.sin(phi);
+                positions[idx++] = sp1 * Math.cos(theta) * rx1;
+                positions[idx++] = Math.cos(phi) * ry1;
+                positions[idx++] = sp1 * Math.sin(theta) * rz1;
+            }
+        } else if (type === 2) {
+            var rBase = (sx + sy + sz) / 6;
+            var stretch2 = perAxis && (sx !== sy || sy !== sz);
+            for (z = 0; z < nz; z++) {
+                var w = nz > 1 ? z / totalZ : 0.5;
+                var shell = 0.6 + 0.4 * w;
+                var r2 = rBase * shell;
+                var rx2 = stretch2 ? (sx / 2) * shell : r2;
+                var ry2 = stretch2 ? (sy / 2) * shell : r2;
+                var rz2 = stretch2 ? (sz / 2) * shell : r2;
+                for (y = 0; y < ny; y++) {
+                    var phi2 = (ny > 1 ? y / totalY : 0.5) * Math.PI;
+                    var sp2 = Math.sin(phi2), cp2 = Math.cos(phi2);
+                    for (x = 0; x < nx; x++) {
+                        var th2 = (nx > 1 ? x / totalX : 0.5) * Math.PI * 2;
+                        positions[idx++] = sp2 * Math.cos(th2) * rx2;
+                        positions[idx++] = cp2 * ry2;
+                        positions[idx++] = sp2 * Math.sin(th2) * rz2;
+                    }
+                }
+            }
+        } else if (type === 3) {
+            var rCyl = (sx + sz) / 4;
+            var rx3 = perAxis && sx !== sz ? sx / 2 : rCyl;
+            var rz3 = perAxis && sx !== sz ? sz / 2 : rCyl;
+            for (z = 0; z < nz; z++) {
+                for (y = 0; y < ny; y++) {
+                    var h3 = (ny > 1 ? y / totalY - 0.5 : 0) * sy;
+                    for (x = 0; x < nx; x++) {
+                        var a3 = (x / nx) * Math.PI * 2;
+                        positions[idx++] = Math.cos(a3) * rx3;
+                        positions[idx++] = h3;
+                        positions[idx++] = Math.sin(a3) * rz3;
+                    }
+                }
+            }
+        } else if (type === 4) {
+            var rCirc = (sx + sy) / 4;
+            var stretch4 = perAxis && sx !== sy;
+            for (z = 0; z < nz; z++) {
+                var d4 = (nz > 1 ? z / totalZ - 0.5 : 0) * sz;
+                for (y = 0; y < ny; y++) {
+                    var a4 = (y / ny) * Math.PI * 2;
+                    var ca4 = Math.cos(a4), sa4 = Math.sin(a4);
+                    for (x = 0; x < nx; x++) {
+                        var ring = nx > 1 ? x / totalX : 0;
+                        var r4 = rCirc * ring;
+                        positions[idx++] = ca4 * (stretch4 ? (sx / 2) * ring : r4);
+                        positions[idx++] = sa4 * (stretch4 ? (sy / 2) * ring : r4);
+                        positions[idx++] = d4;
+                    }
+                }
+            }
+        } else if (type === 5) {
+            for (z = 0; z < nz; z++) {
+                for (y = 0; y < ny; y++) {
+                    var py5 = (totalY > 0 ? y / totalY - 0.5 : 0) * sy;
+                    for (x = 0; x < nx; x++) {
+                        positions[idx++] = (totalX > 0 ? x / totalX - 0.5 : 0) * sx;
+                        positions[idx++] = py5;
+                        positions[idx++] = 0;
+                    }
+                }
+            }
+        } else {
+            for (z = 0; z < nz; z++) {
+                var pz0 = (totalZ > 0 ? z / totalZ - 0.5 : 0) * sz;
+                for (y = 0; y < ny; y++) {
+                    var py0 = (totalY > 0 ? y / totalY - 0.5 : 0) * sy;
+                    for (x = 0; x < nx; x++) {
+                        positions[idx++] = (totalX > 0 ? x / totalX - 0.5 : 0) * sx;
+                        positions[idx++] = py0;
+                        positions[idx++] = pz0;
+                    }
                 }
             }
         }

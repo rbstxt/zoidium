@@ -63,25 +63,45 @@ var PZ = PZ || {};
             velocity: u.map(function (value, axis) { return radius * speed * (-value * s + v[axis] * c); }),
         };
     }
-    function orientation(settings, seed, key, seconds, position) {
-        var out = [0, 0, 0];
-        if (!settings || !settings.turbulence) return out;
+    function orbitAdd(settings, seed, key, age, st) {
+        if (!settings || !settings.amplitude) return;
+        var azimuth = hash(seed, key, 48) * Math.PI * 2;
+        var tilt = hash(seed, key, 49) * 2 - 1;
+        var ca = Math.cos(azimuth), sa = Math.sin(azimuth);
+        var vx = -sa * tilt, vy = ca * tilt, vz = Math.sqrt(Math.max(0, 1 - tilt * tilt));
+        var speed = settings.frequency * Math.PI * 2;
+        var phase = hash(seed, key, 47) * Math.PI * 2 + age * speed;
+        var c = Math.cos(phase), s = Math.sin(phase), radius = settings.amplitude, rs = radius * speed;
+        st.x += radius * (ca * c + vx * s);
+        st.y += radius * (sa * c + vy * s);
+        st.z += radius * (vz * s);
+        st.vx += rs * (-ca * s + vx * c);
+        st.vy += rs * (-sa * s + vy * c);
+        st.vz += rs * (vz * c);
+    }
+    function orientationInto(settings, seed, key, seconds, px, py, pz, out, offset) {
+        if (!settings || !settings.turbulence) return;
+        var x = (px - settings.wind[0] * seconds) / settings.scale;
+        var y = (py - settings.wind[1] * seconds) / settings.scale;
+        var z = (pz - settings.wind[2] * seconds) / settings.scale;
+        var time = seconds * settings.evolution, complexity = settings.complexity, turb = settings.turbulence;
         for (var axis = 0; axis < 3; axis++) {
             var phase = hash(seed, key, 47 + axis) * Math.PI * 2;
-            var x = (position[0] - settings.wind[0] * seconds) / settings.scale;
-            var y = (position[1] - settings.wind[1] * seconds) / settings.scale;
-            var z = (position[2] - settings.wind[2] * seconds) / settings.scale;
-            var time = seconds * settings.evolution;
             var noise = 0, weight = 1, total = 0, scale = 1;
-            for (var octave = 0; octave < settings.complexity; octave++) {
+            for (var octave = 0; octave < complexity; octave++) {
                 noise += Math.sin(x * scale + time + phase) * Math.cos(y * scale * 1.3 - time + phase) *
                     Math.sin(z * scale * 0.7 + time * 0.5 + phase) * weight;
                 total += weight; weight *= 0.5; scale *= 2;
             }
-            out[axis] += settings.turbulence * noise / total;
+            out[offset + axis] = turb * noise / total;
         }
+    }
+    function orientation(settings, seed, key, seconds, position) {
+        var out = [0, 0, 0];
+        if (settings && settings.turbulence) orientationInto(settings, seed, key, seconds, position[0], position[1], position[2], out, 0);
         return out;
     }
     T.particularSpin = { enabled: enabled, sample: sample, active: active,
-        emitterAngle: emitterAngle, rotateXY: rotateXY, orbit: orbit, orientation: orientation };
+        emitterAngle: emitterAngle, rotateXY: rotateXY, orbit: orbit, orbitAdd: orbitAdd,
+        orientation: orientation, orientationInto: orientationInto };
 })();
