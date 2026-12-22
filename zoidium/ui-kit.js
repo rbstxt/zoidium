@@ -35,14 +35,45 @@
     if (typeof fn === "function") fn(value);
   }
 
+  function focusQuestion(mounted, initialButton, previousFocus) {
+    var root = mounted.element;
+    var buttons = root.querySelectorAll("button");
+    var first = buttons[0];
+    var last = buttons[buttons.length - 1];
+    var focusOptions = { preventScroll: true };
+    function onKey(event) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Enter" && event.target?.tagName !== "BUTTON") {
+        event.preventDefault();
+        initialButton.click();
+      } else if (event.key === "Tab") {
+        var boundary = event.shiftKey ? first : last;
+        if (event.target !== boundary && event.target !== root) return;
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus(focusOptions);
+      }
+    }
+    root.addEventListener("keydown", onKey);
+    initialButton.focus(focusOptions);
+    return function () {
+      root.removeEventListener("keydown", onKey);
+      global.requestAnimationFrame(function () {
+        var active = global.document.activeElement;
+        if (previousFocus?.isConnected && (active === global.document.body || active?.contains(previousFocus))) {
+          previousFocus.focus(focusOptions);
+        }
+      });
+    };
+  }
+
   var confirmCounter = 0;
   // Small centered modal-like question dialog built on openWindow and the
   // shared footer buttons. options: { title, message, confirmLabel ("Delete"
   // at destructive call sites), cancelLabel, danger, onConfirm, onCancel,
   // signal }. Aborting the optional AbortSignal closes the dialog as a cancel
   // (the question no longer applies).
-  // Enter confirms, Escape and the close button cancel, and a danger dialog
-  // focuses the safe (cancel) button. Returns a Promise<boolean> and also
+  // Enter activates the focused button. Escape and the close button cancel.
+  // A danger dialog focuses Cancel. Returns a Promise<boolean> and also
   // calls onConfirm/onCancel. Theme tokens only (see ui-window.css).
   function confirm(options) {
     var config = options || {};
@@ -79,6 +110,7 @@
       abortHandler = function () { done(false); };
       signal.addEventListener("abort", abortHandler, { once: true });
     }
+    var previousFocus = global.document.activeElement;
     win = openWindow({
       id: "confirm-" + confirmCounter + "-" + Date.now().toString(36),
       title: title,
@@ -100,32 +132,7 @@
           { title: cancelLabel, onClick: function () { done(false); } },
           { title: confirmLabel, variant: danger ? "danger" : "primary", onClick: function () { done(true); } },
         ]);
-        var buttons = mounted.footer.querySelectorAll("button");
-        var cancelButton = buttons[0];
-        var confirmButton = buttons[1];
-        function onKey(event) {
-          if (!event || event.key !== "Enter" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-          // A focused button activates itself; anything else confirms.
-          if (event.target && event.target !== confirmButton
-            && event.target.tagName === "BUTTON") {
-            return;
-          }
-          event.preventDefault();
-          done(true);
-        }
-        mounted.element.addEventListener("keydown", onKey);
-        var safe = danger ? cancelButton : confirmButton;
-        if (safe && typeof safe.focus === "function") {
-          if (global.requestAnimationFrame) {
-            global.requestAnimationFrame(function () {
-              // preventScroll is not supported everywhere; focus still moves.
-              try { safe.focus({ preventScroll: true }); } catch (_error) { safe.focus(); }
-            });
-          } else {
-            safe.focus();
-          }
-        }
-        return function () { mounted.element.removeEventListener("keydown", onKey); };
+        return focusQuestion(mounted, mounted.footer.children[danger ? 0 : 1], previousFocus);
       },
       onClose: function () { done(false); },
     });
@@ -205,6 +212,7 @@
       abortHandler = function () { done(null); };
       signal.addEventListener("abort", abortHandler, { once: true });
     }
+    var previousFocus = global.document.activeElement;
     win = openWindow({
       id: "choose-" + confirmCounter + "-" + Date.now().toString(36),
       title: config.title || "Choose an action",
@@ -229,6 +237,7 @@
             onClick: function () { done(item.id); },
           };
         }));
+        return focusQuestion(mounted, mounted.footer.children[0] || mounted.element, previousFocus);
       },
       onClose: function () { done(null); },
     });
@@ -236,8 +245,6 @@
       done(null);
       return promise;
     }
-    var baseClamp = win._clamp.bind(win);
-    win._clamp = function () { baseClamp(); };
     return promise;
   }
 

@@ -113,6 +113,7 @@
       },
     });
     state.win.setFooter(buttons);
+    state.win.footer.lastElementChild.focus({ preventScroll: true });
   }
 
   function open() {
@@ -122,6 +123,9 @@
       id: WINDOW_ID,
       className: "zoidium-welcome-tour",
       title: STEPS[0].title,
+      resizable: false,
+      collapsible: false,
+      popout: false,
       width: width,
       height: 250,
       x: Math.max(16, Math.round((window.innerWidth - width) / 2)),
