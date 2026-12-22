@@ -21,7 +21,6 @@
   if (typeof PZ.ui.edit.prototype.generateListItem !== "function") return;
 
   var SHADER_PACK_IDS = ["alipfx-shader-pack-4"];
-  var SHADER_MARKER = "// @zoidium-plugin ";
   var innerTextDescriptor = global.HTMLElement
     ? Object.getOwnPropertyDescriptor(global.HTMLElement.prototype, "innerText")
     : null;
@@ -53,28 +52,9 @@
     return typeof PZ.property === "function" && object instanceof PZ.property;
   }
 
-  // The plugin manager writes its id into the effect's fragment shader as a
-  // trailing "// @zoidium-plugin {json}" line. That is the only reliable link
-  // from an effect to its pack.
-  function shaderPackIdOf(effect) {
-    var fragShader = effect && effect.properties && effect.properties.fragShader;
-    var source = fragShader && typeof fragShader.get === "function" ? fragShader.get() : null;
-    if (typeof source !== "string") return null;
-    var index = source.lastIndexOf(SHADER_MARKER);
-    if (index < 0) return null;
-    var line = source.slice(index + SHADER_MARKER.length).split(/\r?\n/, 1)[0];
-    try {
-      var metadata = JSON.parse(line);
-      return metadata && typeof metadata.id === "string" ? metadata.id : null;
-    } catch (_error) {
-      // The marker line is not JSON this build; the shader keeps no pack id.
-      return null;
-    }
-  }
-
+  // The plugin manager records on a pack effect which pack it came from.
   function isShaderPackEffect(effect) {
-    var id = shaderPackIdOf(effect);
-    return id !== null && SHADER_PACK_IDS.indexOf(id) !== -1;
+    return SHADER_PACK_IDS.indexOf(effect?.zoidiumPlugin?.id) !== -1;
   }
 
   // "effect" for a pack effect row, "property" for a row of one of its

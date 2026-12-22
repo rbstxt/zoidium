@@ -4,7 +4,6 @@
 (function () {
   "use strict";
   const manager = window.ZoidiumPluginManagerInternals;
-  const { SHADER_PLUGIN_MARKER } = manager;
 
   // BEGIN manager body 212
   function evaluatePluginSource(source, parameters = [], values = [], receiver) {
@@ -215,41 +214,51 @@
 
   // END manager body
   // BEGIN manager body 725
-  function createPluginMarker(plugin, effect) {
-    return `${SHADER_PLUGIN_MARKER}${JSON.stringify({
-      id: plugin.id,
-      name: plugin.name,
-      author: plugin.author,
-      version: String(plugin.version),
-      effect: effect.id,
-    })}`;
+  // A shader effect from a pack is an ordinary CM3 shader effect. Which plugin
+  // it came from is saved next to its type as
+  // zoidiumPlugin: { id, effect, version }, and plain CM3 ignores that field.
+  // These functions are the only writers of the field.
+  function pluginIdentity(plugin, effect) {
+    return { id: plugin.id, effect: effect.id, version: String(plugin.version) };
   }
 
-  function readPluginMarker(shader) {
-    if (shader && typeof shader === "object") shader = shader.value;
-    if (typeof shader !== "string") return null;
-    const markerIndex = shader.lastIndexOf(SHADER_PLUGIN_MARKER);
-    if (markerIndex < 0) return null;
-    const marker = shader
-      .slice(markerIndex + SHADER_PLUGIN_MARKER.length)
-      .split(/\r?\n/, 1)[0];
-    try {
-      const metadata = JSON.parse(marker);
-      if (!metadata || typeof metadata.id !== "string") return null;
-      return {
-        id: metadata.id,
-        name: typeof metadata.name === "string" ? metadata.name : metadata.id,
-        author: typeof metadata.author === "string" ? metadata.author : "",
-        version: String(metadata.version || ""),
-        effect: typeof metadata.effect === "string" ? metadata.effect : "",
-      };
-    } catch (_error) {
-      if (!readPluginMarker.warned) {
-        readPluginMarker.warned = true;
-        console.warn("[Zoidium] plugin manager: could not parse project plugin marker", _error);
+  // Older projects carry the identity as a comment line in the shader code.
+  function migrateEffectData(data) {
+    const shader = data?.properties?.fragShader;
+    if (typeof shader !== "string" || !shader.includes("// @zoidium-plugin ")) return data;
+    let identity = data.zoidiumPlugin;
+    const fragShader = shader.replace(/^[ \t]*\/\/ @zoidium-plugin (\{.*\})[ \t]*(?:\r?\n|$)/gm, (line, json) => {
+      try {
+        const { id, effect, version } = JSON.parse(json);
+        identity = data.zoidiumPlugin || { id, effect, version };
+        return "";
+      } catch (_error) {
+        return line; // A line that no longer parses stays as a comment.
       }
-      return null;
-    }
+    });
+    return { ...data, zoidiumPlugin: identity, properties: { ...data.properties, fragShader } };
+  }
+
+  // Loading and saving cover duplicate, copy and paste, undo, groups, and
+  // precompositions, because CM3 does all of them through load() and toJSON().
+  function installEffectIdentity(PZ) {
+    const create = PZ.effect.create;
+    PZ.effect.create = function (type) {
+      const effect = create.apply(this, arguments);
+      if (type !== 1) return effect;
+      const { load, toJSON } = effect;
+      effect.load = function (data) {
+        const migrated = migrateEffectData(data);
+        this.zoidiumPlugin = migrated?.zoidiumPlugin;
+        return load.call(this, migrated);
+      };
+      effect.toJSON = function () {
+        const json = toJSON.apply(this, arguments);
+        if (this.zoidiumPlugin) json.zoidiumPlugin = this.zoidiumPlugin;
+        return json;
+      };
+      return effect;
+    };
   }
 
   function createLazyEffectData(plugin, effect, cache, assets) {
@@ -266,10 +275,8 @@
             if (preset.type !== 1 || !preset.properties) {
               throw new Error(`Invalid shader preset: ${effect.id}`);
             }
-            preset.properties.fragShader = `${shader.replace(/\s+$/, "")}\n${createPluginMarker(
-              plugin,
-              effect
-            )}\n`;
+            preset.properties.fragShader = shader;
+            preset.zoidiumPlugin = pluginIdentity(plugin, effect);
             return preset;
           })
         );
@@ -301,10 +308,8 @@
         throw new Error(`Missing group shader: ${group.id} (${value._zoidiumShader})`);
       }
       if (!result.properties) result.properties = {};
-      result.properties.fragShader = `${shader.replace(/\s+$/, "")}\n${createPluginMarker(
-        plugin,
-        group
-      )}\n`;
+      result.properties.fragShader = shader;
+      result.zoidiumPlugin = pluginIdentity(plugin, group);
     }
     return result;
   }
@@ -404,5 +409,5 @@
   }
 
   // END manager body
-  Object.assign(manager, { evaluatePluginSource, fetchJson, fetchText, pluginAssetKey, getPluginAsset, createPluginAssetResolver, bundledText, bundledJson, validateManifest, createPluginMarker, readPluginMarker, createLazyEffectData, hydrateGroupShaders, indexGroupShaders, loadGroupData, loadPluginPackage, loadPluginPackageForState });
+  Object.assign(manager, { evaluatePluginSource, fetchJson, fetchText, pluginAssetKey, getPluginAsset, createPluginAssetResolver, bundledText, bundledJson, validateManifest, pluginIdentity, migrateEffectData, installEffectIdentity, createLazyEffectData, hydrateGroupShaders, indexGroupShaders, loadGroupData, loadPluginPackage, loadPluginPackageForState });
 })();

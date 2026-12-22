@@ -38,6 +38,7 @@
 
     window.ZoidiumCommunityEffectHost?.installGuards();
     installProjectPluginHooks();
+    manager.installEffectIdentity(PZ);
     installEditorPluginHooks();
     PZ.zoidium.define("requestPlugin", (...args) => manager.requestPlugin(...args), "plugin-manager");
     PZ.zoidium.define("getDebugPlugins", getDebugPlugins, "plugin-manager");

@@ -7,7 +7,8 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "plugins/core/display-labels.js"), "utf8");
-const PACK_MARKER = '// @zoidium-plugin {"id":"alipfx-shader-pack-4","name":"Afterzoid Shader Pack 4","effect":"a-glossy"}\n';
+const PACK_SHADER = "void main() { /* pack */ }\n";
+const PACK = { id: "alipfx-shader-pack-4", effect: "a-glossy", version: "4" };
 const PLAIN_SHADER = "void main() {}\n";
 
 // A label element with the innerText behaviour the guard relies on: the
@@ -55,13 +56,20 @@ function FakeProperties(values) {
 
 // CM3 objects: an effect owns a fragShader property; a custom property has a
 // parentObject that points at its effect.
-function makeEffect(name, withMarker) {
+function makeEffect(name, fromPack) {
   return {
+    ...(fromPack ? { zoidiumPlugin: PACK } : {}),
     properties: FakeProperties({
       name: name,
-      fragShader: PLAIN_SHADER + (withMarker ? PACK_MARKER : ""),
+      fragShader: fromPack ? PACK_SHADER : PLAIN_SHADER,
     }),
   };
+}
+
+// An effect load records the pack first and then sets the shader.
+function loadFromPack(effect) {
+  effect.zoidiumPlugin = PACK;
+  effect.properties.fragShader.set(PACK_SHADER);
 }
 
 function FakeProperty(owner, name) {
@@ -179,8 +187,8 @@ test("a row built before its shader loads is relabeled when the shader arrives",
   const { generate } = loadDisplayLabels();
   const effect = makeEffect("A_Glossy", false);
   const label = rowFor(generate, effect);
-  assert.equal(label.innerText, "A_Glossy", "no marker yet, so the text is as typed");
-  effect.properties.fragShader.set(PLAIN_SHADER + PACK_MARKER);
+  assert.equal(label.innerText, "A_Glossy", "no pack yet, so the text is as typed");
+  loadFromPack(effect);
   assert.equal(label.innerText, "Glossy");
   assert.equal(label.title, "Glossy");
 });
@@ -190,7 +198,7 @@ test("a property row relabels whether its name or its shader arrives first", () 
   const effect = makeEffect("A_Glossy", false);
   const property = new FakeProperty(effect, "Global_Color");
   const label = rowFor(generate, property);
-  effect.properties.fragShader.set(PLAIN_SHADER + PACK_MARKER);
+  loadFromPack(effect);
   assert.equal(label.innerText, "Global Color");
   assert.equal(label.title, "Global Color");
 
@@ -199,7 +207,7 @@ test("a property row relabels whether its name or its shader arrives first", () 
   const lateProperty = new FakeProperty(late, "Fill_Color_1");
   const lateLabel = rowFor(generate, lateProperty);
   lateLabel.innerText = "Fill_Color_1";
-  late.properties.fragShader.set(PLAIN_SHADER + PACK_MARKER);
+  loadFromPack(late);
   assert.equal(lateLabel.innerText, "Fill Color 1");
 });
 
@@ -208,9 +216,7 @@ test("effects and properties outside the alipfx pack are left as typed", () => {
   const plainEffect = makeEffect("A_Other", false);
   assert.equal(rowFor(generate, plainEffect).innerText, "A_Other");
   const otherPack = makeEffect("A_Thing", false);
-  otherPack.properties.fragShader.get = function () {
-    return PLAIN_SHADER + '// @zoidium-plugin {"id":"ccfx-shader-pack","effect":"x"}\n';
-  };
+  otherPack.zoidiumPlugin = { id: "ccfx-shader-pack", effect: "x", version: "1" };
   assert.equal(rowFor(generate, otherPack).innerText, "A_Thing");
   assert.equal(rowFor(generate, new FakeProperty(plainEffect, "Global_Color")).innerText, "Global_Color");
   assert.equal(rowFor(generate, new FakeProperty(otherPack, "Global_Color")).innerText, "Global_Color");
@@ -225,15 +231,10 @@ test("a built-in effect keeps its labels when its shader changes", () => {
   assert.equal(label.title, "A_Other");
 });
 
-test("non-effect objects and malformed markers are untouched", () => {
+test("non-effect objects are untouched", () => {
   const { generate } = loadDisplayLabels();
   const folder = { properties: FakeProperties({ name: "Shader_Group" }) };
   assert.equal(rowFor(generate, folder).innerText, "Shader_Group");
-  const broken = makeEffect("A_Broken", false);
-  broken.properties.fragShader.get = function () {
-    return "// @zoidium-plugin {not json\n";
-  };
-  assert.equal(rowFor(generate, broken).innerText, "A_Broken");
 });
 
 test("group rows put the label after the collapse button and still transform", () => {
@@ -275,7 +276,7 @@ test("a pending shader label can be collected before its shader arrives", () => 
   const label = rowFor(prototype.generateListItem, effect);
   assert.equal(refs.length, 1);
   refs[0].value = undefined;
-  effect.properties.fragShader.set(PLAIN_SHADER + PACK_MARKER);
+  loadFromPack(effect);
   assert.equal(label.innerText, "A_Glossy");
   const current = rowFor(prototype.generateListItem, effect);
   assert.equal(current.innerText, "Glossy");

@@ -60,9 +60,8 @@ function fixtures() {
         if (Object.hasOwn(settings, property.properties?.name)) Object.assign(property, scalar(settings[property.properties.name]));
       }
     }
-    data.properties.fragShader = shader + "\n// @zoidium-plugin " + JSON.stringify({
-      id: ccfx.id, name: ccfx.name, author: ccfx.author, version: ccfx.version, effect: effect.id,
-    });
+    data.properties.fragShader = shader;
+    data.zoidiumPlugin = { id: ccfx.id, effect: effect.id, version: String(ccfx.version) };
     return data;
   };
   for (const effect of ccfx.effects) add(ccfx.id, effect.id, project([box()], [shaderData(effect)]));
