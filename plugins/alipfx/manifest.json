@@ -8,6 +8,29 @@
   "category": "ALIPFX · SHADER PACK 5",
   "description": "A collection of native Panzoid GLSL shader effects.",
   "effectCount": 200,
+  "nativeEffects": [
+    {
+      "id": "s-glow",
+      "name": "S_Glow",
+      "description": "Creates a thresholded glow with separated color channels.",
+      "category": "Light & Glow",
+      "source": "./plugins/alipfx/effects/s-glow.js?v=10"
+    },
+    {
+      "id": "deep-glow",
+      "name": "Deep Glow",
+      "description": "Creates a multi-directional glow from bright source areas.",
+      "category": "Light & Glow",
+      "source": "./plugins/alipfx/effects/deep-glow.js?v=10"
+    }
+  ],
+  "resources": [
+    {
+      "id": "glow-common",
+      "type": "text",
+      "source": "./plugins/alipfx/effects/glow-common.js?v=10"
+    }
+  ],
   "effects": [
     {
       "id": "take-on-me-paper",
@@ -775,15 +798,6 @@
       "preset": "./plugins/alipfx/effects/cyanotype.json?v=10"
     },
     {
-      "id": "deep-glow",
-      "name": "Deep Glow",
-      "description": "Creates a multi-directional glow from bright source areas.",
-      "category": "Light & Glow",
-      "source": "Deep Glow (AlipFX).txt",
-      "shader": "./plugins/alipfx/shaders/deep-glow.glsl?v=10",
-      "preset": "./plugins/alipfx/effects/deep-glow.json?v=10"
-    },
-    {
       "id": "dot-pixel",
       "name": "Dot Pixel",
       "description": "Converts the image into spherical or ring-shaped dots.",
@@ -1430,15 +1444,6 @@
       "source": "S_Glint (AlipFX).txt",
       "shader": "./plugins/alipfx/shaders/s-glint.glsl?v=10",
       "preset": "./plugins/alipfx/effects/s-glint.json?v=10"
-    },
-    {
-      "id": "s-glow",
-      "name": "S_Glow",
-      "description": "Creates a thresholded glow with separated color channels.",
-      "category": "Light & Glow",
-      "source": "S_Glow (AlipFX).txt",
-      "shader": "./plugins/alipfx/shaders/s-glow.glsl?v=10",
-      "preset": "./plugins/alipfx/effects/s-glow.json?v=10"
     },
     {
       "id": "s-halftone",

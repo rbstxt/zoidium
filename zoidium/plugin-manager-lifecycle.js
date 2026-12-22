@@ -167,81 +167,59 @@
     }
 
     const effects = getEffectTypes();
-    if (!effects.some((entry) => entry?._zoidiumPluginId === plugin.id)) {
-      const pluginEffects = manifest.effects || [];
-      const pluginGroups = manifest.groups || [];
-      if (pluginEffects.length > 0 || pluginGroups.length > 0) {
-        const groupData = await Promise.all(
+    const pluginEffects = manifest.effects || [];
+    const nativeEffects = manifest.nativeEffects || [];
+    const pluginGroups = manifest.groups || [];
+    if (
+      pluginEffects.length + nativeEffects.length + pluginGroups.length > 0 &&
+      !effects.some((entry) => entry?._zoidiumPluginId === plugin.id)
+    ) {
+      const [groupData, nativeSources] = await Promise.all([
+        Promise.all(
           pluginGroups.map((group) =>
             loadGroupData(plugin, group, state.groupCache, state.bundleAssets)
           )
-        );
-        const categories = new Map(pluginEffects.map((effect) => [effect.id, effect.category]));
-        const entries = [
-          ...categorizedEffectEntries(
-            {
-              name: manifest.category || manifest.name.toUpperCase(),
-              category: true,
-              _zoidiumPluginId: plugin.id,
-            },
-            pluginEffects.map((effect) => ({
-              name: effect.name,
-              desc: effect.description || `${effect.name} — ${manifest.name}`,
-              type: 1,
-              data: createLazyEffectData(plugin, effect, state.effectCache, state.bundleAssets),
-              _zoidiumPluginId: plugin.id,
-              _zoidiumPluginEffectId: effect.id,
-            })),
-            (entry) => categories.get(entry._zoidiumPluginEffectId)
-          ),
-          ...pluginGroups.map((group, index) => ({
-            name: group.name,
-            desc: group.description || `${group.name} — ${manifest.name}`,
-            type: 0,
-            data: groupData[index],
-            _zoidiumPluginId: plugin.id,
-            _zoidiumPluginEffectId: group.id,
-          })),
-        ];
-        insertEffectEntries(effects, entries);
-      }
-    }
-
-    const nativeEffects = manifest.nativeEffects || [];
-    if (
-      nativeEffects.length > 0 &&
-      !effects.some(
-        (entry) =>
-          entry?._zoidiumPluginId === plugin.id &&
-          nativeEffects.some((effect) => effect.id === entry._zoidiumPluginEffectId)
-      )
-    ) {
-      const sources = await Promise.all(
-        nativeEffects.map(async (effect) => [
-          effect,
-          state.bundleAssets
-            ? bundledText(state.bundleAssets, effect.source, `native effect ${effect.id}`)
-            : await fetchText(effect.source),
-        ])
+        ),
+        Promise.all(
+          nativeEffects.map((effect) =>
+            state.bundleAssets
+              ? bundledText(state.bundleAssets, effect.source, `native effect ${effect.id}`)
+              : fetchText(effect.source)
+          )
+        ),
+      ]);
+      nativeEffects.forEach((effect, index) =>
+        registerNativeFactory(plugin, effect, nativeSources[index], getAsset)
       );
-      for (const [effect, source] of sources) {
-        registerNativeFactory(plugin, effect, source, getAsset);
-      }
-      const entries = [
-        {
-          name: manifest.category || "NATIVE FX",
-          category: true,
-          _zoidiumPluginId: plugin.id,
-        },
-        ...nativeEffects.map((effect) => ({
-          name: effect.name,
-          desc: effect.description || `${effect.name} — ${manifest.name}`,
-          type: effect.id,
-          _zoidiumPluginId: plugin.id,
-          _zoidiumPluginEffectId: effect.id,
-        })),
-      ];
-      insertEffectEntries(effects, entries);
+      const entry = (effect, type, data) => ({
+        name: effect.name,
+        desc: effect.description || `${effect.name} — ${manifest.name}`,
+        type,
+        ...(data === undefined ? {} : { data }),
+        _zoidiumPluginId: plugin.id,
+        _zoidiumPluginEffectId: effect.id,
+      });
+      const categories = new Map(
+        [...pluginEffects, ...nativeEffects].map((effect) => [effect.id, effect.category])
+      );
+      insertEffectEntries(effects, [
+        ...categorizedEffectEntries(
+          {
+            name: manifest.category ||
+              (pluginEffects.length + pluginGroups.length > 0 ? manifest.name.toUpperCase() : "NATIVE FX"),
+            category: true,
+            _zoidiumPluginId: plugin.id,
+          },
+          [
+            ...pluginEffects.map((effect) =>
+              entry(effect, 1, createLazyEffectData(plugin, effect, state.effectCache, state.bundleAssets))
+            ),
+            ...nativeEffects.map((effect) => entry(effect, effect.id)),
+          ],
+          (item) => categories.get(item._zoidiumPluginEffectId)
+        ),
+        ...pluginGroups.map((group, index) => entry(group, 0, groupData[index])),
+      ]);
     }
 
     const materialTypes = manifest.materialTypes || [];
