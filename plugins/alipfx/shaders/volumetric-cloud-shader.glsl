@@ -142,7 +142,7 @@ float densityLite(vec3 p){
   vec2 q = rot2(p.xz+gAdv+gShearDir*(hf*Altitude_Wind_Shear*0.03), -gWdir);
   q.x = mix(q.x, q.x*0.35, gWispy);
   q *= gFreq;
-  float d = max(fbm(q,2.0)-(1.0-gCov),0.0);
+  float d = max(fbm(q,1.0)-(1.0-gCov),0.0);
   d *= smoothstep(0.0,0.2,hf)*(1.0-smoothstep(0.6,1.0,hf));
   return d*1.6;
 }
@@ -169,11 +169,15 @@ float cloudDensity(vec3 p){
   shaped = mix(shaped, ridge*ridge, w*0.7);
   float d = max(shaped-threshold, 0.0);
 
-  float ero = Edge_Erosion*0.01;
-  d -= ero*0.55*(1.0-det)*smoothstep(0.0,0.35,d)*(1.0-smoothstep(0.35,0.8,d));
-  d = max(d,0.0);
-  d *= smoothstep(0.0,0.2,hf)*(1.0-smoothstep(mix(0.6,1.0,w),1.0,hf));
-  d *= 0.8+0.4*det;
+  if(d>0.0){
+    float ero = Edge_Erosion*0.01;
+    float billowScale = 1.0/max(Billow_Size,0.1);
+    float billow = vnoise(q*(2.5*billowScale)+vec2(gEvolve));
+    d -= ero*0.55*billow*smoothstep(0.0,0.35,d)*(1.0-smoothstep(0.35,0.8,d));
+    d = max(d,0.0);
+    d *= smoothstep(0.0,0.2,hf)*(1.0-smoothstep(mix(0.6,1.0,w),1.0,hf));
+    d *= 0.8+0.4*vnoise(q*(4.0*billowScale)+vec2(gEvolve*2.0,0.0));
+  }
 
   float midN = max(shaped*0.85+det*0.15-(1.0-gCov*Mid_Level_Clouds*0.012),0.0);
   d += midN*smoothstep(0.25,0.5,hf)*(1.0-smoothstep(0.7,0.95,hf))*0.8;
@@ -204,9 +208,10 @@ float rainDensity(vec3 p){
 }
 float lightEnergy(vec3 p){
   float acc=0.0; int ls=int(Light_Steps);
-  if(ls>1) ls=1;
+  if(ls<1) ls=1;
+  if(ls>2) ls=2;
   float st = 0.18+0.05*(gTop-gBase);
-  for(int i=0;i<1;i++){
+  for(int i=0;i<2;i++){
     if(i>=ls) break;
     vec3 lp = p+gSunDir*(st*float(i+1));
     if(lp.y>gTop+2.0) break;
@@ -340,16 +345,18 @@ void main(){
   float end = max(tB, doRain? gBase/rd.y : -1.0);
   if(end>0.0 && (tB>0.0 || doRain)){
     int ms = int(March_Steps * (doRain ? 0.25 : 0.15));
-    if(ms<8) ms=8;
+    if(ms<4) ms=4;
     if(ms>24) ms=24;
     float step = (end-start)/float(ms);
-    float marchJitter = hash12(gl_FragCoord.xy);
+    float marchJitter = 0.5 + (hash12(gl_FragCoord.xy) - 0.5) * 0.25;
     float trans = 1.0;
+    float cachedLight = -1.0;
     vec3 acc = vec3(0.0);
     float sunUp  = smoothstep(-0.15, 0.10, gSunDir.y);
     vec3 sunTint = mix(vec3(1.0,0.45,0.25), gSunCol, smoothstep(0.02,0.25,gSunDir.y));
     for(int i=0;i<24;i++){
       if(i>=ms) break;
+      if(trans<0.03){ trans=0.0; break; }
       vec3 p = rd*(start+(float(i)+marchJitter)*step);
       bool isRain = p.y<gBase;
       float d = isRain? rainDensity(p) : cloudDensity(p);
@@ -357,8 +364,11 @@ void main(){
         float le;
         if(isRain){ le = 0.5; }
         else{
-          float occ = lightEnergy(p);
-          le = exp(-occ*Absorption*0.55)*(1.0+0.6*exp(-occ*0.35));
+          if (cachedLight < 0.0 || (i - (i / 3) * 3) == 0) {
+            float occ = lightEnergy(p);
+            cachedLight = exp(-occ*Absorption*0.55)*(1.0+0.6*exp(-occ*0.35));
+          }
+          le = cachedLight;
         }
         vec3 lc = sunTint*le*Scattering*3.0*(0.02+0.98*sunUp)                 // direct sun, gated + warm at twilight
                 + vec3(0.25,0.32,0.42)*Scattering*2.0*(0.03+0.97*sunUp)       // sky ambient, gated
