@@ -5,7 +5,7 @@
 const { cachedDelayParams, cachedDelayTarget, delayCacheFor, holdConstantRows } = require("./expresstext-delay-cache.js");
 const { PZ_EULER_ORDERS } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue, resolveSelection, strengthWeight } = require("./expresstext-select.js");
-const { applyFieldWeight, blankControls, readProp } = require("./expresstext-eval.js");
+const { applyFieldWeight, blankControls, frameMemoValue, readProp } = require("./expresstext-eval.js");
 const { evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap } = require("./expresstext-effectors.js");
 
 // Delay chase calibration (see the Delay section below). Each letter
@@ -167,6 +167,10 @@ function evaluateStack(stack, containerProps, frame, index, list, base, aux, sel
 }
 
 function plainListsAt(layers, frame) {
+  return frameMemoValue(frame, [layers], () => collectPlainLists(layers, frame));
+}
+
+function collectPlainLists(layers, frame) {
   const plainLists = [];
   // Section selections by kind for kind-N tokens ("plain-2",
   // "voronoi-1", ...): rides the array so every existing caller and
