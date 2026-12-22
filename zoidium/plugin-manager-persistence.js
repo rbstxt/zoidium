@@ -34,24 +34,31 @@
     return `${STORAGE_PREFIX}${pluginId}`;
   }
 
-  function isPersistedEnabled(pluginId) {
-    const local = manager.pluginStates.get(pluginId)?.local;
-    if (local) return local.isEnabled();
+  function readStored(key, pluginId, label) {
     try {
-      return localStorage.getItem(storageKey(pluginId)) === "true";
+      return localStorage.getItem(key);
     } catch (_error) {
-      manager.reportFailureOnce("read enabled state:" + pluginId, "read enabled state for " + pluginId, _error);
-      return false;
+      manager.reportFailureOnce(label + ":" + pluginId, label + " for " + pluginId, _error);
+      return null;
     }
   }
 
-  function isExplicitlyDisabled(pluginId) {
+  function writeStored(key, value, pluginId, label) {
     try {
-      return localStorage.getItem(storageKey(pluginId)) === "false";
+      localStorage.setItem(key, value);
     } catch (_error) {
-      manager.reportFailureOnce("read disabled state:" + pluginId, "read disabled state for " + pluginId, _error);
-      return false;
+      manager.reportFailureOnce(label + ":" + pluginId, label + " for " + pluginId, _error);
     }
+  }
+
+  function isPersistedEnabled(pluginId) {
+    const local = manager.pluginStates.get(pluginId)?.local;
+    if (local) return local.isEnabled();
+    return readStored(storageKey(pluginId), pluginId, "read enabled state") === "true";
+  }
+
+  function isExplicitlyDisabled(pluginId) {
+    return readStored(storageKey(pluginId), pluginId, "read disabled state") === "false";
   }
 
   // Plugins flagged "defaultEnabled" in the registry start enabled on first
@@ -66,26 +73,12 @@
   }
 
   function isSaveApprovalRemembered(pluginId) {
-    try {
-      return (
-        localStorage.getItem(`zoidium.plugin.saveApproved.${pluginId}`) === "true"
-      );
-    } catch (_error) {
-      manager.reportFailureOnce("read save approval:" + pluginId, "read save approval for " + pluginId, _error);
-      return false;
-    }
+    return readStored(`zoidium.plugin.saveApproved.${pluginId}`, pluginId, "read save approval") === "true";
   }
 
   function rememberSaveApproval(pluginId) {
-    try {
-      localStorage.setItem(
-        `zoidium.plugin.saveApproved.${pluginId}`,
-        "true"
-      );
-    } catch (_error) {
-      manager.reportFailureOnce("persist save approval:" + pluginId, "persist save approval for " + pluginId, _error);
-      // Ask again on the next save if persistence is unavailable.
-    }
+    // Ask again on the next save if persistence is unavailable.
+    writeStored(`zoidium.plugin.saveApproved.${pluginId}`, "true", pluginId, "persist save approval");
   }
 
   function persistEnabled(pluginId, enabled) {
@@ -95,12 +88,8 @@
       local.persist(enabled);
       return;
     }
-    try {
-      localStorage.setItem(storageKey(pluginId), String(enabled));
-    } catch (_error) {
-      manager.reportFailureOnce("persist enabled state:" + pluginId, "persist enabled state for " + pluginId, _error);
-      // Plugin state still applies for the current session.
-    }
+    // Plugin state still applies for the current session.
+    writeStored(storageKey(pluginId), String(enabled), pluginId, "persist enabled state");
   }
 
   // END manager body
