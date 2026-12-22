@@ -47,7 +47,7 @@ vec3 rgb2hsv(vec3 c) {
 float getSelectionValue(vec4 texel) {
     float val = 0.0;
     int mode = int(Range_Mode + 0.5);
-    
+
     if (mode == 0) {
         val = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722)); // Luminance
     } else if (mode == 1) {
@@ -69,7 +69,7 @@ float getSelectionValue(vec4 texel) {
     // Generate soft threshold mask using Solid Inner and Outer Soft properties
     float soft = max(Outer_Soft, 0.001);
     float mask = smoothstep(Solid_Inner - soft, Solid_Inner, val);
-    
+
     // Scale by Filled Band mask strength control
     mask *= Filled_Band;
 
@@ -85,14 +85,14 @@ float getSelectionValue(vec4 texel) {
 vec3 getGradientColor(float t) {
     int numColors = int(clamp(Gradient_Colors, 1.0, 8.0) + 0.5);
     if (numColors <= 1) return Color_1;
-    
+
     float scaledT = t * float(numColors - 1);
     int index = int(floor(scaledT));
     float fraction = fract(scaledT);
-    
+
     vec3 c1 = Color_1;
     vec3 c2 = Color_2;
-    
+
     if (index == 0) { c1 = Color_1; c2 = Color_2; }
     else if (index == 1) { c1 = Color_2; c2 = Color_3; }
     else if (index == 2) { c1 = Color_3; c2 = Color_4; }
@@ -101,7 +101,7 @@ vec3 getGradientColor(float t) {
     else if (index == 5) { c1 = Color_6; c2 = Color_7; }
     else if (index == 6) { c1 = Color_7; c2 = Color_8; }
     else { c1 = Color_8; c2 = Color_8; }
-    
+
     return mix(c1, c2, fraction);
 }
 
@@ -109,66 +109,66 @@ vec3 getGradientColor(float t) {
 vec4 sampleGlowSource(vec2 uv) {
     vec4 texel = texture2D(tDiffuse, uv);
     float mask = getSelectionValue(texel);
-    
+
     // Decide between original source colors or the custom gradient ramp based on Tint parameter
     vec3 glowColor = texel.rgb;
     if (Tint > 0.5) {
         glowColor = getGradientColor(mask);
     }
-    
+
     // Output weighted color energy along with isolation alpha
     return vec4(glowColor * mask * (Intensity / 100.0), mask);
 }
 
 void main() {
     vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
-    
+
     // --- Silky Bloom High-End Single Pass Blur Loop ---
     vec4 accumulatedGlow = vec4(0.0);
     float totalWeight = 0.0;
-    
+
     const int STEPS = 4;
-    const int DIRS = 4;
-    
+    const int DIRS = 2;
+
     // Center sample anchor weight
     accumulatedGlow += sampleGlowSource(vUvScaled) * 2.0;
     totalWeight += 2.0;
-    
+
     for (int d = 0; d < DIRS; d++) {
-        float angle = float(d) * (6.2831853 / float(DIRS));
+        float angle = float(d) * 1.5707963;
         vec2 direction = vec2(cos(angle), sin(angle));
-        
+
         for (int s = 1; s <= STEPS; s++) {
             float progress = float(s) / float(STEPS);
             float weight = 1.0 - progress; // Linear-Gaussian decay falloff distribution
-            
+
             vec2 offset = direction * (progress * Radius) / resolution;
-            
+
             accumulatedGlow += sampleGlowSource(vUvScaled + offset) * weight;
             accumulatedGlow += sampleGlowSource(vUvScaled - offset) * weight;
             totalWeight += weight * 2.0;
         }
     }
-    
+
     vec4 finalGlow = accumulatedGlow / totalWeight;
     vec3 outputColor = sourceTexel.rgb;
     int blendMode = int(Blend + 0.5);
-    
+
     // --- Element Glow Compositing Modes Execution ---
-    if (blendMode == 0) { 
+    if (blendMode == 0) {
         outputColor = sourceTexel.rgb + finalGlow.rgb; // Add
-    } 
-    else if (blendMode == 1) { 
+    }
+    else if (blendMode == 1) {
         outputColor = sourceTexel.rgb + finalGlow.rgb - (sourceTexel.rgb * finalGlow.rgb); // Screen
-    } 
-    else if (blendMode == 2) { 
+    }
+    else if (blendMode == 2) {
         float glowAlpha = clamp(length(finalGlow.rgb), 0.0, 1.0); // Normal
         outputColor = mix(sourceTexel.rgb, finalGlow.rgb, glowAlpha);
-    } 
-    else if (blendMode == 3) { 
+    }
+    else if (blendMode == 3) {
         float originalMask = getSelectionValue(sourceTexel); // Under
         outputColor = mix(finalGlow.rgb, sourceTexel.rgb, originalMask);
     }
-    
+
     gl_FragColor = vec4(outputColor, sourceTexel.a);
 }
