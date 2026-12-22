@@ -5,13 +5,14 @@
 // (transform properties, material ownership, geometry refresh) that every
 // Geometry+ shape extends.
 
-const { integerValue, markGeometryDirty, vectorValue } = require("./geometry-helpers.js");
+const { integerValue, markGeometryDirty, scanGeometrySignature, setVector3Property } = require("./geometry-helpers.js");
 
 function numericProperty(PZ, definition) {
   return PZ.property.create({
     ...definition,
     dynamic: true,
     changed: markGeometryDirty,
+    geometryInput: true,
   });
 }
 
@@ -20,6 +21,7 @@ function optionProperty(PZ, definition) {
     ...definition,
     dynamic: true,
     changed: markGeometryDirty,
+    geometryInput: true,
   });
 }
 
@@ -46,6 +48,9 @@ function applyShading(geometry, shading) {
   return geometry;
 }
 
+const POSITION_FALLBACK = [0, 0, 0];
+const SCALE_FALLBACK = [1, 1, 1];
+
 function createMeshObjectBase(PZ, THREE) {
   const shapeDefinitions = PZ.object3d.shape.propertyDefinitions;
 
@@ -57,7 +62,6 @@ function createMeshObjectBase(PZ, THREE) {
       this.threeObj.castShadow = true;
       this.threeObj.receiveShadow = true;
       this.geometryNeedsUpdate = true;
-      this._geometrySignature = undefined;
       this.materials = new PZ.objectSingleton(this, PZ.material);
       this.properties.addAll({
         position: PZ.property.create(shapeDefinitions.position),
@@ -85,7 +89,6 @@ function createMeshObjectBase(PZ, THREE) {
         material.loading = material.load();
       }
       this.geometryNeedsUpdate = true;
-      this._geometrySignature = undefined;
       this.parentChanged();
     }
 
@@ -114,7 +117,6 @@ function createMeshObjectBase(PZ, THREE) {
       // The released mesh must be rebuildable: a later update (for example
       // after an undo restores the layer) has to generate geometry again.
       this.geometryNeedsUpdate = true;
-      this._geometrySignature = undefined;
       if (this.material) {
         try {
           this.material.unload();
@@ -127,22 +129,14 @@ function createMeshObjectBase(PZ, THREE) {
 
     update(frame) {
       const currentFrame = Number.isFinite(Number(frame)) ? Number(frame) : 0;
-      const geometrySignature = this.getGeometrySignature(currentFrame);
-      if (
-        this.geometryNeedsUpdate ||
-        !this.threeObj.geometry ||
-        geometrySignature !== this._geometrySignature
-      ) {
+      const geometryChanged = this.updateGeometrySignature(currentFrame);
+      if (this.geometryNeedsUpdate || !this.threeObj.geometry || geometryChanged) {
         this.updateGeometry(this.generateGeometry(currentFrame));
-        this._geometrySignature = geometrySignature;
         this.geometryNeedsUpdate = false;
       }
-      const position = vectorValue(this.properties.position.get(currentFrame), [0, 0, 0]);
-      const rotation = vectorValue(this.properties.rotation.get(currentFrame), [0, 0, 0]);
-      const scale = vectorValue(this.properties.scale.get(currentFrame), [1, 1, 1]);
-      this.threeObj.position.set(position[0], position[1], position[2]);
-      this.threeObj.rotation.set(rotation[0], rotation[1], rotation[2]);
-      this.threeObj.scale.set(scale[0], scale[1], scale[2]);
+      setVector3Property(this.threeObj.position, this.properties.position, currentFrame, POSITION_FALLBACK);
+      setVector3Property(this.threeObj.rotation, this.properties.rotation, currentFrame, POSITION_FALLBACK);
+      setVector3Property(this.threeObj.scale, this.properties.scale, currentFrame, SCALE_FALLBACK);
       const order = this.properties.eulerOrder.get(currentFrame);
       this.threeObj.rotation.order = typeof order === "string" ? order : "XYZ";
       if (this.material) this.material.update(currentFrame);
@@ -161,8 +155,17 @@ function createMeshObjectBase(PZ, THREE) {
       this.threeObj.geometry.buffersNeedUpdate = true;
     }
 
-    getGeometrySignature() {
-      return null;
+    updateGeometrySignature(frame) {
+      if (!this._geometryInputProperties) {
+        this._geometryInputProperties = [];
+        for (const key of Object.keys(this.properties)) {
+          const property = this.properties[key];
+          if (property && property.definition && property.definition.geometryInput) {
+            this._geometryInputProperties.push(property);
+          }
+        }
+      }
+      return scanGeometrySignature(this, frame, this._geometryInputProperties);
     }
 
     generateGeometry() {

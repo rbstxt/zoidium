@@ -236,6 +236,29 @@ test("color parsing and thickness gradients tolerate malformed stops without mut
   }
 });
 
+test("smooth lathe geometry is continuous across the radial seam", () => {
+  const { T } = activate();
+  try {
+    const geometry = T.createLatheProfileGeometry(
+      [
+        { radius: 1, y: -1 },
+        { radius: 1, y: 1 },
+      ],
+      8
+    );
+    for (let index = 1; index < geometry.vertices.length; index++) {
+      const first = geometry.vertices[0];
+      const vertex = geometry.vertices[index];
+      assert.ok(
+        Math.hypot(first.x - vertex.x, first.y - vertex.y, first.z - vertex.z) > 1e-9,
+        "the seam uses one shared vertex"
+      );
+    }
+  } finally {
+    plugin.deactivate();
+  }
+});
+
 test("tube builders round fractional and zero segment counts into valid geometry", () => {
   const { T } = activate();
   try {
@@ -247,7 +270,7 @@ test("tube builders round fractional and zero segment counts into valid geometry
       ],
       3.5
     );
-    assert.equal(lathe.vertices.length, 7, "fractional 3.5 rounds to 4 segments");
+    assert.equal(lathe.vertices.length, 6, "fractional 3.5 rounds to 4 segments");
     assert.equal(lathe.faces.length, 8);
     assertGeometrySane(lathe, "fractional lathe");
 
@@ -259,12 +282,12 @@ test("tube builders round fractional and zero segment counts into valid geometry
       ],
       0
     );
-    assert.equal(latheZero.vertices.length, 6, "zero clamps to 3 segments");
+    assert.equal(latheZero.vertices.length, 5, "zero clamps to 3 segments");
     assert.equal(latheZero.faces.length, 6);
     assertGeometrySane(latheZero, "zero lathe");
 
     const hollow = T.createHollowCylinderGeometry(2, 1, 4, 3.5, true);
-    assert.equal(hollow.vertices.length, 20);
+    assert.equal(hollow.vertices.length, 16);
     assert.equal(hollow.faces.length, 32);
     assertGeometrySane(hollow, "fractional hollow");
 

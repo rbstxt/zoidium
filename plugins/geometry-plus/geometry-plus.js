@@ -65,8 +65,12 @@ module.exports = {
     }
 
     const unregister = [];
-    const { markGeometryDirty, numberValue, vectorValue, integerValue } =
-      parts.helpers;
+    const {
+      markGeometryDirty,
+      numberValue,
+      vectorValue,
+      integerValue,
+    } = parts.helpers;
     const numericProperty = (definition) =>
       parts.base.numericProperty(PZ, definition);
     const optionProperty = (definition) =>
@@ -84,6 +88,8 @@ module.exports = {
       isZero3,
       parseRgbaColor,
       premultipliedRed,
+      prepareThicknessGradient,
+      samplePreparedThicknessGradient,
       sampleThicknessGradient,
       sampleLinearSpline,
       sampleHermiteSpan,
@@ -91,6 +97,7 @@ module.exports = {
       sampleAkimaSpline,
       sampleBSplineSpline,
       sampleSplineCurve,
+      createSplineSampler,
     } = parts.splineMath;
     const createLatheProfileGeometry = (...args) =>
       parts.tube.createLatheProfileGeometry(THREE, ...args);
@@ -112,6 +119,8 @@ module.exports = {
       isZero3,
       parseRgbaColor,
       premultipliedRed,
+      prepareThicknessGradient,
+      samplePreparedThicknessGradient,
       sampleThicknessGradient,
       sampleLinearSpline,
       sampleHermiteSpan,
@@ -119,6 +128,7 @@ module.exports = {
       sampleAkimaSpline,
       sampleBSplineSpline,
       sampleSplineCurve,
+      createSplineSampler,
       createLatheProfileGeometry,
       createHollowCylinderGeometry,
       createHelixGeometry,
@@ -132,6 +142,7 @@ module.exports = {
         dynamic: true,
         group: true,
         type: PZ.property.type.VECTOR3,
+        geometryInput: true,
         objects: [
           { dynamic: true, name: "X", type: PZ.property.type.NUMBER, value: position[0], step: 1 },
           { dynamic: true, name: "Y", type: PZ.property.type.NUMBER, value: position[1], step: 1 },
@@ -184,6 +195,7 @@ module.exports = {
                 object.syncSplinePoints(integerValue(this.value, SPLINE_DEFAULT_POINTS, 2));
               }
             },
+            geometryInput: true,
           }),
           interpolation: PZ.property.create({
             name: "Interpolation",
@@ -196,6 +208,7 @@ module.exports = {
               { name: "B-Spline", value: "B-Spline" },
             ],
             changed: markGeometryDirty,
+            geometryInput: true,
           }),
           closed: numericProperty({
             name: "Closed",
@@ -234,6 +247,8 @@ module.exports = {
             type: PZ.property.type.GRADIENT,
             value: [{ position: 0, color: "rgba(255,255,255,1.0)" }],
             changed: markGeometryDirty,
+            geometryInput: true,
+            geometryGradient: true,
           }),
           gradientSpace: PZ.property.create({
             name: "Gradient space",
@@ -244,6 +259,7 @@ module.exports = {
               { name: "Trimmed", value: "Trimmed" },
             ],
             changed: markGeometryDirty,
+            geometryInput: true,
           }),
           tension: numericProperty({
             name: "Tension",
@@ -283,6 +299,7 @@ module.exports = {
               { name: "End", value: "End" },
             ],
             changed: markGeometryDirty,
+            geometryInput: true,
           }),
           capStyle: PZ.property.create({
             name: "Cap style",
@@ -293,9 +310,11 @@ module.exports = {
               { name: "Round", value: "Round" },
             ],
             changed: markGeometryDirty,
+            geometryInput: true,
           }),
           shading: shadingProperty(),
         });
+        this._inactiveSplinePoints = {};
         this.syncSplinePoints(SPLINE_DEFAULT_POINTS);
         this.properties.name.set("Spline");
       }
@@ -316,6 +335,7 @@ module.exports = {
           if (Number.isFinite(Number(raw))) desired = Number(raw);
         }
         this.syncSplinePoints(Math.min(SPLINE_MAX_POINTS, Math.max(2, Math.round(desired))));
+        this._inactiveSplinePoints = {};
         this.resetSplinePointKeyframes();
         super.load(data);
       }
@@ -342,15 +362,18 @@ module.exports = {
           const exists = Boolean(this.properties[key]);
           const wanted = index <= target;
           if (wanted && !exists) {
-            const property = PZ.property.create(splinePointDefinition(index));
-            property.load();
+            const cached = this._inactiveSplinePoints[key];
+            const property = cached || PZ.property.create(splinePointDefinition(index));
+            if (cached) delete this._inactiveSplinePoints[key];
+            else property.load();
             this.properties.add(key, property);
           } else if (!wanted && exists) {
+            this._inactiveSplinePoints[key] = this.properties[key];
             this.properties.remove(key);
           }
         }
         this.geometryNeedsUpdate = true;
-        this._geometrySignature = undefined;
+        this._geometryInputProperties = null;
       }
 
       activePointCount() {
@@ -358,30 +381,6 @@ module.exports = {
           SPLINE_MAX_POINTS,
           Math.max(2, integerValue(this.properties.points.value, SPLINE_DEFAULT_POINTS, 2))
         );
-      }
-
-      getGeometrySignature(frame) {
-        const count = this.activePointCount();
-        const points = [];
-        for (let index = 1; index <= count; index++) {
-          points.push(this.properties["point" + index].get(frame));
-        }
-        return JSON.stringify([
-          points,
-          this.properties.interpolation.value,
-          this.properties.closed.get(frame),
-          this.properties.start.get(frame),
-          this.properties.end.get(frame),
-          this.properties.thickness.get(frame),
-          this.properties.thicknessMap.value,
-          this.properties.gradientSpace.value,
-          this.properties.tension.get(frame),
-          this.properties.pathSegments.get(frame),
-          this.properties.radialSegments.get(frame),
-          this.properties.caps.value,
-          this.properties.capStyle.value,
-          this.properties.shading.get(frame),
-        ]);
       }
 
       generateGeometry(frame) {
@@ -419,7 +418,8 @@ module.exports = {
         );
         const thickness = Math.max(0, numberValue(this.properties.thickness.get(frame), 2));
         const tubeRadius = Math.max(thickness / 2, 1e-4);
-        const caps = closed ? "None" : String(this.properties.caps.value || "Both");
+        const untrimmed = start === 0 && end === 1;
+        const caps = closed && untrimmed ? "None" : String(this.properties.caps.value || "Both");
         const capStyle = String(this.properties.capStyle.value || "Flat");
         const tension = Math.min(2, Math.max(0, numberValue(this.properties.tension.get(frame), 1)));
         const thicknessMap = this.properties.thicknessMap.value;
@@ -431,18 +431,19 @@ module.exports = {
             : points.length - 1;
 
         const totalSegments = Math.max(1, Math.round(spans * pathSegments));
-        const centerline = [];
-        const radii = [];
+        const sampleSpline = createSplineSampler(points, interpolation, closed, tension);
+        const thicknessGradient = prepareThicknessGradient(thicknessMap);
+        const centerline = new Array(totalSegments + 1);
+        const radii = new Array(totalSegments + 1);
         for (let k = 0; k <= totalSegments; k++) {
           const amount = start + ((end - start) * k) / totalSegments;
-          centerline.push(sampleSplineCurve(points, interpolation, amount, closed, tension));
+          centerline[k] = sampleSpline(amount);
           const gradientPosition =
             gradientSpace === "Trimmed"
               ? (amount - start) / Math.max(end - start, 1e-9)
               : amount;
-          radii.push(
-            tubeRadius * sampleThicknessGradient(thicknessMap, gradientPosition)
-          );
+          radii[k] =
+            tubeRadius * samplePreparedThicknessGradient(thicknessGradient, gradientPosition);
         }
         const geometry = createSplineTubeGeometry(
           centerline,
