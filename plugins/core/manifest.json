@@ -381,6 +381,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "timeline-repaint",
+      "source": "./plugins/core/timeline-repaint.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "timeline-cache-bar",
       "source": "./plugins/core/timeline-cache-bar.js",
       "phase": "pre-init"
