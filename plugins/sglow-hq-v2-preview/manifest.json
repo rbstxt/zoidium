@@ -16,11 +16,6 @@
   ],
   "resources": [
     {
-      "id": "sglow-hq-v2-preview-shader",
-      "type": "text",
-      "source": "./plugins/sglow-hq-v2-preview/shaders/sglow-hq-v2-preview.glsl?v=21"
-    },
-    {
       "id": "sglow-support",
       "type": "text",
       "source": "./plugins/sglow-hq-v2-preview/support.js?v=21"

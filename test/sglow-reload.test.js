@@ -8,8 +8,8 @@ const { nativeHost, core } = require("./expressions-plus-harness.js");
 const skip = !fs.existsSync(core) && "the CM3 resource cache is not staged";
 
 // CM3 can unload an effect and load the same instance again. S_Glow's
-// compositor support (Expand Borders, project-size processing and the
-// settings rows) must return with it, and released buffers must not be reused.
+// compositor support (Expand Borders and the settings rows) must return
+// with it, and released buffers must not be reused.
 test("S_Glow reinstalls its compositor support when it loads again", { skip }, async () => {
   const { PZ, context } = nativeHost();
   const proto = PZ.compositor.prototype, native = proto.renderLayer;
@@ -27,14 +27,12 @@ test("S_Glow reinstalls its compositor support when it loads again", { skip }, a
   const effect = context.effect;
   try {
     await effect.load();
-    assert.equal(typeof effect._sglowEnsureSequence, "function");
     assert.notEqual(proto.renderLayer, native);
     effect.borderResources = { dispose() {} };
     effect.unload();
     assert.equal(proto.renderLayer, native);
     assert.equal(effect.borderResources, null, "released border buffers are dropped");
     await effect.load();
-    assert.equal(typeof effect._sglowEnsureSequence, "function");
     assert.notEqual(proto.renderLayer, native, "the shared render hook returns");
   } finally {
     effect.unload();

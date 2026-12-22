@@ -9,8 +9,8 @@ const skip = !fs.existsSync(core) && "the CM3 resource cache is not staged";
 
 // Glow Width and its multipliers can come from expressions. NaN, or zero
 // times an infinite multiplier, must render the unblurred glow instead of
-// asking the AE Match kernel for a NaN mip level.
-function renderWith(cached) {
+// asking the AE Match blur for a NaN size.
+function renderWith(cached, inspect) {
   const { PZ, context } = nativeHost();
   context.queueMicrotask = queueMicrotask;
   context.ZoidiumPluginApis = { gl: { createRenderTarget: (T, w, h, options) => new T.WebGLRenderTarget(w, h, options) } };
@@ -26,7 +26,9 @@ function renderWith(cached) {
       setClearColor() {}, render() {}, setRenderTarget() {}, getRenderTarget: () => null };
     try {
       effect.pass.render(renderer, {}, { width: 32, height: 32, texture: {} });
-      return effect.compositeMat.uniforms.uNoBlur.value;
+      const { uSharp, uGlowSize } = effect.compositeMat.uniforms;
+      const result = { sharp: [...uSharp.value.toArray()], blurred: uGlowSize.value.x > 0 };
+      return inspect ? inspect(effect, result) : result;
     } finally {
       effect.unload();
     }
@@ -40,10 +42,15 @@ for (const [label, cached] of [
   ["zero Glow Width with infinite multipliers", { glowWidth: 0, widthX: Infinity, widthY: Infinity }],
 ]) {
   test(`S_Glow AE Match renders without blur for ${label}`, { skip }, async () => {
-    assert.equal(await renderWith(cached), 1);
+    assert.deepEqual(await renderWith(cached), { sharp: [1, 1, 1], blurred: false });
   });
 }
 
 test("S_Glow AE Match still blurs the default glow", { skip }, async () => {
-  assert.equal(await renderWith({}), 0);
+  assert.deepEqual(await renderWith({}), { sharp: [0, 0, 0], blurred: true });
+});
+
+test("S_Glow AE Match keeps a horizontal-only glow", { skip }, async () => {
+  const center = await renderWith({ widthY: 0 }, effect => [...effect.blurMat.uniforms.uCenter.value.toArray()]);
+  assert.deepEqual(center, [1, 1, 1]);
 });

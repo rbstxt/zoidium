@@ -22,7 +22,6 @@ test("releasing an S_Glow twice keeps the hooks a later instance installed", () 
   assert.notEqual(hook, native);
   releaseFirst();
   assert.equal(proto.renderLayer, hook, "the stale release left the new hook in place");
-  assert.equal(typeof second._sglowEnsureSequence, "function");
   const third = {};
   const releaseThird = support.install(third, PZ, {}, {});
   assert.equal(proto.renderLayer, hook, "a new instance joins the existing hooks");

@@ -27,7 +27,7 @@ function setup() {
     revokeObjectURL(url) { urls.revoked.push(url); },
     createObjectURL() { urls.created += 1; return "blob:new-" + urls.created; },
   };
-  const context = { PZ: { project: Project, schedule: Schedule, observable: Signal }, console, WeakRef, ArrayBuffer, Promise, URL };
+  const context = { PZ: { project: Project, schedule: Schedule, observable: Signal }, console, WeakRef, ArrayBuffer, Promise, URL, Map };
   context.window = context;
   vm.runInNewContext(source, context);
   const api = context.PZ.zoidium.projectResources;
@@ -159,6 +159,15 @@ test("retirement skips DOM and getters, and releases render targets once", async
   const target = { isWebGLRenderTarget: true, texture, disposed: 0, dispose() { this.disposed++; } };
   const node = { target, texture, get parentProject() { throw Error("do not follow getters"); } };
   const old = h.project(node);
+  h.open(old);
+  h.open(h.project());
+  await h.tick();
+  assert.equal(target.disposed, 1);
+});
+
+test("retirement releases render targets stored in a map", async () => {
+  const h = setup(), target = { isWebGLRenderTarget: true, texture: {}, disposed: 0, dispose() { this.disposed++; } };
+  const old = h.project({ targets: new Map([[0, target]]) });
   h.open(old);
   h.open(h.project());
   await h.tick();
