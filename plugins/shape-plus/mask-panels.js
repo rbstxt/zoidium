@@ -1,481 +1,252 @@
 "use strict";
-// Masks section in the layer Properties (the clip Edit panel).
-//
-// The panel mounts one P1.3 expandable row per mask (mask-row-view.js) and
-// wires every control to the real mask model and history. Each mutation is
-// one undo step through the shared mask session (mask-host.js + editor-model
-// gestures), so undo/redo, the pen overlay and saving stay in sync.
-//
-// Stored fields are unchanged: mode, feather, opacity, invert, vertexIds,
-// vertexModes and properties.path keep their existing encoding. The row also
-// edits display fields (name, outlineColor, locked, expansion) that default on
-// read, so old projects render exactly as before until the user edits; the
-// panel never writes during render, so showing the row leaves saved data
-// byte-identical.
-//
-// Lock policy: a locked mask blocks geometry, keyframe, property and delete
-// writes; unlocking, selection/activation and reordering remain available.
-// Reordering a locked mask is allowed because order is a collection property,
-// not an edit to the locked mask itself. Duplicate mints fresh mask and
-// vertex IDs from the single session generator, so mask and vertex IDs share
-// one collision namespace (see mask-metadata.js).
-//
-// Activation hook: clicking the mask name calls an injectable activator with
-// (session, layer, maskId, focusPen, refresh). P1.7a plugs the real
-// activate(hostKind, layer, pathId) entry here; until then the default keeps
-// the existing Edit-toggle behaviour (select the mask, focus point editing).
+// The Masks section in the layer properties (the clip Edit panel): one row
+// per mask (mask-row-view.js) and the Add mask menu. Every edit is one undo
+// step through the shared mask session (mask-host.js, editor-model.js), so
+// the preview overlay, history and saving stay in sync. Drawing the rows
+// never writes, so opening the panel leaves saved data unchanged.
 const { createMaskSession, maskSessionFor } = require("./mask-host.js");
-const { MODES } = require("./mask-model.js");
 const { renderMaskRow } = require("./mask-row-view.js");
+const { createPathKeyControls } = require("./editor-actions.js");
+const { nativeIcon } = require("./editor-icons.js");
 const metadata = require("./mask-metadata.js");
-const animation = require("./path-animation.js");
+const shapes = require("./mask-shapes.js");
 
-const EXPANSION_MIN = -128;
-const EXPANSION_MAX = 128;
-const FEATHER_MIN = 0;
-const FEATHER_MAX = 500;
+const STYLE = `
+.zoidium-masks{grid-column:1/-1;grid-template-columns:inherit;container-type:inline-size;margin:3px 0 -4px}
+.mask-row-view{grid-template-columns:inherit}
+.mask-line{display:grid;box-sizing:border-box;grid-template-columns:inherit;grid-column-gap:5px;align-items:center;min-height:28px;border-top:1px solid var(--zui-border-soft);color:var(--zui-text)}
+.mask-label,.mask-value{display:flex;align-items:center;min-width:0;box-sizing:border-box}
+.mask-label{white-space:nowrap}
+.mask-value{gap:4px;padding:0 5px}
+.mask-title .mask-label{padding-left:50px}
+.mask-row-head .mask-label{padding-left:30px}
+.mask-property .mask-label{padding-left:66px}
+.mask-label .actionbutton{margin-right:5px}
+.mask-add{display:flex;align-items:center;gap:5px;margin-left:-2px;padding:1px 3px;border:1px solid transparent;color:var(--zui-text);font:inherit;white-space:nowrap;outline:0}
+.mask-add:hover,.mask-row-name:hover{color:var(--zui-text-bright)}
+.mask-add:focus-visible,.mask-row-name:focus-visible,.mask-row-expander:focus-visible{outline:1px solid var(--zui-accent-strong);outline-offset:-1px}
+.mask-row-color{flex:none;width:13px;height:13px;margin:0 6px 0 1px;padding:0;border:1px solid var(--zui-border);background:none}
+.mask-row-color::-webkit-color-swatch-wrapper{padding:0}
+.mask-row-color::-webkit-color-swatch{border:0;border-radius:0}
+.mask-row-color:focus-visible{outline:1px solid var(--zui-text-bright)}
+.mask-row-name{flex:1;min-width:0;height:26px;padding:0;border:0;overflow:hidden;text-overflow:ellipsis;color:inherit;font:inherit;text-align:left;outline:0}
+.mask-row-name-input{flex:1;min-width:0;font-size:inherit}
+.mask-row-view.is-selected .mask-row-head{background:color-mix(in srgb,var(--zui-accent) 55%,transparent)}
+.mask-row-view.is-active .mask-row-head{background:var(--zui-accent);color:var(--zui-text-bright)}
+.mask-row-view.is-disabled .mask-row-name,.mask-row-enable[aria-pressed=false]{opacity:.45}
+.mask-value .actionbutton:hover svg{fill:var(--zui-text-bright)}
+.mask-value select{max-width:100%;min-width:0}
+.mask-unit{color:var(--zui-text-muted)}
+.zoidium-path-keys-row:not([data-key-state=off])+.mask-unit{display:none}
+@container (max-width:320px){
+.mask-line{grid-template-columns:128px minmax(0,1fr)}
+.mask-title{grid-template-columns:92px minmax(0,1fr)}
+.mask-title .mask-label,.mask-property .mask-label{padding-left:37px}
+.mask-row-head .mask-label{padding-left:17px}
+.mask-label .actionbutton{margin-left:-22px;margin-right:1px}
+.mask-value{gap:1px;padding-right:0}
+}
+@container (max-width:200px){.mask-add span{display:none}}`;
 
 function isMaskable(PZ, object) {
-  return !!object && (object instanceof PZ.layer.scene || object instanceof PZ.layer.adjustment);
+  return object instanceof PZ.layer.scene || object instanceof PZ.layer.adjustment;
 }
 
-function clone(value) {
-  return JSON.parse(JSON.stringify(value));
-}
+// Panel state, never saved. Without a choice by the user, a single mask
+// starts expanded and a list starts collapsed.
+const expansion = new Map();
+let renaming = null;
+// The number control being dragged or typed in. The rows must not be rebuilt
+// under it.
+let editing = null;
 
-function transact(session, fn) {
-  session.s.mutate(() => {
-    const data = session.host.readLive?.() || clone(session.host.contents());
-    fn(data);
-    session.host.write(data);
-  });
-}
-
-function isLockedJson(mask) {
-  if (!mask || typeof mask !== "object") return false;
-  if (mask.locked === true || mask.locked === 1) return true;
-  const properties = mask.properties;
-  if (properties && typeof properties === "object" &&
-      (properties.locked === true || properties.locked === 1)) return true;
-  return false;
-}
-
-function findJson(session, id) {
-  const data = session.host.contents();
-  return data.find(mask => mask && mask.id === id) || null;
-}
-
-// One undo step is enforced by routing every write through s.mutate (directly
-// or via s.keyframe / s.treeAction, which mutate internally). A locked mask
-// rejects geometry, keyframe, property and delete actions visibly and records
-// no history; selection, unlock, duplicate and reorder always pass.
-function blockIfLocked(session, id, action) {
-  const item = findJson(session, id);
-  if (item && isLockedJson(item) &&
-      action !== "select" && action !== "unlock" &&
-      action !== "reorder" && action !== "duplicate" && action !== "navigate") {
-    session.s.message("Layer mask is locked");
-    return true;
-  }
-  return false;
-}
-
-function defaultActivate(session, layer, maskId, focusPen, refresh) {
-  session.s.selectItem(maskId);
-  if (typeof focusPen === "function") focusPen("select");
-  if (typeof refresh === "function") refresh();
-}
-
-// Injectable activation entry. The lead plugs P1.7a's real
-// activate(hostKind, layer, pathId) here; until then the default above keeps
-// the existing Edit-toggle behaviour so the row works standalone.
-let panelActivator = null;
-function setPanelActivator(fn) {
-  panelActivator = typeof fn === "function" ? fn : null;
-}
-function getPanelActivator() {
-  return panelActivator || null;
-}
-
-function activateMask(session, layer, maskId, focusPen, refresh, override, additive) {
-  const fn = typeof override === "function" ? override
-    : panelActivator || defaultActivate;
-  fn(session, layer, maskId, focusPen, refresh, additive);
-}
-
-function keyframeStateFor(mask, frame) {
-  try {
-    return { hollow: "off", outlined: "armed", filled: "keyed" }[animation.diamond(mask, frame)];
-  } catch (_error) { return "off"; }
-}
-
-function jumpToKeyframe(session, layer, maskId, direction, refresh) {
-  const state = session.s;
-  if (state.seekPathKey) state.seekPathKey(maskId, direction);
-  else {
-    // Standalone row hosts can supply serialized paths and native clip time.
-    try {
-      const item = findJson(session, maskId), playback = state.editor.playback;
-      const clip = layer?.tryGetParentOfType?.(state.PZ.clip);
-      const find = direction < 0 ? animation.previous : animation.next;
-      const frame = find(item, playback.currentFrame, clip || undefined);
-      if (frame === null) state.message("No further path keyframe");
-      else { playback.currentFrame = frame; state.selectItem(maskId); }
-    } catch (error) { state.message(error.message); }
-  }
-  refresh?.();
-}
-
-function isValidColor(value) {
-  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
-}
-
-// Expanded/collapsed UI state only; never persisted. Defaults to expanded.
-const collapsedIds = new Set();
-
-function rowCallbacks(session, layer, focusPen, refresh, hooks) {
-  const activateOverride = hooks && typeof hooks.onActivate === "function" ? hooks.onActivate : null;
-  return {
-    onContextMenu: hooks?.onContextMenu,
-    onActivate(id, additive) {
-      activateMask(session, layer, id, focusPen, refresh, activateOverride, additive);
-    },
+function rowCallbacks({ session, layer, refresh, hooks }) {
+  const { s, host } = session;
+  const change = work => {
+    s.mutate(() => {
+      const masks = host.readLive();
+      host.write(work(masks) || masks);
+    });
+    refresh();
+  };
+  const activate = (id, additive) => {
+    hooks.activate(layer, id, additive);
+    refresh();
+  };
+  const callbacks = {
+    onActivate: activate,
     onToggleExpand(id) {
-      if (collapsedIds.has(id)) collapsedIds.delete(id);
-      else collapsedIds.add(id);
-      if (typeof refresh === "function") refresh();
+      expansion.set(id, !isExpanded(id, host.contents().length));
+      refresh();
     },
-    onToggleEdit(id) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      try {
-        session.s.selectItem(id);
-        if (typeof focusPen === "function") focusPen("select");
-      } catch (error) {
-        session.s.message(error.message);
-      }
-      if (typeof refresh === "function") refresh();
+    onEdit(id, edit) {
+      change(masks => edit(masks.find(mask => mask.id === id)));
+    },
+    onNumberStart(element) {
+      editing = element;
+      s.pointer?.cancel();
+      s.finishNudge?.();
+      s.gesture.begin();
+    },
+    onNumber(id, key, value) {
+      if (!s.gesture.active) return;
+      const masks = host.readLive();
+      masks.find(mask => mask.id === id)[key] = value;
+      host.write(masks);
+      s.preview();
+    },
+    onNumberFinish(element) {
+      s.gesture.finish();
+      // Tab moves to the next control before the rows are rebuilt.
+      window.setTimeout(() => {
+        if (editing !== element) return;
+        editing = null;
+        refresh();
+      });
+    },
+    onStartRename(id) {
+      if (!s.pathLocked(id)) renaming = id;
+      refresh();
     },
     onRename(id, name) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const next = metadata.rename(data, id, name);
-        data.splice(0, data.length, ...next);
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onModeChange(id, mode) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      if (!MODES.includes(mode)) {
-        session.s.message("Layer mask mode must be one of " + MODES.join(", "));
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.mode = mode;
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onToggleInvert(id) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.invert = item.invert ? 0 : 1;
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onToggleEnabled(id) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) {
-          if (!item.properties || typeof item.properties !== "object") item.properties = {};
-          const enabled = (item.properties.enabled ?? 1) !== 0 && item.enabled !== 0 && item.enabled !== false;
-          item.properties.enabled = enabled ? 0 : 1;
-        }
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onKeyframeToggle(id) {
-      if (blockIfLocked(session, id, "keyframe")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      try {
-        if (session.s.togglePathKey) session.s.togglePathKey(id);
-        else { session.s.selectItem(id); session.s.keyframe(); }
-      } catch (error) {
-        session.s.message(error.message);
-      }
-      if (typeof refresh === "function") refresh();
-    },
-    onAnimationToggle: session.s.setPathAnimation && (id => {
-      session.s.setPathAnimation(id);
-      refresh?.();
-    }),
-    onKeyframePrev(id) {
-      jumpToKeyframe(session, layer, id, -1, refresh);
-    },
-    onKeyframeNext(id) {
-      jumpToKeyframe(session, layer, id, 1, refresh);
-    },
-    onFeatherChange(id, px) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      if (typeof px !== "number" || !Number.isFinite(px) || px < FEATHER_MIN || px > FEATHER_MAX) {
-        session.s.message("Layer mask feather must be between " + FEATHER_MIN + " and " + FEATHER_MAX + " px");
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.feather = px;
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onOpacityChange(id, value) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
-        session.s.message("Layer mask opacity must be between 0 and 1");
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.opacity = value;
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onExpansionChange(id, px) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      if (typeof px !== "number" || !Number.isFinite(px) || px < EXPANSION_MIN || px > EXPANSION_MAX) {
-        session.s.message("Layer mask expansion must be between " + EXPANSION_MIN + " and " + EXPANSION_MAX + " px");
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.expansion = px;
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onOutlineColorChange(id, color) {
-      if (blockIfLocked(session, id, "edit")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      if (!isValidColor(color)) {
-        session.s.message("Layer mask outlineColor must be a #rrggbb hex string");
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      transact(session, data => {
-        const item = data.find(mask => mask && mask.id === id);
-        if (item) item.outlineColor = color;
-      });
-      if (typeof refresh === "function") refresh();
+      renaming = null;
+      const current = host.contents().find(mask => mask.id === id).properties.name.get();
+      if (name.trim() && name !== current) change(masks => metadata.rename(masks, id, name.trim()));
+      else refresh();
     },
     onToggleLock(id) {
-      transact(session, data => {
-        const next = metadata.setLocked(data, id, !isLockedJson(data.find(mask => mask && mask.id === id)));
-        data.splice(0, data.length, ...next);
-      });
-      if (typeof refresh === "function") refresh();
-    },
-    onDuplicate(id) {
-      session.s.mutate(() => {
-        const current = session.host.readLive?.() || clone(session.host.contents());
-        const { masks, id: copyId } = metadata.duplicate(current, id, session.s.nextId);
-        session.host.write(masks);
-        try {
-          session.s.selectItem(copyId);
-        } catch (_error) { /* Selection is best-effort. */ }
-      });
-      if (typeof refresh === "function") refresh();
+      change(masks => metadata.setLocked(masks, id, !metadata.isLocked(masks.find(mask => mask.id === id))));
     },
     onDelete(id) {
-      if (blockIfLocked(session, id, "delete")) {
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      try {
-        session.s.selectItem(id);
-        session.s.treeAction("delete");
-      } catch (error) {
-        session.s.message(error.message);
-      }
-      if (typeof refresh === "function") refresh();
+      s.mutate(() => { s.sharedPathHost.deletePath(id); }, [id]);
+      refresh();
     },
-    onMove(id, direction) {
-      if (session.s.sharedPathHost && session.s.moveMasks) {
-        session.s.moveMasks(id, direction < 0 ? -1 : 1);
-        refresh?.();
-        return;
-      }
-      const data = session.host.readLive?.() || clone(session.host.contents());
-      const index = data.findIndex(mask => mask && mask.id === id);
-      if (index < 0) {
-        session.s.message("Unknown layer mask id");
-        if (typeof refresh === "function") refresh();
-        return;
-      }
-      const next = metadata.move(data, id, index + (direction < 0 ? -1 : 1));
-      session.s.mutate(() => {
-        session.host.write(next);
-      });
-      if (typeof refresh === "function") refresh();
+    onMenu(id, position) {
+      const masks = host.contents(), index = masks.findIndex(mask => mask.id === id);
+      const locked = !!s.pathLocked(id);
+      const rect = position.anchor?.getBoundingClientRect();
+      const x = position.x ?? rect.left, y = position.y ?? rect.bottom;
+      const move = step => () => {
+        s.moveMasks(id, step);
+        refresh();
+      };
+      hooks.openMenu({ ...position, items: [
+        { label: "Rename", shortcut: "F2", disabled: locked, action: () => callbacks.onStartRename(id) },
+        { label: "Duplicate", action() {
+          let copy;
+          change(data => {
+            const result = metadata.duplicate(data, id, s.nextId);
+            copy = result.id;
+            return result.masks;
+          });
+          if (copy) activate(copy);
+        } },
+        { label: locked ? "Unlock" : "Lock", action: () => callbacks.onToggleLock(id) },
+        { separator: true },
+        { label: "Move up", disabled: index === 0, action: move(-1) },
+        { label: "Move down", disabled: index === masks.length - 1, action: move(1) },
+        { separator: true },
+        hooks.convert(layer, id, x, y),
+        { separator: true },
+        { label: "Delete", disabled: locked, action: () => callbacks.onDelete(id) },
+      ] });
     },
   };
+  return callbacks;
 }
 
-// Rows are rebuilt from scratch on every project change; focus and caret
-// state owned by a row control must survive that rebuild so typing a name or
-// feather value is not interrupted by a live refresh.
-function focusSignature(container) {
-  const element = container?.ownerDocument?.activeElement;
-  if (!element || !container?.contains?.(element)) return null;
-  const control = element.matches?.(".mask-row-name-input, .mask-row-feather, .mask-row-opacity, .mask-row-expansion")
-    ? element : null;
-  if (!control) return null;
-  const row = control.closest?.(".mask-row-view");
-  const ids = row?.getAttribute?.("data-mask-id");
-  // Number inputs throw InvalidStateError when reading selectionStart in real
-  // browsers; capture caret offsets only when the control supports them.
-  let start = null, end = null;
-  if (control.type !== "number") {
-    try {
-      if (typeof control.selectionStart === "number") start = control.selectionStart;
-      if (typeof control.selectionEnd === "number") end = control.selectionEnd;
-    } catch (_error) { /* Control does not support text selection APIs. */ }
-  }
-  return { className: control.className || "", id: control.id || "", maskId: ids || "", start, end };
+function isExpanded(id, count) {
+  return expansion.get(id) ?? count === 1;
 }
 
-function restoreFocus(container, signature) {
-  if (!signature) return;
-  const document = container?.ownerDocument;
-  if (!document) return;
-  const selector = signature.className.trim().split(/\s+/).filter(Boolean).map(name => "." + name).join("");
-  if (!selector) return;
-  // querySelectorAll returns a NodeList in browsers (no Array.prototype.find).
-  const match = Array.from(container.querySelectorAll(selector)).find(node => {
-    if (signature.id && node.id !== signature.id) return false;
-    if (!signature.id) {
-      const row = node.closest?.(".mask-row-view");
-      if ((row?.getAttribute?.("data-mask-id") || "") !== signature.maskId) return false;
-    }
-    return true;
-  });
-  if (!match) return;
-  match.focus?.({ preventScroll: true });
-  if (signature.start !== null && typeof match.setSelectionRange === "function") {
-    try { match.setSelectionRange(signature.start, signature.end ?? signature.start); } catch (_error) { /* Not a text control. */ }
-  }
-}
-
-function renderMasksSection(document, container, session, layer, focusPen, refresh, hooks) {
-  const focused = focusSignature(container);
-  while (container.firstChild) container.firstChild.remove();
-  const head = document.createElement("div");
-  head.textContent = "Masks";
-  head.style.cssText = "font-weight:600;padding:2px 0;cursor:default";
-  container.appendChild(head);
-  const callbacks = rowCallbacks(session, layer, focusPen, refresh, hooks);
-  const masks = session.host.readLive?.() || clone(session.host.contents());
-  let frame = 0;
-  try {
-    frame = session.s.localFrame();
-  } catch (_error) { /* Detached session reads keyframes at frame 0. */ }
-  const rows = masks.map((mask, index) => {
-    const selected = session.s.maskSelection?.has(mask.id);
-    const moving = new Set(selected ? session.s.maskSelection.getSelected() : [mask.id]);
-    const canMove = step => masks.some((item, i) => moving.has(item.id) &&
-      masks[i + step] && !moving.has(masks[i + step].id));
-    const state = {
-      active: session.s.activeId === mask.id,
-      selected,
-      editing: session.s.activeId === mask.id,
-      expanded: !collapsedIds.has(mask.id),
-      keyframeState: keyframeStateFor(mask, frame),
-      canMoveUp: moving.size > 1 ? canMove(-1) : index > 0,
-      canMoveDown: moving.size > 1 ? canMove(1) : index < masks.length - 1,
-    };
-    return container.appendChild(renderMaskRow(document, mask, state, callbacks));
-  });
-  container.pz_updatePathKeys = () => {
-    const nextFrame = session.s.localFrame();
-    if (frame === nextFrame) return;
-    frame = nextFrame;
-    masks.forEach((mask, i) => {
-      const status = session.s.pathKeyState?.(mask.id);
-      rows[i].pz_updatePathKeys(status ? { hollow: "off", outlined: "armed", filled: "keyed" }[status] :
-        keyframeStateFor(mask, frame));
-    });
-  };
-  container.appendChild(addMaskButton(document, session, layer, focusPen, refresh));
-  restoreFocus(container, focused);
-}
-
-// "+ Add mask" creates one mask and makes it the path controller's active
-// drawing target, so the first viewport click appends to it instead of
-// creating a second mask. The controller is registered from this session.
-function addMaskButton(document, session, layer, focusPen, refresh) {
+function addMaskButton(document, { session, layer, refresh, hooks }) {
+  const { s } = session;
   const add = document.createElement("button");
-  add.className = "actionbutton";
-  add.textContent = "+ Add mask";
-  add.style.cssText = "margin:2px 0 2px 8px;font-size:11px;cursor:pointer";
+  add.type = "button";
+  add.className = "mask-add";
+  add.title = "Add a mask to this layer";
+  add.setAttribute("aria-haspopup", "menu");
+  add.appendChild(nativeIcon("add"));
+  const label = document.createElement("span");
+  label.textContent = "Add mask";
+  add.appendChild(label);
+  function addCentered(kind) {
+    let id;
+    s.mutate(() => {
+      id = shapes.insertShape(s, kind, shapes.centeredBox(kind, layer.properties.resolution.get()));
+    });
+    if (!id) return;
+    // The new mask is the one to edit; close the others.
+    expansion.clear();
+    expansion.set(id, true);
+    hooks.activate(layer, id);
+    refresh();
+  }
   add.addEventListener("click", event => {
     event.stopPropagation();
-    try {
-      let size = [640, 360];
-      try {
-        const res = layer.properties?.resolution?.get?.();
-        if (Array.isArray(res) && res[0] > 0 && res[1] > 0) size = res;
-      } catch (_error) { /* Defaults above. */ }
-      const item = session.s.addItem("path", [size[0] / 2, size[1] / 2]);
-      if (item) session.s.selectItem(item.id);
-      // Start drawing on the new mask through the shared controller: without
-      // this the first canvas click opens a fresh mask (a second one).
-      const controller = session.s.pathController, host = session.s.sharedPathHost;
-      const drawing = item && controller && host && !controller.disposed && host.hasPath?.(item.id);
-      if (drawing) {
-        const raw = item.kind === "path" ? item.properties?.path?.get?.(0) : null;
-        const point = Array.isArray(raw) ? raw.slice(0, 2) : [size[0] / 2, size[1] / 2];
-        controller.activate(host, item.id);
-        // Entering pen mode may rebuild the session state; start the drawing
-        // last so the tool switch cannot clear it. Skip if pen entry was refused.
-        const entered = typeof focusPen === "function" ? focusPen("pen") : true;
-        if (entered !== false) controller.startDrawing({ points: [point] });
-      } else if (typeof focusPen === "function") focusPen("pen");
-    } catch (error) {
-      session.s.message(error.message);
-    }
-    if (typeof refresh === "function") refresh();
+    hooks.openMenu({ anchor: add, items: [
+      { title: "Add centered" },
+      ...shapes.SHAPES.map(({ id, label }) => ({ label, action: () => addCentered(id) })),
+      { separator: true },
+      { title: "Draw in the preview" },
+      ...shapes.SHAPES.map(({ id, label }) => ({ label, action: () => hooks.draw(id),
+        hint: "Drag in the preview. Shift keeps the sides equal, Alt draws from the center." })),
+      { label: "Pen", shortcut: "Q", action: () => hooks.draw("pen"), hint: "Click in the preview to place points" },
+    ] });
   });
   return add;
+}
+
+// Keyboard focus survives a rebuild: the same control of the same mask, or
+// Add mask when that mask is gone.
+function focusedControl(container) {
+  const element = container.ownerDocument.activeElement;
+  if (!element || !container.contains(element)) return null;
+  const id = element.closest(".mask-row-view")?.getAttribute("data-mask-id");
+  return { id, key: controlKey(element) };
+}
+function controlKey(element) {
+  return element.className.match(/mask-row-\S+/)?.[0] || element.title;
+}
+
+function renderMasksSection(document, container, view) {
+  const { session } = view, { s } = session, masks = session.host.readLive();
+  const focused = focusedControl(container);
+  container.textContent = "";
+  const title = document.createElement("div"), label = document.createElement("div"), value = document.createElement("div");
+  title.className = "mask-line mask-title";
+  label.className = "mask-label";
+  label.textContent = "Masks";
+  value.className = "mask-value";
+  const add = addMaskButton(document, view);
+  value.appendChild(add);
+  title.appendChild(label);
+  title.appendChild(value);
+  container.appendChild(title);
+  const callbacks = rowCallbacks(view);
+  const rows = masks.map(mask => {
+    const keys = createPathKeyControls(document, () => ({ state: s, id: mask.id }));
+    const row = renderMaskRow(document, mask, {
+      active: s.activeId === mask.id,
+      selected: s.activeId === mask.id || s.maskSelection.has(mask.id),
+      expanded: isExpanded(mask.id, masks.length),
+      renaming: renaming === mask.id,
+      keys,
+    }, callbacks);
+    container.appendChild(row);
+    return { row, keys, id: mask.id };
+  });
+  container.pz_updatePathKeys = () => rows.forEach(({ keys }) => keys.update());
+  const input = renaming && container.querySelector(".mask-row-name-input");
+  if (input) {
+    input.focus();
+    input.select();
+  } else if (focused) {
+    const row = rows.find(entry => entry.id === focused.id)?.row;
+    const control = row && [...row.querySelectorAll("button, input, select, span")]
+      .find(node => controlKey(node) === focused.key);
+    (control || row?.querySelector(".mask-row-name") || add).focus({ preventScroll: true });
+  }
 }
 
 // Refresh the Properties rows only when controller activation changes the
@@ -495,7 +266,7 @@ function watchPathSelection(session, refresh) {
   return () => { if (state.onPathSelection === changed) state.onPathSelection = previous; };
 }
 
-function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
+function installMaskPanels(context, Content, { overlay, activate, transfer, paths }) {
   const PZ = window.PZ, editor = window.CM;
   if (!PZ?.ui?.edit?.prototype) throw Error("Layer masks require the native property panels");
   const prototype = PZ.ui.edit.prototype;
@@ -504,10 +275,8 @@ function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
   function sessionFor(layer) {
     const session = maskSessionFor(layer, () => createMaskSession({ PZ, editor, project: editor.project, nativeLayer: layer, Content,
       notify: text => context.ui.notify({ title: "Masks", message: text }) }));
-    // The panel can open before the pen overlay mounts. Register the session
-    // here too so pathController/sharedPathHost exist for "+ Add mask" and
-    // path activation without waiting for the overlay.
-    paths?.register("mask", layer, session.s);
+    // The panel can open before the preview overlay mounts.
+    paths.register("mask", layer, session.s);
     return session;
   }
   // Live sections re-render their contents on project changes without
@@ -523,16 +292,16 @@ function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
     if (live.size) request = window.requestAnimationFrame(updateKeys);
   }
   function refreshLive() {
+    if (editing?.isConnected) return;
     for (const entry of live) {
       if (!entry.container.isConnected) { entry.dispose(); continue; }
       try {
-        renderMasksSection(entry.container.ownerDocument, entry.container, entry.session, entry.layer, focusPen, entry.refresh, entry.hooks);
+        renderMasksSection(entry.container.ownerDocument, entry.container, entry);
       } catch (_error) { /* Panel torn down mid-edit. */ }
     }
   }
-  function track(container, session, layer, hooks) {
-    const entry = { container, session, layer, hooks, refresh: () => {} };
-    entry.refresh = () => refreshLive();
+  function track(entry) {
+    const { container, session } = entry;
     for (const existing of live) if (existing.container === container) existing.dispose(false);
     let watcher = watched.get(session);
     if (!watcher) {
@@ -549,6 +318,10 @@ function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
     if (request === null) request = window.requestAnimationFrame(updateKeys);
     return entry.dispose;
   }
+  const style = document.createElement("style");
+  style.textContent = STYLE;
+  document.head.appendChild(style);
+  context.lifecycle.onDispose(() => style.remove());
   const cleanups = new WeakMap();
   function maskListItem(container, object) {
     const row = original.apply(this, arguments);
@@ -560,20 +333,14 @@ function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
         if (!section) {
           section = row.ownerDocument.createElement("div");
           section.className = "zoidium-masks";
-          section.style.cssText = "padding:2px 0 4px 14px";
           row.appendChild(section);
         }
-        const hooks = transfer && {
-          onContextMenu(id, event) {
-            event.preventDefault();
-            event.stopPropagation();
-            const { clientX: x, clientY: y } = event;
-            context.ui.openMenu({ document: row.ownerDocument, owner: section, x, y,
-              items: [transfer.conversionCommand(object, id, x, y)] });
-          },
-        };
-        renderMasksSection(row.ownerDocument, section, session, object, focusPen, refreshLive, hooks);
-        cleanups.set(row, track(section, session, object, hooks));
+        const view = { container: section, session, layer: object, refresh: refreshLive, hooks: {
+          activate, draw: overlay.draw, convert: transfer.conversionCommand,
+          openMenu: options => context.ui.openMenu({ document: row.ownerDocument, owner: section, ...options }),
+        } };
+        renderMasksSection(row.ownerDocument, section, view);
+        cleanups.set(row, track(view));
       }
     } catch (_error) { /* Never break native rows. */ }
     return row;
@@ -611,4 +378,4 @@ function installMaskPanels(context, Content, focusPen, transfer, paths = null) {
   return { sessionFor };
 }
 
-module.exports = { installMaskPanels, renderMasksSection, isMaskable, setPanelActivator, getPanelActivator, rowCallbacks, keyframeStateFor, watchPathSelection };
+module.exports = { installMaskPanels, renderMasksSection, watchPathSelection };

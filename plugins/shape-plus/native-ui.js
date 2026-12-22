@@ -80,6 +80,20 @@ function install(PZ, Layer, Content, onDispose, groupProperties) {
     onDispose(() => { if (target[key] === replacement) target[key] = original; });
   }
   const proto = PZ.ui.edit.prototype;
+  // CM3 fixes the label column of a property panel in pixels when the panel
+  // first opens, so a narrower sidebar cuts off every value. Use half the
+  // panel until the user drags the divider.
+  function halfColumn(panel) {
+    if (panel.options.columnLayout !== 0 || panel.columnTemplate !== panel.options.defaultColumnWidth + " auto") return;
+    panel.options.defaultColumnWidth = panel.columnAdjust.style.left = "50%";
+    panel.setColumnTemplate("50% auto");
+  }
+  patch(proto, "resize", original => function () {
+    const fresh = !this.columnTemplate;
+    original.apply(this, arguments);
+    if (fresh) halfColumn(this);
+  });
+  for (const el of document.querySelectorAll(".editorpanel")) if (el.pz_panel instanceof PZ.ui.edit) halfColumn(el.pz_panel);
   const watched = new Map();
   const focus = require("./native-focus.js").createFocus(PZ, Content);
   function watchFocus(panel) {
@@ -178,7 +192,16 @@ function install(PZ, Layer, Content, onDispose, groupProperties) {
   // Path timeline commands belong to the logical row. Keep the native
   // properties available to the Objects editor and its numeric controls.
   const style = document.createElement("style");
-  style.textContent = ".shape-plus-path-channel,.shape-plus-native-hidden{display:none!important}";
+  style.textContent = `.shape-plus-path-channel,.shape-plus-native-hidden{display:none!important}
+.zoidium-path-keys{display:inline-flex;gap:2px;align-items:center}
+.zoidium-path-keys svg{width:17px;height:17px;pointer-events:none}
+.zoidium-path-keys button{color:var(--zui-text)}
+.zoidium-path-keys button:hover{color:var(--zui-text-bright)}
+.zoidium-path-keys button:disabled{opacity:.4}
+.zoidium-path-keys [data-key-state=armed],.zoidium-path-keys [data-key-state=keyed]{color:var(--zui-value-strong)}
+.zoidium-path-keys [data-key-state=keyed] svg{fill:currentColor}
+.zoidium-path-keys-row[data-key-state=off]{display:none}
+.zoidium-path-keys-overlay{position:absolute;right:8px;bottom:8px;z-index:2;padding:2px 4px;background:color-mix(in srgb,var(--zui-bg) 85%,transparent)}`;
   document.head.appendChild(style); onDispose(() => style.remove());
   patch(PZ.ui.timeline.keyframes.prototype, "createKeyframeTrack", original => function (container, object) {
     const track = original.apply(this, arguments);
@@ -209,10 +232,12 @@ function installPathControls(PZ, sessionFor, onDispose) {
     const keys = createPathKeyControls(row.ownerDocument, () => ({
       state: sessionFor(owner.tryGetParentOfType(PZ.layer)), id: owner.id,
     }));
-    keys.animation.style.display = hideAnimation ? "none" : "";
+    keys.animation.style.cssText = "margin-right:5px;vertical-align:bottom" + (hideAnimation ? ";display:none" : "");
+    keys.element.classList.add("zoidium-path-keys-row");
     row.children[0].insertBefore(keys.animation, row.children[0].firstElementChild);
     const value = row.ownerDocument.createElement("div");
     value.className = "editbox";
+    value.style.cssText = "display:inline-block;margin-right:8px";
     value.pz_update = keys.update;
     value.textContent = owner.vertexIds.length + " vertices";
     row.children[1].append(value, keys.element);

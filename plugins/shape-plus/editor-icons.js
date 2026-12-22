@@ -21,6 +21,9 @@ const paths = {
   textAnimator: "M5 18L12 5l7 13M7.5 14h9 M3 21h18",
   offsetPaths: "M3 3h18v18H3Z M8 8h8v8H8Z",
   mergePaths: "M3 3h12v12H3Z M9 9h12v12H9Z",
+  keyframe: "M12 5l7 7-7 7-7-7Z",
+  previous: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   pen: "m4 20 3-11 9-7 6 6-7 9Z M4 20l9-9 M11 9h4v4h-4Z",
 };
 function icon(document, name) {
@@ -37,4 +40,10 @@ function icon(document, name) {
   svg.append(path);
   return svg;
 }
-module.exports = { icon, paths };
+// CM3's own icon in the size and color of its list buttons.
+function nativeIcon(name) {
+  const image = window.PZ.ui.generateIcon(name);
+  image.style.cssText = "width:17px;height:17px;fill:var(--zui-text);pointer-events:none";
+  return image;
+}
+module.exports = { icon, nativeIcon, paths };
