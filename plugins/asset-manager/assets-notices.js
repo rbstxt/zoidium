@@ -114,6 +114,7 @@ function installNotices(session) {
 
   project = currentProject();
   const unsubscribe = api.subscribe(onSnapshot);
+  if (project) timer = host.setTimeout(checkOpened, OPEN_SETTLE_MS);
   host.addEventListener("zoidium:project-saved", onSaved);
   return () => {
     unsubscribe();

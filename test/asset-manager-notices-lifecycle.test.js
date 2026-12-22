@@ -20,6 +20,27 @@ test("asset notices cancel pending save and project timers on disable", () => {
   }
 });
 
+test("a project already open when Assets starts reports its problems after loading settles", () => {
+  const host = new FakeElement("window"), timers = new Map(), notices = []; let next = 0;
+  host.setTimeout = (fn, ms) => { assert.equal(ms, 2500); const id = ++next; timers.set(id, fn); return id; };
+  host.clearTimeout = id => timers.delete(id);
+  const snapshot = { items: [{ id: "a", name: "missing.mp4", status: "missing", usages: [] }] };
+  const registry = { subscribe() { return () => {}; }, snapshot: () => snapshot };
+  const editor = { project: {} };
+  const session = { window: host, editor, registry: () => registry,
+    notify: (detail) => notices.push(detail), openWindow() {} };
+  const dispose = installNotices(session);
+  try {
+    assert.equal(timers.size, 1);
+    const [id, run] = [...timers][0];
+    timers.delete(id);
+    run();
+    assert.equal(notices.length, 1);
+    assert.match(notices[0].title, /missing or failed/);
+  } finally { dispose(); }
+  assert.equal(timers.size, 0);
+});
+
 test("asset notices tolerate a missing or detached editor", () => {
   const host = new FakeElement("window"), timers = new Map(); let next = 0;
   host.setTimeout = fn => { const id = ++next; timers.set(id, fn); return id; };
