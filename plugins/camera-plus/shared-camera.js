@@ -331,7 +331,15 @@ parts.shared = function (options) {
     const frame = sampled ? sample.frame : time + (root.parent?.start || 0);
     // A detached layer has no project; its parentProject getter would throw.
     const sequence = this._sequence || layer.tryGetParentOfType?.(PZ.project)?.sequence;
-    const master = sequence && track?.track3d ? masterAt(sequence, frame) : null;
+    const masterCache = this.__cameraPlusMasterCache;
+    let master = null;
+    if (sequence && track?.track3d) {
+      if (masterCache?.has(frame)) master = masterCache.get(frame);
+      else {
+        master = masterAt(sequence, frame);
+        masterCache?.set(frame, master);
+      }
+    }
     if (!master) {
       restoreMaterialSides(layer);
       restoreLayerClipPlanes(layer);
@@ -402,7 +410,7 @@ parts.shared = function (options) {
     const shutter = properties.motionBlurShutter.get(frame) * properties.motionBlurSensitivity.get(frame) * .01;
     const direction = properties.motionBlurTrackFrame.get(frame);
     this.ratio = this.readBuffer.width / properties.resolution.get()[0];
-    this.renderer.clearTarget(this.accumBuffers[0], true, true, true);
+    if (count > 1) this.renderer.clearTarget(this.accumBuffers[0], true, true, true);
     try {
       depthPass.begin(this, frame);
       for (let sample = 0; sample < count; sample++) {
@@ -417,11 +425,13 @@ parts.shared = function (options) {
           layer.update(local + offset);
           this.renderLayer(layer, 0, false);
         }
-        this.mixPass.render(this.renderer, this.accumBuffers[1], this.accumBuffers[0], this.screenBuffers[0], true);
-        this.swapAccumBuffers();
+        if (count > 1) {
+          this.mixPass.render(this.renderer, this.accumBuffers[1], this.accumBuffers[0], this.screenBuffers[0], true);
+          this.swapAccumBuffers();
+        }
       }
       if (!depthPass.finish(this, count)) {
-        this.copyPass.uniforms.tDiffuse.value = this.accumBuffers[0].texture;
+        this.copyPass.uniforms.tDiffuse.value = count === 1 ? this.screenBuffers[0].texture : this.accumBuffers[0].texture;
         this.copyPass.uniforms.opacity.value = 1 / count;
         this.copyPass.render(this.renderer, null, null, true);
       }
@@ -436,7 +446,14 @@ parts.shared = function (options) {
     if (!sequence?.videoTracks?.some(track => track.track3d || track.layer instanceof CameraLayer)) return renderSequence.apply(this, arguments);
     const temporal = PZ.zoidium?.temporal;
     const draw = () => renderSharedSequence.call(this, frame);
-    return temporal?.withSequenceContext ? temporal.withSequenceContext(this, frame, draw) : draw();
+    const previousMasterCache = this.__cameraPlusMasterCache;
+    this.__cameraPlusMasterCache = new Map();
+    try {
+      return temporal?.withSequenceContext ? temporal.withSequenceContext(this, frame, draw) : draw();
+    } finally {
+      if (previousMasterCache) this.__cameraPlusMasterCache = previousMasterCache;
+      else delete this.__cameraPlusMasterCache;
+    }
   }, teardown);
   return { CameraLayer, masterAt, toggleTrack3d, projectChanged() {
     for (const layer of touched) for (const key of Object.keys(depthDefinitions)) layer.properties[key].visible = false;

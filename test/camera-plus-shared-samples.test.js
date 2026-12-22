@@ -34,15 +34,40 @@ function setup(values, amount = 1) {
   const compositor = Object.create(PZ.compositor.prototype);
   compositor._sequence = { properties, videoTracks: [{ layer, track3d: true }] };
   compositor.readBuffer = { width: 240 }; compositor.accumBuffers = [{}, {}]; compositor.screenBuffers = [{}];
-  compositor.renderer = { clearTarget() {}, setClearColor() {} }; compositor.clear = () => {};
-  compositor.mixPass = { render() {} }; compositor.swapAccumBuffers = () => {};
+  const passes = { accumulationClears: 0, mixes: 0, swaps: 0, copyTextures: [] };
+  compositor.renderer = { clearTarget(target) { if (target === compositor.accumBuffers[0]) passes.accumulationClears += 1; }, setClearColor() {} };
+  compositor.clear = () => {};
+  compositor.mixPass = { render() { passes.mixes += 1; } };
+  compositor.swapAccumBuffers = () => { passes.swaps += 1; };
   const opacities = [];
-  compositor.copyPass = { uniforms: { tDiffuse: {}, opacity: {} }, render() { opacities.push(this.uniforms.opacity.value); } };
+  compositor.copyPass = { uniforms: { tDiffuse: {}, opacity: {} }, render() {
+    opacities.push(this.uniforms.opacity.value);
+    passes.copyTextures.push(this.uniforms.tDiffuse.value);
+  } };
   let drawn = 0;
   compositor.renderLayer = () => { drawn++; };
   for (const [key, value] of Object.entries(values)) properties[key].get = () => value;
-  return { compositor, times, opacities, drawn: () => drawn };
+  return { compositor, times, opacities, passes, drawn: () => drawn };
 }
+
+test('one sample copies the composited screen without accumulation work', () => {
+  const h = setup({ motionBlur: 0 });
+  h.compositor.screenBuffers[0].texture = 'composited-screen';
+  h.compositor.renderSequence(20);
+  assert.deepEqual(h.times, [10]);
+  assert.equal(h.passes.accumulationClears, 0);
+  assert.equal(h.passes.mixes, 0);
+  assert.equal(h.passes.swaps, 0);
+  assert.deepEqual(h.passes.copyTextures, ['composited-screen']);
+});
+
+test('multiple samples still accumulate every composited screen', () => {
+  const h = setup({});
+  h.compositor.renderSequence(20);
+  assert.equal(h.passes.accumulationClears, 1);
+  assert.equal(h.passes.mixes, 3);
+  assert.equal(h.passes.swaps, 3);
+});
 
 test('a broken sample count still draws the frame once at full opacity', () => {
   for (const samples of [NaN, Infinity, -Infinity, undefined]) {

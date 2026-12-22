@@ -141,6 +141,40 @@ test('one sequence sample updates a layer once; shutter samples restore its auth
   assert.deepEqual(times, [9, 9 + 2 / 3, 9 + 4 / 3, 10]);
 });
 
+test('one sequence render reuses the master lookup at an unchanged shutter time', () => {
+  const h = host();
+  const camera = h.camera();
+  const master = h.scene([camera], 'Camera', true);
+  function bind(layer, track3d = false) {
+    const track = new h.PZ.track.video();
+    const clip = { start: 0, object: layer, parent: track, properties: { name: { get: () => '' } } };
+    layer.parent = clip;
+    track.layer = layer;
+    track.track3d = track3d;
+    track.getCurrentClip = () => clip;
+    return track;
+  }
+  const tracks = [bind(master)];
+  for (let index = 0; index < 12; index += 1) tracks.push(bind(h.scene([]), true));
+  const properties = new h.PZ.propertyList({
+    motionBlur: { value: 0 }, motionBlurSamples: { value: 3 }, motionBlurShutter: { value: 2 }, resolution: { value: [1920, 1080] },
+    motionBlurSensitivity: { value: 100 }, motionBlurTrackFrame: { value: 0 },
+  });
+  const compositor = Object.create(h.PZ.compositor.prototype);
+  compositor._sequence = { properties, videoTracks: tracks };
+  compositor.readBuffer = { width: 240 };
+  compositor.accumBuffers = [{}, {}];
+  compositor.screenBuffers = [{}];
+  compositor.renderer = { clearTarget() {}, setClearColor() {} };
+  compositor.clear = () => {};
+  compositor.mixPass = { render() {} };
+  compositor.swapAccumBuffers = () => {};
+  compositor.copyPass = { uniforms: { tDiffuse: {}, opacity: {} }, render() {} };
+  compositor.renderSequence(20);
+  assert.equal(camera.calls.length, 1);
+  assert.equal(compositor.__cameraPlusMasterCache, undefined);
+});
+
 test('vector-component and custom-property expressions trigger the scene fallback', () => {
   const h = host(); const camera = h.camera(); const other = h.object();
   camera.properties.add('position', { objects: [{ value: 0 }] }).objects[0].expression = 'worldPosition()';
