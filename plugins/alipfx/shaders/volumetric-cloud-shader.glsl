@@ -96,9 +96,9 @@ vec2  gTowerPos; float gTowerAmp; float gIso;
 
 // ---------- noise ----------
 float hash12(vec2 p){
-  vec2 x = fract(p*vec2(0.1031,0.10307));
-  x += dot(x, x+33.33);
-  return fract(x.x*x.y);
+  vec3 p3 = fract(vec3(p.xyx)*0.1031);
+  p3 += dot(p3, p3.yzx+33.33);
+  return fract((p3.x+p3.y)*p3.z);
 }
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p);
@@ -142,7 +142,7 @@ float densityLite(vec3 p){
   vec2 q = rot2(p.xz+gAdv+gShearDir*(hf*Altitude_Wind_Shear*0.03), -gWdir);
   q.x = mix(q.x, q.x*0.35, gWispy);
   q *= gFreq;
-  float d = max(fbm(q,3.0)-(1.0-gCov),0.0);
+  float d = max(fbm(q,2.0)-(1.0-gCov),0.0);
   d *= smoothstep(0.0,0.2,hf)*(1.0-smoothstep(0.6,1.0,hf));
   return d*1.6;
 }
@@ -158,11 +158,11 @@ float cloudDensity(vec3 p){
   // One low-frequency field carries the cloud shape. A second, finer field is
   // evaluated only where it can still matter and is reused for the small-scale
   // erosion, billow and layer variation instead of four independent fields.
-  float shape = fbm(q,2.0);
+  float shape = fbm(q,3.0);
   float threshold = 1.0-gCov;
   float detailAmt = 0.10+0.25*Detail*0.01;
   float det = shape;
-  if(shape > threshold-detailAmt-0.10) det = fbm(q*3.1+41.7,1.0);
+  if(shape > threshold-detailAmt-0.10) det = fbm(q*3.1+41.7,2.0);
 
   float shaped = shape*0.75 + det*detailAmt;
   float ridge = 1.0-abs(shaped*2.0-1.0);
@@ -195,7 +195,7 @@ float rainDensity(vec3 p){
   vec2 rq = rot2(p.xz, -gWdir);
   float fall = time*Rain_Fall_Speed*0.06;
   float streak = pow(vnoise(vec2(rq.x*(2.0+Rain_Shaft_Detail*0.06), rq.y*0.7-fall)),3.0);
-  float m = smoothstep(0.0,0.25, fbm(rot2(p.xz,-gWdir)*gFreq,3.0)-(1.0-gCov));
+  float m = smoothstep(0.0,0.25, fbm(rot2(p.xz,-gWdir)*gFreq,2.0)-(1.0-gCov));
   float virga = Virga_Evaporation*0.01;
   float bottom = mix(0.05,0.85,virga);
   float fade = smoothstep(bottom, bottom+0.25, hN);
@@ -203,9 +203,10 @@ float rainDensity(vec3 p){
   return (streak*Rain_Amount*0.02*Rain_Prevalence*0.015*m*fade + mist*fade);
 }
 float lightEnergy(vec3 p){
-  float acc=0.0; int ls=min(int(Light_Steps), 2);
+  float acc=0.0; int ls=int(Light_Steps);
+  if(ls>1) ls=1;
   float st = 0.18+0.05*(gTop-gBase);
-  for(int i=0;i<2;i++){
+  for(int i=0;i<1;i++){
     if(i>=ls) break;
     vec3 lp = p+gSunDir*(st*float(i+1));
     if(lp.y>gTop+2.0) break;
@@ -338,15 +339,18 @@ void main(){
   float start = doRain? 0.15 : tA;
   float end = max(tB, doRain? gBase/rd.y : -1.0);
   if(end>0.0 && (tB>0.0 || doRain)){
-    int ms = clamp(int(March_Steps * 0.15), 8, 20);
+    int ms = int(March_Steps * (doRain ? 0.25 : 0.15));
+    if(ms<8) ms=8;
+    if(ms>24) ms=24;
     float step = (end-start)/float(ms);
+    float marchJitter = hash12(gl_FragCoord.xy);
     float trans = 1.0;
     vec3 acc = vec3(0.0);
     float sunUp  = smoothstep(-0.15, 0.10, gSunDir.y);
     vec3 sunTint = mix(vec3(1.0,0.45,0.25), gSunCol, smoothstep(0.02,0.25,gSunDir.y));
-    for(int i=0;i<20;i++){
+    for(int i=0;i<24;i++){
       if(i>=ms) break;
-      vec3 p = rd*(start+(float(i)+0.5)*step);
+      vec3 p = rd*(start+(float(i)+marchJitter)*step);
       bool isRain = p.y<gBase;
       float d = isRain? rainDensity(p) : cloudDensity(p);
       if(d>0.001){
