@@ -8,7 +8,7 @@
   const LIVE = Symbol("live");
   // Shown while a slow project defers its full-key validation. The status
   // treats it as a placeholder, not as a rejection.
-  const DEFERRED_REASON = "Project validation is deferred until playback stops and editing is idle";
+  const DEFERRED_REASON = "Project validation is deferred until editing is idle";
   const KEY_BUDGET_MS = 8;
 
   // Some designers call native setters before committing a history operation.
@@ -142,6 +142,45 @@
     };
   }
 
+  // The frame ranges that differ between two keys when only clips on the
+  // timeline changed, or null when any frame can differ. Only a same-position
+  // clip edit is narrowed this way; additions, removals and every project or
+  // track change outside the clips drop the whole cache. Time effects,
+  // expressions and track inputs can read another time or track, so they are
+  // never narrowed.
+  function changedRanges(sequence, before, after) {
+    const readsElsewhere = node => node._zoidiumFrameSampler || node._zoidiumTemporal ||
+      node.effects?.some(readsElsewhere) || node.objects?.some(readsElsewhere) || tracksRead(node.nestedTracks?.() || []);
+    const tracksRead = tracks => tracks.some(track => track.clips.some(clip => clip.object && readsElsewhere(clip.object)));
+    if (sequence.properties.motionBlur?.get() || tracksRead(sequence.videoTracks || []) ||
+        /"(?:expression|_zoidiumLayerInput|_zoidiumSourceTrack)":|"track:/.test(after)) return null;
+    let keys;
+    try { keys = [JSON.parse(before), JSON.parse(after)]; }
+    catch (_error) { return null; }
+    const tracks = keys.map(key => key?.[0]?.sequence?.videoTracks);
+    if (!Array.isArray(tracks[0]) || !Array.isArray(tracks[1]) || tracks[0].length !== tracks[1].length) return null;
+    if (tracks.some(list => list.some(track => !Array.isArray(track?.clips)))) return null;
+    if (tracks[0].some((track, index) => track.clips.length !== tracks[1][index].clips.length)) return null;
+    const withoutClips = keys.map(key => {
+      const copy = JSON.parse(JSON.stringify(key));
+      for (const track of copy[0]?.sequence?.videoTracks || []) track.clips = [];
+      return copy;
+    });
+    if (JSON.stringify(withoutClips[0]) !== JSON.stringify(withoutClips[1])) return null;
+    const ranges = [];
+    for (const [trackIndex, track] of tracks[0].entries()) {
+      for (const [clipIndex, clip] of track.clips.entries()) {
+        const other = tracks[1][trackIndex].clips[clipIndex];
+        if (JSON.stringify(clip) === JSON.stringify(other)) continue;
+        const start = Math.min(clip.start, other.start);
+        const end = Math.max(clip.start + clip.length, other.start + other.length);
+        if (![start, end].every(Number.isFinite)) return null;
+        ranges.push([start, end]);
+      }
+    }
+    return ranges;
+  }
+
   function createValidation({ model, editSignals, identity, approvedPlugins, debug, observe }) {
     function editingComposition(project) {
       return global.PZ?.precomp?.isEditing?.(project) === true;
@@ -218,8 +257,7 @@
       const conservative = editSignals.uncertainInputHot() || !!viewport.editor.history?.operation;
       const epoch = editSignals.mutationEpoch;
       if (conservative || controller.conservative || controller.validated !== epoch || controller.cheap !== cheap) {
-        if ((editSignals.isHot() || conservative || viewport.editor.playback.speed !== 0) &&
-            controller.keyCost > KEY_BUDGET_MS) {
+        if ((editSignals.isHot() || conservative) && controller.keyCost > KEY_BUDGET_MS) {
           controller.reason = DEFERRED_REASON;
           debug.liveDraws += 1;
           return LIVE;
@@ -251,7 +289,7 @@
     return { keyFor, fullKey, cheapKey };
   }
 
-  const api = { LIVE, DEFERRED_REASON, createValidation, observeProjectMutations };
+  const api = { LIVE, DEFERRED_REASON, changedRanges, createValidation, observeProjectMutations };
   if (typeof module === "object" && module.exports) module.exports = api;
   else global.ZoidiumOutputFrameValidation = api;
 })(typeof window !== "undefined" ? window : globalThis);
