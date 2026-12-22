@@ -15,10 +15,18 @@ function install(context) {
   const { addFormatOptions } = load("./format-options.js");
   const { isGif, createGifJob } = load("./gif-export.js");
   const { isPngSequence, createPngSequenceJob } = load("./png-sequence-export.js");
-  const { createMediabunnyLoader } = load("./mediabunny-shared.js");
+  const { createMediabunnyLoader, sharedMediabunny } = load("./mediabunny-shared.js");
   // One module per page: playback, this export, and the motion blur preview
   // all use the same instance.
-  const loadBunny = createMediabunnyLoader(file => load(file));
+  const evaluateBunny = createMediabunnyLoader(file => load(file));
+  const loadBunny = async () => {
+    if (!sharedMediabunny()) await context.getAsset.loadOptional?.("mediabunny");
+    return evaluateBunny();
+  };
+  // The library is large and only an export needs it: fetch it after start-up.
+  scope.ZoidiumPluginManagerInternals?.registryReady.then(() => scope.requestIdleCallback(() => {
+    context.getAsset.loadOptional("mediabunny").catch(() => {});
+  }));
   const prototype = PZ.ui.export.device.prototype;
   // The page owns its restoration record. The activation only keeps weak
   // page references so closed dialogs and their devices can be collected.

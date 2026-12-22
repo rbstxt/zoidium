@@ -52,6 +52,8 @@
       "./plugins/core/empty-keyframes.js",
       "./plugins/core/project-load-guard.js",
       "./plugins/core/property-history.js",
+      "./plugins/core/property-control-fixes.js",
+      "./plugins/core/graph-keyframe-paste.js",
       "./plugins/core/video-seek-policy.js",
       "./plugins/core/edit-signals.js",
       "./plugins/core/effect-bypass.js",
@@ -147,12 +149,15 @@
       "./plugins/core/camera-resources.js",
       "./plugins/core/light-resources.js",
       "./plugins/core/media-lifecycle.js",
+      "./plugins/core/media-panel-fixes.js",
       "./plugins/core/waveform-samples.js",
       "./plugins/core/property-groups.js",
       "./plugins/core/property-groups-ui.js",
       "./plugins/core/property-groups-drag.js",
       "./plugins/core/marker-groups.js",
       "./plugins/core/marker-groups-ui.js",
+      "./plugins/core/timeline-keyframe-rows.js",
+      "./plugins/core/timeline-editing-fixes.js",
       "./plugins/core/clipboard-assets.js"
     ],
     postInitScripts: [
@@ -279,8 +284,9 @@
       return href + "?v=" + encodeURIComponent(String(runtime.assetVersion));
     }
 
-    function hint(href, as, crossOrigin) {
+    function hint(href, as, crossOrigin, priority) {
       var link = doc.createElement("link");
+      if (priority) link.fetchPriority = priority;
       link.rel = "preload";
       link.as = as;
       if (crossOrigin) link.crossOrigin = crossOrigin;
@@ -313,6 +319,26 @@
     // fonts.css references the WOFF2 without a query, so the hint must not add one.
     hint(new URL("./fonts/source-code-pro-regular.woff2", doc.baseURI).href, "font", "anonymous");
     hint(versioned(runtime.registryUrl), "fetch", "anonymous");
+    // A build lists the plugin bundles (tools/bundle-startup.js). The loader
+    // calls this after initTool(), so the large JSON downloads do not compete
+    // with the files that the first editor frame needs. Same enable rule as
+    // shouldStartEnabled() in plugin-manager-persistence.js.
+    var pluginBundleHintsDone = false;
+    global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES = function () {
+      if (pluginBundleHintsDone) return;
+      pluginBundleHintsDone = true;
+      (runtime.pluginBundles || []).forEach(function (plugin) {
+        var choice = null;
+        try {
+          choice = global.localStorage.getItem("zoidium.plugin.enabled." + plugin.id);
+        } catch (_error) {
+          choice = null;
+        }
+        if (choice === "true" || (plugin.enabled && choice !== "false")) {
+          hint(new URL(plugin.bundle, doc.baseURI).href, "fetch", "anonymous", "low");
+        }
+      });
+    };
   }
 
   try {

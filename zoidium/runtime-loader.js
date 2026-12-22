@@ -265,7 +265,10 @@
     });
     for (var i = 0; i < pending.length; i += 1) {
       var result = await pending[i];
-      if (!result.ok) reportScriptError(failures, urls[i], phase, result.error);
+      if (result.ok) continue;
+      // A build joins the scripts of a phase: without them nothing works.
+      if (/\/startup-(pre|post)\./.test(urls[i])) throw result.error;
+      reportScriptError(failures, urls[i], phase, result.error);
     }
   }
 
@@ -304,6 +307,13 @@
         throw new Error("The selected editor runtime did not expose initTool()");
       }
       await global.initTool();
+
+      // Let the first frame win every start-up file, then warm the enabled
+      // plugin bundles while the post-init scripts load and initialize.
+      if (typeof global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES === "function") {
+        var schedulePreload = global.requestAnimationFrame || global.setTimeout;
+        schedulePreload.call(global, global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES);
+      }
 
       var postInitScripts = config.postInitScripts || [];
       var isolated = [];

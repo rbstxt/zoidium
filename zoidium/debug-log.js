@@ -32,6 +32,7 @@
   var setPhaseValue = journal.setPhaseValue;
   var errorDetails = journal.errorDetails;
   var causeChain = journal.causeChain;
+  var pluginCheckpoint = 0;
   var mainWindowContext = crash.mainWindowContext;
   var installWindowHooks = crash.installWindowHooks;
   var checkpointDiagnostics = crash.checkpointDiagnostics;
@@ -491,7 +492,11 @@
         enabled: Boolean(detail.enabled),
         featureCount: Number.isFinite(detail.effectCount) ? detail.effectCount : null,
       });
-      checkpointDiagnostics("plugin-state-change");
+      // Start-up enables every plugin in a row; one snapshot covers them all.
+      pluginCheckpoint ||= global.setTimeout(() => {
+        pluginCheckpoint = 0;
+        checkpointDiagnostics("plugin-state-change");
+      }, 200);
     });
     global.document?.addEventListener("zoidium:plugin-usage-progress", (event) => {
       const detail = event?.detail || {};
