@@ -125,57 +125,26 @@
       return entry;
     }
 
-    for (const effect of trackedNativeEffects) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = effect.parentProject === project;
-      } catch (_error) {
-        // Detached effects are removed by their unload hook.
+    const groups = [
+      [trackedNativeEffects, "_zoidiumPluginMetadata", (entry, metadata) => metadata.effect && entry.effects.add(metadata.effect)],
+      [trackedPluginMaterials, "_zoidiumPluginMetadata", (entry, metadata) => metadata.material && entry.materials.add(metadata.material)],
+      [trackedPluginObjects, "_zoidiumPluginMetadata", (entry, metadata) => metadata.object && entry.objects.add(metadata.object)],
+      [trackedPluginResources, "_zoidiumPluginResourceMetadata", (entry, metadata) => {
+        if (metadata.sprite) entry.sprites.add(metadata.sprite);
+        if (metadata.feature) entry.features.add(metadata.feature);
+      }],
+    ];
+    for (const [items, field, add] of groups) {
+      for (const item of items) {
+        let belongsToProject = false;
+        try {
+          belongsToProject = item.parentProject === project;
+        } catch (_error) {
+          // Detached items are removed by their unload hook.
+        }
+        const metadata = belongsToProject && item[field];
+        if (metadata) add(getEntry(metadata), metadata);
       }
-      if (!belongsToProject || !effect._zoidiumPluginMetadata) continue;
-      const metadata = effect._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.effect) entry.effects.add(metadata.effect);
-    }
-
-    for (const material of trackedPluginMaterials) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = material.parentProject === project;
-      } catch (_error) {
-        // Detached materials are removed by their unload hook.
-      }
-      if (!belongsToProject || !material._zoidiumPluginMetadata) continue;
-      const metadata = material._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.material) entry.materials.add(metadata.material);
-    }
-
-    for (const object of trackedPluginObjects) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = object.parentProject === project;
-      } catch (_error) {
-        // Detached objects are removed by their unload hook.
-      }
-      if (!belongsToProject || !object._zoidiumPluginMetadata) continue;
-      const metadata = object._zoidiumPluginMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.object) entry.objects.add(metadata.object);
-    }
-
-    for (const resource of trackedPluginResources) {
-      let belongsToProject = false;
-      try {
-        belongsToProject = resource.parentProject === project;
-      } catch (_error) {
-        // Detached resources are removed by their unload hook.
-      }
-      if (!belongsToProject || !resource._zoidiumPluginResourceMetadata) continue;
-      const metadata = resource._zoidiumPluginResourceMetadata;
-      const entry = getEntry(metadata);
-      if (metadata.sprite) entry.sprites.add(metadata.sprite);
-      if (metadata.feature) entry.features.add(metadata.feature);
     }
 
     return Array.from(used.values(), (entry) => {

@@ -3,20 +3,28 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const fs = require("node:fs");
 const vm = require("node:vm");
-function harness(initial) {
+function harness(initial, options = {}) {
   const storage = new Map(initial || []);
   const settings = { theme: "panzoid", hue: 0, saturation: 100, themeId: null };
+  const notifications = [];
   let nextId = 0, applies = 0;
   const window = {
     ZoidiumUIBuilder: { themeModel: require("../zoidium/theme-model.js") },
-    localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+    ZoidiumUI: { notify: (detail) => notifications.push(detail) },
+    localStorage: {
+      getItem: (key) => storage.get(key),
+      setItem: (key, value) => {
+        if (options.failSave) throw new Error("quota exceeded");
+        storage.set(key, value);
+      },
+    },
     crypto: { randomUUID: () => "id-" + ++nextId }, dispatchEvent() {},
   };
   vm.runInNewContext(fs.readFileSync(require.resolve("../zoidium/theme-state.js"), "utf8"), { window, CustomEvent: class {} });
   const state = window.ZoidiumUIBuilder.themeEditor;
   state.configure({ get: () => settings, apply: () => applies++ });
   state.openSession();
-  return { state, settings, storage, applies: () => applies };
+  return { state, settings, storage, notifications, applies: () => applies };
 }
 test("editing a built-in creates one copy and one undo entry", () => {
   const { state, settings } = harness();
@@ -134,4 +142,12 @@ test("nested previews keep the original snapshot and a new session clears pendin
   state.finishPreview(true);
   assert.equal(state.themes().length, 1);
   assert.equal(state.status(), "");
+});
+
+test("a theme save failure warns once instead of failing silently", () => {
+  const { state, notifications } = harness([], { failSave: true });
+  state.edit("main", null, "#336633");
+  state.edit("main", null, "#112233");
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].title, "Themes not saved");
 });

@@ -416,5 +416,6 @@
     isProjectDataError: isProjectDataError,
     projectDataError: projectDataError,
     warmProjectClips: warmProjectClips,
+    settledWithin: settledWithin,
   };
 })(window);

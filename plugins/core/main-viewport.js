@@ -231,15 +231,11 @@
       return typeof super.unload === "function" ? super.unload(...args) : undefined;
     }
   }
-  try {
-    Object.defineProperty(TrackedViewport, "name", { value: Original.name || "viewport" });
-  } catch (_error) { /* name is cosmetic */ }
-  try {
-    for (const key of Object.getOwnPropertyNames(Original)) {
-      if (key === "prototype" || key === "name" || key === "length") continue;
-      TrackedViewport[key] = Original[key];
-    }
-  } catch (_error) { /* statics are best-effort */ }
+  Object.defineProperty(TrackedViewport, "name", { value: Original.name || "viewport" });
+  for (const key of Object.getOwnPropertyNames(Original)) {
+    if (key === "prototype" || key === "name" || key === "length") continue;
+    TrackedViewport[key] = Original[key];
+  }
   TrackedViewport.__zoidiumMainViewport = true;
   PZ.ui.viewport = TrackedViewport;
 
@@ -252,32 +248,22 @@
 
   function aliasEditorViewport() {
     var editors = [];
-    try {
-      if (typeof globalThis !== "undefined") {
-        if (globalThis.CM) editors.push(globalThis.CM);
-        if (globalThis.ZOIDIUM_EDITOR && globalThis.ZOIDIUM_EDITOR !== globalThis.CM) {
-          editors.push(globalThis.ZOIDIUM_EDITOR);
-        }
-        if (globalThis.VE) editors.push(globalThis.VE);
-      }
-    } catch (_error) { /* globals unavailable */ }
+    if (globalThis.CM) editors.push(globalThis.CM);
+    if (globalThis.ZOIDIUM_EDITOR && globalThis.ZOIDIUM_EDITOR !== globalThis.CM) {
+      editors.push(globalThis.ZOIDIUM_EDITOR);
+    }
+    if (globalThis.VE) editors.push(globalThis.VE);
     for (const editor of editors) {
-      try {
-        if (editor && !editor.mainViewport) {
-          editor.mainViewport = mainViewportFor(editor);
-        }
-      } catch (_error) { /* alias is best-effort */ }
+      if (editor && !editor.mainViewport) editor.mainViewport = mainViewportFor(editor);
     }
   }
 
-  try {
-    if (PZ.zoidium && typeof PZ.zoidium.define === "function") {
-      PZ.zoidium.define("mainViewport", {
-        for: mainViewportFor,
-        alias: aliasEditorViewport,
-      }, "zoidium/main-viewport");
-    }
-  } catch (_error) { /* diagnostics must not break boot */ }
+  if (PZ.zoidium && typeof PZ.zoidium.define === "function") {
+    PZ.zoidium.define("mainViewport", {
+      for: mainViewportFor,
+      alias: aliasEditorViewport,
+    }, "zoidium/main-viewport");
+  }
 
   // Viewports are constructed inside initTool(), after pre-init scripts run,
   // so alias once the extension layer reports ready, with a short fallback
@@ -285,25 +271,15 @@
   function aliasWithRetry(attempts) {
     aliasEditorViewport();
     if (attempts > 0) {
-      const known = (() => {
-        try {
-          return !!((globalThis.CM && globalThis.CM.mainViewport) ||
-            (globalThis.VE && globalThis.VE.mainViewport));
-          // An unreadable host global stops the retry poll.
-        } catch (_error) { return true; }
-      })();
+      const known = !!((globalThis.CM && globalThis.CM.mainViewport) ||
+        (globalThis.VE && globalThis.VE.mainViewport));
       if (!known) setTimeout(() => aliasWithRetry(attempts - 1), 500);
     }
   }
 
-  try {
-    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-      window.addEventListener("zoidium:ready", () => aliasWithRetry(5));
-    } else {
-      aliasWithRetry(5);
-    }
-  } catch (_error) {
-    // Without an event target the alias runs once with no retry.
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("zoidium:ready", () => aliasWithRetry(5));
+  } else {
     aliasWithRetry(0);
   }
 })();
