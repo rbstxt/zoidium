@@ -1,8 +1,9 @@
 // Radial Shadow: single-pass shadow of the layer cast away from a point
 // light source (radial scale k = 1 + distance/100 about the light point),
 // tinted with the shadow color, blurred with a small fixed kernel, and
-// composited behind the original. All sampling goes through uvScale, so no
-// scratch targets are needed.
+// composited behind the original. Layer coordinates are y down (vUv.y = 1
+// is the image top). All sampling goes through uvScale, so no scratch
+// targets are needed.
 uniform sampler2D tDiffuse;
 varying vec2 vUv;
 uniform vec2 uvScale;
@@ -21,7 +22,7 @@ vec4 sampleLayer(vec2 luv) {
   if (luv.x < 0.0 || luv.x > 1.0 || luv.y < 0.0 || luv.y > 1.0) {
     return vec4(0.0);
   }
-  return texture2D(tDiffuse, luv * uvScale);
+  return texture2D(tDiffuse, vec2(luv.x, 1.0 - luv.y) * uvScale);
 }
 
 vec4 shadowAt(vec2 luv) {
@@ -40,9 +41,10 @@ vec4 shadowAt(vec2 luv) {
 }
 
 void main() {
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
   vec4 shadow;
   if (softPx <= 0.0) {
-    shadow = shadowAt(vUv);
+    shadow = shadowAt(uv);
   } else {
     // 5x5 binomial blur over +/- softPx/2 layer pixels. A coarse but smooth
     // approximation for large radii; exact (single tap) at 0.
@@ -54,7 +56,7 @@ void main() {
       for (int i = -2; i <= 2; i++) {
         float wi = i == 0 ? 6.0 : ((i == 1 || i == -1) ? 4.0 : 1.0);
         float w = wi * wj;
-        sum += shadowAt(vUv + vec2(float(i), float(j)) * stepUv) * w;
+        sum += shadowAt(uv + vec2(float(i), float(j)) * stepUv) * w;
         wsum += w;
       }
     }

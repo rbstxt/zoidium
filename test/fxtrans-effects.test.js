@@ -261,12 +261,15 @@ test("Card Wipe shader passes the layer through exactly at 0%", () => {
     path.join(projectRoot, "plugins/native-fx/shaders/fx_cardwipe.glsl"), "utf8");
   assert.match(shader, /if \(p <= 0\.0\) \{\s*gl_FragColor = texture2D\(tDiffuse, vUv \* uvScale\);\s*return;\s*\}/);
   assert.match(shader, /texture2D\(tRand, \(id \+ 0\.5\) \/ grid\)/);
+  assert.match(shader, /vec2 uv = vec2\(vUv\.x, 1\.0 - vUv\.y\);/);
+  assert.match(shader, /texture2D\(tDiffuse, vec2\(luv\.x, 1\.0 - luv\.y\) \* uvScale\)/);
 });
 
 test("Radial Shadow shader projects, blurs and composites in one pass", () => {
   const shader = fs.readFileSync(
     path.join(projectRoot, "plugins/native-fx/shaders/fx_radialshadow.glsl"), "utf8");
   assert.match(shader, /lightSource \+ \(luv - lightSource\) \/ k/);
+  assert.match(shader, /vec2 uv = vec2\(vUv\.x, 1\.0 - vUv\.y\);/);
   assert.match(shader, /sa \* \(1\.0 - sa\) \* 4\.0/);
   assert.match(shader, /for \(int j = -2; j <= 2; j\+\+\)/);
   assert.match(shader, /original \+ shadow \* \(1\.0 - original\.a\)/);
