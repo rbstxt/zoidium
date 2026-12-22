@@ -114,7 +114,7 @@ function applyUpscale(viewport, value) {
   if (!Object.prototype.hasOwnProperty.call(viewport, "__zoidiumPlayerPlusImageRendering")) {
     viewport.__zoidiumPlayerPlusImageRendering = canvas.style.imageRendering || "";
   }
-  canvas.style.imageRendering = "pixelated";
+  if (canvas.style.imageRendering !== "pixelated") canvas.style.imageRendering = "pixelated";
 }
 
 module.exports = {

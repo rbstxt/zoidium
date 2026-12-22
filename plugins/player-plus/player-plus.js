@@ -132,6 +132,7 @@ const PlayerPlus = (() => {
   function registerViewport(viewport) {
     const constructor = viewportConstructor();
     if (!viewport || !constructor || !(viewport instanceof constructor)) return null;
+    if (state.viewports.has(viewport)) return viewport;
     state.viewports.add(viewport);
     updateCacheBypass(viewport);
     applyUpscaleToViewport(viewport);
@@ -145,7 +146,6 @@ const PlayerPlus = (() => {
             viewport.animFrameReq = null;
             return;
           }
-          applyQualityToViewport(viewport);
           sampleAdaptive(viewport);
           const result = originalFrame();
           if (state.meter?.enabled) state.meter.sample(viewport);
@@ -204,7 +204,7 @@ const PlayerPlus = (() => {
     }
 
     const support = state.previewQuality.exactSupport(viewport);
-    const exact = state.previewQuality.exactActive(viewport, state.exactEffects, state.effectiveQuality);
+    const exact = state.exactEffects && state.effectiveQuality < 1 && support.available;
     viewport.__zoidiumPlayerPlusExactEffects = exact;
     updateExactAvailability(support);
     updateCacheBypass(viewport);
@@ -485,12 +485,16 @@ const PlayerPlus = (() => {
     const speed = state.editor?.playback?.speed ?? 0;
     // J and L also select reverse and faster shuttle speeds.
     const values = SPEED_OPTIONS.includes(speed) ? SPEED_OPTIONS : [...SPEED_OPTIONS, speed];
-    select.textContent = "";
-    for (const value of values) {
-      const option = state.document.createElement("option");
-      option.value = String(value);
-      option.textContent = value === 0 ? "Paused" : value + "x";
-      select.appendChild(option);
+    const key = values.join(",");
+    if (select.dataset.values !== key) {
+      select.dataset.values = key;
+      select.textContent = "";
+      for (const value of values) {
+        const option = state.document.createElement("option");
+        option.value = String(value);
+        option.textContent = value === 0 ? "Paused" : value + "x";
+        select.appendChild(option);
+      }
     }
     select.value = String(speed);
   }
