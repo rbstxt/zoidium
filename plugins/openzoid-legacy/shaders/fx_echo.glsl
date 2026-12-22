@@ -1,7 +1,9 @@
 uniform sampler2D tBase;
 uniform sampler2D tTap;
+uniform sampler2D tDry;
 uniform vec2 uvScale;
 uniform float weight;
+uniform float strength;
 uniform float threshold;
 uniform float wsum;
 uniform float finalize;
@@ -9,6 +11,7 @@ uniform vec2 baseScale;
 uniform vec2 tapScale;
 
 varying vec2 vUv;
+varying vec2 vUvScaled;
 
 float echoLuma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
@@ -42,5 +45,7 @@ void main()
   outc = (finalize > 0.5) ? s / max(wsum, 0.0001) : s;
 #endif
 
-  gl_FragColor = outc;
+  gl_FragColor = finalize > 0.5
+    ? mix(texture2D(tDry, vUvScaled), outc, clamp(strength, 0.0, 1.0))
+    : outc;
 }

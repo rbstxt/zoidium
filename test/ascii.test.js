@@ -350,7 +350,9 @@ test("ascii grid is centred in the layer region of a shared buffer", async () =>
     const xs = new Set(half.fills.map((f) => Number(f[1])));
     const ys = new Set(half.fills.map((f) => Number(f[2])));
     for (const x of xs) assert.ok([17, 40, 63].some((cx) => near(cx, x)), "x on grid " + x);
-    for (const y of ys) assert.ok(near(y, 67.5), "y in the layer's top row " + y);
+    for (const y of ys) assert.ok(near(y, 22.5), "y in the layer canvas top row " + y);
+    assert.equal(half.pass.canvasWidth, 80, "canvas is cropped to the layer width");
+    assert.equal(half.pass.canvasHeight, 45, "canvas is cropped to the layer height");
     const u = half.pass.copyMaterial.uniforms;
     assert.ok(near(u.sampleOffset.value.x, 5.5 / 160), "sample offset x");
     assert.ok(near(u.sampleOffset.value.y, 11 / 90), "sample offset y");

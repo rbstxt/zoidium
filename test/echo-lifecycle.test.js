@@ -282,8 +282,7 @@ test("legacy echo: undo rebuilds the pass and restores the old values", async ()
   first.unload();
   assert.equal(first.pass, null, "unload clears the pass");
   assert.equal(first._zoidiumEcho, null, "unload clears the state");
-  assert.ok(firstState.stepMaterial.disposed === 1 && firstState.mixMaterial.disposed === 1,
-    "unload disposes its materials");
+  assert.equal(firstState.stepMaterial.disposed, 1, "unload disposes its material");
   assert.equal(firstState.quad.geometry.disposed, 1, "unload disposes its geometry");
 
   const restored = await instantiate(
@@ -308,7 +307,7 @@ test("legacy echo: undo rebuilds the pass and restores the old values", async ()
 
 
 
-test("legacy echo: uses layer-sized scratch and skips the strength-one mix", async () => {
+test("legacy echo: uses layer-sized scratch and folds strength into the last step", async () => {
   const apis = loadPluginApis();
   const echo = await instantiate(apis, "plugins/openzoid-legacy/effects/echo-legacy.js", "echo-legacy");
   await echo._zoidiumLoading;
@@ -348,7 +347,7 @@ test("legacy echo: uses layer-sized scratch and skips the strength-one mix", asy
   pz.__testSamples = pz.__testSamples.slice(0, 1);
   draws.length = 0;
   echo.pass.render(renderer, writeBuffer, readBuffer);
-  assert.equal(draws.length, 2, "partial strength keeps one echo step and the mix");
+  assert.equal(draws.length, 1, "partial strength is folded into the final echo step");
 
   pz.__testSamples = [];
   draws.length = 0;

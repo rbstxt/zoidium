@@ -36,18 +36,16 @@ function createTarget(width, height) {
   });
 }
 
-const MIX_FRAGMENT = [
-  "uniform sampler2D tDry;",
-  "uniform sampler2D tWet;",
-  "uniform float strength;",
-  "varying vec2 vUv;",
-  "varying vec2 vUvScaled;",
-  "void main() {",
-  "  vec4 dry = texture2D(tDry, vUvScaled);",
-  "  vec4 wet = texture2D(tWet, vUv);",
-  "  gl_FragColor = mix(dry, wet, clamp(strength, 0.0, 1.0));",
-  "}",
-].join("\n");
+function echoTarget(state, index, width, height) {
+  let target = state.targets[index];
+  if (!target) {
+    target = createTarget(width, height);
+    state.targets[index] = target;
+  } else {
+    ZoidiumPluginApis.gl.ensureSize(target, width, height);
+  }
+  return target;
+}
 
 // Builds the blend pass. The pass is assigned only after both shaders exist;
 // prepare() waits for this promise so no frame is rendered against a
@@ -83,6 +81,8 @@ async function buildEchoPass(data, generation) {
     uniforms: {
       tBase: { type: "t", value: null },
       tTap: { type: "t", value: null },
+      tDry: { type: "t", value: null },
+      strength: { type: "f", value: 1 },
       uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
       weight: { type: "f", value: 0 },
       threshold: { type: "f", value: 0 },
@@ -97,18 +97,6 @@ async function buildEchoPass(data, generation) {
   stepMaterial.premultipliedAlpha = true;
   stepMaterial.defines.ECHO_MODE = 1;
 
-  const mixMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      tDry: { type: "t", value: null },
-      tWet: { type: "t", value: null },
-      uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
-      strength: { type: "f", value: 1 },
-    },
-    vertexShader,
-    fragmentShader: MIX_FRAGMENT,
-  });
-  mixMaterial.premultipliedAlpha = true;
-
   const quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), null);
   quad.frustumCulled = false;
   const scene = new THREE.Scene();
@@ -117,7 +105,6 @@ async function buildEchoPass(data, generation) {
 
   const state = {
     stepMaterial,
-    mixMaterial,
     scene,
     camera,
     quad,
@@ -150,18 +137,9 @@ async function buildEchoPass(data, generation) {
 
       const su = state.stepMaterial.uniforms;
       su.uvScale.value.set(scale.x, scale.y);
-      const directWet = state.strength >= 1;
       let previous = null;
-      const targetFor = (index) => {
-        let target = state.targets[index];
-        if (!target) {
-          target = createTarget(width, height);
-          state.targets[index] = target;
-        } else {
-          ZoidiumPluginApis.gl.ensureSize(target, width, height);
-        }
-        return target;
-      };
+      su.tDry.value = readBuffer.texture;
+      su.strength.value = state.strength;
       for (let index = 0; index < samples.length; index += 1) {
         const sample = samples[index];
         const last = index === samples.length - 1;
@@ -173,19 +151,10 @@ async function buildEchoPass(data, generation) {
         su.wsum.value = wsum;
         su.finalize.value = last ? 1 : 0;
         state.quad.material = state.stepMaterial;
-        const target = last && directWet ? output : targetFor(index % 2);
+        const target = last ? output : echoTarget(state, index % 2, width, height);
         renderer.render(state.scene, state.camera, target, true);
         previous = target;
       }
-      if (directWet) return;
-
-      const mu = state.mixMaterial.uniforms;
-      mu.uvScale.value.set(scale.x, scale.y);
-      mu.tDry.value = readBuffer.texture;
-      mu.tWet.value = previous.texture;
-      mu.strength.value = state.strength;
-      state.quad.material = state.mixMaterial;
-      renderer.render(state.scene, state.camera, output, true);
     },
   };
   echo.properties.load(data && data.properties);
@@ -314,7 +283,6 @@ ZoidiumPluginApis.defineFrameSampler.call(echo, {
       if (state) {
         for (const target of state.targets) target.dispose();
         state.stepMaterial.dispose();
-        state.mixMaterial.dispose();
         state.quad.geometry.dispose();
       }
       echo._zoidiumEcho = null;

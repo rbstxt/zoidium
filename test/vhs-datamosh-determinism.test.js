@@ -335,9 +335,8 @@ test("datamosh: keyframe frames pass the source through with no samples", () => 
   const effect = createDatamosh();
   setProperties(effect, { algorithm: 0, interval: 30, samples: 6 });
   const draws = renderFrame(effect, 60);
-  assert.equal(draws.length, 1, "only the warp pass runs");
-  assert.equal(draws[0].program, "materialWarp");
-  assert.equal(draws[0].uniforms.hasSamples, 0);
+  assert.equal(draws.length, 0, "an exact keyframe is identity without a copy pass");
+  assert.equal(effect.pass.needsSwap, false);
 });
 
 test("datamosh: request windows stay inside the segment and within the sample cap", () => {
@@ -397,8 +396,8 @@ test("datamosh: no pass reads a texture it did not write in the same call", () =
 test("datamosh: an unavailable sampler falls back to the current frame", () => {
   const effect = createDatamosh({ adjustmentLayer: false });
   const draws = renderFrame(effect, 45);
-  assert.equal(draws.length, 1);
-  assert.equal(draws[0].uniforms.hasSamples, 0);
+  assert.equal(draws.length, 0, "the fallback is identity without a copy pass");
+  assert.equal(effect.pass.needsSwap, false);
 });
 
 test("datamosh: legacy Davidium properties migrate to the new keys", () => {
