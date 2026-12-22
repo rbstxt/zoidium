@@ -51,6 +51,27 @@
     return renderClip.apply(this, arguments);
   };
 
+  // CM3 scanned and filled every waveform pixel on each display frame. Draw
+  // again only when something that the drawing reads has changed.
+  const { render } = prototype, COLOR = "#242d42";
+  if (render) prototype.render = function () {
+    const { audioContainer } = this.timeline.tracks, { canvas } = this;
+    const inputs = [this.timeline.scrollBar.scrollLeft, audioContainer.scrollTop];
+    for (const row of audioContainer.children) {
+      inputs.push(row.style.top, row.style.height);
+      for (const { style, pz_object: clip } of row.children) {
+        const asset = clip?.media?.asset;
+        if (asset) inputs.push(asset, this.bufferCache.get(asset)?.maxBuf, style.left, style.width,
+          clip.properties.time.get(0), clip.properties.time.get(clip.length));
+      }
+    }
+    // A resize clears the canvas and also resets the colour of the last drawing.
+    if (canvas.getContext("2d").fillStyle === COLOR && inputs.length === this.drawnInputs.length &&
+        inputs.every((value, index) => value === this.drawnInputs[index])) return;
+    this.drawnInputs = inputs;
+    render.call(this);
+  };
+
   // Samples per peak need not be integral: 44.1 kHz / 200 is 220.5.
   // Partition channel data at integer boundaries so every read is in range.
   prototype.analyzeBuffer = function (buffer, segment, record) {
