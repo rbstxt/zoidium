@@ -284,3 +284,15 @@ test("without IndexedDB, plugins work until the page closes and the panel says s
   const denied = await open({ indexedDB: { open() { throw new Error("denied by policy"); } } });
   assert.match(denied.text(), /last only until this page closes.*denied by policy/);
 });
+
+test("scripts that register one effect type are named in a message", async () => {
+  const script = (name, type) => file(`${name}.js`,
+    `PZ.effect.fnList["${type}"] = Promise.resolve(() => {}); PZ.ui.objectTypes.get(PZ.effect).push({ name: "${name}", type: "${type}" });`);
+  const host = await open();
+  await local(host).importFile(script("scribble", "custom"));
+  await local(host).importFile(script("other", "own"));
+  assert.deepEqual(host.notices, []);
+  await local(host).importFile(script("vegas", "custom"));
+  assert.equal(host.notices.length, 1);
+  assert.match(host.notices[0].message, /"scribble\.js" and "vegas\.js" both use the effect type "custom"/);
+});
