@@ -682,19 +682,4 @@
     return result;
   };
   editor.showFontDropDown.__zoidiumFontPicker = true;
-
-  // An open list reflects the project at open time. Close it when the
-  // project changes so a stale list can never select a removed asset.
-  if (editor.onProjectChanged && typeof editor.onProjectChanged.watch === "function" &&
-      !editor.__zoidiumFontPickerWatched) {
-    editor.__zoidiumFontPickerWatched = true;
-    editor.onProjectChanged.watch(function () {
-      var dropdown = editor.fontDropDown;
-      if (dropdown && dropdown.parentElement) {
-        dropdown.blur();
-        if (dropdown.parentElement) dropdown.remove();
-      }
-      editor.fontDropDown = undefined;
-    });
-  }
 })(globalThis);
