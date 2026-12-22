@@ -124,3 +124,11 @@ test("composing paste does not restore copied assets", { skip: !fs.existsSync(co
     assert.equal(destination.list.length, 0);
   }
 });
+
+test("Command+V (metaKey) also restores copied files before pasting", { skip: !fs.existsSync(core) }, async () => {
+  const f = await fixture();
+  await f.key(f.edit(f.effect), "c");
+  const destination = f.project();
+  await f.edit(destination.list).keydown({ key: "v", metaKey: true, ctrlKey: false, target: { tagName: "DIV" }, stopPropagation() {} });
+  assert.equal(await destination.value.assets.list[f.asset.key].file.text(), "synthetic image bytes");
+});
