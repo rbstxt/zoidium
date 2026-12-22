@@ -79,12 +79,7 @@
   ];
 
   function text(value, fallback = "") {
-    try {
-      return String(value ?? fallback);
-    } catch (_error) {
-      // String() can throw on revoked proxies; fall back to the default.
-      return fallback;
-    }
+    return String(value ?? fallback);
   }
 
   function truncate(value, limit = MAX_TEXT_LENGTH) {
@@ -120,20 +115,15 @@
     let message = "Unknown error";
     let stack = "";
     let code = null;
-    try {
-      if (error && typeof error.name === "string" && error.name.trim()) name = error.name;
-      if (error && typeof error.message === "string" && error.message.trim()) {
-        message = error.message;
-      } else if (error != null && !isErrorLike(error)) {
-        message = text(error);
-      }
-      if (error && typeof error.stack === "string") stack = error.stack;
-      if (error && (typeof error.code === "string" || typeof error.code === "number")) {
-        code = error.code;
-      }
-    } catch (_error) {
-      // Hostile getters on the error object must not break journaling.
-      message = "Could not read error details";
+    if (error && typeof error.name === "string" && error.name.trim()) name = error.name;
+    if (error && typeof error.message === "string" && error.message.trim()) {
+      message = error.message;
+    } else if (error != null && !isErrorLike(error)) {
+      message = text(error);
+    }
+    if (error && typeof error.stack === "string") stack = error.stack;
+    if (error && (typeof error.code === "string" || typeof error.code === "number")) {
+      code = error.code;
     }
 
     const details = {
@@ -153,23 +143,13 @@
     if (value == null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
       return redact(value);
     }
-    try {
-      const name = typeof value.constructor?.name === "string" ? value.constructor.name : "Object";
-      const fields = ["name", "message", "code", "status", "statusText", "type"]
-        .map((key) => {
-          try {
-            return value[key] == null ? null : `${key}=${primitive(value[key])}`;
-          } catch (_error) {
-            // A throwing getter hides one field, not the whole summary.
-            return null;
-          }
-        })
-        .filter(Boolean);
-      return fields.length > 0 ? `[${name}: ${fields.join(", ")}]` : `[${name}]`;
-    } catch (_error) {
-      // Reading the constructor name can throw on exotic host objects.
-      return "[Object]";
-    }
+    const name = typeof value.constructor?.name === "string" ? value.constructor.name : "Object";
+    const fields = ["name", "message", "code", "status", "statusText", "type"]
+      .map((key) => {
+        return value[key] == null ? null : `${key}=${primitive(value[key])}`;
+      })
+      .filter(Boolean);
+    return fields.length > 0 ? `[${name}: ${fields.join(", ")}]` : `[${name}]`;
   }
 
   function safeRecordValue(value) {
@@ -242,13 +222,7 @@
   function readTabId() {
     try {
       const inherited = global.sessionStorage?.getItem(TAB_STORAGE_KEY);
-      let hasOpener = false;
-      try {
-        hasOpener = Boolean(global.opener);
-      } catch (_error) {
-        // A cross-origin opener cannot be read; treat it as absent.
-        hasOpener = false;
-      }
+      const hasOpener = Boolean(global.opener);
       tabId = inherited && !hasOpener ? inherited : diagnosticId("tab");
       global.sessionStorage?.setItem(TAB_STORAGE_KEY, tabId);
       return tabId;

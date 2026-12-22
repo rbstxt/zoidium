@@ -111,13 +111,8 @@
   function frameScriptSummary(script) {
     if (!script || typeof script !== "object") return null;
     const duration = Number.isFinite(script.duration) ? Math.round(script.duration) : 0;
-    let file = "";
-    try {
-      const segments = String(script.sourceURL || "").split(/[\\/]/);
-      file = segments[segments.length - 1] || "";
-    } catch (_error) {
-      file = "";
-    }
+    const segments = String(script.sourceURL || "").split(/[\\/]/);
+    const file = segments[segments.length - 1] || "";
     return redact(
       `${file || "unknown"} ${script.sourceFunctionName || "anonymous"}` +
       ` (${script.invokerType || script.invoker || "unknown"}) ${duration}ms`,
@@ -129,20 +124,11 @@
   // in the health counters; longer ones keep their top scripts for diagnosis.
   function installLongAnimationFrameObserver() {
     if (typeof global.PerformanceObserver !== "function") return;
-    try {
-      const supported = global.PerformanceObserver.supportedEntryTypes;
-      if (Array.isArray(supported) && supported.indexOf("long-animation-frame") === -1) return;
-    } catch (_error) {
-      return;
-    }
+    const supported = global.PerformanceObserver.supportedEntryTypes;
+    if (Array.isArray(supported) && supported.indexOf("long-animation-frame") === -1) return;
     try {
       longAnimationFrameObserver = new global.PerformanceObserver((list) => {
-        let entries = [];
-        try {
-          entries = list.getEntries ? list.getEntries() : [];
-        } catch (_error) {
-          entries = [];
-        }
+        const entries = list.getEntries ? list.getEntries() : [];
         for (const frame of entries) {
           const source = frame || {};
           // Long-animation-frame entries always carry their script list. A

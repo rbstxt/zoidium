@@ -16,7 +16,6 @@
   var loadAssets = store.loadAssets;
 
   var PZ = global.PZ;
-  var editor = global.CM;
   var projectFiles = PZ && PZ.zoidium && PZ.zoidium.projectFiles;
   // Fingerprint rebuilds run once per restore point during backup dedup; warn
   // only on the first failure per point so a corrupt archive cannot flood the
