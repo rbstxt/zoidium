@@ -242,13 +242,15 @@ function createRepeaterClass(PZ, THREE, mode, type) {
 
       const controls = this.readControls(frame);
       const seed = numberValue(this.repeaterProperties.seed?.get?.(), 1);
+      const eulerOrder = this.properties.eulerOrder.get(frame);
       for (let index = 0; index < this._instanceRoots.length; index += 1) {
         const instance = this._instanceRoots[index];
         const transform = getTransform(this._mode, index, count, controls, seed);
-        instance.root.position.set(...transform.position);
-        instance.root.rotation.set(...transform.rotation);
-        instance.root.rotation.order = this.properties.eulerOrder.get(frame);
-        instance.root.scale.set(...transform.scale);
+        const pos = transform.position, rot = transform.rotation, scl = transform.scale;
+        instance.root.position.set(pos[0], pos[1], pos[2]);
+        instance.root.rotation.set(rot[0], rot[1], rot[2]);
+        instance.root.rotation.order = eulerOrder;
+        instance.root.scale.set(scl[0], scl[1], scl[2]);
         for (const clone of instance.clones) copyObjectState(clone.source, clone.clone);
       }
     }
