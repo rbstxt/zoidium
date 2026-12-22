@@ -47,7 +47,9 @@ void main() {
 
     for (float layer = 0.0; layer < LAYERS; layer++) {
         vec3 rnd = fract(layer * vec3(0.75487767, 0.56984029, 0.38196601) + 0.5);
-        float depth = (layer + 0.5) / LAYERS;
+        // More layers near the camera, with fewer flakes each, so that a few large flakes pass close by
+        float position = (layer + 0.5) / LAYERS;
+        float depth = position * position;
         float depthFactor = 1.0 / (1.0 + depth * Scene_Depth * 0.01);
         float blurFactor = 0.004 * depth; // farther flakes are softer
 
@@ -63,7 +65,7 @@ void main() {
         vec2 room = size * (1.0 + Size_Variation / 200.0) + blurFactor;
         room = vec2(abs(c) * room.x + abs(s) * room.y, abs(s) * room.x + abs(c) * room.y);
         room.x += Wiggle_Amount * (1.0 + Wiggle_Variation / 200.0) / resolution.x;
-        vec2 cells = min(flakesPerLayer, 0.45 / room);
+        vec2 cells = min(flakesPerLayer * sqrt(2.0 * position), 0.45 / room);
         room *= cells;
 
         vec2 p = (uv - motion) * cells + rnd.yz * 91.7;
