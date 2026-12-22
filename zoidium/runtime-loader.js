@@ -265,7 +265,10 @@
     });
     for (var i = 0; i < pending.length; i += 1) {
       var result = await pending[i];
-      if (!result.ok) reportScriptError(failures, urls[i], phase, result.error);
+      if (result.ok) continue;
+      // A build joins the scripts of a phase: without them nothing works.
+      if (/\/startup-(pre|post)\./.test(urls[i])) throw result.error;
+      reportScriptError(failures, urls[i], phase, result.error);
     }
   }
 

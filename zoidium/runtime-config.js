@@ -277,8 +277,9 @@
       return href + "?v=" + encodeURIComponent(String(runtime.assetVersion));
     }
 
-    function hint(href, as, crossOrigin) {
+    function hint(href, as, crossOrigin, priority) {
       var link = doc.createElement("link");
+      if (priority) link.fetchPriority = priority;
       link.rel = "preload";
       link.as = as;
       if (crossOrigin) link.crossOrigin = crossOrigin;
@@ -311,6 +312,14 @@
     // fonts.css references the WOFF2 without a query, so the hint must not add one.
     hint(new URL("./fonts/source-code-pro-regular.woff2", doc.baseURI).href, "font", "anonymous");
     hint(versioned(runtime.registryUrl), "fetch", "anonymous");
+    // A build lists the plugin bundles (tools/bundle-startup.js). Same rule as
+    // shouldStartEnabled() in plugin-manager-persistence.js.
+    (runtime.pluginBundles || []).forEach(function (plugin) {
+      var choice = global.localStorage.getItem("zoidium.plugin.enabled." + plugin.id);
+      if (choice === "true" || (plugin.enabled && choice !== "false")) {
+        hint(new URL(plugin.bundle, doc.baseURI).href, "fetch", "anonymous", "low");
+      }
+    });
   }
 
   try {

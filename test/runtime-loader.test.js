@@ -161,6 +161,11 @@ test("a failing UI kit aborts startup instead of cascading", async () => {
   assert.ok(!types.includes("zoidium:ready"));
 });
 
+test("a joined start-up script that cannot be loaded aborts startup", async () => {
+  const result = await startLayout("clipmaker", ["./zoidium/startup-post.abc.js?failing=1"]);
+  assert.ok(!result.dispatchedEvents.some((event) => event.type === "zoidium:ready"));
+});
+
 test("the loader appends the shared asset version to bare URLs", async () => {
   const result = await startLayout("clipmaker", ["./ui-kit.js"], { assetVersion: 99 });
 

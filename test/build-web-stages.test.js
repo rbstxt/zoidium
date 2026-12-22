@@ -30,6 +30,7 @@ async function runBuild(names, livePids) {
   };
   const requireFake = (name) => {
     if (name === "fs") return fsFake;
+    if (name === "./bundle-startup") return { bundleStartup() {} };
     if (name === "./build-docs") return { buildDocs: async () => {} };
     if (name === "./runtime-resources") return {
       projectRoot: "/worktree",

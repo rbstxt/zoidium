@@ -8,6 +8,7 @@ const path = require("path");
 const { prepareRuntimeStage, projectRoot, replaceDirectoryAtomically } = require("./runtime-resources");
 
 const { buildDocs } = require("./build-docs");
+const { bundleStartup } = require("./bundle-startup");
 
 // A build stopped by Ctrl+C, a kill or a crash never reaches its finally
 // block, so its stage stays in dist/. The stage name carries the builder's
@@ -58,6 +59,7 @@ async function main() {
     const runtime = await prepareRuntimeStage({ destinationRoot: stagingRoot });
     console.log(`[Zoidium] static deployment staged in ${stagingRoot}`);
     console.log(`[Zoidium] staged ${runtime.resources.length} CM3 resources from the local cache.`);
+    bundleStartup(stagingRoot);
     await buildDocs(stagingRoot);
     await replaceDirectoryAtomically(stagingRoot, outputRoot);
     console.log(`[Zoidium] static deployment published to ${outputRoot}`);
