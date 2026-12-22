@@ -354,6 +354,13 @@ test("beam effect writes the length/time window", () => {
   };
   spec.update.call(effect, 0);
   assert.deepEqual([window.x, window.y, window.z], [0.5, 1, 0.5]);
+  effect.properties.length = stubProp(0);
+  effect.properties.composite = stubProp(1);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, false, "zero length composited on the original is a pass-through");
+  effect.properties.composite = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, true, "zero length on transparency still clears the layer");
 });
 
 test("numbers and timecode effects rebuild the text layer", () => {
