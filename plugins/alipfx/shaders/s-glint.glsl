@@ -73,9 +73,9 @@ vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
     float baseSize = Size * szMul;
     if (baseSize <= 0.001 || brMul <= 0.001) return vec3(0.0);
 
-    const int MAX_STEPS = 96;
+    const int MAX_STEPS = 128;
     float maxDist = baseSize * 1.5;
-    int steps = int(maxDist / 7.5) + 1;
+    int steps = int(maxDist / 5.6) + 1;
     if (steps < 48) steps = 48;
     if (steps > MAX_STEPS) steps = MAX_STEPS;
     float invSteps = 1.0 / float(steps);
