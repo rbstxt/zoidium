@@ -457,6 +457,10 @@
     const box = ZoidiumUI.createSearchBox({ placeholder: "type to filter", ariaLabel: "Filter plugins" });
     panel.insertBefore(box.wrap, list);
     const search = box.input;
+    const empty = ZoidiumUI.controls.note("No bundled plugins match your search.").element;
+    empty.hidden = true;
+    empty.setAttribute("role", "status");
+    list.appendChild(empty);
 
     pluginGroups.length = 0;
     pluginGroupByPluginId.clear();
@@ -511,10 +515,12 @@
     // inside a folded section is revealed instead of staying hidden.
     const syncGroupSearchState = () => {
       const query = String(search.value || "").trim();
+      let hasMatch = false;
       for (const group of pluginGroups) {
         if (!group.section.isConnected) continue;
         const visible = Array.from(group.list.children).filter((entry) => !entry.hidden).length;
         group.section.hidden = visible === 0;
+        if (visible > 0) hasMatch = true;
         if (query) {
           if (group.openBeforeSearch === null) group.openBeforeSearch = group.section.open;
           if (visible > 0) group.section.open = true;
@@ -523,6 +529,7 @@
           group.openBeforeSearch = null;
         }
       }
+      empty.hidden = !query || hasMatch;
     };
     ZoidiumUI.attachSearchFilter(search, list, { onUpdate: syncGroupSearchState });
 

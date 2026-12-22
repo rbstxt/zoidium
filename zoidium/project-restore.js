@@ -148,7 +148,7 @@
       "beforeend",
       '<div class="zoidium-restore-note">' +
       '<label class="zoidium-backup-setting">' +
-      '<span>Automatic backup interval</span>' +
+      '<span>Backup interval</span>' +
       '<select class="pz-inputbox zoidium-backup-interval" aria-label="Automatic backup interval"></select>' +
       '</label>' +
       '</div>' +
