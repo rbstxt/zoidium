@@ -576,6 +576,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "media-panel-fixes",
+      "source": "./plugins/core/media-panel-fixes.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "waveform-samples",
       "source": "./plugins/core/waveform-samples.js",
       "phase": "pre-init"
