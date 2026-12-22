@@ -36,6 +36,7 @@
   }
   const instances = createEffectSet();
   const projectsWithCommunityData = new WeakSet();
+  const guardedProjects = new WeakSet();
   const cleanExports = new WeakMap();
   const EXPORT_ERROR = "Community effect export is unavailable in the developer preview. Remove community effects before exporting video or images.";
   const isCommunity = type => typeof type === "string" && type.startsWith("community-");
@@ -97,13 +98,14 @@
     if (!PZ?.effect?.create) return;
     root.ZoidiumCommunityExport?.install(PZ);
     const projectLoad = PZ.project?.prototype?.load;
-    if (projectLoad && !projectLoad.__zoidiumCommunity) {
+    if (projectLoad && !guardedProjects.has(PZ.project.prototype)) {
+      guardedProjects.add(PZ.project.prototype);
       const load = function (data) {
         if (contains(data)) projectsWithCommunityData.add(this);
         else projectsWithCommunityData.delete(this);
         return projectLoad.apply(this, arguments);
       };
-      load.__zoidiumCommunity = true; PZ.project.prototype.load = load;
+      PZ.project.prototype.load = load;
     }
     if (!PZ.effect.create.__zoidiumCommunity) {
       const create = PZ.effect.create;
