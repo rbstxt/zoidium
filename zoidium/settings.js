@@ -344,7 +344,6 @@
   }
 
   function updateGeneratedRows() {
-    if (!state.controls) return;
     Object.keys(state.controls).forEach(function (key) {
       var row = state.controls[key];
       if (row && typeof row.pz_update === "function") row.pz_update();
@@ -369,7 +368,6 @@
   }
 
   function updateCacheUsage() {
-    if (!state.cacheUsage) return;
     var usage = global.ZoidiumFrameCache?.usage();
     var text = "Using " + grouped(Math.round((usage?.bytes || 0) / 1048576)) + " MiB";
     if (usage?.width && usage?.height) {
@@ -545,7 +543,6 @@
   }
 
   function updateCustomRowsVisibility() {
-    if (!state.controls) return;
     // Hue and saturation only apply to the Custom profile. Preset and Gray
     // profiles fix both values, so their rows stay hidden.
     var display = state.settings.theme === "custom" && !themeEditor.selected() ? "" : "none";

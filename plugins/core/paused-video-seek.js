@@ -90,18 +90,12 @@
   function cancelPending(schedule) {
     const pending = schedule && schedule[PENDING_KEY];
     if (!pending) return;
-    try {
-      if (pending.timer != null) clearTimeout(pending.timer);
-    } catch (_error) { /* A cleared timer must not block the preview. */ }
-    try {
-      pending.video.removeEventListener("seeked", pending.onSeeked);
-      pending.video.removeEventListener("error", pending.onError);
-    } catch (_error) { /* Detached elements may reject listener removal. */ }
-    try {
-      if (pending.rvfcId != null && typeof pending.video.cancelVideoFrameCallback === "function") {
-        pending.video.cancelVideoFrameCallback(pending.rvfcId);
-      }
-    } catch (_error) { /* Cancellation is best-effort. */ }
+    if (pending.timer != null) clearTimeout(pending.timer);
+    pending.video.removeEventListener("seeked", pending.onSeeked);
+    pending.video.removeEventListener("error", pending.onError);
+    if (pending.rvfcId != null && typeof pending.video.cancelVideoFrameCallback === "function") {
+      pending.video.cancelVideoFrameCallback(pending.rvfcId);
+    }
     if (schedule[PENDING_KEY] === pending) delete schedule[PENDING_KEY];
   }
 
@@ -155,14 +149,10 @@
     if (fallback || !wasPending) {
       // The bounded fallback (or an untracked error) presents the available
       // frame: later ticks at this target must draw live, not re-arm the gate.
-      try {
-        schedule[EXPIRED_KEY] = { target: correctedTarget(schedule.el,
-          expectedMediaTime(schedule, frame) ?? NaN), frame };
-      } catch (_error) { /* The redraw still proceeds. */ }
+      schedule[EXPIRED_KEY] = { target: correctedTarget(schedule.el,
+        expectedMediaTime(schedule, frame) ?? NaN), frame };
     } else {
-      try {
-        delete schedule[EXPIRED_KEY];
-      } catch (_error) { /* A stale flag only costs one extra redraw. */ }
+      delete schedule[EXPIRED_KEY];
     }
     try {
       if (schedule.texture && !removed) {
@@ -195,9 +185,7 @@
     // Coalesce: a repeated tick for the same target frame keeps one waiter.
     if (existing && existing.frame === frame && Math.abs(existing.target - target) <= EPSILON) return;
     cancelPending(schedule);
-    try {
-      delete schedule[EXPIRED_KEY];
-    } catch (_error) { /* A stale flag only costs one extra redraw. */ }
+    delete schedule[EXPIRED_KEY];
     const video = schedule.el;
     const sequence = sequenceOf(viewport) || null;
     const pending = { video, target, frame, timer: null, rvfcId: null };
@@ -221,19 +209,9 @@
       if (schedule[PENDING_KEY] !== pending) return;
       settle(PZ, viewport, schedule, frame, true, sequence);
     };
-    try {
-      video.addEventListener("seeked", pending.onSeeked);
-      video.addEventListener("error", pending.onError);
-    } catch (_error) {
-      settle(PZ, viewport, schedule, frame, true, sequence);
-      return;
-    }
-    try {
-      pending.timer = setTimeout(() => settle(PZ, viewport, schedule, frame, true, sequence), api.timeoutMs);
-    } catch (_error) {
-      settle(PZ, viewport, schedule, frame, true, sequence);
-      return;
-    }
+    video.addEventListener("seeked", pending.onSeeked);
+    video.addEventListener("error", pending.onError);
+    pending.timer = setTimeout(() => settle(PZ, viewport, schedule, frame, true, sequence), api.timeoutMs);
     schedule[PENDING_KEY] = pending;
   }
 
@@ -255,9 +233,7 @@
         if (schedule && schedule[PENDING_KEY] &&
           !needsWait(schedule, schedule[PENDING_KEY].target, frame)) {
           cancelPending(schedule);
-          try {
-            if (schedule.texture) schedule.texture.needsUpdate = true;
-          } catch (_cleanupError) { /* The live draw proceeds regardless. */ }
+          if (schedule.texture) schedule.texture.needsUpdate = true;
         }
       }
       return false;
@@ -284,17 +260,11 @@
         // Playback owns the media clock: release any stale paused waiter so a
         // late seeked event or timeout cannot inject an extra redraw.
         if (frame !== null) {
-          try {
-            const sequence = this.editor.project.sequence;
-            for (const schedule of (sequence.videoSchedules || [])) {
-              if (schedule && schedule[PENDING_KEY]) cancelPending(schedule);
-              if (schedule && schedule[EXPIRED_KEY]) {
-                try {
-                  delete schedule[EXPIRED_KEY];
-                } catch (_cleanupError) { /* Playback proceeds without the gate. */ }
-              }
-            }
-          } catch (_error) { /* Playback proceeds without the gate. */ }
+          const sequence = this.editor.project.sequence;
+          for (const schedule of (sequence.videoSchedules || [])) {
+            if (schedule && schedule[PENDING_KEY]) cancelPending(schedule);
+            if (schedule) delete schedule[EXPIRED_KEY];
+          }
         }
         return originalRender.apply(this, arguments);
       }
@@ -304,14 +274,11 @@
       // completion can redraw while those isolated inputs are being prepared.
       if (PZRoot?.zoidium?.temporal?.ownsExactPreview?.(this, frame)) {
         // The preview decodes its own media, so the native waiters and their
-        // late redraws are no longer wanted. Cleanup failures must not stall
-        // the viewport.
-        try {
-          for (const schedule of this.editor.project.sequence.videoSchedules || []) {
-            if (schedule?.[PENDING_KEY]) cancelPending(schedule);
-            if (schedule) delete schedule[EXPIRED_KEY];
-          }
-        } catch (_error) { /* The preview still draws this frame. */ }
+        // late redraws are no longer wanted.
+        for (const schedule of this.editor.project.sequence.videoSchedules || []) {
+          if (schedule?.[PENDING_KEY]) cancelPending(schedule);
+          if (schedule) delete schedule[EXPIRED_KEY];
+        }
         return originalRender.apply(this, arguments);
       }
       if (shouldGate(PZRoot || root, this, frame)) return;
