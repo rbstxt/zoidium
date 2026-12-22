@@ -71,9 +71,9 @@ float fbm(vec3 p) {
 
     int octaves = int(Complexity);
     if (octaves < 1) octaves = 1;
-    if (octaves > 5) octaves = 5;
+    if (octaves > 10) octaves = 10;
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 10; i++) {
         if (i >= octaves) break;
         value += amplitude * noise(p);
         totalAmplitude += amplitude;
@@ -84,8 +84,7 @@ float fbm(vec3 p) {
 }
 
 vec2 warpDomain(vec2 uv) {
-    float n = 0.0;
-    if (AngleNoise != 0.0) n = noise(vec3(uv + NoisePosition, Evolution));
+    float n = noise(vec3(uv + NoisePosition, Evolution));
 
     float angle;
     if (AngleNoise == 0.0) {
@@ -137,6 +136,7 @@ vec4 reflectedTexture2d(sampler2D tex, vec2 uv, int Repeat) {
 }
 
 void main() {
+vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
     float value = getMixValue(vUvScaled);
     vec4 texel = reflectedTexture2d(tDiffuse, vUvScaled + ( value - DisplacementOffset - 0.5 ) * Amount * Displacement / 10.0, RepeatType);
     gl_FragColor = premultiplyColor(texel);

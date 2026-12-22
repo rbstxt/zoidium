@@ -84,7 +84,8 @@ void main() {
         plexusColor += spark * uColor1;
 
         // --- DRAW LINES ---
-        for (int b = a + 1; b < 9; b++) {
+        for (int b = 0; b < 9; b++) {
+            if (b <= a) continue;
             vec2 pos2 = positions[b];
 
             // Calculate distance between the two particles

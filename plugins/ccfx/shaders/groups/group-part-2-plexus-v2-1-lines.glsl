@@ -86,7 +86,8 @@ void main() {
     for (int a = 0; a < 9; a++) {
         vec2 posA = positions[a];
 
-        for (int b = a + 1; b < 9; b++) {
+        for (int b = 0; b < 9; b++) {
+            if (b <= a) continue;
             vec2 posB = positions[b];
 
             // Check physical distance between the two particles
