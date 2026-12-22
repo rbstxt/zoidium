@@ -1,8 +1,9 @@
 // Stateless sequence depth compositing, following Davidium depth-passes.js.
 // Targets contain only the current sample and are cleared before every draw.
-parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, CameraLayer }) {
+parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, cachedMasterAt, CameraLayer }) {
   const owned = new Map();
   const SceneDof = parts.dof.createSceneDofClass(THREE);
+  const scratchWorld = THREE.Vector3 ? new THREE.Vector3() : null;
 
   // Shared GL helpers (zoidium/shared/gl.js, loaded before any plugin code
   // runs). Pinned by test/shared-helpers.test.js.
@@ -107,7 +108,7 @@ parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, Came
     const uniforms = entry.material.uniforms;
     const camera = layer.pass?.camera;
     const master = this.__cameraPlusGlobalDof.master;
-    const world = new THREE.Vector3(); master.camera.threeObj.getWorldPosition(world);
+    const world = scratchWorld || new THREE.Vector3(); master.camera.threeObj.getWorldPosition(world);
     uniforms.tColor.value = this.readBuffer.texture;
     uniforms.tDepth.value = entry.sceneDepth.texture;
     uniforms.uvScale.value.copy(old.uniforms.uvScale.value);
@@ -134,15 +135,11 @@ parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, Came
   return {
     begin(compositor, frame) {
       const sequence = compositor._sequence;
-      const cache = compositor.__cameraPlusMasterCache;
-      let master;
-      if (cache?.has(frame)) master = cache.get(frame);
-      else {
-        master = masterAt(sequence, frame);
-        cache?.set(frame, master);
-      }
+      const master = typeof cachedMasterAt === "function"
+        ? cachedMasterAt(compositor, sequence, frame)
+        : masterAt(sequence, frame);
       const settings = master instanceof Object && master.layer instanceof CameraLayer ? master.camera.readDepthOfField?.(master.local) : null;
-      if (!settings || settings.aperture <= 0) return;
+      if (!settings || !(settings.aperture > 0) || (!(settings.nearBlurLevel > 0) && !(settings.farBlurLevel > 0))) return;
       compositor.__cameraPlusGlobalDof = { master, settings };
       const entry = state(compositor);
       const color = compositor.renderer.getClearColor().clone(); const alpha = compositor.renderer.getClearAlpha();

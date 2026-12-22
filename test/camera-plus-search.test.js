@@ -175,6 +175,58 @@ test('one sequence render reuses the master lookup at an unchanged shutter time'
   assert.equal(compositor.__cameraPlusMasterCache, undefined);
 });
 
+test('mixed shutter times re-evaluate the master camera instead of reusing a stale pose', () => {
+  const ctx = harness.createContext();
+  const { PZ, THREE } = ctx;
+  PZ.layer.composite = class extends PZ.layer { constructor() { super(); this.objects = []; } };
+  const parts = { camera: { OBJECT_TYPE: 'zoidium:camera-plus/camera' }, sharedDepth: () => ({ begin() {}, finish() {}, end() {} }) };
+  for (const file of ['camera-search.js', 'shared-camera.js']) new Function('parts', harness.readPluginSource(file))(parts);
+  const rendered = [];
+  const shared = parts.shared({ PZ, THREE, apis: ctx.apis, teardown: [], migrateCameraData: x => x,
+    patchMethod(holder, key, value) { holder[key] = value; },
+    syncScene(layer, time, cam) { rendered.push([layer.properties.name.get(), time, cam.threeObj.position.x]); },
+    getProject: () => null, findActiveCamera: () => null, nativeCameraObjectOf: () => null });
+  const cam = new PZ.object3d(); cam.type = 6; cam.threeObj = new THREE.PerspectiveCamera(); cam.isActive = () => true;
+  cam.update = t => { cam.threeObj.position.x = t; };
+  const master = new shared.CameraLayer(); master.objects.push(cam); master.properties.name.set('Camera');
+  function bind(layer, name, track3d, amount) {
+    layer.properties.name.set(name);
+    const baseUpdate = layer.update;
+    layer.update = function (t) { PZ.layer.prototype.update.call(this, t); return baseUpdate.call(this, t); };
+    const track = new PZ.track.video();
+    const clip = { start: 0, object: layer, parent: track, properties: { name: { get: () => '' } } };
+    layer.parent = clip;
+    layer.properties.add('motionBlurAmount', { value: amount });
+    track.layer = layer; track.track3d = track3d; track.getCurrentClip = () => clip;
+    return track;
+  }
+  const properties = new PZ.propertyList({
+    motionBlur: { value: 1 }, motionBlurSamples: { value: 2 }, motionBlurShutter: { value: 2 }, resolution: { value: [1920, 1080] },
+    motionBlurSensitivity: { value: 100 }, motionBlurTrackFrame: { value: 0 },
+  });
+  const compositor = Object.create(PZ.compositor.prototype);
+  compositor._sequence = { properties, videoTracks: [
+    bind(master, 'Camera', false, 1),
+    bind(new PZ.layer.scene(), 'A', true, 1),
+    bind(new PZ.layer.scene(), 'B', true, 0),
+    bind(new PZ.layer.scene(), 'C', true, 1),
+  ] };
+  compositor.readBuffer = { width: 240 }; compositor.accumBuffers = [{}, {}]; compositor.screenBuffers = [{}];
+  compositor.renderer = { clearTarget() {}, setClearColor() {} }; compositor.clear = () => {};
+  compositor.mixPass = { render() {} }; compositor.swapAccumBuffers = () => {};
+  compositor.copyPass = { uniforms: { tDiffuse: {}, opacity: {} }, render() {} };
+  compositor.renderSequence(20);
+  // Sample 0: offset=-1 -> A@19, B@20, C@19. Sample 1: offset=0 -> A@20, B@20, C@20.
+  assert.deepEqual(rendered, [
+    ['A', 19, 19],
+    ['B', 20, 20],
+    ['C', 19, 19],
+    ['A', 20, 20],
+    ['B', 20, 20],
+    ['C', 20, 20],
+  ]);
+});
+
 test('vector-component and custom-property expressions trigger the scene fallback', () => {
   const h = host(); const camera = h.camera(); const other = h.object();
   camera.properties.add('position', { objects: [{ value: 0 }] }).objects[0].expression = 'worldPosition()';
