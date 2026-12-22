@@ -67,17 +67,20 @@
     {
       "id": "vendor-mediabunny-1-62-0-cjs",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=24"
+      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=24",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "vendor-license",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/LICENSE?v=24"
+      "source": "./plugins/mp4-export/vendor/LICENSE?v=24",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "vendor-readme-md",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/README.md?v=24"
+      "source": "./plugins/mp4-export/vendor/README.md?v=24",
+      "optionalBundle": "mediabunny"
     },
     {
       "id": "audio-encode",

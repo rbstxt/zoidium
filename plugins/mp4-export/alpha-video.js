@@ -13,7 +13,7 @@ async function probeAlphaVideo(scope, loadBunny) {
   if (!scope.VideoEncoder || !scope.VideoFrame) return false;
   let output;
   try {
-    const bunny = loadBunny();
+    const bunny = await loadBunny();
     const canvas = scope.document.createElement("canvas");
     canvas.width = canvas.height = 32;
     const ctx = canvas.getContext("2d");
@@ -157,7 +157,7 @@ function installAlphaVideo(PZ, loadBunny, onDispose, scope = globalThis) {
         await provider.probe();
         signal.throwIfAborted();
         if (!provider.status) throw new Error(UNAVAILABLE);
-        return await renderAlphaVideo(scope, PZ, exporter, loadBunny(), signal);
+        return await renderAlphaVideo(scope, PZ, exporter, await loadBunny(), signal);
       } catch (error) {
         if (signal?.aborted && signal.reason?.name === "AbortError") return new Promise(() => {});
         try { exporter.failExportFrame?.(error); } catch (_error) { /* Keep the original error. */ }
