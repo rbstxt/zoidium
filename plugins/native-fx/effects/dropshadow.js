@@ -204,12 +204,6 @@ this.load = async function load(data) {
     render: (renderer, writeBuffer, readBuffer) => {
       const color = this.cachedColor || [0, 0, 0];
       const opacity = this.cachedOpacity ?? 0.5;
-      if (!(opacity > 0)) {
-        this.pass.needsSwap = false;
-        return;
-      }
-      this.pass.needsSwap = true;
-
       const uvScale = this.pass.uniforms.uvScale.value;
       const width = Math.max(1, Math.round(readBuffer.width * uvScale.x));
       const height = Math.max(1, Math.round(readBuffer.height * uvScale.y));
@@ -283,7 +277,7 @@ this.update = function update(frame) {
   this.cachedAngle = this.properties.angle.get(frame);
   this.cachedDistance = this.properties.distance.get(frame);
   this.cachedBlur = this.properties.blur.get(frame);
-  this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
+  this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1 && this.cachedOpacity > 0;
 };
 
 this.resize = function resize() {

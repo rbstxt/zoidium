@@ -59,10 +59,10 @@ test("Drop Shadow releases the GPU resources created by each load", async () => 
   assert.equal(renders.length, 6, "shadow, four blur passes and composite");
   assert.equal(effect.shadowBuffer.width, 32, "scratch follows the layer fraction");
   assert.equal(effect.shadowBuffer.height, 24);
-  effect.cachedOpacity = 0;
-  effect.pass.render(renderer, output, input);
-  assert.equal(renders.length, 6, "zero opacity is the identity without rendering");
-  assert.equal(effect.pass.needsSwap, false);
+  const values = { color: [0, 0, 0], opacity: 0, angle: 135, distance: 10, blur: 10, enabled: 1 };
+  for (const [name, value] of Object.entries(values)) effect.properties[name] = { get: () => value };
+  effect.update(0);
+  assert.equal(effect.pass.enabled, false, "zero opacity leaves the layer alone");
   effect.unload();
   assert.equal(resources.length, 9);
   assert.ok(resources.every((resource) => resource.disposed === 1),

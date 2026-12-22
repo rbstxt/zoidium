@@ -503,6 +503,8 @@ function pollyNumber(value, fallback) {
       depthTest: false,
       depthWrite: false,
     });
+    // A piece that spins past 90 degrees shows its darker back.
+    effect.pollyMaterial.side = THREE.DoubleSide;
     effect.pollyMaterial.blending = THREE.CustomBlending;
     effect.pollyMaterial.blendSrc = THREE.OneFactor;
     effect.pollyMaterial.blendDst = THREE.OneMinusSrcAlphaFactor;
