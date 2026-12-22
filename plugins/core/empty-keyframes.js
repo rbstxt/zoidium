@@ -36,7 +36,7 @@
     var keyframes = this.keyframes;
     if (keyframes && keyframes.length === 0 &&
         (this.expression === null || this.expression === undefined)) return undefined;
-    return originalGet.apply(this, arguments);
+    return originalGet.call(this, frame);
   };
   prototype.__zoidiumEmptyKeyframesRepair = true;
 })(typeof window !== "undefined" ? window : globalThis);
