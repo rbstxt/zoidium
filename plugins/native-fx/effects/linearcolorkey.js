@@ -78,8 +78,10 @@ ZoidiumPluginApis.defineFilter.call(this, {
   update(frame) {
     if (!this.pass) return;
     var uniforms = this.pass.uniforms;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
-    uniforms.view.value = this.properties.view.get(frame);
+    var enabled = Number(this.properties.enabled.get(frame)) === 1;
+    var view = this.properties.view.get(frame);
+    uniforms.view.value = view;
+    this.pass.enabled = enabled && Number(view) !== 1;
     uniforms.matchMode.value = this.properties.matchColors.get(frame);
     uniforms.tolerance.value = this.properties.tolerance.get(frame) / 100;
     uniforms.softness.value = this.properties.softness.get(frame) / 100;
