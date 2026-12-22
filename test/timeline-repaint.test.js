@@ -66,3 +66,19 @@ test("the audio meter rests in silence and wakes for playback", () => {
   playback.speed = 1; meter.update();
   assert.equal(reads, settled + 1);
 });
+
+test("a click that changes the selection rebuilds the panels once", () => {
+  const context = host(), { PZ } = context;
+  PZ.ui.timeline.tracks.prototype.clipDragStart = function () {
+    this.ctx.selection.splice(0, 1);
+    this.ctx.selection.splice(0, 0, "second");
+  };
+  vm.runInContext(patch, context);
+  const selection = new PZ.objectList(null, PZ.clip), seen = [];
+  selection.push("first");
+  selection.onListChanged.watch(() => seen.push([...selection].join()));
+  PZ.ui.timeline.tracks.prototype.clipDragStart.call({ ctx: { selection } });
+  assert.deepEqual(seen, ["second"]);
+  selection.push("third");
+  assert.equal(seen.length, 2, "later changes are reported as usual");
+});

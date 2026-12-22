@@ -42,6 +42,39 @@
     this.selectionShadow.style.left = this.frameToPx(this.selectionStart) - scroll + "px";
   };
 
+  // Selecting a clip rebuilds its property rows. CM3 measured the panel and
+  // coloured all rows again for each row that it removed or added. Rebuild the
+  // hidden lists, then size and colour the rows once.
+  const rows = timeline.keyframes.prototype, { objectsChanged, updateTrackColors, zoom } = rows;
+  let rebuilding = false;
+  rows.updateTrackColors = function () {
+    return rebuilding ? 0 : updateTrackColors.apply(this, arguments);
+  };
+  rows.objectsChanged = function () {
+    const lists = [this.container, this.container.pz_labels];
+    for (const { style } of lists) style.display = "none";
+    rebuilding = true;
+    try { objectsChanged.call(this); } finally {
+      rebuilding = false;
+      for (const { style } of lists) style.display = "";
+    }
+    this.updateTrackColors(this.container);
+    zoom.call(this);
+  };
+
+  // A click on another clip deselects and selects in two steps, and every panel
+  // was built for both. Report the final selection only.
+  const tracks = timeline.tracks.prototype, { clipDragStart } = tracks;
+  tracks.clipDragStart = function () {
+    const { onListChanged } = this.ctx.selection;
+    let changed = false;
+    onListChanged.update = () => { changed = true; };
+    try { return clipDragStart.apply(this, arguments); } finally {
+      delete onListChanged.update;
+      if (changed) onListChanged.update();
+    }
+  };
+
   // The meter is at rest once the peak has fallen to zero. Only playback feeds it.
   const { update } = audioMeter.prototype;
   audioMeter.prototype.update = function () {
