@@ -37,6 +37,7 @@
       if (value.isZoidiumGpuOwner) { resources.add(value); return; }
       if (value.isTexture || value.isGeometry === true || value.isBufferGeometry) { resources.add(value); return; }
       if (value.isMaterial) resources.add(value);
+      if (value instanceof Map) for (const item of value.values()) visit(item);
       for (const key of Object.keys(value)) {
         if (skip.has(key)) continue;
         // Do not follow computed ownership accessors or serialized properties.
