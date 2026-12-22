@@ -23,6 +23,7 @@ function installOverlay(options) {
   const lines = new Map(); // viewport -> { line, object }
   const start = new THREE.Vector3();
   const end = new THREE.Vector3();
+  const inverse = THREE.Matrix4 ? new THREE.Matrix4() : null;
 
   function removeLine(viewport) {
     const entry = lines.get(viewport);
@@ -62,9 +63,9 @@ function installOverlay(options) {
         end.setFromMatrixPosition(target.threeObj.matrixWorld);
         if (line.parent) {
           // The helper group is a child of the scene; keep world coordinates.
-          const inverse = new THREE.Matrix4().getInverse(line.parent.matrixWorld);
-          start.applyMatrix4(inverse);
-          end.applyMatrix4(inverse);
+          const matrix = (inverse || new THREE.Matrix4()).getInverse(line.parent.matrixWorld);
+          start.applyMatrix4(matrix);
+          end.applyMatrix4(matrix);
         }
       } else {
         start.set(0, 0, 0);
