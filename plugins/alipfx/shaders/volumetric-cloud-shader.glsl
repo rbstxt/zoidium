@@ -344,9 +344,9 @@ void main(){
   float start = doRain? 0.15 : tA;
   float end = max(tB, doRain? gBase/rd.y : -1.0);
   if(end>0.0 && (tB>0.0 || doRain)){
-    int ms = int(March_Steps * (doRain ? 0.25 : 0.15));
+    int ms = int(March_Steps * (doRain ? 0.4 : 0.3));
     if(ms<4) ms=4;
-    if(ms>24) ms=24;
+    if(ms>48) ms=48;
     float step = (end-start)/float(ms);
     float marchJitter = 0.5 + (hash12(gl_FragCoord.xy) - 0.5) * 0.25;
     float trans = 1.0;
@@ -354,7 +354,7 @@ void main(){
     vec3 acc = vec3(0.0);
     float sunUp  = smoothstep(-0.15, 0.10, gSunDir.y);
     vec3 sunTint = mix(vec3(1.0,0.45,0.25), gSunCol, smoothstep(0.02,0.25,gSunDir.y));
-    for(int i=0;i<24;i++){
+    for(int i=0;i<48;i++){
       if(i>=ms) break;
       if(trans<0.03){ trans=0.0; break; }
       vec3 p = rd*(start+(float(i)+marchJitter)*step);
