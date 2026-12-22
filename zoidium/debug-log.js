@@ -568,7 +568,7 @@
         recordException("project operation", detail.error, {
           filename: redact(detail.filename),
           size: Number.isFinite(detail.size) ? detail.size : null,
-          type: redact(detail.type),
+          fileType: redact(detail.type),
         });
       } else {
         record("project-error", {

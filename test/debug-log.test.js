@@ -154,9 +154,12 @@ test("a project operation error is logged without opening emergency controls", (
   const emergency = [];
   context.__zoidiumDebugParts.ui.mountEmergencyControls = source => emergency.push(source);
 
-  windowEvents.dispatch("zoidium:project-error", { detail: { error: new Error("Invalid project") } });
+  windowEvents.dispatch("zoidium:project-error", {
+    detail: { error: new Error("Invalid project"), type: "application/octet-stream" },
+  });
   assert.ok(api.getSnapshot().exceptions.some(entry =>
-    entry.source === "project operation" && entry.message === "Invalid project"));
+    entry.source === "project operation" && entry.message === "Invalid project" &&
+    entry.fileType === "application/octet-stream"));
   assert.deepEqual(emergency, []);
 
   windowEvents.dispatch("zoidium:extension-load-error", { detail: new Error("Initialization failed") });
