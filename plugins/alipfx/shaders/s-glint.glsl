@@ -51,19 +51,13 @@ vec3 hsv2rgb(vec3 c) {
 // Generates the highlight mask based on threshold
 vec3 getHighlight(vec2 uv, vec2 blurOff, vec3 threshold) {
     vec4 col = texture2D(tDiffuse, uv);
-
-    // The march already integrates along the ray, so only the perpendicular
-    // part of the threshold blur needs the two side taps.
     if (Threshold_Blur > 0.0) {
         col += texture2D(tDiffuse, uv + blurOff);
         col += texture2D(tDiffuse, uv - blurOff);
         col *= 0.3333333333;
     }
-
     vec3 highlight = col.rgb;
-    if (Glint_From_Alpha > 0.5) {
-        highlight = vec3(col.a);
-    }
+    if (Glint_From_Alpha > 0.5) highlight = vec3(col.a);
     return max(vec3(0.0), highlight - threshold);
 }
 
@@ -72,29 +66,35 @@ vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
     float baseSize = Size * szMul;
     if (baseSize <= 0.001 || brMul <= 0.001) return vec3(0.0);
 
-    const int STEPS = 16;
+    const int STEPS = 15;
     float fSteps = float(STEPS);
+    float invSteps = 1.0 / fSteps;
     vec2 px = 1.0 / resolution;
     float maxDist = baseSize * 1.5;
     vec2 side = vec2(-dir.y, dir.x);
     vec2 blurOff = side * (Threshold_Blur / resolution) * uvScale * 1.5;
-    vec2 qStep = (dir * maxDist + side * (Blur_Glint * 4.0)) * px * uvScale / fSteps;
-    vec2 q = qStep;
+    vec2 qStep = (dir * maxDist + side * (Blur_Glint * 4.0)) * px * uvScale * invSteps;
     vec3 threshold = Threshold + Threshold_Add_Color;
     vec3 invSize = vec3(1.0) / max(vec3(Size_Red, Size_Green, Size_Blue), vec3(0.001));
     vec3 acc = vec3(0.0);
+    // One random phase per small pixel block hides the sparse-sample ghosts
+    // without losing too much texture-cache locality.
+    vec2 cell = floor(gl_FragCoord.xy * 0.125);
+    float jitter = fract(sin(dot(cell + dir * 37.0, vec2(12.9898, 78.233))) * 43758.5453);
+    vec2 q = qStep * jitter;
+    float t = jitter * invSteps;
 
     for(int i = 1; i <= STEPS; i++) {
-        float t = float(i) / fSteps;
         vec3 h = getHighlight(uv + q, blurOff, threshold) + getHighlight(uv - q, blurOff, threshold);
         float falloff = 1.0 - t;
         falloff *= falloff;
         vec3 cw = max(vec3(0.0), vec3(1.0) - t * invSize) * falloff;
         acc += h * cw;
         q += qStep;
+        t += invSteps;
     }
 
-    return (acc / fSteps) * brMul * 4.0;
+    return (acc * invSteps) * brMul * 4.0;
 }
 
 void main() {
