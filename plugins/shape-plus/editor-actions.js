@@ -6,19 +6,19 @@ const xf = require("./editor-transform.js");
 const { pickTarget, parentOf } = require("./editor-pick.js");
 const { PREFS_MIN_PX, PREFS_MAX_PX } = require("./path-feedback.js");
 const { isEditableTarget, isComposingEvent } = require("./path-input.js");
+const { icon, nativeIcon } = require("./editor-icons.js");
 function createPathKeyControls(document, target) {
   const element = document.createElement("div");
   element.className = "zoidium-path-keys";
   element.setAttribute("data-zoidium-path-control", "");
-  element.style.cssText = "display:inline-flex;gap:2px;align-items:center";
-  const button = (label, text, run) => {
+  const button = (label, image, run) => {
     const control = document.createElement("button");
     control.type = "button";
     control.className = "actionbutton";
-    control.textContent = text;
     control.title = label;
     control.setAttribute("aria-label", label);
     control.setAttribute("data-zoidium-path-control", "");
+    control.appendChild(image);
     control.addEventListener("click", event => {
       event.stopPropagation();
       const { state, id } = target();
@@ -27,23 +27,24 @@ function createPathKeyControls(document, target) {
     });
     return control;
   };
-  const animation = button("Toggle path animation", "⏱", (s, id) => s.setPathAnimation(id));
-  const prev = button("Previous path keyframe", "‹", (s, id) => s.seekPathKey(id, -1));
-  const diamond = button("Toggle path keyframe", "◇", (s, id) => s.togglePathKey(id));
-  const next = button("Next path keyframe", "›", (s, id) => s.seekPathKey(id, 1));
+  const stopwatch = nativeIcon("stopwatch");
+  const animation = button("Toggle path animation", stopwatch, (s, id) => s.setPathAnimation(id));
+  const prev = button("Previous path keyframe", icon(document, "previous"), (s, id) => s.seekPathKey(id, -1));
+  const diamond = button("Toggle path keyframe", icon(document, "keyframe"), (s, id) => s.togglePathKey(id));
+  const next = button("Next path keyframe", icon(document, "next"), (s, id) => s.seekPathKey(id, 1));
   element.append(animation, prev, diamond, next);
   function update() {
     const { state, id } = target();
-    element.hidden = !id;
-    element.style.display = id ? "inline-flex" : "none";
+    element.style.display = id ? "" : "none";
     const status = state?.pathKeyState(id) || "hollow";
-    const locked = !id || state?.pathLocked(id);
-    animation.disabled = diamond.disabled = !!locked;
-    animation.setAttribute("aria-pressed", String(status !== "hollow"));
-    diamond.setAttribute("aria-pressed", String(status === "filled"));
-    diamond.setAttribute("data-key-state", { hollow: "off", outlined: "armed", filled: "keyed" }[status]);
-    diamond.textContent = status === "filled" ? "◆" : "◇";
-    diamond.style.color = status === "hollow" ? "" : "var(--zui-accent,#58a6ff)";
+    const key = { hollow: "off", outlined: "armed", filled: "keyed" }[status];
+    animation.disabled = diamond.disabled = !id || !!state?.pathLocked(id);
+    animation.setAttribute("aria-pressed", String(key !== "off"));
+    // The colors of CM3's own stopwatch.
+    stopwatch.style.fill = key === "off" ? "var(--zui-bg)" : "hsl(200, 60%, 45%)";
+    diamond.setAttribute("aria-pressed", String(key === "keyed"));
+    diamond.setAttribute("data-key-state", key);
+    element.setAttribute("data-key-state", key);
   }
   update();
   return { element, animation, update };
@@ -372,7 +373,7 @@ function installActions(s, root, options = {}) {
     state: s, id: s.active()?.kind === "path" ? s.activeId : null,
   }));
   if (keys) {
-    keys.element.style.cssText += ";position:absolute;right:8px;bottom:8px;z-index:2";
+    keys.element.classList.add("zoidium-path-keys-overlay");
     keyRoot.parentElement.appendChild(keys.element);
   }
   return {
@@ -395,7 +396,7 @@ function installActions(s, root, options = {}) {
     },
   };
 }
-const PATH_CONTROL = "[data-zoidium-path-control], .zoidium-masks button, .mask-row-name, .mask-row-edit";
+const PATH_CONTROL = "[data-zoidium-path-control], .zoidium-masks button";
 const GRAPH = ".g2-editor, .g2-host";
 
 function installPathShortcuts({ paths, viewport, document, window, session, routeTool, suspendPen, exitMask, maskActive }) {

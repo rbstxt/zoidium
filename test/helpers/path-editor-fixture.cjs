@@ -54,6 +54,11 @@ function setupDom(t) {
       });
     }
     closest(selector) { return this.matches(selector) ? this : this.parentElement?.closest(selector) || null; }
+    contains(node) {
+      for (; node; node = node.parentElement) if (node === this) return true;
+      return false;
+    }
+    select() {}
     querySelectorAll(selector) {
       if (selector.startsWith(":scope > ")) return this.children.filter(child => child.matches(selector.slice(9)));
       return this.children.flatMap(child => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
@@ -70,7 +75,7 @@ function setupDom(t) {
   document = new Element("document");
   const window = new Element("window"), body = new Element("body");
   Object.assign(document, {
-    body, activeElement: body, defaultView: window,
+    body, head: new Element("head"), activeElement: body, defaultView: window,
     createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag),
   });
   Object.assign(window, {
@@ -78,6 +83,7 @@ function setupDom(t) {
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     requestAnimationFrame(fn) { const id = Symbol(); jobs.set(id, fn); return id; },
     cancelAnimationFrame(id) { jobs.delete(id); },
+    setTimeout: fn => fn(),
   });
   document.append(body);
   const before = { document: globalThis.document, window: globalThis.window, ResizeObserver: globalThis.ResizeObserver };
@@ -148,6 +154,25 @@ function fixture(t, { contents, masks, perspective = false, phase3 = false, offs
   Object.assign(cm, { document, NodeList: class {}, requestAnimationFrame: window.requestAnimationFrame,
     cancelAnimationFrame: window.cancelAnimationFrame });
   window.PZ = PZ;
+  PZ.ui.generateIcon = () => new Element("svg");
+  // CM3's number control without its DOM editing: type() is one whole edit.
+  PZ.ui.input = class {
+    constructor(options) {
+      Object.assign(this, options);
+      this.el = new Element("span");
+      this.el.classList.add("pzinput");
+      this.el.pz_input = this;
+    }
+    update(value) { this.value = value; }
+    type(value) {
+      this.editing = true;
+      this.editStart();
+      this.value = Math.min(this.max, Math.max(this.min, value));
+      this.changed();
+      this.editing = false;
+      this.editFinish();
+    }
+  };
   const project = new PZ.project(), { sequence } = project;
   sequence.properties.load();
   sequence.properties.resolution.set([240, 160]);
@@ -255,7 +280,7 @@ function fixture(t, { contents, masks, perspective = false, phase3 = false, offs
   const runtime = installPathEditing(context, Layer, Content);
   if (phase3) {
     require("../../plugins/shape-plus/mask-panels.js").installMaskPanels(
-      context, Content, runtime.maskOverlay.setMode, runtime.transfer, runtime.paths,
+      context, Content, { ...runtime, overlay: runtime.maskOverlay, activate: runtime.activateMask },
     );
     require("../../plugins/shape-plus/workflow.js").install(context, Layer, Content, runtime.transfer);
     require("../../plugins/shape-plus/mask-persist.js").installMaskPersistence(PZ, context.lifecycle.onDispose);

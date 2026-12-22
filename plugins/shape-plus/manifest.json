@@ -581,6 +581,11 @@
       "source": "./plugins/shape-plus/path-selection.js?v=55"
     },
     {
+      "id": "mask-shapes",
+      "type": "text",
+      "source": "./plugins/shape-plus/mask-shapes.js?v=55"
+    },
+    {
       "id": "mask-metadata",
       "type": "text",
       "source": "./plugins/shape-plus/mask-metadata.js?v=55"

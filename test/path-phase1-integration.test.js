@@ -6,7 +6,7 @@ const { createPathInput } = require("../plugins/shape-plus/path-input.js");
 const { createMask } = require("../plugins/shape-plus/mask-model.js");
 const { duplicate, move } = require("../plugins/shape-plus/mask-metadata.js");
 const { createMaskPathHost } = require("../plugins/shape-plus/path-hosts.js");
-const { LIMITS } = require("../plugins/shape-plus/mask-row-view.js");
+const { NUMBERS } = require("../plugins/shape-plus/mask-row-view.js");
 const { scaleEvaluated, signatureOf } = require("../plugins/shape-plus/mask-gpu.js");
 const { rasterizeCoverage } = require("../plugins/shape-plus/mask-raster.js");
 
@@ -47,8 +47,8 @@ test("locked masks can be reordered without changing their contents", () => {
 });
 
 test("expansion bounds and signatures preserve the zero coverage path", () => {
-  assert.equal(LIMITS.expansionMin, -128);
-  assert.equal(LIMITS.expansionMax, 128);
+  const range = NUMBERS.find(spec => spec.key === "expansion");
+  assert.deepEqual([range.min, range.max], [-128, 128]);
   const v = (x, y) => ({ point: [x, y], in: [0, 0], out: [0, 0] });
   const entry = { vertices: [v(4, 4), v(12, 4), v(12, 12), v(4, 12)], closed: true, enabled: true };
   const zero = scaleEvaluated([entry], 1);

@@ -70,6 +70,7 @@ function mountMaskOverlay(session, viewport, context, tool) {
   s.setTool = next => {
     if (s.tool !== next) { s.pointer?.commit?.(); s.finishNudge?.(); }
     s.tool = next;
+    s.drawShape = null;
     s.refresh();
   };
   s.select = items => {
@@ -111,6 +112,7 @@ function mountMaskOverlay(session, viewport, context, tool) {
       s.pointer.dispose();
       s.canvasApi.dispose();
       canvas.remove();
+      s.drawShape = null;
       s.canvasApi = null;
       s.pointer = null;
       s.viewport = null;
@@ -157,6 +159,18 @@ function install(context, Content, paths) {
     else if (view?.state.pathHost.owns(modeLayer)) view.tool(mode);
     tick(false);
     return true;
+  }
+  // Starts a new mask: `kind` is "pen" or a shape of mask-shapes.js.
+  function draw(kind) {
+    if (!setMode(kind === "pen" ? "pen" : "select")) return;
+    if (!view) {
+      setMode("off");
+      context.ui.notify({ title: "Masks", message: "Select only this clip and move the playhead over it to draw a mask." });
+      return;
+    }
+    view.state.clearSelection();
+    view.state.drawShape = kind === "pen" ? null : kind;
+    view.canvas.focus({ preventScroll: true });
   }
   // The toolbar button is a toggle: it leaves mask editing when the overlay
   // is already active instead of re-entering pen mode.
@@ -246,7 +260,7 @@ function install(context, Content, paths) {
     if (index >= 0) toolbar.buttons.splice(index, 1);
     button.remove();
   });
-  return { sessionFor, setMode, update: () => tick(false), get state() { return view?.state; },
+  return { sessionFor, setMode, draw, update: () => tick(false), get state() { return view?.state; },
     get active() { return mode !== "off"; } };
 }
 

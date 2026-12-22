@@ -28,6 +28,10 @@ function press(h, element, props) {
   assert.ok(element);
   return h.fire(element, "click", props);
 }
+function menuItem(h, row, label) {
+  press(h, row.querySelector(".mask-row-more"));
+  return h.menu().find(item => item.label === label);
+}
 function screenPoints(h) {
   const canvas = h.state().canvasApi;
   return canvas.cssPoints(canvas.active()).map(vertex => vertex.point);
@@ -56,14 +60,15 @@ for (const kind of ["shape", "mask"]) {
     const overlay = h.state().canvas.parentElement.querySelector(".zoidium-path-keys");
     const diamond = button(overlay, "Toggle path keyframe");
     assert.equal(diamond.getAttribute("data-key-state"), "off");
-    press(h, shape ? button(properties, "Toggle path keyframe") : properties.querySelector(".mask-row-key"));
+    press(h, button(properties, "Toggle path keyframe"));
     h.frame();
     assert.equal(diamond.getAttribute("data-key-state"), "keyed");
     assert.ok(frames(h.saved()).includes(15));
     h.editor.playback.currentFrame = 28;
     h.frame();
     assert.equal(diamond.getAttribute("data-key-state"), "armed");
-    if (!shape) assert.match(properties.querySelector(".mask-row-key").title, /Animation on/);
+    if (shape) properties.querySelector(".editbox").pz_update(); // CM3 calls this on every frame.
+    assert.equal(button(properties, "Toggle path keyframe").getAttribute("data-key-state"), "armed");
     press(h, diamond);
     assert.deepEqual(frames(h.saved()), [0, 15, 23]);
     history(h, 2);
@@ -272,7 +277,7 @@ test("cut removes only after clipboard success and the same shortcut respects ma
   h.editor.history.undo();
   h.activate("p");
   const maskRow = row(h);
-  press(h, maskRow.querySelector(".mask-row-lock"));
+  menuItem(h, maskRow, "Lock").action();
   h.state().canvas.focus();
   h.key("x", { ctrlKey: true });
   await settled();
@@ -396,7 +401,7 @@ test("Shift-click row selection drives one animated V transform and order change
   h.editor.history.redo();
   assert.deepEqual(h.snapshot(), after);
   const maskB = panel.querySelectorAll(".mask-row-view").find(node => node.getAttribute("aria-label") === "Mask b");
-  press(h, maskB.querySelector(".mask-row-up"));
+  menuItem(h, maskB, "Move up").action();
   assert.deepEqual(h.snapshot().map(mask => mask.id), ["a", "b", "lock", "spacer"]);
   history(h, 2);
   choose("b", true);
@@ -437,7 +442,7 @@ test("independent mask schedules survive a real row edit and native save and rel
   } });
   const before = JSON.stringify(h.layer.toJSON());
   const properties = row(h);
-  press(h, properties.querySelector(".mask-row-key"));
+  press(h, button(properties, "Toggle path keyframe"));
   const after = h.layer.toJSON();
   const loaded = h.addClip({ masks: [], load: false }).object;
   loaded.load(clone(after));
@@ -467,45 +472,63 @@ test("opening Shape+ keys and the timeline leaves an old project's serialized pa
   assert.deepEqual(frames(clone(keyedLayer.contents[0])), [0, 15, 40]);
 });
 
-test("+ Add mask activates the new mask for drawing so the first canvas click appends", t => {
+test("Add mask adds a centered shape in one undo step and selects it", t => {
   const h = fixture(t, { phase3: true, masks: [mask("a", [vertex([40, 44]), vertex([96, 44])])] });
   const panel = row(h);
-  const add = panel.querySelectorAll("button").find(node => node.textContent === "+ Add mask");
-  assert.ok(add, "+ Add mask button");
-  press(h, add);
-  const created = h.snapshot().find(item => item.id === h.paths.controller.activePathId);
-  assert.ok(created, "the new mask is the active path");
-  assert.ok(h.paths.controller.drawing, "the new mask starts drawing");
-  assert.equal(h.paths.controller.drawing.pathId, created.id);
-  h.state().snap = false;
-  // Click away from the existing vertex: pen mode appends to the active mask.
-  h.pointer("pointerdown", [30, 120]);
-  h.pointer("pointerup", [30, 120]);
-  const masks = h.snapshot();
-  assert.equal(masks.length, 2, "the first click appends instead of adding a second mask");
-  assert.equal(masks.find(item => item.id === created.id).vertexIds.length, 2);
+  press(h, panel.querySelector(".mask-add"));
+  h.menu().find(item => item.label === "Rectangle").action();
+  const created = h.snapshot()[1];
   assert.equal(h.paths.controller.activePathId, created.id);
+  assert.deepEqual(h.points().map(vertex => vertex.point), [[60, 40], [180, 40], [180, 120], [60, 120]]);
+  assert.equal(panel.querySelectorAll(".mask-row-view.is-active").length, 1);
+  history(h, 1);
+  h.editor.history.undo();
+  assert.deepEqual(h.snapshot().map(item => item.id), ["a"]);
 });
 
-test("Masks rows stay unique per mask with valid per-row label wiring", t => {
-  const h = fixture(t, { phase3: true, masks: [
-    mask("a", [vertex([30, 50]), vertex([65, 50])]),
-    mask("b", [vertex([86, 72]), vertex([115, 72])]),
-  ] });
+test("a shape drawn in the preview is one undo step; Escape cancels it", t => {
+  const h = fixture(t, { phase3: true, masks: [] });
   const panel = row(h);
-  const ids = panel.querySelectorAll(".mask-row-feather").map(input => input.id);
-  assert.equal(ids.length, 2);
-  assert.equal(new Set(ids).size, ids.length, "each per-mask control has a unique id");
-  for (const id of ids) assert.ok(id, "the ids are non-empty");
-  const labels = panel.querySelectorAll("label").filter(label => label.htmlFor);
-  for (const label of labels) {
-    const targets = panel.querySelectorAll("input").filter(input => input.id === label.htmlFor);
-    assert.equal(targets.length, 1, "label " + label.htmlFor + " targets one input");
-  }
-  // One row per mask; re-rendering replaces rows instead of stacking them.
-  const count = panel.querySelectorAll(".mask-row-view").length;
-  assert.equal(count, 2);
-  h.maskOverlay.update();
-  h.frame();
-  assert.equal(panel.querySelectorAll(".mask-row-view").length, 2);
+  const arm = label => {
+    press(h, panel.querySelector(".mask-add"));
+    h.menu().filter(item => item.label === label).at(-1).action();
+    h.state().snap = false;
+  };
+  const bounds = () => {
+    const points = h.points().map(vertex => vertex.point);
+    return [0, 1].flatMap(axis => [Math.min(...points.map(p => p[axis])), Math.max(...points.map(p => p[axis]))]);
+  };
+  arm("Ellipse");
+  const drawing = h.state();
+  h.drag([60, 40], [100, 60]);
+  const [saved] = h.snapshot();
+  assert.equal(saved.vertexIds.length, 4);
+  const [left, right, top, bottom] = bounds(), scale = (right - left) / 40;
+  near([bottom - top], [20 * scale]);
+  assert.equal(drawing.drawShape, null, "the next drag edits the mask");
+  history(h, 1);
+  arm("Rectangle");
+  h.drag([60, 40], [100, 60], { shiftKey: true, altKey: true });
+  const square = bounds();
+  near([square[1] - square[0], square[3] - square[2]], [80 * scale, 80 * scale]);
+  history(h, 2);
+  arm("Star");
+  h.pointer("pointerdown", [60, 40]);
+  h.pointer("pointermove", [100, 60]);
+  assert.equal(h.snapshot().length, 3);
+  h.key("Escape");
+  assert.equal(h.snapshot().length, 2);
+  history(h, 2);
+});
+
+test("Pen from Add mask creates nothing until the first click", t => {
+  const h = fixture(t, { phase3: true, masks: [mask("a", [vertex([40, 44]), vertex([96, 44])])] });
+  const panel = row(h);
+  press(h, panel.querySelector(".mask-add"));
+  h.menu().find(item => item.label === "Pen").action();
+  assert.equal(h.snapshot().length, 1);
+  h.click([30, 120]);
+  h.click([90, 120]);
+  assert.equal(h.snapshot().length, 2);
+  assert.equal(h.snapshot()[1].vertexIds.length, 2);
 });
