@@ -3,49 +3,49 @@
   "id": "player-plus",
   "name": "Player+",
   "author": "Zoidium",
-  "version": "27",
+  "version": "28",
   "kind": "extension",
   "modules": [
     {
       "id": "player-controls",
-      "source": "./plugins/player-plus/player-plus.js?v=27"
+      "source": "./plugins/player-plus/player-plus.js?v=28"
     }
   ],
   "resources": [
     {
       "id": "toolbar-menus",
       "type": "text",
-      "source": "./plugins/player-plus/toolbar-menus.js?v=27"
+      "source": "./plugins/player-plus/toolbar-menus.js?v=28"
     },
     {
       "id": "preview-quality",
       "type": "text",
-      "source": "./plugins/player-plus/preview-quality.js?v=27"
+      "source": "./plugins/player-plus/preview-quality.js?v=28"
     },
     {
       "id": "adaptive-quality",
       "type": "text",
-      "source": "./plugins/player-plus/adaptive-quality.js?v=27"
+      "source": "./plugins/player-plus/adaptive-quality.js?v=28"
     },
     {
       "id": "transparency-grid",
       "type": "text",
-      "source": "./plugins/player-plus/transparency-grid.js?v=27"
+      "source": "./plugins/player-plus/transparency-grid.js?v=28"
     },
     {
       "id": "fps-meter",
       "type": "text",
-      "source": "./plugins/player-plus/fps-meter.js?v=27"
+      "source": "./plugins/player-plus/fps-meter.js?v=28"
     },
     {
       "id": "player-plus-style",
       "type": "text",
-      "source": "./plugins/player-plus/player-plus-style.js?v=27"
+      "source": "./plugins/player-plus/player-plus-style.js?v=28"
     },
     {
       "id": "toolbar-layout",
       "type": "text",
-      "source": "./plugins/player-plus/toolbar-layout.js?v=27"
+      "source": "./plugins/player-plus/toolbar-layout.js?v=28"
     }
   ]
 }

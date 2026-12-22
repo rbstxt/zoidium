@@ -3,200 +3,200 @@
   "id": "shader-plus",
   "name": "Shader+",
   "author": "Zoidium",
-  "version": "39",
+  "version": "40",
   "kind": "extension",
   "description": "Native custom shader controls and baked gradient, curve, palette and text inputs.",
   "modules": [
     {
       "id": "shader-properties",
-      "source": "./plugins/shader-plus/shader-plus.js?v=39"
+      "source": "./plugins/shader-plus/shader-plus.js?v=40"
     }
   ],
   "resources": [
     {
       "id": "property-controls-js",
       "type": "text",
-      "source": "./plugins/shader-plus/property-controls.js?v=39"
+      "source": "./plugins/shader-plus/property-controls.js?v=40"
     },
     {
       "id": "property-controls-css",
       "type": "text",
-      "source": "./plugins/shader-plus/property-controls.css?v=39"
+      "source": "./plugins/shader-plus/property-controls.css?v=40"
     },
     {
       "id": "settings-fields-js",
       "type": "text",
-      "source": "./plugins/shader-plus/settings-fields.js?v=39"
+      "source": "./plugins/shader-plus/settings-fields.js?v=40"
     },
     {
       "id": "0",
       "type": "text",
-      "source": "./plugins/shader-plus/kinds.js?v=39"
+      "source": "./plugins/shader-plus/kinds.js?v=40"
     },
     {
       "id": "1",
       "type": "text",
-      "source": "./plugins/shader-plus/editor.js?v=39"
+      "source": "./plugins/shader-plus/editor.js?v=40"
     },
     {
       "id": "2",
       "type": "text",
-      "source": "./plugins/shader-plus/controls.js?v=39"
+      "source": "./plugins/shader-plus/controls.js?v=40"
     },
     {
       "id": "3",
       "type": "text",
-      "source": "./plugins/shader-plus/runtime.js?v=39"
+      "source": "./plugins/shader-plus/runtime.js?v=40"
     },
     {
       "id": "4",
       "type": "text",
-      "source": "./plugins/shader-plus/bake.js?v=39"
+      "source": "./plugins/shader-plus/bake.js?v=40"
     },
     {
       "id": "5",
       "type": "text",
-      "source": "./plugins/shader-plus/text-raster.js?v=39"
+      "source": "./plugins/shader-plus/text-raster.js?v=40"
     },
     {
       "id": "curves",
       "type": "text",
-      "source": "./plugins/material-plus/graph-curves.js?v=39"
+      "source": "./plugins/material-plus/graph-curves.js?v=40"
     },
     {
       "id": "curves-css",
       "type": "text",
-      "source": "./plugins/native-fx/colorcurves.css?v=39"
+      "source": "./plugins/native-fx/colorcurves.css?v=40"
     },
     {
       "id": "style",
       "type": "text",
-      "source": "./plugins/shader-plus/style.css?v=39"
+      "source": "./plugins/shader-plus/style.css?v=40"
     },
     {
       "id": "texture-controls",
       "type": "text",
-      "source": "./plugins/shader-plus/texture-controls.js?v=39"
+      "source": "./plugins/shader-plus/texture-controls.js?v=40"
     },
     {
       "id": "glsl-library",
       "type": "text",
-      "source": "./plugins/shader-plus/glsl-library.js?v=39"
+      "source": "./plugins/shader-plus/glsl-library.js?v=40"
     },
     {
       "id": "font-assets",
       "type": "text",
-      "source": "./plugins/shader-plus/font-assets.js?v=39"
+      "source": "./plugins/shader-plus/font-assets.js?v=40"
     },
     {
       "id": "angle-control",
       "type": "text",
-      "source": "./plugins/shader-plus/angle-control.js?v=39"
+      "source": "./plugins/shader-plus/angle-control.js?v=40"
     },
     {
       "id": "curve-math",
       "type": "text",
-      "source": "./plugins/shader-plus/curve-math.js?v=39"
+      "source": "./plugins/shader-plus/curve-math.js?v=40"
     },
     {
       "id": "curve-graph",
       "type": "text",
-      "source": "./plugins/shader-plus/curve-graph.js?v=39"
+      "source": "./plugins/shader-plus/curve-graph.js?v=40"
     },
     {
       "id": "code-model-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-model.js?v=39"
+      "source": "./plugins/shader-plus/code-model.js?v=40"
     },
     {
       "id": "code-window-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-window.js?v=39"
+      "source": "./plugins/shader-plus/code-window.js?v=40"
     },
     {
       "id": "code-window-css",
       "type": "text",
-      "source": "./plugins/shader-plus/code-window.css?v=39"
+      "source": "./plugins/shader-plus/code-window.css?v=40"
     },
     {
       "id": "curve-options-css",
       "type": "text",
-      "source": "./plugins/native-fx/curve-options.css?v=39"
+      "source": "./plugins/native-fx/curve-options.css?v=40"
     },
     {
       "id": "reference-js",
       "type": "text",
-      "source": "./plugins/shader-plus/reference.js?v=39"
+      "source": "./plugins/shader-plus/reference.js?v=40"
     },
     {
       "id": "code-assist-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-assist.js?v=39"
+      "source": "./plugins/shader-plus/code-assist.js?v=40"
     },
     {
       "id": "code-edit-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-edit.js?v=39"
+      "source": "./plugins/shader-plus/code-edit.js?v=40"
     },
     {
       "id": "code-aids-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-aids.js?v=39"
+      "source": "./plugins/shader-plus/code-aids.js?v=40"
     },
     {
       "id": "code-check-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-check.js?v=39"
+      "source": "./plugins/shader-plus/code-check.js?v=40"
     },
     {
       "id": "code-diagnostics-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-diagnostics.js?v=39"
+      "source": "./plugins/shader-plus/code-diagnostics.js?v=40"
     },
     {
       "id": "code-templates-js",
       "type": "text",
-      "source": "./plugins/shader-plus/code-templates.js?v=39"
+      "source": "./plugins/shader-plus/code-templates.js?v=40"
     },
     {
       "id": "time-samples",
       "type": "text",
-      "source": "./plugins/shader-plus/time-samples.js?v=39"
+      "source": "./plugins/shader-plus/time-samples.js?v=40"
     },
     {
       "id": "feedback",
       "type": "text",
-      "source": "./plugins/shader-plus/feedback.js?v=39"
+      "source": "./plugins/shader-plus/feedback.js?v=40"
     },
     {
       "id": "rename",
       "type": "text",
-      "source": "./plugins/shader-plus/rename.js?v=39"
+      "source": "./plugins/shader-plus/rename.js?v=40"
     },
     {
       "id": "visibility",
       "type": "text",
-      "source": "./plugins/shader-plus/visibility.js?v=39"
+      "source": "./plugins/shader-plus/visibility.js?v=40"
     },
     {
       "id": "reset",
       "type": "text",
-      "source": "./plugins/shader-plus/reset.js?v=39"
+      "source": "./plugins/shader-plus/reset.js?v=40"
     },
     {
       "id": "group-menu",
       "type": "text",
-      "source": "./plugins/shader-plus/group-menu.js?v=39"
+      "source": "./plugins/shader-plus/group-menu.js?v=40"
     },
     {
       "id": "snap",
       "type": "text",
-      "source": "./plugins/shader-plus/snap.js?v=39"
+      "source": "./plugins/shader-plus/snap.js?v=40"
     },
     {
       "id": "path-sample",
       "type": "text",
-      "source": "./plugins/shader-plus/path-sample.js?v=39"
+      "source": "./plugins/shader-plus/path-sample.js?v=40"
     }
   ]
 }

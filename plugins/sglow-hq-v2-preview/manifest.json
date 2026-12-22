@@ -3,7 +3,7 @@
   "id": "sglow-hq-v2-preview",
   "name": "S_Glow (beta 1.1)",
   "author": "Zoidium",
-  "version": "21",
+  "version": "22",
   "kind": "native-fx",
   "description": "Lightweight, high-precision glow effect with customizable spread, blend modes, and applicable atmosphere",
   "nativeEffects": [
@@ -11,14 +11,14 @@
       "id": "sglow-hq-v2-preview",
       "name": "S_Glow (beta 1.1)",
       "description": "Lightweight, high-precision glow effect with customizable spread, blend modes, and applicable atmosphere",
-      "source": "./plugins/sglow-hq-v2-preview/effects/sglow-hq-v2-preview.js?v=21"
+      "source": "./plugins/sglow-hq-v2-preview/effects/sglow-hq-v2-preview.js?v=22"
     }
   ],
   "resources": [
     {
       "id": "sglow-support",
       "type": "text",
-      "source": "./plugins/sglow-hq-v2-preview/support.js?v=21"
+      "source": "./plugins/sglow-hq-v2-preview/support.js?v=22"
     }
   ]
 }
