@@ -14,8 +14,11 @@ uniform vec3 Slash_color;
 
 void main()
 {
-    // 1. Sample original footage
     vec4 baseColor = texture2D(tDiffuse, vUvScaled);
+    if (Progress <= 0.0) {
+        gl_FragColor = baseColor;
+        return;
+    }
 
     // 2. Center UVs and rotate by Angle (degrees to radians)
     vec2 uv = vUv - 0.5;
@@ -37,9 +40,8 @@ void main()
     float slashFadeOut = 1.0 - smoothstep(0.18, 0.35, Progress);
     float slashVisibility = strokeMask * slashFadeIn * slashFadeOut;
 
-    // Core & glow calculations
-    float slashCore = 1.0 - smoothstep(0.0, Thickness, distY);
-    float slashGlow = 1.0 - smoothstep(0.0, Thickness * 5.0, distY);
+    float slashCore = Thickness > 0.0 ? (1.0 - smoothstep(0.0, Thickness, distY)) : 0.0;
+    float slashGlow = Thickness > 0.0 ? (1.0 - smoothstep(0.0, Thickness * 5.0, distY)) : 0.0;
     float totalSlash = (slashCore + (slashGlow * 0.5)) * Intensity * slashVisibility;
     vec3 finalSlashColor = Slash_color * totalSlash;
 

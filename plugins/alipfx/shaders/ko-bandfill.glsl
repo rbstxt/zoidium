@@ -153,8 +153,8 @@ float easeQuadIn(float t) { return t * t; }
 float easeQuadOut(float t) { return t * (2.0 - t); }
 float easeQuadInOut(float t) { return t < 0.5 ? 2.0 * t * t : -1.0 + (4.0 - 2.0 * t) * t; }
 float easeCubicIn(float t) { return t * t * t; }
-float easeCubicOut(float t) { return 1.0 - pow(1.0 - t, 3.0); }
-float easeCubicInOut(float t) { return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0; }
+float easeCubicOut(float t) { float u = 1.0 - t; return 1.0 - u * u * u; }
+float easeCubicInOut(float t) { float u = -2.0 * t + 2.0; return t < 0.5 ? 4.0 * t * t * t : 1.0 - (u * u * u) * 0.5; }
 float easeExpoIn(float t) { return t == 0.0 ? 0.0 : pow(2.0, 10.0 * t - 10.0); }
 float easeExpoOut(float t) { return t == 1.0 ? 1.0 : 1.0 - pow(2.0, -10.0 * t); }
 float easeExpoInOut(float t) {
@@ -276,60 +276,62 @@ BandResult calculateBandIndex(vec2 uv_pix, vec2 center, float rotation, float of
     float x = rotated.x;
     float y = rotated.y;
     float aspect = Form_Aspect_Ratio;
+    float safeBandSize = abs(Band_Size) > 1e-5 ? Band_Size : 1e-5;
+    float safeWavelength = abs(Form_Wavelength) > 1e-5 ? Form_Wavelength : 1e-5;
     
     int geom = int(Band_Geometry);
     
     // --- LINEAR TYPES ---
     if (geom == 0) { // Linear
         float skewX = x + y * Form_Skew;
-        result.index = skewX / Band_Size;
+        result.index = skewX / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
     else if (geom == 1) { // Triangle Wave
         float skewX = x + y * Form_Skew;
-        float wave = y / Form_Wavelength;
+        float wave = y / safeWavelength;
         float t = abs(fract(wave + 0.5) - 0.5) * 4.0 - 1.0;
         if (Form_Roundness > 0.0) {
             float smoothT = sin(t * 1.5708);
             t = mix(t, smoothT, Form_Roundness);
         }
-        result.index = (skewX + t * Form_Amplitude) / Band_Size;
+        result.index = (skewX + t * Form_Amplitude) / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
     else if (geom == 2) { // Sine Wave
         float skewX = x + y * Form_Skew;
-        float wave = y / Form_Wavelength;
+        float wave = y / safeWavelength;
         float sine = sin(wave * 6.28318 + Form_Phase) * Form_Amplitude;
-        result.index = (skewX + sine) / Band_Size;
+        result.index = (skewX + sine) / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
       else if (geom == 3) { // Arc Wave
         float skewX = x + y * Form_Skew;
         float phaseOffset = Form_Phase / 6.28318;
-        float wave = y / Form_Wavelength + phaseOffset;
+        float wave = y / safeWavelength + phaseOffset;
         
-        // Arc Wave: creates smooth arc-shaped bands
         float t = fract(wave);
         float arc;
         if (t < 0.5) {
-            arc = sqrt(max(0.0, 1.0 - pow((t - 0.25) * 4.0, 2.0))) - 0.5;
+            float a = (t - 0.25) * 4.0;
+            arc = sqrt(max(0.0, 1.0 - a * a)) - 0.5;
         } else {
-            arc = -sqrt(max(0.0, 1.0 - pow((t - 0.75) * 4.0, 2.0))) + 0.5;
+            float a = (t - 0.75) * 4.0;
+            arc = -sqrt(max(0.0, 1.0 - a * a)) + 0.5;
         }
         
-        result.index = (skewX + arc * Form_Amplitude) / Band_Size;
+        result.index = (skewX + arc * Form_Amplitude) / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
     else if (geom == 4) { // Trapezoid
         float skewX = x + y * Form_Skew;
         float phaseOffset = Form_Phase / 6.28318;
-        float wave = y / Form_Wavelength + phaseOffset;
+        float wave = y / safeWavelength + phaseOffset;
         
-        // Trapezoid: angular waves with flat sections
         float t = fract(wave);
         float slope = clamp(Form_Slope, 0.01, 0.5);
         float val;
@@ -344,25 +346,26 @@ BandResult calculateBandIndex(vec2 uv_pix, vec2 center, float rotation, float of
             val = -1.0;
         }
         
-        result.index = (skewX + val * Form_Amplitude) / Band_Size;
+        result.index = (skewX + val * Form_Amplitude) / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
     else if (geom == 5) { // Parabola
         float skewX = x + y * Form_Skew;
         float phaseOffset = Form_Phase / 6.28318;
-        float wave = y / Form_Wavelength + phaseOffset;
+        float wave = y / safeWavelength + phaseOffset;
         
-        // Parabola: creates mirrored parabolic curves
         float t = fract(wave);
         float parabola;
         if (t < 0.5) {
-            parabola = 1.0 - pow((t - 0.25) * 4.0, 2.0);
+            float a = (t - 0.25) * 4.0;
+            parabola = 1.0 - a * a;
         } else {
-            parabola = -1.0 + pow((t - 0.75) * 4.0, 2.0);
+            float a = (t - 0.75) * 4.0;
+            parabola = -1.0 + a * a;
         }
         
-        result.index = (skewX + parabola * Form_Amplitude) / Band_Size;
+        result.index = (skewX + parabola * Form_Amplitude) / safeBandSize;
         result.localCoord = fract(result.index + offset);
         result.distance = abs(fract(result.index + offset + 0.5) - 0.5) * 2.0;
     }
@@ -664,7 +667,7 @@ vec3 calculateColorVariation(float bandIndex, vec3 baseColor, float bandOffset) 
     }
     
     // Color noise (HSB variation)
-    if (C_Noise_Hue_Amount > 0.0 || C_Noise_Saturation_Amount > 0.0 || C_Noise_Brightness_Amount > 0.0) {
+    if ((C_Noise_Hue_Amount > 0.0 || C_Noise_Saturation_Amount > 0.0 || C_Noise_Brightness_Amount > 0.0) && abs(C_Noise_Span) > 1e-5) {
         float noiseIndex = effectiveIndex / C_Noise_Span + C_Noise_Offset + C_Noise_Seed;
         float noiseVal = linearNoise(vec2(noiseIndex, 0.0), C_Noise_Seed);
         vec3 hsl = rgb2hsl(color);

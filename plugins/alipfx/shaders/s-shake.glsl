@@ -137,6 +137,7 @@ bool outsideBox(vec2 uv, vec2 mn, vec2 mx) {
       zoom_mult_delta is additive (e.g. 0.02 = +2%)
 --- */
 vec4 shakeBase(float t) {
+  if (Amplitude == 0.0) return vec4(0.0);
   float T = t + Phase;
 
   float baseF = max(0.0, Frequency);
@@ -292,31 +293,29 @@ vec4 sampleLayer(vec2 uv, vec2 cropMin, vec2 cropMax, float modeX, float modeY) 
 
 /* RGB channel shake (extra independent randomness) [1](https://borisfx.com/documentation/sapphire/ae/shake/) */
 vec4 renderRGB(vec2 baseUv, vec2 cropMin, vec2 cropMax, vec2 center, vec4 baseShake) {
-  // Base transform components
   vec2 trans = baseShake.xy;
   float rot = baseShake.z;
-
-  // Base scale includes Z Dist semantics (distance) [1](https://borisfx.com/documentation/sapphire/ae/shake/)
   float baseScale = 1.0 / max(0.001, Z_Dist);
   float scale = baseScale * (1.0 + baseShake.w);
 
-  // RGB randomness: build per-channel extra shake using its own freq/phase
+  float k = clamp(RGB_Randomness, 0.0, 1000.0);
+  if (k <= 0.0 || (Red_Amplitude == 0.0 && Green_Amplitude == 0.0 && Blue_Amplitude == 0.0)) {
+    vec2 uv = applyTransform(baseUv, center, trans, rot, scale);
+    return sampleLayer(uv, cropMin, cropMax, Wrap_X, Wrap_Y);
+  }
+
   float rf = max(0.0, Frequency) * max(0.0, RGB_Frequency);
   float s = Seed * 31.77 + 2.41;
 
-  // Use the Rand amps as scaling basis (as Sapphire doc says) [1](https://borisfx.com/documentation/sapphire/ae/shake/)
   float ax = X_Rand_Amp;
   float ay = Y_Rand_Amp;
   float az = Z_Rand_Amp;
   float at = Tilt_Rand_Amp;
 
-  // Helper to build extra shake for a channel
-  // (Different seeds so channels diverge)
   float tR = (time + Phase + Red_Phase)   * rf;
   float tG = (time + Phase + Green_Phase) * rf;
   float tB = (time + Phase + Blue_Phase)  * rf;
 
-  // Extra random components (smooth)
   vec2 eR = vec2(noise1(tR + s + 101.0), noise1(tR + s + 201.0)) * vec2(ax, ay);
   vec2 eG = vec2(noise1(tG + s + 102.0), noise1(tG + s + 202.0)) * vec2(ax, ay);
   vec2 eB = vec2(noise1(tB + s + 103.0), noise1(tB + s + 203.0)) * vec2(ax, ay);
@@ -329,9 +328,6 @@ vec4 renderRGB(vec2 baseUv, vec2 cropMin, vec2 cropMax, vec2 center, vec4 baseSh
   float gZoom = noise1(tG + s + 402.0) * (az * 0.01);
   float bZoom = noise1(tB + s + 403.0) * (az * 0.01);
 
-  float k = clamp(RGB_Randomness, 0.0, 1000.0);
-
-  // Channel amplitudes [1](https://borisfx.com/documentation/sapphire/ae/shake/)
   vec2 transR = trans + k * eR * Red_Amplitude;
   vec2 transG = trans + k * eG * Green_Amplitude;
   vec2 transB = trans + k * eB * Blue_Amplitude;
@@ -352,29 +348,21 @@ vec4 renderRGB(vec2 baseUv, vec2 cropMin, vec2 cropMax, vec2 center, vec4 baseSh
   vec4 cG = sampleLayer(uvG, cropMin, cropMax, Wrap_X, Wrap_Y);
   vec4 cB = sampleLayer(uvB, cropMin, cropMax, Wrap_X, Wrap_Y);
 
-  // Recombine channels
   return vec4(cR.r, cG.g, cB.b, (cR.a + cG.a + cB.a) / 3.0);
 }
 
-/* Motion blur by multi-sampling along time (synthetic) [1](https://borisfx.com/documentation/sapphire/ae/shake/) */
 vec4 renderWithMotionBlur(vec2 baseUv, vec2 cropMin, vec2 cropMax, vec2 center) {
   const int SAMPLES = 8;
-  float on = step(0.5, Motion_Blur);
-  if (on < 0.5) {
-    vec4 sh = shakeBase(time);
-    return renderRGB(baseUv, cropMin, cropMax, center, sh);
+  float len = max(0.0, Mo_Blur_Length);
+  if (Motion_Blur < 0.5 || len <= 0.0) {
+    return renderRGB(baseUv, cropMin, cropMax, center, shakeBase(time));
   }
 
-  // Approx dt; host-independent. If you know your fps, you can tune this.
   float dt = 1.0 / 60.0;
-  float len = max(0.0, Mo_Blur_Length);
-
   vec4 acc = vec4(0.0);
   for (int i = 0; i < SAMPLES; i++) {
     float fi = float(i) / float(SAMPLES - 1);
-    float tt = time - fi * dt * len;
-    vec4 sh = shakeBase(tt);
-    acc += renderRGB(baseUv, cropMin, cropMax, center, sh);
+    acc += renderRGB(baseUv, cropMin, cropMax, center, shakeBase(time - fi * dt * len));
   }
   return acc / float(SAMPLES);
 }

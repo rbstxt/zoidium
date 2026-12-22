@@ -60,8 +60,11 @@ float bevelShade(float coord, float halfT, float sh){
 }
 
 void main(){
-  // Sample input mainly to preserve alpha and allow tinting from layer color
   vec4 src = texture2D(tDiffuse, vUvScaled);
+  if (src.a <= 0.0) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
 
   // Current pixel position in AE pixel space
   vec2 p = vUvScaled * resolution;
@@ -86,11 +89,13 @@ void main(){
   float sh  = clamp(Shadowing / 100.0, 0.0, 1.0);
   float texAmt = clamp(Texture / 100.0, 0.0, 1.0);
 
-  // Texture -> organic thickness variation (fabric roughness)
-  float n1 = noise2(pr * 0.035);   // broad
-  float n2 = noise2(pr * 0.160);   // fine
-  float rough = mix(n1, n2, 0.55); // 0..1
-  float thickJitter = (rough - 0.5) * 0.28 * texAmt;
+  float thickJitter = 0.0;
+  if (texAmt > 0.0) {
+    float n1 = noise2(pr * 0.035);
+    float n2 = noise2(pr * 0.160);
+    float rough = mix(n1, n2, 0.55);
+    thickJitter = (rough - 0.5) * 0.28 * texAmt;
+  }
 
   // Coverage -> thickness within tile
   float halfT = mix(0.03, 0.50, cov);
@@ -135,21 +140,13 @@ void main(){
   shade *= (1.0 - gap * 0.62 * sh);
   shade *= (1.0 - cross * ov * 0.22 * sh);
 
-  // Micro fiber contrast from Texture
-  float micro = (noise2(pr * 0.9) - 0.5) * 0.10 * texAmt;
-  shade *= (1.0 + micro);
+  if (texAmt > 0.0) {
+    shade *= 1.0 + (noise2(pr * 0.9) - 0.5) * 0.10 * texAmt;
+  }
 
-  // Generated pattern luminance
   float bg = mix(0.72, 0.46, sh);
   float th = mix(0.94, 0.80, sh) * shade;
   float patternLum = mix(bg, th, thread);
 
-  // Tinting:
-  // Best AE-like workflow: apply shader to a colored solid.
-  // Here we use input RGB as the fabric tint; if transparent, default to white.
-  vec3 tint = (src.a > 0.0) ? src.rgb : vec3(1.0);
-  vec3 outRgb = tint * patternLum;
-
-  // Preserve alpha so it can be used on text/logos too
-  gl_FragColor = vec4(outRgb, src.a);
+  gl_FragColor = vec4(src.rgb * patternLum, src.a);
 }

@@ -1,6 +1,7 @@
 precision highp float;
 precision highp int;
 uniform sampler2D tDiffuse;
+uniform vec2 resolution;
 uniform float Opacity;
 uniform vec2 Scale;
 uniform float Rotation;
@@ -12,40 +13,29 @@ uniform vec3 Color;
 uniform int Stroke;
 uniform float PatternRotation;
 
-vec4 premultiplyColor(vec4 colorValue) {
-    float alpha = clamp(colorValue.a, 0.0, 1.0);
-    return vec4(colorValue.rgb * alpha, alpha);
-}
-
 vec4 sourceOverColor(vec4 backgroundColor, vec3 effectColor, float effectAlpha) {
     float sourceAlpha = clamp(effectAlpha, 0.0, 1.0);
-    float backgroundAlpha = clamp(backgroundColor.a, 0.0, 1.0);
-    float remainingBackground = backgroundAlpha * (1.0 - sourceAlpha);
-    float outputAlpha = sourceAlpha + remainingBackground;
-    vec3 outputColor = effectColor * sourceAlpha + backgroundColor.rgb * remainingBackground;
-    return vec4(outputColor, outputAlpha);
+    float invAlpha = 1.0 - sourceAlpha;
+    return vec4(effectColor * sourceAlpha + backgroundColor.rgb * invAlpha,
+                sourceAlpha + clamp(backgroundColor.a, 0.0, 1.0) * invAlpha);
 }
 
 varying vec2 vUvScaled;
-vec2 objectUv;
 
-vec2 standardObjectUv(vec2 uv) {
+const float DEG2RAD = 3.14159265359 / 180.0;
+
+vec2 standardObjectUv(vec2 uv, float aspect) {
     vec2 p = uv * 2.0 - 1.0;
     p -= Position;
-    p.x *= 16.0 / 9.0;
-    
-    float standardRotation = Rotation * 3.14159265359 / 180.0;
-    p = vec2(
-        cos(standardRotation) * p.x + sin(standardRotation) * p.y,
-        -sin(standardRotation) * p.x + cos(standardRotation) * p.y
-    );
+    p.x *= aspect;
+    float standardRotation = Rotation * DEG2RAD;
+    float c = cos(standardRotation);
+    float s = sin(standardRotation);
+    p = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
     p /= max(abs(Scale), vec2(0.0001));
-    p.x /= 16.0 / 9.0;
+    p.x /= aspect;
     return p * 0.5 + 0.5;
 }
-
-const float ASPECT = 9.0 / 16.0;
-const float DEG2RAD = 3.14159265359 / 180.0;
 
 vec2 rotate(vec2 p, float angle) {
     float c = cos(angle);
@@ -54,58 +44,49 @@ vec2 rotate(vec2 p, float angle) {
 }
 
 void main() {
-objectUv = standardObjectUv(vUvScaled);
-vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
-if (Opacity <= 0.0) { gl_FragColor = premultiplyColor(sourceTexel); return; }
-    vec4 texel = texture2D(tDiffuse, vUvScaled);
+    vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
+    if (Opacity <= 0.0 || Width <= 0.0) {
+        gl_FragColor = sourceTexel;
+        return;
+    }
+
+    float aspect = resolution.x / max(resolution.y, 1.0);
+    float invAspect = 1.0 / aspect;
+    vec2 objectUv = standardObjectUv(vUvScaled, aspect);
 
     vec2 p1 = vec2(P1.x / 1920.0, P1.y / 1080.0);
     vec2 p2 = vec2(P2.x / 1920.0, P2.y / 1080.0);
     vec2 uv = objectUv - 0.5;
 
-    vec2 p1Corrected = vec2(p1.x, p1.y * ASPECT);
-    vec2 p2Corrected = vec2(p2.x, p2.y * ASPECT);
-    vec2 uvCorrected = vec2(uv.x, uv.y * ASPECT);
-
     float rad = PatternRotation * DEG2RAD;
-    p1Corrected = rotate(p1Corrected, rad);
-    p2Corrected = rotate(p2Corrected, rad);
+    vec2 p1Corrected = rotate(vec2(p1.x, p1.y * invAspect), rad);
+    vec2 p2Corrected = rotate(vec2(p2.x, p2.y * invAspect), rad);
+    vec2 uvCorrected = vec2(uv.x, uv.y * invAspect);
 
     vec2 dir = p2Corrected - p1Corrected;
     float len = length(dir);
-    vec2 dirNorm = normalize(dir);
-
-    vec2 toPoint = uvCorrected - p1Corrected;
-
-    float projDist = dot(toPoint, dirNorm);
-    
-    vec2 projPoint = p1Corrected + projDist * dirNorm;
-    float perpDist = length(uvCorrected - projPoint);
-
-    float w = Width / 100.0;
-
+    float w = Width * 0.01;
     bool draw = false;
 
-    if (Stroke == 0) {
-        if (projDist >= 0.0 && projDist <= len && perpDist < w) {
-            draw = true;
-        }
-    } else if (Stroke == 1) {
-        float tClamped = clamp(projDist / len, 0.0, 1.0);
-        vec2 closestPoint = p1Corrected + tClamped * dir;
-        float dist = length(uvCorrected - closestPoint);
-        if (dist < w) {
-            draw = true;
-        }
-    } else if (Stroke == 2) {
-        if (projDist >= -w && projDist <= len + w && perpDist < w) {
-            draw = true;
+    if (len < 1e-6) {
+        vec2 d = uvCorrected - p1Corrected;
+        draw = Stroke == 1 ? (dot(d, d) < w * w) : false;
+    } else {
+        vec2 dirNorm = dir / len;
+        vec2 toPoint = uvCorrected - p1Corrected;
+        float projDist = dot(toPoint, dirNorm);
+        vec2 perp = toPoint - projDist * dirNorm;
+
+        if (Stroke == 0) {
+            draw = projDist >= 0.0 && projDist <= len && dot(perp, perp) < w * w;
+        } else if (Stroke == 1) {
+            float tClamped = clamp(projDist / len, 0.0, 1.0);
+            vec2 d = toPoint - tClamped * dir;
+            draw = dot(d, d) < w * w;
+        } else if (Stroke == 2) {
+            draw = projDist >= -w && projDist <= len + w && dot(perp, perp) < w * w;
         }
     }
 
-    if (draw) {
-        gl_FragColor = sourceOverColor(sourceTexel, Color, Opacity);
-    } else {
-        gl_FragColor = premultiplyColor(texel);
-    }
+    gl_FragColor = draw ? sourceOverColor(sourceTexel, Color, Opacity) : sourceTexel;
 }
