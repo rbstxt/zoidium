@@ -31,6 +31,7 @@ const FUNCTIONS = [
   "pluginUsageReason",
   "refreshPluginUsageLocks",
   "updateNativeFxUsageUi",
+  "updatePluginItemUsageUi",
   "updatePluginObjectUsageUi",
   "updatePluginResourceUsageUi",
 ];
