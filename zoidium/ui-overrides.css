@@ -723,6 +723,13 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
   max-width: 100%;
 }
 
+/* A description row holds one lone span. In the two-column grid it would
+   squeeze into the label column and wrap one word per line, so let it use the
+   full row like the notes below it. */
+.zoidium-settings-panel .proprow:not(.zoidium-theme-settings-row) > span:only-child {
+  grid-column: 1 / -1;
+}
+
 /* The cache control only needs room for four digits and its unit. Leaving the
    rest of the row to the label keeps "Preview cache" intact in a narrow panel. */
 .zoidium-settings-panel .zoidium-field {
