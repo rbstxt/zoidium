@@ -8,6 +8,35 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 343,
+      date: "2026-12-23",
+      added: [
+        "The **+ Add mask** menu on Scene and Adjustment layers can add a **Rectangle**, **Rounded rectangle**, **Ellipse**, **Polygon**, or **Star** centered on the layer, or let you draw one directly in the preview.",
+      ],
+      changed: [
+        "Major speed-ups across S_Glow, ZSMB, Smart Motion Blur (**Optical Flow**), AZ Snowfall and other heavy shader effects, Trapcode Suite and Particles+, Geometry+, and Material+.",
+        "The **Preview cache** keeps frames captured during playback, fills gaps near the playhead first when idle, drops the farthest frames when full, and clears only the range of an edited clip.",
+        "The **Masks** section now matches the controls, icons, and bright text of **Properties**, and property panels keep their label column at half width by default so values fit narrow sidebars.",
+        "In S_Glow, the **Blur Engine** option **Performance (legacy)** is now called **Compatibility (legacy)** because **AE Match (3-box)** is faster, and preview resolution now follows the viewport.",
+        "AZ Snowfall, AZ Rainfall, and AZ Bubbles place their flakes, drops, and bubbles in a new arrangement with the same look, and AZ Snowfall removes the **Stochastic Wiggle** control.",
+        "Semi-transparent colors and soft edges now blend correctly in several AlipFX, AfterClip, and CCFX shader effects.",
+      ],
+      fixed: [
+        "Dragging a numeric value slowly now updates it smoothly instead of opening text editing when you release the mouse.",
+        "Dragging 2D or 3D viewport handles works on animated **Position** and **Scale** properties, and **Undo** after a 3D handle drag restores the original position.",
+        "Clicking a keyframe diamond without dragging no longer snaps it onto a nearby playhead or marker, and pressing Escape cancels clip trims, keyframe drags, and object-tree reorders.",
+        "Ctrl+Shift+Z now redoes instead of undoing another edit, and on macOS Cmd+C, Cmd+X, and Cmd+V copy, cut, and paste clips instead of splitting them.",
+        "Trimming the left edge of a clip with animated **Time** keeps the frame at the new start in place, and splitting a clip on its first frame no longer leaves a zero-length clip.",
+        "Moving a clip keeps the selection underline and keyframe diamonds in sync, renaming an object updates its keyframe heading right away, and zooming near the right edge keeps the frame under the pointer.",
+        "Undoing a split or added clip clears the removed clip from the selection, and holding Alt while dragging an item in the object tree drops the copy on the row you aimed at.",
+        "Copying and pasting keyframes when several selected objects share a property name puts each key back on its own row in the graph editor.",
+        "Starting a second export after clicking **Back** and changing the sequence length now renders the current length, and looping playback no longer flashes an empty frame past the end.",
+        "Pressing Delete or Ctrl+X in the **Project media** search box no longer deletes selected media items, and pasting media items can be undone in one step.",
+        "Typing a color in the color picker applies reliably, Escape cancels the change, clearing a gradient percentage keeps the current value, and add pickers work from the keyboard.",
+        "Trimmed closed splines in Geometry+ keep their end caps, multiple renderers in Trapcode Plexus keep separate colors and opacities, Impact Lines **Multiply** blend multiplies instead of adding, and automatic backups keep running after a cancelled leave prompt.",
+      ],
+    },
+    {
       version: 342,
       date: "2026-12-20",
       added: [
