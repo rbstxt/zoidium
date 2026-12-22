@@ -264,9 +264,9 @@ function pollyNumber(value, fallback) {
         var corner = piece.poly[v];
         var vi = p * vertsPer + v;
         uvs[vi * 2] = corner[0] / layerW;
-        uvs[vi * 2 + 1] = corner[1] / layerH;
+        uvs[vi * 2 + 1] = 1 - corner[1] / layerH;
         centers[vi * 2] = piece.center[0] / layerW;
-        centers[vi * 2 + 1] = piece.center[1] / layerH;
+        centers[vi * 2 + 1] = 1 - piece.center[1] / layerH;
       }
     }
     if (effect.pollyGeometry) effect.pollyGeometry.dispose();
@@ -313,14 +313,29 @@ function pollyNumber(value, fallback) {
       cached.seed === effect.cachedSeed) return;
 
     var count = pieces.length;
-    var angles = new Float64Array(count);
-    var speeds = new Float64Array(count);
-    var vzs = new Float64Array(count);
-    var axisX = new Float64Array(count);
-    var axisY = new Float64Array(count);
-    var axisZ = new Float64Array(count);
-    var spinRandom = new Float64Array(count);
-    var order = new Uint32Array(count);
+    var buffers = effect.pollyMotionBuffers;
+    if (!buffers || buffers.signature !== effect.pollySignature || buffers.count !== count) {
+      buffers = effect.pollyMotionBuffers = {
+        signature: effect.pollySignature,
+        count: count,
+        angles: new Float64Array(count),
+        speeds: new Float64Array(count),
+        vzs: new Float64Array(count),
+        axisX: new Float64Array(count),
+        axisY: new Float64Array(count),
+        axisZ: new Float64Array(count),
+        spinRandom: new Float64Array(count),
+        order: new Array(count),
+      };
+    }
+    var angles = buffers.angles;
+    var speeds = buffers.speeds;
+    var vzs = buffers.vzs;
+    var axisX = buffers.axisX;
+    var axisY = buffers.axisY;
+    var axisZ = buffers.axisZ;
+    var spinRandom = buffers.spinRandom;
+    var order = buffers.order;
     var seed = Math.imul(Math.trunc(pollyNumber(effect.cachedSeed, 0)) | 0, 0x632be5ab);
     var force = pollyNumber(effect.cachedForce, 0);
     var dirRand = pollyNumber(effect.cachedDirRand, 0) / 100;
@@ -339,19 +354,50 @@ function pollyNumber(value, fallback) {
       speeds[n] = (force / 100) * 0.6 * maxd / (1 + dist / (0.5 * maxd)) *
         (1 + spdRand * pollyMath.hsigned(n, 2, seed));
       vzs[n] = -speeds[n] * 0.5 * pollyMath.h01(n, 3, seed);
-      axisX[n] = pollyMath.hsigned(n, 4, seed);
-      axisY[n] = pollyMath.hsigned(n, 5, seed);
-      axisZ[n] = pollyMath.hsigned(n, 6, seed);
+      var ax = pollyMath.hsigned(n, 4, seed);
+      var ay = pollyMath.hsigned(n, 5, seed);
+      var az = pollyMath.hsigned(n, 6, seed);
+      var axisLen = Math.sqrt(ax * ax + ay * ay + az * az);
+      if (axisLen > 1e-12) {
+        axisX[n] = ax / axisLen;
+        axisY[n] = ay / axisLen;
+        axisZ[n] = az / axisLen;
+      } else {
+        axisX[n] = 0;
+        axisY[n] = 0;
+        axisZ[n] = 0;
+      }
       spinRandom[n] = Math.PI * pollyMath.h01(n, 7, seed);
       order[i] = n;
     }
     if (effect.cachedDepthSort) {
-      var sorted = Array.prototype.slice.call(order);
-      sorted.sort(function (a, b) {
+      order.sort(function (a, b) {
         if (vzs[a] !== vzs[b]) return vzs[a] - vzs[b];
         return a - b;
       });
-      for (var si = 0; si < count; si++) order[si] = sorted[si];
+    }
+    var geometry = effect.pollyGeometry;
+    if (geometry) {
+      var tri = effect.pollyTri;
+      var vertsPer = tri ? 3 : 4;
+      var index = geometry.index.array;
+      for (var oi = 0; oi < count; oi++) {
+        var base = order[oi] * vertsPer;
+        var io = oi * (tri ? 3 : 6);
+        if (tri) {
+          index[io] = base;
+          index[io + 1] = base + 2;
+          index[io + 2] = base + 1;
+        } else {
+          index[io] = base;
+          index[io + 1] = base + 2;
+          index[io + 2] = base + 1;
+          index[io + 3] = base;
+          index[io + 4] = base + 3;
+          index[io + 5] = base + 2;
+        }
+      }
+      geometry.index.needsUpdate = true;
     }
     effect.pollyMotion = {
       signature: effect.pollySignature,
@@ -373,18 +419,18 @@ function pollyNumber(value, fallback) {
     };
   };
 
-  effect.pollyDraw = function pollyDraw(layerW, layerH, bufW, bufH, t) {
+  effect.pollyDraw = function pollyDraw(layerW, layerH, t) {
     effect.pollyRebuildMotion(layerW, layerH);
-    var tri = effect.pollyTri;
-    var vertsPer = tri ? 3 : 4;
+    var vertsPer = effect.pollyTri ? 3 : 4;
     var pieces = effect.pollyPieces;
     var motion = effect.pollyMotion;
     var gravity = pollyNumber(effect.cachedGravity, 0);
     var spin = pollyNumber(effect.cachedSpinning, 0) * Math.PI / 180;
-    var camD = 2 * Math.max(layerW, layerH);
+    var d = Math.max(2 * Math.max(layerW, layerH), 1);
+    var ox = layerW / 2;
+    var oy = layerH / 2;
     var positions = effect.pollyGeometry.attributes.position.array;
     var shades = effect.pollyGeometry.attributes.aShade.array;
-    var index = effect.pollyGeometry.index.array;
     var ordered = motion.order;
     for (var o = 0; o < ordered.length; o++) {
       var n = ordered[o];
@@ -398,26 +444,22 @@ function pollyNumber(value, fallback) {
       var ay = motion.axisY[n];
       var az = motion.axisZ[n];
       var angle = t * (motion.spinRandom[n] + spin);
-      var len = Math.sqrt(ax * ax + ay * ay + az * az);
       var r00 = 1, r01 = 0, r02 = 0;
       var r10 = 0, r11 = 1, r12 = 0;
       var r20 = 0, r21 = 0, r22 = 1;
-      if (len > 1e-12) {
-        var x = ax / len;
-        var y = ay / len;
-        var z = az / len;
+      if (ax !== 0 || ay !== 0 || az !== 0) {
         var c = Math.cos(angle);
         var sn = Math.sin(angle);
         var tc = 1 - c;
-        r00 = tc * x * x + c;
-        r01 = tc * x * y - sn * z;
-        r02 = tc * x * z + sn * y;
-        r10 = tc * x * y + sn * z;
-        r11 = tc * y * y + c;
-        r12 = tc * y * z - sn * x;
-        r20 = tc * x * z - sn * y;
-        r21 = tc * y * z + sn * x;
-        r22 = tc * z * z + c;
+        r00 = tc * ax * ax + c;
+        r01 = tc * ax * ay - sn * az;
+        r02 = tc * ax * az + sn * ay;
+        r10 = tc * ax * ay + sn * az;
+        r11 = tc * ay * ay + c;
+        r12 = tc * ay * az - sn * ax;
+        r20 = tc * ax * az - sn * ay;
+        r21 = tc * ay * az + sn * ax;
+        r22 = tc * az * az + c;
       }
       var shade = 0.35 + 0.65 * r22;
       if (!(shade > 0)) shade = 0;
@@ -429,34 +471,17 @@ function pollyNumber(value, fallback) {
         var px = r00 * cdx + r01 * cdy + posX;
         var py = r10 * cdx + r11 * cdy + posY;
         var pz = r20 * cdx + r21 * cdy + posZ;
-        var d = Math.max(camD, 1);
         var scale = d / Math.max(d * 0.05, d - pz);
-        var ox = layerW / 2;
-        var oy = layerH / 2;
         var projectedX = ox + (px - ox) * scale;
         var projectedY = oy + (py - oy) * scale;
         var vi = base + v;
-        positions[vi * 2] = (projectedX / bufW) * 2 - 1;
-        positions[vi * 2 + 1] = (projectedY / bufH) * 2 - 1;
+        positions[vi * 2] = (projectedX / layerW) * 2 - 1;
+        positions[vi * 2 + 1] = 1 - (projectedY / layerH) * 2;
         shades[vi] = shade;
-      }
-      var io = o * (tri ? 3 : 6);
-      if (tri) {
-        index[io] = base;
-        index[io + 1] = base + 1;
-        index[io + 2] = base + 2;
-      } else {
-        index[io] = base;
-        index[io + 1] = base + 1;
-        index[io + 2] = base + 2;
-        index[io + 3] = base;
-        index[io + 4] = base + 2;
-        index[io + 5] = base + 3;
       }
     }
     effect.pollyGeometry.attributes.position.needsUpdate = true;
     effect.pollyGeometry.attributes.aShade.needsUpdate = true;
-    effect.pollyGeometry.index.needsUpdate = true;
   };
 
   effect.pollySpacing = function pollySpacing() {
@@ -490,6 +515,7 @@ function pollyNumber(value, fallback) {
     effect.pollySignature = "";
     effect.pollyPieces = [];
     effect.pollyMotion = null;
+    effect.pollyMotionBuffers = null;
 
     effect.pass = {
       enabled: true,
@@ -518,7 +544,7 @@ function pollyNumber(value, fallback) {
         effect.pollyMaterial.uniforms.uvScale.value.copy(effect.pass.uniforms.uvScale.value);
         var object = Math.round(pollyNumber(effect.cachedObject, 0));
         effect.pollyMaterial.uniforms.flatMode.value = object === 1 || object === 3 ? 0 : 1;
-        effect.pollyDraw(layerW, layerH, readBuffer.width, readBuffer.height, t);
+        effect.pollyDraw(layerW, layerH, t);
         renderer.setClearColor(0x000000, 0);
         renderer.clearTarget(writeBuffer, true, true, true);
         renderer.render(effect.pollyScene, effect.pollyCamera, writeBuffer, false);
@@ -541,6 +567,7 @@ function pollyNumber(value, fallback) {
     }
     effect.pollyCopy = null;
     effect.pollyMotion = null;
+    effect.pollyMotionBuffers = null;
   };
 
   effect.update = function update(frame) {

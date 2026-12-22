@@ -85,7 +85,7 @@ test("CC Pixel Polly reuses static motion data and keeps exact vertices", async 
     _zoidiumGetAsset() {},
     properties,
     parentProject: { sequence: { properties: { rate: { get: () => 30 } } } },
-    parentLayer: { properties: { resolution: { get: () => [64, 48] } } },
+    parentLayer: { properties: { resolution: { get: () => [32, 24] } } },
   };
   const context = vm.createContext({ THREE, effect, PZ: { property: { type: {} } },
     ZoidiumPluginApis: { modules: { createRequire: () => () => countingMath }, gl: {
@@ -95,15 +95,17 @@ test("CC Pixel Polly reuses static motion data and keeps exact vertices", async 
   const source = fs.readFileSync(path.join(__dirname, "../plugins/native-fx/effects/ccpixelpolly.js"), "utf8");
   new vm.Script(`(function () { ${source}\n}).call(effect);`).runInContext(context);
   await effect.load();
+  effect.resize();
   effect.update(30);
+  effect.pass.uniforms.uvScale.value.set(0.5, 0.5);
   const renderer = { setClearColor() {}, clearTarget() {}, render() {} };
   const readBuffer = { width: 64, height: 48, texture: {} };
   effect.pass.render(renderer, {}, readBuffer);
 
-  const layerW = 64, layerH = 48, t = 1;
+  const layerW = 32, layerH = 24, t = 1;
   const reference = math.pollyPlan({
     layerWidth: layerW, layerHeight: layerH, force: 100, gravity: 1, spinning: 0,
-    forceCenter: [32, 24], directionRandomness: 10, speedRandomness: 10,
+    forceCenter: [layerW / 2, layerH / 2], directionRandomness: 10, speedRandomness: 10,
     gridSpacing: 10, object: 0, enableDepthSort: true, randomSeed: 1, t,
     maxPieces: 8192,
   });
@@ -120,15 +122,24 @@ test("CC Pixel Polly reuses static motion data and keeps exact vertices", async 
         piece, layerW, layerH, 2 * Math.max(layerW, layerH),
       );
       const index = base + vertex;
-      assert.equal(positions[index * 2], Math.fround((projected.x / readBuffer.width) * 2 - 1));
-      assert.equal(positions[index * 2 + 1], Math.fround((projected.y / readBuffer.height) * 2 - 1));
+      assert.equal(positions[index * 2], Math.fround((projected.x / layerW) * 2 - 1));
+      assert.equal(positions[index * 2 + 1], Math.fround(1 - (projected.y / layerH) * 2));
       assert.equal(shades[index], Math.fround(piece.shade));
     }
-    assert.deepEqual(Array.from(geometry.index.array.slice(order * 3, order * 3 + 3)), [base, base + 1, base + 2]);
+    assert.deepEqual(Array.from(geometry.index.array.slice(order * 3, order * 3 + 3)), [base, base + 2, base + 1]);
   }
 
   mathCalls = 0;
   effect.update(31);
   effect.pass.render(renderer, {}, readBuffer);
   assert.equal(mathCalls, 0, "a physics-static frame must not rebuild random motion data");
+
+  const angles = effect.pollyMotion.angles;
+  const order = effect.pollyMotion.order;
+  effect.properties.force = { get: () => 50 };
+  effect.update(32);
+  effect.pass.render(renderer, {}, readBuffer);
+  assert.ok(mathCalls > 0, "a Force edit rebuilds motion data");
+  assert.equal(effect.pollyMotion.angles, angles, "motion buffers are reused across edits");
+  assert.equal(effect.pollyMotion.order, order);
 });
