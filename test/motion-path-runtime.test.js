@@ -114,11 +114,11 @@ test("property previews, history, parent/camera edits and selection wake stopped
 });
 
 
-test("60 unchanged ticks skip 324540 animated-axis evaluations on an 899-frame three-axis path", () => {
+test("60 unchanged ticks skip 162540 animated-axis evaluations on an 899-frame three-axis path", () => {
   const h = harness(true);
   h.tick();
   const initial = h.evaluations();
-  assert.equal(initial, 5409);
+  assert.equal(initial, 2709);
   for (let i = 0; i < 60; i++) h.tick();
   assert.equal(h.evaluations() - initial, 0);
   h.dispose();

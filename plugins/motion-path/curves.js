@@ -47,16 +47,24 @@ function cubic(p0, p1, p2, p3, s) {
   return u * u * u * p0 + 3 * u * u * s * p1 + 3 * u * s * s * p2 + s * s * s * p3;
 }
 // Time control points stay ordered after correction (dtOut >= 0, dtIn <= 0),
-// so the time polynomial is monotonic and bisection finds its parameter.
+// so the time polynomial is monotonic. Safeguarded Newton-Raphson with
+// bisection fallback converges in ~4 iterations instead of 60.
 function solveParameter(t0, t1, t2, t3, frame) {
   let lo = 0, hi = 1;
   const rising = t3 >= t0;
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2, t = cubic(t0, t1, t2, t3, mid);
-    if ((t < frame) === rising) lo = mid;
-    else hi = mid;
+  let s = t3 !== t0 ? Math.max(0, Math.min(1, (frame - t0) / (t3 - t0))) : 0.5;
+  for (let i = 0; i < 53; i++) {
+    const u = 1 - s;
+    const t = u * u * u * t0 + 3 * u * u * s * t1 + 3 * u * s * s * t2 + s * s * s * t3;
+    const err = t - frame;
+    if (Math.abs(err) <= 1e-12 || hi - lo <= 1e-13) return s;
+    if ((err < 0) === rising) lo = s;
+    else hi = s;
+    const dt = 3 * u * u * (t1 - t0) + 6 * u * s * (t2 - t1) + 3 * s * s * (t3 - t2);
+    const next = dt !== 0 ? s - err / dt : NaN;
+    s = next > lo && next < hi ? next : (lo + hi) * 0.5;
   }
-  return (lo + hi) / 2;
+  return (lo + hi) * 0.5;
 }
 function bezierPolygon(left, right) {
   const c = correction(left, right);

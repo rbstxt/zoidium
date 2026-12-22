@@ -10,6 +10,14 @@ const edit = require("./path-edit.js");
 function snapshot(axis) {
   return c.cloneKeys(Array.from(axis.keyframes));
 }
+function keyChanged(live, key) {
+  return live.value !== key.value || live.tween !== key.tween ||
+    live.continuousTangent !== key.continuousTangent ||
+    live.controlPoints[0][0] !== key.controlPoints[0][0] ||
+    live.controlPoints[0][1] !== key.controlPoints[0][1] ||
+    live.controlPoints[1][0] !== key.controlPoints[1][0] ||
+    live.controlPoints[1][1] !== key.controlPoints[1][1];
+}
 function assign(key, from) {
   key.value = from.value;
   key.tween = from.tween;
@@ -80,10 +88,9 @@ function createSession({ PZ, editor, path, easings }) {
       const axis = axes[axisIndex], target = planned[axisIndex] || keys;
       for (const key of target) {
         const live = axis.getKeyframe(key.frame);
-        if (!live) continue;
-        const before = c.cloneKey(live);
+        if (!live || !keyChanged(live, key)) continue;
         assign(live, key);
-        if (JSON.stringify(before) !== JSON.stringify(c.cloneKey(live))) notify(axis, live);
+        notify(axis, live);
       }
     }
   }
