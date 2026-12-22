@@ -57,7 +57,7 @@
     prototype.keydown = function (event) {
       if (event.isComposing || event.keyCode === 229) return;
       const key = event.key.toLowerCase();
-      if (timeline && event.ctrlKey && (key === "c" || key === "x") && !this.selection.length) {
+      if (timeline && (event.ctrlKey || event.metaKey) && (key === "c" || key === "x") && !this.selection.length) {
         event.stopPropagation();
         return;
       }

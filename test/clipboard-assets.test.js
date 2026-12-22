@@ -61,10 +61,10 @@ async function fixture() {
 
 test("timeline copy and cut with no selected clips leave the clipboard unchanged", { skip: !fs.existsSync(core) }, async () => {
   const f = await fixture();
-  for (const name of ["c", "x"]) {
+  for (const [name, modifier] of [["c", "ctrlKey"], ["x", "ctrlKey"], ["c", "metaKey"]]) {
     f.write("keep");
     let stopped = false;
-    await f.timelineTracks().keydown({ key: name, ctrlKey: true,
+    await f.timelineTracks().keydown({ key: name, [modifier]: true,
       target: { tagName: "DIV" }, stopPropagation() { stopped = true; } });
     assert.equal(f.clipboard(), "keep");
     assert.equal(stopped, true);
