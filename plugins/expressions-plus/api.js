@@ -1,6 +1,9 @@
 "use strict";
 const EMPTY_OVERRIDES = new Map();
 const WORLD_API = new Set(["toWorld", "fromWorld", "worldPosition", "worldRotation", "toScreen", "fromScreen"]);
+// These never read the property's own value before the expression. Any other name can
+// reach it: `prop("Position")` or `thisObject.property("Position").value`, for example.
+const BASE_FREE_API = new Set(["fps", "seedRandom", "easeIn", "easeOut", "degreesToRadians", "radiansToDegrees", "lookAt", "control", "controls", ...WORLD_API]);
 const SIMPLE_API = new Set(["value", "fps", "seedRandom", "wiggle", "easeIn", "easeOut", "degreesToRadians", "radiansToDegrees", "lookAt", ...WORLD_API]);
 const curveLinear = t => t;
 const curveEase = t => t * t * (3 - 2 * t);
@@ -182,7 +185,7 @@ function createAPI(options) {
     let needWorld = false;
     for (let i = 0; i < apiList.length; i++) {
       const name = apiList[i];
-      if (name === "value") { api.value = copy(base); needWorld = true; }
+      if (name === "value") api.value = copy(base);
       else if (name === "fps") api.fps = getRate();
       else if (name === "seedRandom") api.seedRandom = seedRandom;
       else if (name === "wiggle" && privateContext?.wiggle) api.wiggle = (...args) => privateContext.wiggle(...args);
@@ -354,4 +357,4 @@ function createAPI(options) {
   if (privateContext?.wiggle) api.wiggle = (...args) => privateContext.wiggle(...args);
   return { api, methods, time, frame, overrides };
 }
-module.exports = { createAPI, createLegacyAPI, copy, record, interpolate, propertyOf, ancestor, ancestorOfType, named, find };
+module.exports = { BASE_FREE_API, createAPI, createLegacyAPI, copy, record, interpolate, propertyOf, ancestor, ancestorOfType, named, find };

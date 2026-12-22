@@ -44,6 +44,12 @@ test('base values and extended API are sampled without previous-frame state',{sk
  const {PZ,a}=host();a.expression=new PZ.expression('seedRandom(15,true); value + random()');
  const expected=a.get(30);for(const f of [0,90,5,30])assert.equal(a.get(f),expected);
 });
+test('a property that reads itself by path or handle gets its value before the expression',{skip:!fs.existsSync(core)},()=>{
+ const {PZ,a}=host();const base=a.get(5);
+ for(const source of ['thisObject.property("A").value * 2','prop("A") * 2','thisProperty.value * 2','value * 2']){
+  a.expression=new PZ.expression(source);assert.equal(a.get(5),base*2,source);
+ }
+});
 test('property references reflect edits at the same fractional frame',{skip:!fs.existsSync(core)},()=>{
  const {PZ,a,b}=host();a.expression=new PZ.expression('thisObject.property("B").value * 2');
  assert.equal(a.get(5.5),22);b.set(19,0);assert.equal(a.get(5.5),38);
@@ -89,12 +95,13 @@ test('only assigned properties intercept reads through clear and history replay'
  engine.restore({forEachItemOfType(_type,visit){visit(a);visit(copy.c);}});
  assert.equal(a.get,native);assert.equal(Object.hasOwn(copy.c,'get'),false);
 });
-test('legacy compilation skips the world provider while modern handles still construct it',{skip:!fs.existsSync(core)},()=>{
+test('only expressions that use world functions construct the world provider',{skip:!fs.existsSync(core)},()=>{
  let calls=0;const {PZ,a}=host({world(){calls++;return {};}});
  for(const source of ['sin(frame)*20','random(frame)','linear(.5,0,1,10,20)','var helper=methods.random; helper(frame)']) {
   a.expression=new PZ.expression(source);a.get(12);
  }
- assert.equal(calls,0);a.expression=new PZ.expression('value + 1');assert.equal(a.get(0),8);assert.equal(calls,1);
+ assert.equal(calls,0);a.expression=new PZ.expression('value + 1');assert.equal(a.get(0),8);assert.equal(calls,0);
+ a.expression=new PZ.expression('worldPosition; value + 1');a.get(0);assert.equal(calls,1);
 });
 test('non-expression observables keep the native update untouched',{skip:!fs.existsSync(core)},()=>{
   const {PZ,a,b,engine}=host();

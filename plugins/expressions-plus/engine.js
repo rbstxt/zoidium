@@ -1,7 +1,7 @@
 "use strict";
 const { compile, createSharedMutationCache, sandboxFunction } = require("./compiler.js");
 const { createCallGuard } = require("./call-guard.js");
-const { createAPI, createLegacyAPI, copy, ancestorOfType } = require("./api.js");
+const { createAPI, createLegacyAPI, copy, ancestorOfType, BASE_FREE_API } = require("./api.js");
 
 function installEngine(options) {
   const { PZ, document: doc, patch } = options;
@@ -38,7 +38,7 @@ function installEngine(options) {
       const result = compile(source, Object.keys(PZ.expression.methods));
       const fn = sandboxFunction(doc, result.code);
       const apiList = result.needs.api;
-      const usesBaseApi = !apiList || apiList.includes("value") || apiList.includes("thisProperty") || apiList.includes("wiggle");
+      const usesBaseApi = !apiList || !apiList.every(name => BASE_FREE_API.has(name));
       compiled.set(this, { ...result, fn, usesBaseApi }); this.error = null;
       const expression = this;
       // Trapcode's existing adapter invokes .fn with seven legacy arguments

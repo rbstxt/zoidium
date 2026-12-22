@@ -235,7 +235,7 @@ var PZ = PZ || {};
         "#endif",
         "if (turbulenceSize != 0.0) pointSize *= fieldSize;",
         "pointSize *= max(audioLevel, 0.0001);",
-        "pointSize *= mix(1.0, wElong, 0.85);",
+        "pointSize *= mix(1.0, vElong, 0.85);",
         "gl_PointSize = max(pointSize * resolution.y * 0.5 * projectionMatrix[1][1] / max(-mvPosition.z, 1.0), 1.0);",
         "gl_Position = clipPos;",
         "}",
