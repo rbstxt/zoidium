@@ -1,3 +1,5 @@
+"use strict";
+
 // Geometry+ plugin entry: spline object class, registrations, and the
 // test-only math handles. The implementation lives in the sibling files,
 // loaded through the shared bundle loader in the shipped bundle and through
@@ -47,8 +49,6 @@ function ensureGeometryPlusParts(context) {
   return parts;
 }
 
-"use strict";
-
 // Test-only handles for the pure spline/tube math defined inside activate().
 // activate() populates this object; characterization tests activate the plugin
 // with stub hosts first and then pin numbers through plugin._test.
@@ -76,6 +76,12 @@ module.exports = {
     const optionProperty = (definition) =>
       parts.base.optionProperty(PZ, definition);
     const shadingProperty = () => parts.base.shadingProperty(PZ);
+    const inputProperty = (definition) =>
+      PZ.property.create({
+        changed: markGeometryDirty,
+        geometryInput: true,
+        ...definition,
+      });
     const { applyShading } = parts.base;
     const createMeshObjectBase = () =>
       parts.base.createMeshObjectBase(PZ, THREE);
@@ -83,20 +89,8 @@ module.exports = {
       SPLINE_MAX_POINTS,
       SPLINE_DEFAULT_POINTS,
       SPLINE_DEFAULT_POINT_POSITIONS,
-      cross3,
-      normalize3,
-      isZero3,
-      parseRgbaColor,
-      premultipliedRed,
       prepareThicknessGradient,
       samplePreparedThicknessGradient,
-      sampleThicknessGradient,
-      sampleLinearSpline,
-      sampleHermiteSpan,
-      sampleCatmullRomSpline,
-      sampleAkimaSpline,
-      sampleBSplineSpline,
-      sampleSplineCurve,
       createSplineSampler,
     } = parts.splineMath;
     const createLatheProfileGeometry = (...args) =>
@@ -107,28 +101,10 @@ module.exports = {
       parts.tube.createHelixGeometry(THREE, ...args);
     const createSplineTubeGeometry = (...args) =>
       parts.tube.createSplineTubeGeometry(THREE, ...args);
-    Object.assign(geometryTestExports, {
-      SPLINE_MAX_POINTS,
-      SPLINE_DEFAULT_POINTS,
-      SPLINE_DEFAULT_POINT_POSITIONS,
+    Object.assign(geometryTestExports, parts.splineMath, {
       numberValue,
       vectorValue,
       integerValue,
-      cross3,
-      normalize3,
-      isZero3,
-      parseRgbaColor,
-      premultipliedRed,
-      prepareThicknessGradient,
-      samplePreparedThicknessGradient,
-      sampleThicknessGradient,
-      sampleLinearSpline,
-      sampleHermiteSpan,
-      sampleCatmullRomSpline,
-      sampleAkimaSpline,
-      sampleBSplineSpline,
-      sampleSplineCurve,
-      createSplineSampler,
       createLatheProfileGeometry,
       createHollowCylinderGeometry,
       createHelixGeometry,
@@ -181,7 +157,7 @@ module.exports = {
         super();
         this.defaultName = "Spline";
         this.properties.addAll({
-          points: PZ.property.create({
+          points: inputProperty({
             name: "Points",
             type: PZ.property.type.NUMBER,
             value: SPLINE_DEFAULT_POINTS,
@@ -195,9 +171,8 @@ module.exports = {
                 object.syncSplinePoints(integerValue(this.value, SPLINE_DEFAULT_POINTS, 2));
               }
             },
-            geometryInput: true,
           }),
-          interpolation: PZ.property.create({
+          interpolation: inputProperty({
             name: "Interpolation",
             type: PZ.property.type.LIST,
             value: "Cubic",
@@ -207,8 +182,6 @@ module.exports = {
               { name: "Akima", value: "Akima" },
               { name: "B-Spline", value: "B-Spline" },
             ],
-            changed: markGeometryDirty,
-            geometryInput: true,
           }),
           closed: numericProperty({
             name: "Closed",
@@ -242,15 +215,13 @@ module.exports = {
             step: 0.5,
             decimals: 2,
           }),
-          thicknessMap: PZ.property.create({
+          thicknessMap: inputProperty({
             name: "Thickness map",
             type: PZ.property.type.GRADIENT,
             value: [{ position: 0, color: "rgba(255,255,255,1.0)" }],
-            changed: markGeometryDirty,
-            geometryInput: true,
             geometryGradient: true,
           }),
-          gradientSpace: PZ.property.create({
+          gradientSpace: inputProperty({
             name: "Gradient space",
             type: PZ.property.type.LIST,
             value: "Curve",
@@ -258,8 +229,6 @@ module.exports = {
               { name: "Curve", value: "Curve" },
               { name: "Trimmed", value: "Trimmed" },
             ],
-            changed: markGeometryDirty,
-            geometryInput: true,
           }),
           tension: numericProperty({
             name: "Tension",
@@ -288,7 +257,7 @@ module.exports = {
             step: 1,
             decimals: 0,
           }),
-          caps: PZ.property.create({
+          caps: inputProperty({
             name: "Caps",
             type: PZ.property.type.LIST,
             value: "Both",
@@ -298,10 +267,8 @@ module.exports = {
               { name: "Start", value: "Start" },
               { name: "End", value: "End" },
             ],
-            changed: markGeometryDirty,
-            geometryInput: true,
           }),
-          capStyle: PZ.property.create({
+          capStyle: inputProperty({
             name: "Cap style",
             type: PZ.property.type.LIST,
             value: "Flat",
@@ -309,8 +276,6 @@ module.exports = {
               { name: "Flat", value: "Flat" },
               { name: "Round", value: "Round" },
             ],
-            changed: markGeometryDirty,
-            geometryInput: true,
           }),
           shading: shadingProperty(),
         });
@@ -452,7 +417,7 @@ module.exports = {
           caps,
           capStyle
         );
-        return applyShading(geometry, this.properties.shading.get(frame));
+        return applyShading(geometry, this.properties.shading.get(frame), true);
       }
     }
 

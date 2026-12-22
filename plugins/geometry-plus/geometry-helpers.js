@@ -1,7 +1,7 @@
 "use strict";
 
-// Geometry+ shared value helpers: finite-number reads with fallbacks. Pure
-// and dependency-free; every other Geometry+ file builds on these.
+// Geometry+ shared value helpers: finite-number reads, geometry input
+// scanning, and vector writes. Pure and dependency-free.
 
 const markGeometryDirty = function () {
   let object = null;
@@ -121,7 +121,5 @@ module.exports = {
   vectorValue,
   integerValue,
   scanGeometrySignature,
-  readGeometryProperty,
-  setVector3,
   setVector3Property,
 };

@@ -408,13 +408,16 @@ test("mesh object base factories and shading helpers share the dirty marker", ()
   assert.equal(base.applyShading(geometry, 1), geometry);
   assert.deepEqual(calls, ["flat", "smooth"]);
 
+  assert.equal(base.applyShading(geometry, 1, true), geometry);
+  assert.deepEqual(calls, ["flat", "smooth", "face", "smooth"]);
+
   const faceOnly = {
     computeFaceNormals() {
       calls.push("face");
     },
   };
   assert.equal(base.applyShading(faceOnly, 0), faceOnly);
-  assert.deepEqual(calls, ["flat", "smooth", "face"]);
+  assert.deepEqual(calls, ["flat", "smooth", "face", "smooth", "face"]);
 
   const parent = { geometryNeedsUpdate: false };
   markGeometryDirty.call({ parentObject: parent });

@@ -30,6 +30,8 @@ function closeEnough(actual, expected, epsilon = 1e-9) {
 }
 
 function assertGeometrySane(geometry, label) {
+  geometry.computeFaceNormals();
+  geometry.computeVertexNormals();
   assert.ok(geometry.vertices.length > 0, `${label}: has vertices`);
   const vertices = geometry.vertices;
   for (const [index, vertex] of vertices.entries()) {
@@ -253,6 +255,18 @@ test("smooth lathe geometry is continuous across the radial seam", () => {
         Math.hypot(first.x - vertex.x, first.y - vertex.y, first.z - vertex.z) > 1e-9,
         "the seam uses one shared vertex"
       );
+    }
+    geometry.computeFaceNormals();
+    geometry.computeVertexNormals();
+    const seamNormals = [];
+    for (const face of geometry.faces) {
+      for (const [corner, vertex] of [face.a, face.b, face.c].entries()) {
+        if (vertex === 0) seamNormals.push(face.vertexNormals[corner]);
+      }
+    }
+    assert.equal(seamNormals.length, 3, "both sides of the seam share vertex 0");
+    for (const normal of seamNormals.slice(1)) {
+      assert.deepEqual(normal.toArray(), seamNormals[0].toArray());
     }
   } finally {
     plugin.deactivate();

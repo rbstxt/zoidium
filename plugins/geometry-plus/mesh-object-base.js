@@ -34,7 +34,7 @@ function shadingProperty(PZ) {
   });
 }
 
-function applyShading(geometry, shading) {
+function applyShading(geometry, shading, needsFaceNormals) {
   if (!geometry) return geometry;
   if (integerValue(shading, 0, 0) === 0) {
     if (typeof geometry.computeFlatVertexNormals === "function") {
@@ -43,6 +43,7 @@ function applyShading(geometry, shading) {
       geometry.computeFaceNormals();
     }
   } else {
+    if (needsFaceNormals) geometry.computeFaceNormals();
     geometry.computeVertexNormals();
   }
   return geometry;
