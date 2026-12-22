@@ -8,6 +8,16 @@ uniform float contrast;
 uniform float strength;
 uniform float estSigma;
 uniform float estStep;
+uniform float estW1;
+uniform float estW2;
+
+float gaussW(float d) {
+  float a = abs(d);
+  if (a < 0.5) {
+    return 1.0;
+  }
+  return a < 1.5 ? estW1 : estW2;
+}
 
 void main() {
   vec2 uv = vUv * uvScale;
@@ -32,14 +42,13 @@ void main() {
     na = clamp((sum / 25.0 - 0.5) * 1.5 + 0.5, 0.0, 1.0);
   }
   if (estSigma > 0.001 && strength > 0.001 && a0 > 0.0001 && a0 < 0.999) {
-    float sig2 = 2.0 * estSigma * estSigma;
     vec3 csum = vec3(0.0);
     float asum = 0.0;
     for (int j = -2; j <= 2; j++) {
+      float wj = gaussW(float(j));
       for (int i = -2; i <= 2; i++) {
         vec2 off = vec2(float(i), float(j)) * estStep * texel;
-        float d2 = float(i * i + j * j) * estStep * estStep;
-        float w = exp(-d2 / sig2);
+        float w = gaussW(float(i)) * wj;
         vec4 q = texture2D(tDiffuse, uv + off);
         csum += q.rgb * w;
         asum += max(q.a, 0.0) * w;
