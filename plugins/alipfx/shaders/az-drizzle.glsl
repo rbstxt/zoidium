@@ -103,6 +103,9 @@ void main()
 
     float historyNeeded = min(float(MAX_HISTORY - 1), ceil(life * rate) + 1.0);
 
+    // No ring is visible farther than this from its center
+    float reach = maxRadius + 3.2 * ringWidth;
+
     // --------------------------------------------------------
     // Accumulate procedural drizzle events
     // --------------------------------------------------------
@@ -111,6 +114,11 @@ void main()
         for (int ox = -CELL_RADIUS; ox <= CELL_RADIUS; ox++)
         {
             vec2 ccell = cell + vec2(float(ox), float(oy));
+
+            // Skip cells whose nearest point is out of reach
+            vec2 gap = max(abs(ccell + 0.5 - uv * grid) - 0.5, 0.0) / grid * aspect;
+            if (dot(gap, gap) > reach * reach) continue;
+
             float currentSlot = floor(time * rate);
 
             for (int hi = 0; hi < MAX_HISTORY; hi++)
@@ -147,6 +155,7 @@ void main()
                 // while Spreading controls final size only.
                 float radius = maxRadius * growthCurve(t);
                 float x = d - radius;
+                if (abs(x) > 3.2 * ringWidth) continue;
 
                 // Gradual temporal envelope
                 float attack = smoothstep(0.0, 0.05, t);

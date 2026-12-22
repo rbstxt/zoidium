@@ -132,19 +132,6 @@ float plasmaField(vec2 uv01, float phase) {
   return saturate(field);
 }
 
-float filteredPlasmaField(vec2 uv, float phase) {
-  vec2 texel = 1.0 / max(resolution, vec2(1.0));
-  vec2 o = texel * 1.25;
-
-  float c  = plasmaField(uv, phase);
-  float x1 = plasmaField(uv + vec2(o.x, 0.0), phase);
-  float x2 = plasmaField(uv - vec2(o.x, 0.0), phase);
-  float y1 = plasmaField(uv + vec2(0.0, o.y), phase);
-  float y2 = plasmaField(uv - vec2(0.0, o.y), phase);
-
-  return (c * 0.40 + (x1 + x2 + y1 + y2) * 0.15);
-}
-
 void main() {
   vec4 texel = texture2D(tDiffuse, vUvScaled);
 
@@ -156,7 +143,7 @@ void main() {
   float phase = Phase_Start + Phase_Speed * mix(prog, time, useAuto);
 
   vec2 uv01 = vUv;
-  float field = filteredPlasmaField(uv01, phase);
+  float field = plasmaField(uv01, phase);
 
   float ga = radians(Grad_Angle + 180.0);
   vec2 gdir = normalize(vec2(cos(ga), sin(ga)));
