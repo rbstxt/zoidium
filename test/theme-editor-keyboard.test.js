@@ -47,11 +47,13 @@ test("Escape cancels a hex edit and releases focus so the window can close next"
   const { win, calls } = setup();
   const color = win.body.querySelector(".zoidium-theme-hex");
   color.value = "#ff0000";
-  let blurred = 0;
+  let blurred = 0, focused = 0;
   color.blur = () => blurred++;
+  win.element.focus = () => focused++;
   color.dispatch("keydown", { key: "Escape" });
   assert.equal(color.value, "#111111");
   assert.equal(blurred, 1);
+  assert.equal(focused, 1);
   assert.deepEqual(calls, []);
 });
 
