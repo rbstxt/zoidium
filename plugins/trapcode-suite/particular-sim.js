@@ -252,6 +252,7 @@ var PZ = PZ || {};
             this.lifeMax = [];
             this.cycles = null;
             this.checkpoints = new Map();
+            this.events = new Map();
             var row0 = simSampleRow(this, 0);
             this.behavior = Math.min(Math.max(Math.round(simNumber(system.properties.emitter.emitterBehavior, 0, 0)), 0), 2);
             this.n0 = -Math.ceil(row0.lifeBound / this.h);
@@ -355,6 +356,11 @@ var PZ = PZ || {};
         // Event identity for a key. Continuous: k. Explode: particle index.
         // Burst: cycle * CYCLE_STRIDE + particle index.
         eventFor(key) {
+            var maxCache = SIM.CHECKPOINT_PARTICLES;
+            if (maxCache > 0) {
+                var cached = this.events.get(key);
+                if (cached !== undefined) return cached;
+            }
             var birth;
             if (this.behavior === 0) {
                 birth = this.birthOfIndex(key);
@@ -368,7 +374,14 @@ var PZ = PZ || {};
             }
             var row = this.rowAtTime(birth);
             var scale = 1 + (simHash(row.seed, key, 4) - 0.5) * row.lifeRandom;
-            return { key: key, birth: birth, life: clamp(row.life * scale, 0.0001, SIM.MAX_LIFE), row: row };
+            var ev = { key: key, birth: birth, life: clamp(row.life * scale, 0.0001, SIM.MAX_LIFE), row: row };
+            if (maxCache > 0) {
+                this.events.set(key, ev);
+                if (this.events.size > maxCache) {
+                    this.events.delete(this.events.keys().next().value);
+                }
+            }
+            return ev;
         }
 
         // Emitter velocity from the sampled emitter position (central difference).
@@ -736,8 +749,17 @@ var PZ = PZ || {};
                 if (t - tc < step) {
                     var slen = store.length;
                     if (slen === 0 || store[slen - 1].steps < steps) {
-                        store.push({ steps: steps, tc: tc, last: last, st: simCopyState(st) });
-                        if (store.length > SIM.CHECKPOINTS_PER_PARTICLE) store.shift();
+                        if (slen >= SIM.CHECKPOINTS_PER_PARTICLE) {
+                            var reused = store[0];
+                            for (var si = 1; si < slen; si++) store[si - 1] = store[si];
+                            reused.steps = steps;
+                            reused.tc = tc;
+                            reused.last = last;
+                            copyInto(reused.st, st);
+                            store[slen - 1] = reused;
+                        } else {
+                            store.push({ steps: steps, tc: tc, last: last, st: simCopyState(st) });
+                        }
                     } else {
                         var index = 0;
                         while (index < slen && store[index].steps < steps) index++;

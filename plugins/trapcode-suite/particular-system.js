@@ -21,57 +21,6 @@ var PZ = PZ || {};
     var fillGradient = T.fillGradient;
     var fillCurve = T.fillCurve;
 
-    function appendValue(val) {
-        if (val === null || val === undefined) return "";
-        if (typeof val !== "object") return String(val);
-        if (Array.isArray(val)) {
-            var s = "[";
-            for (var i = 0; i < val.length; i++) s += (i ? "," : "") + appendValue(val[i]);
-            return s + "]";
-        }
-        if (val.position !== undefined && val.color !== undefined) return val.position + ":" + val.color;
-        return JSON.stringify(val);
-    }
-
-    function appendProperty(prop) {
-        if (!prop || typeof prop !== "object") return String(prop);
-        if (Object.prototype.hasOwnProperty.call(prop, "toJSON")) return JSON.stringify(prop.toJSON());
-        if (Array.isArray(prop.objects)) {
-            var g = prop.expression ? "GE:" + appendValue(prop.expression.text || prop.expression) + "(" : "G(";
-            for (var o = 0; o < prop.objects.length; o++) g += (o ? "," : "") + appendProperty(prop.objects[o]);
-            return g + ")";
-        }
-        if (Array.isArray(prop.keyframes)) {
-            var k = (prop.animated ? "A" : "S") + (prop.expression ? "E:" + appendValue(prop.expression.text || prop.expression) : "") + "(";
-            for (var i = 0; i < prop.keyframes.length; i++) {
-                var kf = prop.keyframes[i];
-                k += (i ? ";" : "") + kf.frame + ":" + appendValue(kf.value) + ":" + kf.tween;
-                if (kf.controlPoints) k += ":" + appendValue(kf.controlPoints);
-                if (kf.continuousTangent === false) k += ":0";
-            }
-            return k + ")";
-        }
-        if (Array.isArray(prop.keys)) return "K(" + appendValue(prop.keys) + ")";
-        return "value" in prop ? appendValue(prop.value) : JSON.stringify(prop);
-    }
-
-    function propertiesSignature(properties) {
-        var out = "";
-        var groups = Object.keys(properties);
-        for (var g = 0; g < groups.length; g++) {
-            var gKey = groups[g], group = properties[gKey];
-            if (!group || typeof group !== "object" || typeof group.get === "function") {
-                out += gKey + "=" + appendProperty(group) + ";";
-                continue;
-            }
-            out += gKey + "{";
-            var keys = Object.keys(group);
-            for (var i = 0; i < keys.length; i++) out += keys[i] + "=" + appendProperty(group[keys[i]]) + ";";
-            out += "}";
-        }
-        if (properties.zoidiumClockOffset) out += "co=" + properties.zoidiumClockOffset;
-        return out;
-    }
     // Guarded property reads for parameters added after earlier saves:
     // objects deserialized from old projects lack these controls, so every
     // new read falls back to the definition default instead of throwing.
@@ -148,7 +97,7 @@ var PZ = PZ || {};
         var fps = this.sceneRate();
         var parentSystem = depth < SIM.MAX_DEPTH ? this.parentSystem : null;
         var parentTable = parentSystem && parentSystem !== this ? parentSystem.simTable(depth + 1) : null;
-        var signature = propertiesSignature(this.properties) + "|" + fps + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
+        var signature = JSON.stringify(this.properties) + "|" + fps + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
             (T.particularSpin.enabled(this) ? 1 : 0) + "|" +
             (parentTable ? parentTable.signature : "");
         this._simTables = this._simTables || {};
