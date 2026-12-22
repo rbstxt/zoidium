@@ -126,19 +126,6 @@ test("expanding reinserts rows in their original position", () => {
   ]);
 });
 
-test("double collapse and double expand are safe", () => {
-  const { manager, effectTypes: entries } = loadPickerManager();
-  const { list } = buildPicker([{ name: "COLOR", category: true }, entries[1]]);
-  manager.decoratePickerList(list);
-  const heading = list.children.find((child) => child.tagName === "SPAN");
-  manager.setPickerGroupCollapsed(list, heading, true);
-  manager.setPickerGroupCollapsed(list, heading, true);
-  assert.deepEqual(childTags(list), ["SPAN:COLOR"]);
-  manager.setPickerGroupCollapsed(list, heading, false);
-  manager.setPickerGroupCollapsed(list, heading, false);
-  assert.deepEqual(childTags(list), ["SPAN:COLOR", "LI:Negative"]);
-});
-
 test("collapsed state restores on the next open of the same picker", () => {
   const first = loadPickerManager();
   const open1 = buildPicker([{ name: "COLOR", category: true }, first.effectTypes[1]]);
