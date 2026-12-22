@@ -22,9 +22,21 @@
       "description": "Creates a multi-directional glow from bright source areas.",
       "category": "Light & Glow",
       "source": "./plugins/alipfx/effects/deep-glow.js?v=10"
+    },
+    {
+      "id": "gaussian-blur",
+      "name": "Gaussian Blur",
+      "description": "Blurs the picture in both directions, or only horizontally or vertically.",
+      "category": "Blur & Sharpen",
+      "source": "./plugins/alipfx/effects/gaussian-blur.js?v=10"
     }
   ],
   "resources": [
+    {
+      "id": "passes",
+      "type": "text",
+      "source": "./plugins/alipfx/effects/passes.js?v=10"
+    },
     {
       "id": "glow-common",
       "type": "text",
@@ -940,15 +952,6 @@
       "source": "Gamma Pedestal Gain (AlipFX).txt",
       "shader": "./plugins/alipfx/shaders/gamma-pedestal-gain.glsl?v=10",
       "preset": "./plugins/alipfx/effects/gamma-pedestal-gain.json?v=10"
-    },
-    {
-      "id": "gaussian-blur",
-      "name": "Gaussian Blur",
-      "description": "Applies a horizontal or vertical Gaussian blur.",
-      "category": "Blur & Sharpen",
-      "source": "Gaussian Blur (AlipFX).txt",
-      "shader": "./plugins/alipfx/shaders/gaussian-blur.glsl?v=10",
-      "preset": "./plugins/alipfx/effects/gaussian-blur.json?v=10"
     },
     {
       "id": "glasswork",
