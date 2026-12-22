@@ -23,7 +23,7 @@ description: チャンネル別の広がり、境界拡張、ブラーエンジ�
 
 ## ブラーエンジンとアトモスフィア
 
-- **ブラーエンジン:** 既定の **AE Match (3-box)** は校正済み 3 パスのボックスブラーを実行し、**Performance (legacy)** はより高速なパスを使います。**Quality** は両エンジンのサンプリング精度、**Edge Mode** は画面外のサンプリング方式を決めます。
+- **ブラーエンジン:** 既定の **AE Match (3-box)** は校正済み 3 パスのボックスブラーを実行します。**Compatibility (legacy)** は古いプロジェクトのブラーを維持しますが、速度は低下します。**Quality** は両エンジンのサンプリング精度を決めます。**Edge Mode** は画面外のサンプリング方式を決めます。
 - **アトモスフィア:** **Atmosphere Amp** を `0` より大きくすると、**Atmosphere Freq**、**Atmosphere Detail**、**Atmosphere Seed**、**Atmosphere Speed** (`0` で静止) による塵や影の揺らぎが加わります。**Time Mode** は **Automatic** でタイムライン連動、**Manual** にすると **Time** が表示されて独立アニメーションできます。
 
 ## 負荷の注意

@@ -42,7 +42,7 @@
       expandBorders: option("Expand Borders", "off;on", 0),
       opacity: option("Opacity", "All Opaque;Normal;As Premult", 1),
         quality: option("Quality", "Fast;Balanced;High;Ultra", 2),
-        engine: option("Blur Engine", "Performance (legacy);AE Match (3-box)", 1),
+        engine: option("Blur Engine", "Compatibility (legacy);AE Match (3-box)", 1),
       time: {...number("Time", 0, -1000000, 1000000, 10),decimals:3},
       timeMode: {
         name:"Time Mode",type:PZ.property.type.OPTION,value:0,items:"Automatic;Manual",
@@ -83,7 +83,7 @@
   "timeMode": "Automatic follows the project timeline. Manual reveals an editable Time value.",
   "opacity": "Selects how input alpha is interpreted.",
   "quality": "Controls blur sampling precision and GPU cost.",
-  "engine": "Chooses the performance blur or calibrated three-box blur."
+  "engine": "Chooses the older compatibility blur or the faster calibrated three-box blur."
 };
     for(const [key,tip] of Object.entries(tips))this.propertyDefinitions[key].description=tip;
     let support;
@@ -542,7 +542,7 @@
                 left=left.filter(i=>channels[i]<limit);
               }
             }else if(p.glowWidth>0){
-              // Performance (legacy): a mix of blurs that double in size.
+              // Compatibility (legacy): a mix of blurs that double in size.
               const count=[3,4,5,5][p.quality];
               const axis=(a,b)=>a<.0001?0:Math.min(3,Math.sqrt(a/Math.max(b,.0001)));
               const xScale=axis(xMul,yMul),yScale=axis(yMul,xMul);

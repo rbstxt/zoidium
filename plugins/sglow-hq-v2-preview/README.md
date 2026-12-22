@@ -5,8 +5,7 @@ Zoidium external extension layer around CM3. Its stable effect ID is
 `sglow-hq-v2-preview`.
 
 The effect owns its controls, render targets, and blur passes. `support.js`
-owns the native-resolution preview processing, the expanded-border
-composition, and the property tooltips.
+owns the expanded-border composition and the property tooltips.
 
 ## Properties
 
@@ -32,15 +31,12 @@ composition, and the property tooltips.
 | Expand Borders | off | off, on | Adds transparent padding before the glow is generated. |
 | Opacity | Normal | All Opaque, Normal, As Premult | How input alpha is interpreted. |
 | Quality | High | Fast, Balanced, High, Ultra | Blur sampling precision. |
-| Blur Engine | AE Match (3-box) | Performance (legacy), AE Match (3-box) | Blur kernel. |
+| Blur Engine | AE Match (3-box) | Compatibility (legacy), AE Match (3-box) | Blur kernel. Compatibility keeps the blur of older projects. |
 | Atmosphere Amp | 0 | 0 and above | Dust and shadow structure; zero gives smooth glow. |
 | Atmosphere Freq | 1 | 0.1 to 20 | Pattern scale. |
 | Atmosphere Detail | 0.6 | 0 to 1 | Fine grain amount. |
 | Atmosphere Seed | 0.123 | 0 to 100 | Repeatable noise offset. |
 | Atmosphere Speed | 1 | Any | Evolution rate; zero freezes the pattern. |
 | Time Mode | Automatic | Automatic, Manual | Automatic follows the timeline. Manual reveals Time. |
-
-The fine and coarse AE kernels use separate render-target pairs. Both pairs
-follow the same precision selection and are disposed on unload.
 
 Contributed by MOUSEIIIIII.

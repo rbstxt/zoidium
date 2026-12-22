@@ -23,7 +23,7 @@ Use **S_Glow (beta 1.1)** to extract bright regions above a threshold, blur them
 
 ## Blur engine and atmosphere
 
-- **Blur engine:** **AE Match (3-box)** (default) runs three calibrated box-blur passes; **Performance (legacy)** uses a faster pass. **Quality** sets sampling precision for both engines, and **Edge Mode** sets out-of-bounds sampling behavior.
+- **Blur engine:** **AE Match (3-box)** (default) runs three calibrated box-blur passes. **Compatibility (legacy)** keeps the blur of older projects and is slower. **Quality** sets sampling precision for both engines. **Edge Mode** sets out-of-bounds sampling behavior.
 - **Atmosphere:** Raising **Atmosphere Amp** above `0` adds dust and shadow texture shaped by **Atmosphere Freq**, **Atmosphere Detail**, **Atmosphere Seed**, and **Atmosphere Speed** (`0` freezes motion). Keep **Time Mode** at **Automatic** to follow the project timeline, or switch to **Manual** to reveal **Time** and animate atmosphere independently.
 
 ## Performance limits
