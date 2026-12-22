@@ -49,70 +49,52 @@ vec3 hsv2rgb(vec3 c) {
 }
 
 // Generates the highlight mask based on threshold
-vec3 getHighlight(vec2 uv) {
+vec3 getHighlight(vec2 uv, vec2 blurOff, vec3 threshold) {
     vec4 col = texture2D(tDiffuse, uv);
-    
-    // Simulate Threshold Blur via localized sampling
+
+    // The march already integrates along the ray, so only the perpendicular
+    // part of the threshold blur needs the two side taps.
     if (Threshold_Blur > 0.0) {
-        vec2 bOff = (Threshold_Blur / resolution) * uvScale * 1.5;
-        col += texture2D(tDiffuse, uv + vec2(bOff.x, 0.0));
-        col += texture2D(tDiffuse, uv - vec2(bOff.x, 0.0));
-        col += texture2D(tDiffuse, uv + vec2(0.0, bOff.y));
-        col += texture2D(tDiffuse, uv - vec2(0.0, bOff.y));
-        col *= 0.2; 
+        col += texture2D(tDiffuse, uv + blurOff);
+        col += texture2D(tDiffuse, uv - blurOff);
+        col *= 0.3333333333;
     }
-    
+
     vec3 highlight = col.rgb;
-    
     if (Glint_From_Alpha > 0.5) {
         highlight = vec3(col.a);
     }
-    
-    // Apply Threshold & Add Color Penalty
-    highlight.r = max(0.0, highlight.r - (Threshold + Threshold_Add_Color.r));
-    highlight.g = max(0.0, highlight.g - (Threshold + Threshold_Add_Color.g));
-    highlight.b = max(0.0, highlight.b - (Threshold + Threshold_Add_Color.b));
-    
-    return highlight;
+    return max(vec3(0.0), highlight - threshold);
 }
 
 // Core Raymarching Function
 vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
-    vec3 acc = vec3(0.0);
     float baseSize = Size * szMul;
-    
-    if (baseSize <= 0.001 || brMul <= 0.001) return acc;
-    
-    // Increased steps so large size values (like 480) create smooth, solid rays
-    const int STEPS = 128; 
+    if (baseSize <= 0.001 || brMul <= 0.001) return vec3(0.0);
+
+    const int STEPS = 16;
     float fSteps = float(STEPS);
     vec2 px = 1.0 / resolution;
-    
-    // Treat Size exactly as it is (pixels/radius) without the artificial multiplier
-    float maxDist = baseSize * 1.5; // Slight bump to match AE's screen-space scaling
-    
+    float maxDist = baseSize * 1.5;
+    vec2 side = vec2(-dir.y, dir.x);
+    vec2 blurOff = side * (Threshold_Blur / resolution) * uvScale * 1.5;
+    vec2 qStep = (dir * maxDist + side * (Blur_Glint * 4.0)) * px * uvScale / fSteps;
+    vec2 q = qStep;
+    vec3 threshold = Threshold + Threshold_Add_Color;
+    vec3 invSize = vec3(1.0) / max(vec3(Size_Red, Size_Green, Size_Blue), vec3(0.001));
+    vec3 acc = vec3(0.0);
+
     for(int i = 1; i <= STEPS; i++) {
         float t = float(i) / fSteps;
-        
-        vec2 offset = dir * (t * maxDist) * px * uvScale;
-        vec2 perp = vec2(-dir.y, dir.x) * (Blur_Glint * t * 4.0) * px * uvScale;
-        
-        vec3 hP = getHighlight(uv + offset + perp);
-        vec3 hM = getHighlight(uv - offset - perp);
-        
-        float wR = max(0.0, 1.0 - (t / max(0.001, Size_Red)));
-        float wG = max(0.0, 1.0 - (t / max(0.001, Size_Green)));
-        float wB = max(0.0, 1.0 - (t / max(0.001, Size_Blue)));
-        
-        float falloff = pow(1.0 - t, 2.0);
-        
-        acc.r += (hP.r + hM.r) * wR * falloff;
-        acc.g += (hP.g + hM.g) * wG * falloff;
-        acc.b += (hP.b + hM.b) * wB * falloff;
+        vec3 h = getHighlight(uv + q, blurOff, threshold) + getHighlight(uv - q, blurOff, threshold);
+        float falloff = 1.0 - t;
+        falloff *= falloff;
+        vec3 cw = max(vec3(0.0), vec3(1.0) - t * invSize) * falloff;
+        acc += h * cw;
+        q += qStep;
     }
-    
-    // Multiplier adjusted so the rays punch through nicely at high sample counts
-    return (acc / fSteps) * brMul * 4.0; 
+
+    return (acc / fSteps) * brMul * 4.0;
 }
 
 void main() {
