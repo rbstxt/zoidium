@@ -148,7 +148,7 @@ void main()
 
   // ---- invert fold deformation (Newton) ----
   float u = q.x, v = q.y;
-  for (int i = 0; i < 8; i++){
+  for (int i = 0; i < 4; i++){
     float du = dfxU(u, v); du = (abs(du) < 0.2) ? ((du < 0.0) ? -0.2 : 0.2) : du;
     u -= clamp((fxU(u, v) - q.x)/du, -0.25, 0.25);
     float dv = dfyV(v, u); dv = (abs(dv) < 0.2) ? ((dv < 0.0) ? -0.2 : 0.2) : dv;

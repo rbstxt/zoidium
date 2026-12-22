@@ -56,20 +56,22 @@ float blurredAlpha(vec2 uv, float radiusPx) {
         return texture2D(tDiffuse, uv).a;
     }
 
-    const int taps = 32; // Increased taps for a smoother liquid feel
+    const int taps = 16;
     float acc = 0.0;
     const float goldenAngle = 2.39996323; // 137.5 degrees in radians
+    float rotC = cos(goldenAngle);
+    float rotS = sin(goldenAngle);
+    vec2 dir = vec2(1.0, 0.0);
 
     for (int i = 0; i < taps; i++) {
         float fi = float(i);
         // Distribute sample points evenly inside a solid circle
-        float r = sqrt((fi + 0.5) / float(taps)); 
-        float theta = fi * goldenAngle;
-        
-        vec2 dir = vec2(cos(theta), sin(theta));
+        float r = sqrt((fi + 0.5) / float(taps));
+
         vec2 offset = dir * r * (radiusPx / resolution) * uvScale;
-        
+
         acc += texture2D(tDiffuse, uv + offset).a;
+        dir = vec2(dir.x * rotC - dir.y * rotS, dir.x * rotS + dir.y * rotC);
     }
 
     return acc / float(taps);
