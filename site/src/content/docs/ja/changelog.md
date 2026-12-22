@@ -119,10 +119,11 @@ sidebar:
 
 - S_Glow を各グロー幅と品質で大幅に高速化し、**Atmosphere** の描画も軽くしました。プレビュー中はシーケンス全体をプロジェクト解像度に固定せず、現在のビューアー解像度に従います。**Expand Borders** の余白も GPU のテクスチャ上限に収まるよう制限し、極端な幅でもエラーにならないようにしました。**AE Match (3-box)** の方が速くなったため、**Blur Engine** の **Performance (legacy)** を **Compatibility (legacy)** に改称しました。**Compatibility (legacy)** は古いプロジェクトのぼかしを維持します。
 - ZSMB と Smart Motion Blur (**Optical Flow**) が、高速な共通の GPU オプティカルフローを使うようになりました。ZSMB の **Quality** (**Full**、**1/2**、**1/4**、**1/8**) はブラーの長さを保ったまま、プロジェクト幅の 1/4、1/8、1/16、1/32 で動きを解析します。Smart Motion Blur (**Shutter Samples**) は **Blur Amount** が短いときにサブフレーム数を減らし (既定の 0.5 シャッターでは **Balanced** 最大 32、**High** 最大 64 を維持)、**Optical Flow** はシーンカットをまたぐフレームをぼかさずそのまま通します。
-- Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は Gaussian Blur、S_Glint、Volumetric Cloud Shader、Impact Lines、AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、A_Outline です。
-- 既存プロジェクトの見た目の変更。AZ Snowfall、AZ Rainfall、AZ Bubbles は、密度と全体の見た目を保ったまま雪片・雨粒・泡の配置が変わります (AZ Snowfall はカメラ近くに大きめの雪片を少し残します)。また、AZ Snowfall から **Stochastic Wiggle** コントロールを削除しました。
+- Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は Gaussian Blur、S_Glint、Volumetric Cloud Shader、Impact Lines、AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、A_Outline です。プロジェクトに追加済みのシェーダーパックのエフェクトは、保存したときのシェーダーのまま動きます。速い版を使うには、エフェクトを追加し直してください。
+- Afterzoid Shader Pack 5 の S_Glow、Deep Glow、Gaussian Blur を、小さな処理を重ねて描く方式に変えました。1080p で 100〜600 ミリ秒かかっていた描画が数ミリ秒になり、ざらつきや縞も出ません。Gaussian Blur は 24 ピクセルで止まらず、縦横とも **Blurriness** の値どおりにぼけます。S_Glow と Deep Glow にあった、動かしても変化のない設定 (**Atmosphere** の色、**Gamma_Correction**、**Scene_Gamma**) は削除しました。
+- 新しく追加した AZ Snowfall、AZ Rainfall、AZ Bubbles は、密度と全体の見た目を保ったまま雪片・雨粒・泡の配置が変わります (AZ Snowfall はカメラ近くに大きめの雪片を少し残します)。また、AZ Snowfall から **Stochastic Wiggle** コントロールを削除しました。
 - AlipFX、AfterClip、CCFX の中〜軽量シェーダーを多数高速化しました。Atomico、AZ Blobbylize、AZ Burn Film、AZ Light Burst 2.5、AZ Light Rays、Box Roll Transition (Reverse)、Bubble Fill、ChromAbba、Glasswork、Glow、Mt's PixelSorter、QC Color Analyzer、S_EdgeColorize、Plexus V1、Plexus V2、Linear Repeat、Gradient Linear Repeat、Radial Repeat、Polygon Echo、Fractal Noise などが対象です。
-- 既存プロジェクトの見た目の変更。AlipFX (S_WipeCells、S_WipeMoire、proGradient、Pro Line Extract、Burn Transition、Ellipse、AZ Threads、透明なレイヤーの縁も柔らかくぼけるようになった Gaussian Blur)、AfterClip のシェイプ・リピート・ワープ系、CCFX (MxsterFX Dot BG (By CCFX)、MxsterFX Square BG (By CCFX)、Sunburst V2、Hexagon Array) で半透明の色や柔らかい縁が正しく合成されるようになりました。AfterClip と CCFX のエフェクトは 16:9 固定ではなく、シーケンスの実際の縦横比に従います。
+- 新しく追加したエフェクトのうち、AlipFX (S_WipeCells、S_WipeMoire、proGradient、Pro Line Extract、Burn Transition、Ellipse、AZ Threads、透明なレイヤーの縁も柔らかくぼけるようになった Gaussian Blur)、AfterClip のシェイプ・リピート・ワープ系、CCFX (MxsterFX Dot BG (By CCFX)、MxsterFX Square BG (By CCFX)、Sunburst V2、Hexagon Array) で半透明の色や柔らかい縁が正しく合成されるようになりました。AfterClip と CCFX のエフェクトは 16:9 固定ではなく、シーケンスの実際の縦横比に従います。
 - Trapcode Particular、Trapcode Form、Trapcode Plexus、Trapcode Lights、Particles+ を高速化しました。シミュレーションの途中結果の再利用、変化していない変形や描画の省略、フレームごとの音声・ライト処理の削減を行っています。
 - Geometry+ でプロシージャルメッシュとスプラインの更新・再生成を軽くし、丸みのある形状やスプラインのスムーズシェーディングに継ぎ目の線が出ないようにしました。Material+ は不要なシェーダーの再コンパイル、グラフ評価、テクスチャ転送を省きます。Effector、ExpressText+、Text+、Camera+ でもフレームごとの重複処理や無効な被写界深度処理を省きました。
 - Expressions+、Graph Editor 2、Easing+、Motion Paths、Shader+、Node Effect、Layer Input、Constraints、Precomp+ の再生と編集を軽くしました。Node Effect では、キャンバス上でノードを動かしただけではエフェクトを再コンパイルしません。
@@ -185,6 +186,8 @@ sidebar:
 
 ### 修正
 
+- エディターの画面が小さいとき、**Settings** と **Export** › **Device** の項目名が操作部分の下に隠れないようにしました。画面を縮めても、浮いているウィンドウは画面内に収まります。
+- 何も選んでいないグラフのウィンドウを Escape で閉じられるようにし、**Theme Editor** の色の入力欄では Escape で入力をやめて元の操作に戻れるようにしました。クリップを選ばずにコピーしても、次の貼り付けが失敗しません。
 - 数値をゆっくりドラッグしたときに値が動かず、離した瞬間に文字入力へ切り替わってしまう問題を修正しました。
 - アニメーション付きの **Position** や **Scale** などのベクトルプロパティでも 2D / 3D ビューポートのハンドルをドラッグできるようにし、3D ハンドルをドラッグしたあとに Undo すると元の位置へ正確に戻るようにしました。
 - キーフレームの菱形をドラッグせずにクリックしただけで近くの再生ヘッドやマーカーに吸着してしまう問題を修正しました。クリップのトリム、キーフレームのドラッグ、オブジェクトツリーの並べ替えの途中で Escape を押したときは、確定せず取り消します。

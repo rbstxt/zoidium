@@ -14,12 +14,12 @@
         "The **+ Add mask** menu on Scene and Adjustment layers can add a **Rectangle**, **Rounded rectangle**, **Ellipse**, **Polygon**, or **Star** centered on the layer, or let you draw one directly in the preview.",
       ],
       changed: [
-        "Major speed-ups across S_Glow, ZSMB, Smart Motion Blur (**Optical Flow**), Gaussian Blur, S_Glint, Volumetric Cloud Shader, Impact Lines, AZ Snowfall, Trapcode Suite and Particles+, Geometry+, and Material+. Drop Shadow, Timecode, Numbers, GIF decoding, and **Assets** search are also faster, and several effects cost nothing while their settings leave the picture unchanged.",
+        "Major speed-ups across S_Glow, ZSMB, Smart Motion Blur (**Optical Flow**), Deep Glow, Gaussian Blur, S_Glint, Volumetric Cloud Shader, Impact Lines, AZ Snowfall, Trapcode Suite and Particles+, Geometry+, and Material+. Drop Shadow, Timecode, Numbers, GIF decoding, and **Assets** search are also faster, and several effects cost nothing while their settings leave the picture unchanged.",
         "The **Preview cache** keeps frames captured during playback, fills gaps near the playhead first when idle, drops the farthest frames when full, and clears only the range of an edited clip.",
         "The **Masks** section now matches the controls, icons, and bright text of **Properties**, and property panels keep their label column at half width by default so values fit narrow sidebars.",
         "In S_Glow, the **Blur Engine** option **Performance (legacy)** is now called **Compatibility (legacy)** because **AE Match (3-box)** is faster, and preview resolution now follows the viewport.",
         "Card Wipe, CC Page Turn, Radial Shadow, and CC Pixel Polly used an upside-down vertical direction and now follow their setting names, and CC Pixel Polly fills smaller layers properly and shows both sides of turning pieces. Existing projects that use these four effects look different.",
-        "Existing projects also look different in AZ Snowfall, AZ Rainfall, and AZ Bubbles (new flake, drop, and bubble arrangement, and **Stochastic Wiggle** removed from AZ Snowfall) and in several AlipFX, AfterClip, and CCFX effects where semi-transparent colors and soft edges now blend correctly.",
+        "Shader pack effects that are already in a project keep the shader they were saved with, so add an effect again to get the faster one. New ones also look different in AZ Snowfall, AZ Rainfall, and AZ Bubbles (new arrangement), Gaussian Blur (full radius in both directions), and several AlipFX, AfterClip, and CCFX effects where semi-transparent colors and soft edges now blend correctly.",
       ],
       fixed: [
         "Dragging a numeric value slowly now updates it smoothly instead of opening text editing when you release the mouse.",
@@ -34,6 +34,7 @@
         "In **Assets**, creating a folder inside a collapsed folder shows its name field, and missing assets are reported for a project that is already open. In **Project media**, Delete and Ctrl+X in the search box no longer delete selected items.",
         "Typing a color in the color picker applies reliably, Escape cancels the change, clearing a gradient percentage keeps the current value, and add pickers work from the keyboard.",
         "A notice now appears when browser storage cannot save theme changes, automatic backups keep running after a cancelled leave prompt, and Impact Lines **Multiply** blend multiplies instead of adding.",
+        "In a small editor window, labels in **Settings** and **Export** no longer slide under their controls, and floating windows stay inside. Escape closes an idle graph window, and copying with no clip selected no longer breaks the next paste.",
       ],
     },
     {
