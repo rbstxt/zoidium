@@ -58,6 +58,13 @@
     target.parentElement.insertBefore(this.indicatorEl, after ? target.nextElementSibling : target);
   };
   prototype.itemDragEnd = function (event) {
+    if (event?.type?.startsWith("key") && event.key === "Escape") {
+      cancel(this);
+      this.zpgDrop = null;
+      if (this.ctx.columnAdjust) this.ctx.columnAdjust.style.pointerEvents = "";
+      this.ctx.selectItems();
+      return;
+    }
     if (this.zpgHandled || this.item?.zpg) {
       this.indicatorEl?.remove(); this.operation = 0;
       if (this.ctx.columnAdjust) this.ctx.columnAdjust.style.pointerEvents = "";
