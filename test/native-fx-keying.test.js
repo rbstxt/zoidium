@@ -315,6 +315,29 @@ test("key cleaner update bounds the kernel step", () => {
   const off = runUpdate(spec, { additionalEdgeRadius: 0, reduceChatter: 1 });
   assert.equal(off.pass.uniforms.estSigma.value, 0);
   assert.equal(off.pass.uniforms.chatter.value, 1);
+  assert.equal(off.pass.enabled, true, "chatter smoothing still runs");
+  const k = (small.pass.uniforms.estStep.value ** 2) / (2 * small.pass.uniforms.estSigma.value ** 2);
+  assert.ok(Math.abs(small.pass.uniforms.estW1.value - Math.exp(-k)) < 1e-9);
+  assert.ok(Math.abs(small.pass.uniforms.estW2.value - Math.exp(-4 * k)) < 1e-9);
+});
+
+test("keying pass skips source-only views and zero suppression", () => {
+  const cdk = loadSpec("colordiffkey.js");
+  assert.equal(runUpdate(cdk, { view: 1 }).pass.enabled, false);
+  assert.equal(runUpdate(cdk, { view: "1" }).pass.enabled, false);
+  assert.equal(runUpdate(cdk, { view: 2 }).pass.enabled, true);
+  const linear = loadSpec("linearcolorkey.js");
+  assert.equal(runUpdate(linear, { view: 1 }).pass.enabled, false);
+  assert.equal(runUpdate(linear, { view: 2 }).pass.enabled, true);
+  const spill = loadSpec("advspill.js");
+  assert.equal(runUpdate(spill, { suppression: 0 }).pass.enabled, false);
+  assert.equal(runUpdate(spill, { suppression: "0" }).pass.enabled, false);
+  assert.equal(runUpdate(spill, { suppression: 100 }).pass.enabled, true);
+  const cleaner = loadSpec("keycleaner.js");
+  assert.equal(runUpdate(cleaner, { additionalEdgeRadius: 0 }).pass.enabled, false);
+  assert.equal(runUpdate(cleaner, { additionalEdgeRadius: 0, reduceChatter: 1 }).pass.enabled, true);
+  assert.equal(runUpdate(cleaner, { additionalEdgeRadius: 0, alphaContrast: 200 }).pass.enabled, true);
+  assert.equal(runUpdate(cleaner, { additionalEdgeRadius: 50, strength: 0 }).pass.enabled, false);
 });
 
 test("linear key distances key green and keep red in every mode", () => {

@@ -1,6 +1,6 @@
 // CC Page Turn: analytic cylinder curl of the layer around a fold line.
-// vUv.y = 0 is the image top (like CM3 image pixels), so the reference
-// image-space math ports directly. All sampling goes through uvScale.
+// Layer coordinates are y down (vUv.y = 1 is the image top), matching the
+// reference image-space math. All sampling goes through uvScale.
 uniform sampler2D tDiffuse;
 varying vec2 vUv;
 uniform vec2 uvScale;
@@ -21,7 +21,7 @@ vec4 sampleLayer(vec2 luv) {
   if (luv.x < 0.0 || luv.x > 1.0 || luv.y < 0.0 || luv.y > 1.0) {
     return vec4(0.0);
   }
-  return texture2D(tDiffuse, luv * uvScale);
+  return texture2D(tDiffuse, vec2(luv.x, 1.0 - luv.y) * uvScale);
 }
 
 // Evaluate one curl candidate. sampled = false means the caller must try
@@ -55,7 +55,7 @@ vec4 evalCandidate(float u, float isBack, float shade, vec2 s, vec2 n, float d, 
 void main() {
   float aspect = resolution.x / max(resolution.y, 1.0);
   vec2 ar = vec2(aspect, 1.0);
-  vec2 s = vUv * ar;
+  vec2 s = vec2(vUv.x, 1.0 - vUv.y) * ar;
   vec2 sf = foldPos * ar;
   float phi = radians(foldDir);
   vec2 n = vec2(-sin(phi), cos(phi));

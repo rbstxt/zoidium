@@ -10,6 +10,11 @@
 // uniforms, properties and per-frame updates below are unique to this
 // effect; loading, bundling and disposal come from
 // ZoidiumPluginApis.defineFilter.
+function radialshadowNumber(value, fallback) {
+  var n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 ZoidiumPluginApis.defineFilter.call(this, {
   displayName: "Radial Shadow",
   fragShaderUrl: "/plugins/native-fx/shaders/fx_radialshadow.glsl",
@@ -124,12 +129,8 @@ ZoidiumPluginApis.defineFilter.call(this, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
     var uniforms = this.pass.uniforms;
-    function num(value, fallback) {
-      var n = Number(value);
-      return Number.isFinite(n) ? n : fallback;
-    }
+    var num = radialshadowNumber;
     var color = this.properties.color.get(frame);
     uniforms.shadowColor.value.set(num(color[0], 0), num(color[1], 0), num(color[2], 0));
     var colorAlpha = color.length > 3 ? num(color[3], 1) : 1;
@@ -143,5 +144,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
     uniforms.renderMode.value = num(this.properties.render.get(frame), 0);
     uniforms.softPx.value = Math.max(0, num(this.properties.softness.get(frame), 0));
     uniforms.shadowOnly.value = num(this.properties.shadowOnly.get(frame), 0);
+    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1 &&
+      !(uniforms.shadowOnly.value < 0.5 && uniforms.shadowAlpha.value <= 0);
   },
 });

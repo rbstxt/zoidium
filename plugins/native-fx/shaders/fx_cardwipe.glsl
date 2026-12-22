@@ -3,7 +3,8 @@
 // so the shader inverse-maps the card rotation + simple perspective exactly.
 // Per-card randomness (axis/direction coins, timing jitter) arrives in the
 // tRand data texture generated on the CPU from (seed, card index), keeping
-// the shader free of integer math. All sampling goes through uvScale.
+// the shader free of integer math. Card coordinates are y down (vUv.y = 1 is
+// the image top), like the reference. All sampling goes through uvScale.
 uniform sampler2D tDiffuse;
 varying vec2 vUv;
 uniform vec2 uvScale;
@@ -31,7 +32,7 @@ vec4 sampleLayer(vec2 luv) {
   if (luv.x < 0.0 || luv.x > 1.0 || luv.y < 0.0 || luv.y > 1.0) {
     return vec4(0.0);
   }
-  return texture2D(tDiffuse, luv * uvScale);
+  return texture2D(tDiffuse, vec2(luv.x, 1.0 - luv.y) * uvScale);
 }
 
 vec3 straightOf(vec4 px) {
@@ -42,8 +43,9 @@ vec3 straightOf(vec4 px) {
 }
 
 void main() {
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
   vec2 grid = vec2(max(columns, 1.0), max(rows, 1.0));
-  vec2 id = floor(vUv * grid);
+  vec2 id = floor(uv * grid);
   id = min(id, grid - 1.0);
   vec2 cc = (id + 0.5) / grid;
   float nx = grid.x > 1.5 ? id.x / (grid.x - 1.0) : 0.0;
@@ -104,7 +106,7 @@ void main() {
   }
   bool front = cosA >= 0.0;
   float aspect = resolution.x / max(resolution.y, 1.0);
-  vec2 rel = vec2((vUv.x - cc.x) * aspect, vUv.y - cc.y);
+  vec2 rel = vec2((uv.x - cc.x) * aspect, uv.y - cc.y);
   vec2 halfCard = vec2(0.5 * aspect / grid.x, 0.5 / grid.y);
   float D = max(cameraDist, 1.0);
   float lx;

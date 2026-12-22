@@ -133,7 +133,8 @@ ZoidiumPluginApis.defineFilter.call(this, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = radiowavesNumber(this.properties.enabled, frame, 1) === 1;
+    const enabled = radiowavesNumber(this.properties.enabled, frame, 1) === 1;
+    this.pass.enabled = enabled;
     const uniforms = this.pass.uniforms;
     if (!FXGenMath) {
       uniforms.uWaveCount.value = 0;
@@ -150,6 +151,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
     const fps = radiowavesFps(this, frame);
     const producer = radiowavesVector(this.properties.producerPoint, frame, [0.5, 0.5]);
     const waveType = radiowavesNumber(this.properties.waveType, frame, 0);
+    const opacity = radiowavesNumber(this.properties.opacity, frame, 100) / 100;
     const waves = FXGenMath.radioWaves({
       time: (Number(frame) + (this.properties.zoidiumClockOffset || 0)) / fps,
       freq: radiowavesNumber(this.properties.frequency, frame, 1),
@@ -169,7 +171,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
       fadeIn: radiowavesNumber(this.properties.fadeIn, frame, 0),
       fadeOut: radiowavesNumber(this.properties.fadeOut, frame, 0),
       color: [...radiowavesColor(this.properties.color, frame, [1, 1, 1]), 1],
-      opacity: radiowavesNumber(this.properties.opacity, frame, 100) / 100,
+      opacity,
       sides: waveType === 1 ? 64 : radiowavesNumber(this.properties.sides, frame, 64),
       star: waveType === 0 && radiowavesNumber(this.properties.star, frame, 0) === 1,
       starDepth: radiowavesNumber(this.properties.starDepth, frame, -0.3),
@@ -194,8 +196,11 @@ ZoidiumPluginApis.defineFilter.call(this, {
         D.set(0, 0, 0, 0);
       }
     }
+    const composite = radiowavesNumber(this.properties.composite, frame, 1) === 1 ? 1 : 0;
     uniforms.uWaveCount.value = count;
     uniforms.uProfile.value = radiowavesNumber(this.properties.profile, frame, 0);
-    uniforms.uComposite.value = radiowavesNumber(this.properties.composite, frame, 1) === 1 ? 1 : 0;
+    uniforms.uComposite.value = composite;
+    // With no visible waves a composited pass is an exact pass-through.
+    this.pass.enabled = enabled && !(composite === 1 && (count === 0 || opacity <= 0));
   },
 });

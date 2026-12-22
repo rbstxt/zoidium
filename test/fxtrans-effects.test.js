@@ -121,10 +121,29 @@ test("CC Page Turn and Radial Shadow accept string enabled keys", () => {
   }
 });
 
+test("Radial Shadow skips the pass only when a composited shadow is invisible", () => {
+  const { spec } = loadFilterEffect("radialshadow.js", {});
+  const properties = Object.fromEntries(Object.entries(spec.properties).map(([key, def]) =>
+    [key, { get: () => def.group ? def.objects.map(item => item.value) : def.value }]));
+  const uniforms = Object.fromEntries(Object.entries(spec.uniforms).map(([key]) => [key, { value: { set() {} } }]));
+  const bound = { properties, pass: { uniforms } };
+  properties.opacity.get = () => 0;
+  properties.shadowOnly.get = () => 0;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, false, "opacity 0 compositing is the identity");
+  properties.shadowOnly.get = () => 1;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true, "shadow-only output must stay transparent, not fall through");
+  properties.opacity.get = () => 1;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true);
+});
+
 test("CC Page Turn shader samples through uvScale and shades the curl", () => {
   const shader = fs.readFileSync(
     path.join(projectRoot, "plugins/native-fx/shaders/fx_ccpageturn.glsl"), "utf8");
-  assert.match(shader, /texture2D\(tDiffuse, luv \* uvScale\)/);
+  assert.match(shader, /texture2D\(tDiffuse, vec2\(luv\.x, 1\.0 - luv\.y\) \* uvScale\)/);
+  assert.match(shader, /vec2 s = vec2\(vUv\.x, 1\.0 - vUv\.y\) \* ar/);
   assert.match(shader, /asin\(clamp\(d \/ r/);
   assert.match(shader, /0\.6 \+ 0\.4 \* cos\(a\)/);
 });
@@ -146,6 +165,19 @@ test("Card Wipe spec keeps transition names and defaults", () => {
   assert.equal(p.cameraDistance.value, 2);
   assert.equal(p.lightIntensity.value, 1);
   assert.equal(p.ambientLight.value, 0.25);
+});
+
+test("Card Wipe skips the pass while completion is zero", () => {
+  const { spec } = loadFilterEffect("cardwipe.js", { _zoidiumGetAsset: () => { throw new Error("unused"); } });
+  const properties = Object.fromEntries(Object.entries(spec.properties).map(([key, def]) =>
+    [key, { get: () => def.group ? def.objects.map(item => item.value) : def.value }]));
+  const uniforms = Object.fromEntries(Object.entries(spec.uniforms).map(([key]) => [key, { value: { set() {} } }]));
+  const bound = { properties, pass: { uniforms, material: { uniforms } } };
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, false, "completion 0 is the exact input");
+  properties.completion.get = () => 50;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true);
 });
 
 test("Card Wipe update() uploads the math-module random texture", () => {
@@ -170,7 +202,7 @@ test("Card Wipe update() uploads the math-module random texture", () => {
   const source = fs.readFileSync(path.join(projectRoot, "plugins/native-fx/effects/cardwipe.js"), "utf8");
   new vm.Script("(function __fxTransEffect(){\n" + source + "\n}).call(__effect);", { filename: "cardwipe.js" }).runInContext(sandbox);
   const values = {
-    enabled: 1, completion: 0, transitionWidth: 50, rows: 4, columns: 4,
+    enabled: 1, completion: 50, transitionWidth: 50, rows: 4, columns: 4,
     cardScale: 1, flipAxis: 0, flipDirection: 0, flipOrder: 0,
     timingRandomness: 0, randomSeed: 1, backLayer: 1, backColor: [0, 0, 0],
     cameraDistance: 2, lightIntensity: 1, ambientLight: 0.25,
@@ -191,7 +223,7 @@ test("Card Wipe update() uploads the math-module random texture", () => {
   assert.equal(bound.pass.enabled, false);
   assert.equal(uniforms.rows.value, 4);
   assert.equal(uniforms.columns.value, 4);
-  assert.equal(uniforms.completion.value, 0);
+  assert.equal(uniforms.completion.value, 0.5);
   assert.equal(uniforms.transitionWidth.value, 0.5);
   // The uploaded texture must equal the math module output (float32 rounding).
   const seed = math.foldSeed(1);
@@ -229,12 +261,15 @@ test("Card Wipe shader passes the layer through exactly at 0%", () => {
     path.join(projectRoot, "plugins/native-fx/shaders/fx_cardwipe.glsl"), "utf8");
   assert.match(shader, /if \(p <= 0\.0\) \{\s*gl_FragColor = texture2D\(tDiffuse, vUv \* uvScale\);\s*return;\s*\}/);
   assert.match(shader, /texture2D\(tRand, \(id \+ 0\.5\) \/ grid\)/);
+  assert.match(shader, /vec2 uv = vec2\(vUv\.x, 1\.0 - vUv\.y\);/);
+  assert.match(shader, /texture2D\(tDiffuse, vec2\(luv\.x, 1\.0 - luv\.y\) \* uvScale\)/);
 });
 
 test("Radial Shadow shader projects, blurs and composites in one pass", () => {
   const shader = fs.readFileSync(
     path.join(projectRoot, "plugins/native-fx/shaders/fx_radialshadow.glsl"), "utf8");
   assert.match(shader, /lightSource \+ \(luv - lightSource\) \/ k/);
+  assert.match(shader, /vec2 uv = vec2\(vUv\.x, 1\.0 - vUv\.y\);/);
   assert.match(shader, /sa \* \(1\.0 - sa\) \* 4\.0/);
   assert.match(shader, /for \(int j = -2; j <= 2; j\+\+\)/);
   assert.match(shader, /original \+ shadow \* \(1\.0 - original\.a\)/);

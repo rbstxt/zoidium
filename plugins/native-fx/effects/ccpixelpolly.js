@@ -226,8 +226,12 @@ function pollyNumber(value, fallback) {
   effect.pollyRebuild = function pollyRebuild(layerW, layerH) {
     var spacing = Math.max(1, Math.round(pollyNumber(effect.cachedSpacing, 10)));
     var object = Math.max(0, Math.min(3, Math.round(pollyNumber(effect.cachedObject, 0))));
+    if (effect.pollyGeometry &&
+      effect.pollyLayerW === layerW &&
+      effect.pollyLayerH === layerH &&
+      effect.pollySpacingValue === spacing &&
+      effect.pollyObjectValue === object) return;
     var signature = layerW + "x" + layerH + ":" + spacing + ":" + object;
-    if (effect.pollyGeometry && effect.pollySignature === signature) return;
     var plan = pollyMath.pollyPlan({
       layerWidth: layerW,
       layerHeight: layerH,
@@ -260,9 +264,9 @@ function pollyNumber(value, fallback) {
         var corner = piece.poly[v];
         var vi = p * vertsPer + v;
         uvs[vi * 2] = corner[0] / layerW;
-        uvs[vi * 2 + 1] = corner[1] / layerH;
+        uvs[vi * 2 + 1] = 1 - corner[1] / layerH;
         centers[vi * 2] = piece.center[0] / layerW;
-        centers[vi * 2 + 1] = piece.center[1] / layerH;
+        centers[vi * 2 + 1] = 1 - piece.center[1] / layerH;
       }
     }
     if (effect.pollyGeometry) effect.pollyGeometry.dispose();
@@ -284,67 +288,200 @@ function pollyNumber(value, fallback) {
     effect.pollyMesh.geometry = geometry;
     effect.pollyGeometry = geometry;
     effect.pollySignature = signature;
+    effect.pollyLayerW = layerW;
+    effect.pollyLayerH = layerH;
+    effect.pollySpacingValue = spacing;
+    effect.pollyObjectValue = object;
     effect.pollyPieces = pieces;
     effect.pollyTri = tri;
   };
 
-  effect.pollyDraw = function pollyDraw(layerW, layerH, bufW, bufH, t) {
-    var tri = effect.pollyTri;
-    var vertsPer = tri ? 3 : 4;
-    var fcf = effect.cachedForceCenterFrac || [0.5, 0.5];
-    var fc = [fcf[0] * layerW, fcf[1] * layerH];
-    var plan = pollyMath.pollyPlan({
-      layerWidth: layerW,
-      layerHeight: layerH,
+  effect.pollyRebuildMotion = function pollyRebuildMotion(layerW, layerH) {
+    var pieces = effect.pollyPieces;
+    var fcf = effect.cachedForceCenterFrac;
+    var keyFcX = fcf ? fcf[0] : 0.5;
+    var keyFcY = fcf ? fcf[1] : 0.5;
+    var cached = effect.pollyMotion;
+    if (cached &&
+      cached.signature === effect.pollySignature &&
+      cached.force === effect.cachedForce &&
+      cached.forceCenterX === keyFcX &&
+      cached.forceCenterY === keyFcY &&
+      cached.directionRandomness === effect.cachedDirRand &&
+      cached.speedRandomness === effect.cachedSpdRand &&
+      cached.depthSort === effect.cachedDepthSort &&
+      cached.seed === effect.cachedSeed) return;
+
+    var count = pieces.length;
+    var buffers = effect.pollyMotionBuffers;
+    if (!buffers || buffers.signature !== effect.pollySignature || buffers.count !== count) {
+      buffers = effect.pollyMotionBuffers = {
+        signature: effect.pollySignature,
+        count: count,
+        angles: new Float64Array(count),
+        speeds: new Float64Array(count),
+        vzs: new Float64Array(count),
+        axisX: new Float64Array(count),
+        axisY: new Float64Array(count),
+        axisZ: new Float64Array(count),
+        spinRandom: new Float64Array(count),
+        order: new Array(count),
+      };
+    }
+    var angles = buffers.angles;
+    var speeds = buffers.speeds;
+    var vzs = buffers.vzs;
+    var axisX = buffers.axisX;
+    var axisY = buffers.axisY;
+    var axisZ = buffers.axisZ;
+    var spinRandom = buffers.spinRandom;
+    var order = buffers.order;
+    var seed = Math.imul(Math.trunc(pollyNumber(effect.cachedSeed, 0)) | 0, 0x632be5ab);
+    var force = pollyNumber(effect.cachedForce, 0);
+    var dirRand = pollyNumber(effect.cachedDirRand, 0) / 100;
+    var spdRand = pollyNumber(effect.cachedSpdRand, 0) / 100;
+    var fcx = keyFcX * layerW;
+    var fcy = keyFcY * layerH;
+    var maxd = Math.max(layerW, layerH);
+    for (var i = 0; i < count; i++) {
+      var piece = pieces[i];
+      var n = piece.index;
+      var dx = piece.center[0] - fcx;
+      var dy = piece.center[1] - fcy;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (!(dist > 1e-6)) dist = 1e-6;
+      angles[n] = Math.atan2(dy, dx) + dirRand * Math.PI * pollyMath.hsigned(n, 1, seed);
+      speeds[n] = (force / 100) * 0.6 * maxd / (1 + dist / (0.5 * maxd)) *
+        (1 + spdRand * pollyMath.hsigned(n, 2, seed));
+      vzs[n] = -speeds[n] * 0.5 * pollyMath.h01(n, 3, seed);
+      var ax = pollyMath.hsigned(n, 4, seed);
+      var ay = pollyMath.hsigned(n, 5, seed);
+      var az = pollyMath.hsigned(n, 6, seed);
+      var axisLen = Math.sqrt(ax * ax + ay * ay + az * az);
+      if (axisLen > 1e-12) {
+        axisX[n] = ax / axisLen;
+        axisY[n] = ay / axisLen;
+        axisZ[n] = az / axisLen;
+      } else {
+        axisX[n] = 0;
+        axisY[n] = 0;
+        axisZ[n] = 0;
+      }
+      spinRandom[n] = Math.PI * pollyMath.h01(n, 7, seed);
+      order[i] = n;
+    }
+    if (effect.cachedDepthSort) {
+      order.sort(function (a, b) {
+        if (vzs[a] !== vzs[b]) return vzs[a] - vzs[b];
+        return a - b;
+      });
+    }
+    var geometry = effect.pollyGeometry;
+    if (geometry) {
+      var tri = effect.pollyTri;
+      var vertsPer = tri ? 3 : 4;
+      var index = geometry.index.array;
+      for (var oi = 0; oi < count; oi++) {
+        var base = order[oi] * vertsPer;
+        var io = oi * (tri ? 3 : 6);
+        if (tri) {
+          index[io] = base;
+          index[io + 1] = base + 2;
+          index[io + 2] = base + 1;
+        } else {
+          index[io] = base;
+          index[io + 1] = base + 2;
+          index[io + 2] = base + 1;
+          index[io + 3] = base;
+          index[io + 4] = base + 3;
+          index[io + 5] = base + 2;
+        }
+      }
+      geometry.index.needsUpdate = true;
+    }
+    effect.pollyMotion = {
+      signature: effect.pollySignature,
       force: effect.cachedForce,
-      gravity: effect.cachedGravity,
-      spinning: effect.cachedSpinning,
-      forceCenter: fc,
+      forceCenterX: keyFcX,
+      forceCenterY: keyFcY,
       directionRandomness: effect.cachedDirRand,
       speedRandomness: effect.cachedSpdRand,
-      gridSpacing: effect.pollySpacing(),
-      object: effect.cachedObject,
-      enableDepthSort: effect.cachedDepthSort,
-      randomSeed: effect.cachedSeed,
-      t: t,
-      maxPieces: POLLY_MAX_PIECES,
-    });
-    var camD = 2 * Math.max(layerW, layerH);
+      depthSort: effect.cachedDepthSort,
+      seed: effect.cachedSeed,
+      angles: angles,
+      speeds: speeds,
+      vzs: vzs,
+      axisX: axisX,
+      axisY: axisY,
+      axisZ: axisZ,
+      spinRandom: spinRandom,
+      order: order,
+    };
+  };
+
+  effect.pollyDraw = function pollyDraw(layerW, layerH, t) {
+    effect.pollyRebuildMotion(layerW, layerH);
+    var vertsPer = effect.pollyTri ? 3 : 4;
+    var pieces = effect.pollyPieces;
+    var motion = effect.pollyMotion;
+    var gravity = pollyNumber(effect.cachedGravity, 0);
+    var spin = pollyNumber(effect.cachedSpinning, 0) * Math.PI / 180;
+    var d = Math.max(2 * Math.max(layerW, layerH), 1);
+    var ox = layerW / 2;
+    var oy = layerH / 2;
     var positions = effect.pollyGeometry.attributes.position.array;
     var shades = effect.pollyGeometry.attributes.aShade.array;
-    var index = effect.pollyGeometry.index.array;
-    var ordered = plan.pieces;
+    var ordered = motion.order;
     for (var o = 0; o < ordered.length; o++) {
-      var piece = ordered[o];
+      var n = ordered[o];
+      var piece = pieces[n];
+      var speed = motion.speeds[n];
+      var posX = piece.center[0] + Math.cos(motion.angles[n]) * speed * t;
+      var posY = piece.center[1] + Math.sin(motion.angles[n]) * speed * t +
+        0.25 * gravity * layerH * t * t;
+      var posZ = motion.vzs[n] * t;
+      var ax = motion.axisX[n];
+      var ay = motion.axisY[n];
+      var az = motion.axisZ[n];
+      var angle = t * (motion.spinRandom[n] + spin);
+      var r00 = 1, r01 = 0, r02 = 0;
+      var r10 = 0, r11 = 1, r12 = 0;
+      var r20 = 0, r21 = 0, r22 = 1;
+      if (ax !== 0 || ay !== 0 || az !== 0) {
+        var c = Math.cos(angle);
+        var sn = Math.sin(angle);
+        var tc = 1 - c;
+        r00 = tc * ax * ax + c;
+        r01 = tc * ax * ay - sn * az;
+        r02 = tc * ax * az + sn * ay;
+        r10 = tc * ax * ay + sn * az;
+        r11 = tc * ay * ay + c;
+        r12 = tc * ay * az - sn * ax;
+        r20 = tc * ax * az - sn * ay;
+        r21 = tc * ay * az + sn * ax;
+        r22 = tc * az * az + c;
+      }
+      var shade = 0.35 + 0.65 * r22;
+      if (!(shade > 0)) shade = 0;
       var base = piece.index * vertsPer;
       for (var v = 0; v < vertsPer; v++) {
         var corner = piece.poly[v];
-        var projected = pollyMath.projectCorner(
-          corner[0] - piece.center[0], corner[1] - piece.center[1],
-          piece, layerW, layerH, camD
-        );
+        var cdx = corner[0] - piece.center[0];
+        var cdy = corner[1] - piece.center[1];
+        var px = r00 * cdx + r01 * cdy + posX;
+        var py = r10 * cdx + r11 * cdy + posY;
+        var pz = r20 * cdx + r21 * cdy + posZ;
+        var scale = d / Math.max(d * 0.05, d - pz);
+        var projectedX = ox + (px - ox) * scale;
+        var projectedY = oy + (py - oy) * scale;
         var vi = base + v;
-        positions[vi * 2] = (projected.x / bufW) * 2 - 1;
-        positions[vi * 2 + 1] = (projected.y / bufH) * 2 - 1;
-        shades[vi] = piece.shade;
-      }
-      var io = o * (tri ? 3 : 6);
-      if (tri) {
-        index[io] = base;
-        index[io + 1] = base + 1;
-        index[io + 2] = base + 2;
-      } else {
-        index[io] = base;
-        index[io + 1] = base + 1;
-        index[io + 2] = base + 2;
-        index[io + 3] = base;
-        index[io + 4] = base + 2;
-        index[io + 5] = base + 3;
+        positions[vi * 2] = (projectedX / layerW) * 2 - 1;
+        positions[vi * 2 + 1] = 1 - (projectedY / layerH) * 2;
+        shades[vi] = shade;
       }
     }
     effect.pollyGeometry.attributes.position.needsUpdate = true;
     effect.pollyGeometry.attributes.aShade.needsUpdate = true;
-    effect.pollyGeometry.index.needsUpdate = true;
   };
 
   effect.pollySpacing = function pollySpacing() {
@@ -377,6 +514,8 @@ function pollyNumber(value, fallback) {
     effect.pollyGeometry = null;
     effect.pollySignature = "";
     effect.pollyPieces = [];
+    effect.pollyMotion = null;
+    effect.pollyMotionBuffers = null;
 
     effect.pass = {
       enabled: true,
@@ -405,7 +544,7 @@ function pollyNumber(value, fallback) {
         effect.pollyMaterial.uniforms.uvScale.value.copy(effect.pass.uniforms.uvScale.value);
         var object = Math.round(pollyNumber(effect.cachedObject, 0));
         effect.pollyMaterial.uniforms.flatMode.value = object === 1 || object === 3 ? 0 : 1;
-        effect.pollyDraw(layerW, layerH, readBuffer.width, readBuffer.height, t);
+        effect.pollyDraw(layerW, layerH, t);
         renderer.setClearColor(0x000000, 0);
         renderer.clearTarget(writeBuffer, true, true, true);
         renderer.render(effect.pollyScene, effect.pollyCamera, writeBuffer, false);
@@ -427,6 +566,8 @@ function pollyNumber(value, fallback) {
       effect.pollyCopy.quad.geometry.dispose();
     }
     effect.pollyCopy = null;
+    effect.pollyMotion = null;
+    effect.pollyMotionBuffers = null;
   };
 
   effect.update = function update(frame) {
@@ -436,7 +577,10 @@ function pollyNumber(value, fallback) {
     effect.cachedGravity = pollyNumber(effect.properties.gravity.get(frame), 1);
     effect.cachedSpinning = pollyNumber(effect.properties.spinning.get(frame), 0);
     var fc = effect.properties.forceCenter.get(frame);
-    effect.cachedForceCenterFrac = [pollyNumber(fc[0], 0.5), pollyNumber(fc[1], 0.5)];
+    var fcCache = effect.cachedForceCenterFrac;
+    if (!fcCache) fcCache = effect.cachedForceCenterFrac = [0.5, 0.5];
+    fcCache[0] = pollyNumber(fc[0], 0.5);
+    fcCache[1] = pollyNumber(fc[1], 0.5);
     effect.cachedDirRand = pollyNumber(effect.properties.directionRandomness.get(frame), 10);
     effect.cachedSpdRand = pollyNumber(effect.properties.speedRandomness.get(frame), 10);
     effect.cachedSpacing = pollyNumber(effect.properties.gridSpacing.get(frame), 10);
