@@ -22,14 +22,14 @@
   // sources and oracle, so a version or source edit cannot silently expire it.
   const approvedPlugins = new Map(Object.entries(global.ZoidiumOutputFrameApprovals?.plugins || {})
     .map(([id, record]) => [id, record.version]));
-  const { LIVE, DEFERRED_REASON, createValidation, observeProjectMutations } = global.ZoidiumOutputFrameValidation;
+  const { LIVE, DEFERRED_REASON, changedRanges, createValidation, observeProjectMutations } = global.ZoidiumOutputFrameValidation;
   // Idle prefetch renders a private copy of the project after this much
   // quiet time, one frame per task. A slow draw leaves a longer gap before
   // the next frame so that input can run.
   const IDLE_MS = 800;
   const PREFETCH_SYNC_MS = 50;
-  const PREFETCH_AHEAD = 150;
-  const PREFETCH_BEHIND = 8;
+  // A run of uncached frames up to this long is a hole in the green bar.
+  const HOLE_FRAMES = 60;
   const FRAME_CAPTURE_ATTEMPTS = 2;
   let idleTimer = null;
   let visibilityEpoch = 0;
@@ -134,17 +134,16 @@
     const key = keyFor(controller);
     if (key === LIVE) return LIVE;
     if (controller.key !== key) {
-      reset(controller, key === null ? "unkeyed" : controller.key === null ? "first" : "changed");
+      const edited = key !== null && controller.key !== null;
+      reset(controller, key === null ? "unkeyed" : edited ? "changed" : "first", edited && store.entries.size ?
+        changedRanges(controller.viewport.editor.project.sequence, controller.key, key) : null);
       controller.key = key;
     }
     return key;
   }
 
-  function removeEntries(controller) {
-    for (const [key, entry] of store.entries) if (entry.owner === controller.id) store.delete(key);
-  }
-
-  function reset(controller, reason = "other") {
+  // Drops the retained frames, or only those inside `ranges`.
+  function reset(controller, reason, ranges = null) {
     debug.resets[reason] = (debug.resets[reason] || 0) + 1;
     if (debug.resetLog) debug.resetLog.push([Math.round(performance.now()), reason, store.entries.size, debug.prefetched]);
     captures.invalidate(controller);
@@ -163,7 +162,9 @@
     controller.videoSlow = 0;
     controller.prefetchSkipped = new Set();
     controller.prefetchFailures.clear();
-    removeEntries(controller);
+    for (const [key, { owner, frame }] of store.entries) {
+      if (owner === controller.id && (!ranges || ranges.some(([start, end]) => frame >= start && frame < end))) store.delete(key);
+    }
     // A running prefetch still owns its private graph; it disposes it after.
     if (!controller.prefetching) disposeSnapshot(controller);
   }
@@ -393,11 +394,6 @@
     shown(entry.frame);
   }
 
-  function capture(controller, frame) {
-    return captures.capture(controller, frame,
-      () => editSignals.epoch + ":" + visibilityEpoch + ":" + cheapKey(controller.viewport));
-  }
-
   function currentCapture(entry) {
     if (!entry) return false;
     if (entry.isCurrent()) return true;
@@ -423,6 +419,7 @@
     const frame = viewport.editor.playback.currentFrame;
     if (!model.cacheableFrame(frame, viewport.editor.project.sequence.length)) return fallback();
     const controller = controllerFor(viewport);
+    store.focus = frame;
     if (controller.redraw && controller.redraw.frame !== frame) controller.redraw = null;
     if (!contextAvailable(viewport.renderer.context)) return fallback();
     const key = currentKey(controller);
@@ -463,7 +460,7 @@
           videoFrames.inputs(viewport.editor.project.sequence, frame, global.__zoidiumTemporalParts.sampler).length) {
         controller.videoLive?.dispose();
         controller.videoLive = null;
-        capture(controller, frame).then(entry => {
+        captures.capture(controller, frame).then(entry => {
           if (currentCapture(entry)) {
             if (contextAvailable(viewport.renderer.context)) controller.videoLive?.dispose();
             controller.videoLive = entry;
@@ -490,7 +487,7 @@
 
   function storeFrame(controller, frame) {
     if (controller.pendingFrames.has(frame)) return;
-    const pending = capture(controller, frame);
+    const pending = captures.capture(controller, frame);
     controller.pendingFrames.set(frame, pending);
     pending.then(entry => {
       if (controller.pendingFrames.get(frame) === pending) controller.pendingFrames.delete(frame);
@@ -590,22 +587,35 @@
     controller.videoLive = null;
   }
 
-  function nextPrefetchFrame(controller, current, video = false) {
-    const viewport = controller.viewport;
-    const length = viewport.editor.project.sequence.length;
-    const gl = viewport.renderer.context;
-    // Keep the whole window inside the byte budget so the LRU never evicts
-    // frames this pass just rendered, nor the frame on screen.
-    const fits = Math.floor(store.effectiveLimit / (gl.drawingBufferWidth * gl.drawingBufferHeight * 4)) - 2;
-    const bounds = video ? videoFrames.windowBounds(fits, Boolean(global.ZoidiumVideoStream?.isSupported?.())) :
-      { ahead: Math.min(PREFETCH_AHEAD, Math.max(0, fits - PREFETCH_BEHIND)), behind: Math.min(PREFETCH_BEHIND, fits) };
-    const wanted = frame => frame >= 0 && frame < length && !controller.prefetchSkipped.has(frame) &&
-      !store.entries.has(entryKey(controller, frame)) && (!videoPrefetchBlocked(viewport.editor.project.sequence, frame) ||
-        (video && videoFrames.inputs(viewport.editor.project.sequence, frame, global.__zoidiumTemporalParts.sampler).length));
-    for (let offset = 1; offset <= bounds.ahead; offset += 1) if (wanted(current + offset)) return current + offset;
-    for (let offset = 1; offset <= bounds.behind; offset += 1) {
-      if (wanted(current - offset)) return current - offset;
+  // Fills the holes in the cached section around the playhead, nearest first,
+  // then extends the section while there is memory for it.
+  function nextPrefetchFrame(controller, current, video) {
+    const { sequence } = controller.viewport.editor.project;
+    const gl = controller.viewport.renderer.context;
+    const cached = frame => store.entries.has(entryKey(controller, frame));
+    const wanted = frame => !controller.prefetchSkipped.has(frame) && !cached(frame) &&
+      (!videoPrefetchBlocked(sequence, frame) ||
+        (video && videoFrames.inputs(sequence, frame, global.__zoidiumTemporalParts.sampler).length));
+    const edge = step => {
+      let last = current;
+      for (let frame = current + step; model.cacheableFrame(frame, sequence.length) && Math.abs(frame - last) <= HOLE_FRAMES; frame += step) {
+        if (cached(frame)) last = frame;
+      }
+      return last;
+    };
+    const first = edge(-1), last = edge(1);
+    // One frame of margin for the copy that waits for its GPU check.
+    const room = store.room(gl.drawingBufferWidth * gl.drawingBufferHeight * 4, 2);
+    const farthest = store.farthest()[1].frame;
+    for (let offset = 1; offset < Math.max(current - first, last - current); offset += 1) {
+      if (!room && offset >= Math.abs(farthest - current)) return undefined;
+      if (current + offset < last && wanted(current + offset)) return current + offset;
+      if (current - offset > first && wanted(current - offset)) return current - offset;
     }
+    // Only frames of another section may make way for a longer one.
+    if (!room && farthest >= first && farthest <= last) return undefined;
+    for (let frame = last + 1; frame < sequence.length; frame += 1) if (wanted(frame)) return frame;
+    for (let frame = first - 1; frame >= 0; frame -= 1) if (wanted(frame)) return frame;
     return undefined;
   }
 
@@ -655,7 +665,7 @@
     const start = performance.now();
     snapshot.compositor.renderSequence(frame);
     controller.prefetchCost = performance.now() - start;
-    const pending = capture(controller, frame);
+    const pending = captures.capture(controller, frame);
     // Pressure can evict the retained on-screen entry during capture.
     if (store.entries.get(entryKey(controller, current)) === live) display(controller, live);
     else if (contextAvailable(viewport.renderer.context)) viewport._render();
@@ -711,7 +721,7 @@
       // This backup never enters the frame store. It is verified first, and
       // the job's validity check confirms the current frame has not moved.
       // Drawing the private frame and restoring it then share one task.
-      const live = await capture(controller, current);
+      const live = await captures.capture(controller, current);
       if (!currentCapture(live) || live.frame !== current) { skipReason = "Live frame capture failed."; return; }
       try { policy.check(); } catch (error) { if (contextAvailable(viewport.renderer.context)) live.dispose(); throw error; }
       const restoreTextures = sampler.bindSampleTextures(prepared.samples);
@@ -720,7 +730,7 @@
         policy.check();
         snapshot.compositor.renderSequence(frame);
         policy.check();
-        pending = capture(controller, frame);
+        pending = captures.capture(controller, frame);
       } finally {
         restoreTextures();
         if (contextAvailable(viewport.renderer.context)) display(controller, live);
@@ -932,7 +942,7 @@
   compositorPrototype.unload = unloadWithOutputFrames;
 
   function usageReason(viewport) {
-    const deferral = Boolean(viewport) && (viewport.editor?.playback?.speed !== 0 || editSignals.isHot() ||
+    const deferral = Boolean(viewport) && (editSignals.isHot() ||
       editSignals.gestureActive() || Boolean(viewport.editor?.history?.operation));
     return model.usageReason({ approvalsStale, disposed, limit: store.limit, disabled: debug.disabled,
       contextLost: store.contextLost, effectiveLimit: store.effectiveLimit, viewport,
@@ -956,7 +966,12 @@
       const limit = model.sizeMiB(value) * 1024 * 1024;
       if (limit === store.limit) return;
       store.resize(limit);
-      for (const controller of controllers) reset(controller, "size");
+      for (const controller of controllers) {
+        const { key } = controller;
+        reset(controller, "size", []);
+        controller.key = key;
+      }
+      scheduleIdle();
     },
     clear() { store.clear(); for (const controller of controllers) reset(controller, "clear"); },
     touch(reason) { editSignals.touch(reason); }, // for project writes made without an edit
