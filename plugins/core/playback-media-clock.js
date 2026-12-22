@@ -13,6 +13,7 @@
   // a tick from the frame time while it cannot, and asks a paused element that
   // CM3 still counts as playing to play again. Export does not use this path.
   const MARKER = "__zoidiumPlaybackMediaClock";
+  const FRAME_CLAMP = "__zoidiumPlaybackFrameClamp";
   const STATE = "__zoidiumPlaybackMediaClockState";
   // HTMLMediaElement.HAVE_FUTURE_DATA: below it currentTime does not advance.
   const HAVE_FUTURE_DATA = 3;
@@ -132,6 +133,25 @@
     }
   }
 
+  // Native playback.update wraps _exactFrame at totalFrames and then assigns
+  // _currentFrame = Math.round(_exactFrame), which produces totalFrames (one
+  // past the last valid frame) when _exactFrame is in [totalFrames - 0.5,
+  // totalFrames). Clamp _currentFrame on write while preserving _exactFrame.
+  function clampCurrentFrame(playback) {
+    if (!playback || playback[FRAME_CLAMP]) return;
+    let current = playback._currentFrame || 0;
+    Object.defineProperty(playback, "_currentFrame", {
+      configurable: true,
+      enumerable: true,
+      get() { return current; },
+      set(value) {
+        const total = this._sequence ? this.totalFrames : NaN;
+        current = Number.isFinite(total) ? Math.max(0, Math.min(value, Math.max(total - 1, 0))) : value;
+      },
+    });
+    playback[FRAME_CLAMP] = true;
+  }
+
   function install(PZ) {
     const prototype = PZ && PZ.ui && PZ.ui.playback && PZ.ui.playback.prototype;
     if (!prototype || typeof prototype.update !== "function" ||
@@ -139,6 +159,7 @@
     if (prototype[MARKER]) return true;
     const update = prototype.update, updateSchedule = prototype.updateSchedule;
     prototype.update = function mediaClockUpdate() {
+      clampCurrentFrame(this);
       if (this.speed !== 0 && this.syncSchedule) this.syncSchedule = chooseAnchor(this);
       return update.apply(this, arguments);
     };
