@@ -48,7 +48,9 @@ uniform float time;
 
 // Pseudo-random number generator
 float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 void main() {
@@ -75,13 +77,8 @@ void main() {
         float fi = float(i);
         
         // Generate random characteristics for this specific trail based on Seed
-        float rndRadius = hash(vec2(fi, Seed));
-        float rndWidth  = hash(vec2(fi, Seed + 1.0));
-        float rndSpeed  = hash(vec2(fi, Seed + 2.0));
-        float rndAngle  = hash(vec2(fi, Seed + 3.0));
-        float rndLength = hash(vec2(fi, Seed + 4.0));
-        float rndColor  = hash(vec2(fi, Seed + 5.0));
-        float rndOpac   = hash(vec2(fi, Seed + 6.0));
+        // Spread the radii with a cheap sequence: most trails are rejected right after this
+        float rndRadius = fract(fi * (fi * 0.36787944 + 0.75487767 + Seed * 0.61803399));
 
         // Range
         float trailRadius = mix(Min_Range, Max_Range, rndRadius);
@@ -89,6 +86,13 @@ void main() {
         // Optimization check: If the pixel is too far from this trail's radius, skip calculations
         float dist = abs(r - trailRadius);
         if(dist > Max_Width * 1.5) continue; 
+
+        float rndWidth  = hash(vec2(fi, Seed + 1.0));
+        float rndSpeed  = hash(vec2(fi, Seed + 2.0));
+        float rndAngle  = hash(vec2(fi, Seed + 3.0));
+        float rndLength = hash(vec2(fi, Seed + 4.0));
+        float rndColor  = hash(vec2(fi, Seed + 5.0));
+        float rndOpac   = hash(vec2(fi, Seed + 6.0));
         
         // Transform & Rotation
         float currentTrailSpeed = Rotation_Speed * mix(1.0, rndSpeed * 2.0 - 1.0, spdRandBase);

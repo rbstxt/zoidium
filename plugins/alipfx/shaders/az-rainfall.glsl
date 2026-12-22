@@ -19,69 +19,49 @@ uniform vec3 Color;           // Rain color
 uniform float Opacity;        // Rain opacity
 uniform float Time;           // Animation time
 
-// Random generator
-float rand(float n) {
-    return fract(sin(n) * 43758.5453123);
-}
-
 void main() {
     vec4 texel = texture2D(tDiffuse, vUvScaled);
 
     vec2 uv = vUvScaled; // normalized UV (0.0 to 1.0)
     float rainAlpha = 0.0;
 
+    float baseAngle = radians(Wind);
+    float s = sin(baseAngle), c = cos(baseAngle);
+    vec2 travel = Speed * Time / resolution;
+    vec2 spread = Spread * Time / resolution;
+
     // Loop through raindrops (limited for performance)
     for (int i = 0; i < 200; i++) {
         if (float(i) >= Drops) break;
 
-        float seed = float(i);
-        float x = rand(seed * 12.9898);
-        float y = rand(seed * 78.233);
-        float z = rand(seed * 45.164) * Scene_Depth;
+        // Cheap pseudo-random sequence: depth and drift direction
+        float fi = float(i);
+        vec2 rnd = fract(fi * (fi * vec2(0.36787944, 0.22360680) + vec2(0.75487767, 0.56984029)));
+        float depth = rnd.x;
 
-        // Depth factor for perspective scaling
-        float depthFactor = 1.0 / (1.0 + z * 0.01);
-        float dropSize = (Size / resolution.x) * depthFactor;
-        float dropLength = (Size * 0.02) * depthFactor;
-        float dropSpeed = Speed * depthFactor;
+        // Farther drops are smaller, slower and blurrier
+        float depthFactor = 1.0 / (1.0 + depth * Scene_Depth * 0.01);
+        float dropSize = Size / resolution.x * depthFactor + 0.003 * depth;
+        float dropLength = Size * 0.02 * depthFactor + 0.003 * depth;
 
-        // Depth-based opacity: farther drops fade out
-        float depthOpacity = mix(1.0, 0.2, z / Scene_Depth);
+        // Wind direction with per-drop variation
+        if (Wind_Variation != 0.0) {
+            float angle = baseAngle + radians((fract(rnd.y * 61.7) - 0.5) * 2.0 * Wind_Variation);
+            s = sin(angle);
+            c = cos(angle);
+        }
 
-        // Compute wind angle with variation
-        float baseAngle = radians(Wind);
-        float angleOffset = radians((rand(seed * 99.9) - 0.5) * 2.0 * Wind_Variation);
-        float finalAngle = baseAngle + angleOffset;
+        // Every drop also drifts in its own direction, independent of wind
+        vec2 drift = spread * (rnd.yx * 2.0 - 1.0);
+        vec2 start = vec2(rnd.x * 91.7 + rnd.y * 37.3, rnd.x * 53.1 + rnd.y * 131.7);
+        vec2 diff = uv - fract(start + drift + vec2(s, -c) * travel * depthFactor);
 
-        // Fall direction based on varied angle
-        vec2 fallDir = vec2(sin(finalAngle), -cos(finalAngle));
+        // Rotate the streak with the wind
+        diff = abs(vec2(c * diff.x + s * diff.y, c * diff.y - s * diff.x));
+        float streak = smoothstep(dropSize, 0.0, diff.x) * smoothstep(dropLength, 0.0, diff.y);
 
-        // Apply motion along varied direction
-        x += fallDir.x * dropSpeed * Time / resolution.x;
-        y += fallDir.y * dropSpeed * Time / resolution.y;
-
-        // Apply global chaos (Spread) independent of wind
-        float spreadAngle = radians((rand(seed * 77.7) - 0.5) * 360.0);
-        vec2 spreadDir = vec2(cos(spreadAngle), sin(spreadAngle));
-        x += spreadDir.x * Spread * Time / resolution.x;
-        y += spreadDir.y * Spread * Time / resolution.y;
-
-        // Wrap around
-        x = mod(x, 1.0);
-        y = mod(y, 1.0);
-
-        // Rotate streak based on varied angle
-        mat2 rotation = mat2(cos(finalAngle), -sin(finalAngle),
-                              sin(finalAngle),  cos(finalAngle));
-        vec2 diff = rotation * (uv - vec2(x, y));
-
-        // Compute streak intensity with depth-based blur
-        float blurFactor = mix(0.0, 0.003, z / Scene_Depth); // farther = blurrier
-        float streak = smoothstep(dropSize + blurFactor, 0.0, abs(diff.x)) *
-                       smoothstep(dropLength + blurFactor, 0.0, abs(diff.y));
-
-        // Apply depth opacity
-        rainAlpha += streak * depthOpacity;
+        // Farther drops fade out
+        rainAlpha += streak * mix(1.0, 0.2, depth);
     }
 
     // Clamp and apply Opacity as intensity multiplier
