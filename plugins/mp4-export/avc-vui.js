@@ -393,8 +393,9 @@ function annexBStartLength(data, offset) {
 }
 
 // Rewrites SPS NAL units in an Annex B sample. VideoToolbox can produce this
-// form even when the encoder asks for length-prefixed AVC; emulation
-// prevention keeps start codes unambiguous inside NAL payloads.
+// form even when the encoder asks for length-prefixed AVC. Only a stream
+// without an avcC record is Annex B: a length prefix of 256 to 511 looks like
+// a start code.
 function rewriteAnnexBSps(data) {
   if (!annexBStartLength(data, 0)) return null;
   const units = [];
@@ -428,11 +429,10 @@ function rewriteAnnexBSps(data) {
   return out;
 }
 
-// Rewrites SPS NAL units inside an in-band AVC sample. Returns null when the
-// sample holds no SPS, which is the normal case for avc1 tracks.
+// Rewrites SPS NAL units inside a length-prefixed AVC sample. Returns null
+// when the sample holds no SPS, which is the normal case for avc1 tracks.
 function rewriteInBandSps(data, lengthSize) {
   if (!data || data.length === 0) return null;
-  if (annexBStartLength(data, 0)) return rewriteAnnexBSps(data);
   const size = lengthSize > 0 && lengthSize <= 4 ? lengthSize : 4;
   const parts = [];
   let patched = false;
@@ -477,7 +477,7 @@ function rewriteInBandSps(data, lengthSize) {
 function createPacketTagger(warn) {
   const logger = typeof warn === "function" ? warn : (message) => console.warn(message);
   let warned = false;
-  let lengthSize = 4;
+  let lengthSize = 0;
   const state = { inBandSpsPatched: 0 };
   const report = (error) => {
     if (warned) return;
@@ -499,7 +499,9 @@ function createPacketTagger(warn) {
       }
       if (config) config.colorSpace = { ...LIMITED_BT709 };
       if (packet && packet.type === "key") {
-        const patchedData = rewriteInBandSps(packet.data, lengthSize);
+        const patchedData = lengthSize
+          ? rewriteInBandSps(packet.data, lengthSize)
+          : rewriteAnnexBSps(packet.data);
         if (patchedData) {
           packet.data = patchedData;
           packet.byteLength = patchedData.byteLength;

@@ -240,7 +240,7 @@ test("Annex B key packets rewrite the SPS and keep both start-code forms", () =>
     0, 0, 1, ...pps,
     0, 0, 0, 1, ...idr,
   ]);
-  const patched = rewriteInBandSps(packet, 4);
+  const patched = rewriteAnnexBSps(packet);
   assert.ok(patched);
   const units = annexBUnits(patched);
   assert.deepEqual(units.map((unit) => unit.prefixLength), [4, 3, 4]);
@@ -333,6 +333,19 @@ test("the MP4 colr box and avcC SPS both signal limited-range BT.709", async () 
   const sps = parseSps(bytes.subarray(start, start + bytes.readUInt16BE(start - 2)));
   assert.deepEqual([sps.colourPrimaries, sps.transferCharacteristics, sps.matrixCoefficients, sps.videoFullRangeFlag],
     [1, 1, 1, 0]);
+});
+
+test("a length prefix that looks like a start code stays length-prefixed", () => {
+  const warnings = [];
+  const tagger = createPacketTagger((message) => warnings.push(message));
+  const sps = hex(HIGH_SPS), pps = hex(HIGH_PPS);
+  const description = Uint8Array.from([1, 100, 0, 40, 0xff, 0xe1, 0, sps.length, ...sps, 1, 0, pps.length, ...pps]);
+  // 263 bytes: the prefix is 00 00 01 07, a start code and an SPS header in Annex B.
+  const data = Uint8Array.from([0, 0, 1, 7, 0x65, ...new Array(262).fill(0x55)]);
+  const packet = { type: "key", data };
+  tagger.handle(packet, { decoderConfig: { description } });
+  assert.deepEqual(warnings, []);
+  assert.equal(packet.data, data);
 });
 
 test("a tagger failure keeps the stream and warns once", () => {

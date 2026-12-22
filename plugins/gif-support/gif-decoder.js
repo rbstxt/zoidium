@@ -76,7 +76,8 @@ function lzwDecode(minCodeSize, data, pixelCount) {
       nextCode++;
       if (nextCode === (1 << codeSize) && codeSize < 12) codeSize++;
     }
-    previous = code;
+    // A damaged file can name a code past the end; it stands for the new entry.
+    previous = known ? code : nextCode - 1;
     previousFirst = first;
   }
   return output.subarray(0, outputIndex);
