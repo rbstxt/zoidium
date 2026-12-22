@@ -355,8 +355,8 @@ repetitions. Repetition edits do not recompile the shader.
 
 Single-channel curves default to a filled Graph with numeric 0/1 x labels,
 range-based y labels, point controls, Handles, Random, Reset and shape presets.
-Right-click the property > Property settings > Curve editor chooses Graph
-or Curves. RGBA retains the channel-based Curves editor. Optional
+Right-click the property, choose **Property settings…**, and set **Editor** to
+**Graph** or **Curves**. RGBA retains the channel-based Curves editor. Optional
 `zoidiumShader.axis:["Start","Peak","End"]` names the graph's x-axis;
 two labels are also accepted. Axis labels are metadata, not a change to time
 or curve sampling. Property settings accepts the array as JSON.
