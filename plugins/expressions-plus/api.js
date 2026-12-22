@@ -1,106 +1,207 @@
 "use strict";
-const copy = v => Array.isArray(v) ? Array.from(v, copy) : v === null || ["number", "string", "boolean", "undefined"].includes(typeof v) ? v : undefined;
+const EMPTY_OVERRIDES = new Map();
+const WORLD_API = new Set(["toWorld", "fromWorld", "worldPosition", "worldRotation", "toScreen", "fromScreen"]);
+const SIMPLE_API = new Set(["value", "fps", "seedRandom", "wiggle", "easeIn", "easeOut", "degreesToRadians", "radiansToDegrees", "lookAt", ...WORLD_API]);
+const curveLinear = t => t;
+const curveEase = t => t * t * (3 - 2 * t);
+const curveEaseIn = t => t * t;
+const curveEaseOut = t => t * (2 - t);
+const CURVES = { linear: curveLinear, ease: curveEase, easeIn: curveEaseIn, easeOut: curveEaseOut };
+const apiEaseIn = (...args) => interpolate(args, curveEaseIn);
+const apiEaseOut = (...args) => interpolate(args, curveEaseOut);
+const degreesToRadians = x => x * Math.PI / 180;
+const radiansToDegrees = x => x * 180 / Math.PI;
+function lookAt(from, to) {
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  return [Math.atan2(-dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0];
+}
+function copy(v) {
+  if (v === null || typeof v !== "object") return typeof v === "function" || typeof v === "symbol" ? undefined : v;
+  return Array.isArray(v) ? Array.from(v, copy) : undefined;
+}
 const record = fields => Object.assign(Object.create(null), fields);
 const mix = (a, b, t) => Array.isArray(a) ? a.map((v, i) => mix(v, b[i], t)) : a + (b - a) * t;
-function interpolate(args, curve = v => v) {
+function interpolate(args, curve = curveLinear) {
   const [t, lo, hi, a, b] = args;
-  return args.length === 5 ? mix(a, b, curve(Math.max(0, Math.min(1, (t - lo) / (hi - lo))))) : mix(lo, hi, curve(Math.max(0, Math.min(1, t))));
+  if (args.length === 5) {
+    const u = hi === lo ? (t < lo ? 0 : 1) : (t - lo) / (hi - lo);
+    return mix(a, b, curve(Math.max(0, Math.min(1, u))));
+  }
+  return mix(lo, hi, curve(Math.max(0, Math.min(1, t))));
 }
 function ancestor(node, predicate) {
   for (let i = 0; node && i < 256; i++, node = node.parent) if (predicate(node)) return node;
   return null;
 }
+function ancestorOfType(node, type) {
+  if (typeof type !== "function") return null;
+  for (let i = 0; node && i < 256; i++, node = node.parent) if (node instanceof type) return node;
+  return null;
+}
 const named = node => { try { return node?.properties?.name?.get?.() || node?.definition?.name || ""; } catch { return ""; } };
 function find(list, name) {
-  const items = Array.from(list || []);
-  return typeof name === "number" ? items[name - 1] || null : items.find(n => named(n) === String(name)) || null;
+  if (!list) return null;
+  if (typeof name === "number") {
+    if (typeof list.length === "number") return list[name - 1] || null;
+    let index = 1;
+    for (const item of list) if (index++ === name) return item;
+    return null;
+  }
+  const target = String(name);
+  if (typeof list.length === "number") {
+    for (let i = 0; i < list.length; i++) if (named(list[i]) === target) return list[i];
+    return null;
+  }
+  for (const item of list) if (named(item) === target) return item;
+  return null;
 }
 function propertyOf(node, name) {
   const props = node?.properties || node;
   if (!props || typeof props !== "object") return null;
-  for (const key of Object.keys(props)) {
+  const direct = props[name];
+  if (direct && typeof direct.get === "function") return direct;
+  for (const key in props) {
+    if (!Object.hasOwn(props, key)) continue;
     const p = props[key];
-    if (p && typeof p.get === "function" && (key === name || p.definition?.name === name || named(p) === name)) return p;
+    if (p && typeof p.get === "function" && (p.definition?.name === name || named(p) === name)) return p;
   }
   return find(node?.customProperties || node?.groupProperties, name);
 }
 
-// Per-evaluation legacy context without per-frame allocation. The overrides for
-// random/linear/ease/easeIn/easeOut/clamp do not depend on the frame, so they
-// are rebuilt only when the methods table (or one of the seven tracked
-// originals) changes; only wiggle keeps a per-evaluation private context.
-// Membership matches the uncached loop exactly: an override exists if and only
-// if the original is present and was statically referenced.
-const LEGACY_OVERRIDE_NAMES = ["random", "linear", "ease", "easeIn", "easeOut", "clamp", "wiggle"];
-const legacyStaticCache = new WeakMap();
-function snapshotMethods(methods) {
-  return LEGACY_OVERRIDE_NAMES.map(name => methods[name]);
-}
-function sameSnapshot(methods, snap) {
-  return methods.random === snap[0] && methods.linear === snap[1] && methods.ease === snap[2] &&
-    methods.easeIn === snap[3] && methods.easeOut === snap[4] && methods.clamp === snap[5] &&
-    methods.wiggle === snap[6];
-}
-function buildStaticOverrides(methods, used) {
-  const overrides = new Map();
-  for (const name of LEGACY_OVERRIDE_NAMES) {
-    if (name === "wiggle") continue;
-    const original = methods[name];
-    if (!used.has(original)) continue;
-    if (["random", "linear", "ease", "easeIn", "easeOut"].includes(name) && original) {
-      overrides.set(original, (...args) => original.apply(methods, args));
-    } else if (name === "clamp" && original) {
-      overrides.set(original, (v, a, b) => original.call(methods, v, a, b));
+const legacyResultCache = new WeakMap();
+function createWiggleContext(methods, frame, base, property, wiggleMethods) {
+  const privateContext = Object.assign(Object.create(methods), {
+    currentFrame: frame, currentValue: base, currentProperty: property,
+  });
+  if (wiggleMethods) {
+    for (const key in wiggleMethods) {
+      if (Object.hasOwn(wiggleMethods, key) && typeof wiggleMethods[key] === "function") privateContext[key] = wiggleMethods[key];
     }
   }
-  return overrides;
+  return privateContext;
 }
 function createLegacyAPI(methods, needs, frame, base, property, wiggleMethods) {
-  const cacheable = needs !== undefined && needs !== null;
-  let cached = legacyStaticCache.get(methods);
-  let entry = cacheable && cached ? cached.perNeeds.get(needs) : undefined;
-  if (!cached || !sameSnapshot(methods, cached.snap)) {
-    cached = { snap: snapshotMethods(methods), perNeeds: new WeakMap() };
-    legacyStaticCache.set(methods, cached);
-    entry = undefined;
-  }
-  if (entry === undefined || !sameSnapshot(methods, entry.snap)) {
-    const names = needs?.methods || Object.keys(methods);
-    const used = new Set(names.map(name => methods[name]));
-    entry = { snap: snapshotMethods(methods), used, statics: buildStaticOverrides(methods, used) };
-    if (cacheable) cached.perNeeds.set(needs, entry);
-  }
   const wiggleOriginal = methods.wiggle;
-  if (wiggleOriginal && entry.used.has(wiggleOriginal)) {
-    const privateContext = Object.assign(Object.create(methods), {
-      currentFrame: frame, currentValue: base, currentProperty: property,
-    });
-    for (const [key, fn] of Object.entries(wiggleMethods || {})) {
-      if (typeof fn === "function") privateContext[key] = fn;
+  let usesWiggle = false;
+  if (wiggleOriginal) {
+    const names = needs?.methods;
+    if (!names) usesWiggle = true;
+    else {
+      for (let i = 0; i < names.length; i++) {
+        if (methods[names[i]] === wiggleOriginal) { usesWiggle = true; break; }
+      }
     }
-    const overrides = new Map(entry.statics);
+  }
+  if (usesWiggle) {
+    const privateContext = createWiggleContext(methods, frame, base, property, wiggleMethods);
+    const overrides = new Map();
     overrides.set(wiggleOriginal, (...args) => privateContext.wiggle(...args));
     return { methods, overrides };
   }
-  return entry.cached || (entry.cached = { methods, overrides: entry.statics });
+  let cached = legacyResultCache.get(methods);
+  if (!cached) { cached = { methods, overrides: EMPTY_OVERRIDES }; legacyResultCache.set(methods, cached); }
+  return cached;
 }
 function createAPI(options) {
   if (options.needs?.full === false) {
     return createLegacyAPI(options.methods, options.needs, options.frame, options.base, options.property, options.wiggleMethods);
   }
-  const { PZ, owner, property, frame, clockOffset = 0, time, base, read, baseAt } = options;
-  const is = type => n => typeof type === "function" && n instanceof type;
-  const clip = ancestor(owner, is(PZ.clip));
-  const sequence = ancestor(owner, is(PZ.sequence)) || options.sequence;
-  const rate = sequence?.properties?.rate?.get?.() || 30;
+  const { PZ, owner, property, frame, clockOffset = 0, time, base, read, baseAt, methods, needs } = options;
+  const apiList = needs?.api;
+  const methodNames = needs ? needs.methods : null;
+  const needMethod = name => {
+    if (!methodNames) return true;
+    const target = methods[name];
+    if (!target) return false;
+    for (let i = 0; i < methodNames.length; i++) if (methods[methodNames[i]] === target) return true;
+    return false;
+  };
+  const needApi = name => !apiList || apiList.includes(name);
+  const needWiggle = (!!methods.wiggle && needMethod("wiggle")) || needApi("wiggle");
+  const needSeedRandom = needApi("seedRandom") && needMethod("random");
+  let seed = 0, timeless = false, randomIndex = 0, seeded = false;
+  let overrides = EMPTY_OVERRIDES;
+  let privateContext = null;
+  const setOverride = (key, fn) => {
+    if (overrides === EMPTY_OVERRIDES) overrides = new Map();
+    overrides.set(key, fn);
+  };
+  if (needSeedRandom || !needs) {
+    const nativeRandom = methods.random;
+    // random(seed) retains CM3's exact one-argument meaning. No-argument
+    // sampling is reset for every property evaluation and has no frame history.
+    setOverride(nativeRandom, function (...args) {
+      if (args.length || !seeded) return nativeRandom.apply(methods, args);
+      const n = seed + (timeless ? 0 : frame + clockOffset) * 17.173 + randomIndex++ * 71.137;
+      return nativeRandom ? nativeRandom.call(methods, n) : (Math.sin(n) * 10000 + 10000) % 1;
+    });
+  }
+  for (const name of ["linear", "ease", "easeIn", "easeOut"]) {
+    const original = methods[name];
+    if (original && (!needs || needMethod(name))) {
+      const curve = CURVES[name];
+      setOverride(original, (...args) => options.extended !== false && args.length === 5 ? interpolate(args, curve) : original.apply(methods, args));
+    }
+  }
+  if (!needs || needMethod("clamp")) {
+    const oldClamp = methods.clamp;
+    if (oldClamp !== undefined || !needs) {
+      setOverride(oldClamp, (v, a, b) => Array.isArray(v) || options.extended === false ? oldClamp.call(methods, v, a, b) : Math.min(Math.max(v, a), b));
+    }
+  }
+  if (needWiggle) {
+    privateContext = createWiggleContext(methods, frame + clockOffset, base, property, options.wiggleMethods);
+    if (methods.wiggle) setOverride(methods.wiggle, (...args) => privateContext.wiggle(...args));
+  }
+  // Expressions that use modern syntax without any API globals (for example
+  // `const t = time * 3; [sin(t), cos(t), 0]`) never touch `__z.api`.
+  if (apiList && apiList.length === 0) {
+    return { api: undefined, methods, time, frame, overrides };
+  }
+  const clip = options.clip !== undefined ? options.clip : ancestorOfType(owner, PZ.clip);
   const absolute = frame + (clip?.start || 0);
-  const worldCache = new Map();
+  let sequence = null, sequenceResolved = false, rate = 0;
+  function getSequence() {
+    if (!sequenceResolved) {
+      sequenceResolved = true;
+      sequence = ancestorOfType(owner, PZ.sequence) || options.sequence;
+    }
+    return sequence;
+  }
+  function getRate() {
+    if (!rate) rate = getSequence()?.properties?.rate?.get?.() || 30;
+    return rate;
+  }
+  let worldCache = null;
+  function getWorldCache() { return worldCache || (worldCache = new Map()); }
+  const seedRandom = (offset = 0, stable = false) => { seed = Number(offset); timeless = !!stable; randomIndex = 0; seeded = true; };
+  // Minimal API path when the compiler knows the exact subset of API globals
+  // used and none of them need the object/property/control graph.
+  if (apiList && apiList.every(name => SIMPLE_API.has(name))) {
+    const api = Object.create(null);
+    let needWorld = false;
+    for (let i = 0; i < apiList.length; i++) {
+      const name = apiList[i];
+      if (name === "value") { api.value = copy(base); needWorld = true; }
+      else if (name === "fps") api.fps = getRate();
+      else if (name === "seedRandom") api.seedRandom = seedRandom;
+      else if (name === "wiggle" && privateContext?.wiggle) api.wiggle = (...args) => privateContext.wiggle(...args);
+      else if (name === "easeIn") api.easeIn = apiEaseIn;
+      else if (name === "easeOut") api.easeOut = apiEaseOut;
+      else if (name === "degreesToRadians") api.degreesToRadians = degreesToRadians;
+      else if (name === "radiansToDegrees") api.radiansToDegrees = radiansToDegrees;
+      else if (name === "lookAt") api.lookAt = lookAt;
+      else if (WORLD_API.has(name)) needWorld = true;
+    }
+    if (needWorld && options.world) Object.assign(api, options.world(owner, { frame, absolute, get sequence() { return getSequence(); }, read, get cache() { return getWorldCache(); } }));
+    return { api, methods, time, frame, overrides };
+  }
   // Times in this clip count from its old start after a cut, like `frame`.
-  const offsetOf = p => clockOffset && ancestor(p, is(PZ.clip)) === clip ? clockOffset : 0;
-  const localFrame = (p, at = absolute) => at - (ancestor(p, is(PZ.clip))?.start || 0);
+  const offsetOf = p => clockOffset && ancestorOfType(p, PZ.clip) === clip ? clockOffset : 0;
+  const localFrame = (p, at = absolute) => at - (ancestorOfType(p, PZ.clip)?.start || 0);
   function propertyHandle(p) {
     if (!p) throw new Error("Expression property was not found");
-    const offset = offsetOf(p);
+    const offset = offsetOf(p), fps = getRate();
     const get = at => copy(read(p, localFrame(p, at)));
     let keys;
     const grouped = !p.keyframes;
@@ -115,38 +216,37 @@ function createAPI(options) {
       // Sample only the selected grouped key. Retain a private copy so key
       // records cannot mutate later reads or the native interpolation result.
       if (grouped && !Object.hasOwn(k, "value")) k.value = copy(baseAt(p, k.frame));
-      return record({ index, time: (k.frame + offset) / rate, value: copy(k.value) });
+      return record({ index, time: (k.frame + offset) / fps, value: copy(k.value) });
     };
     const derivative = () => {
       const dt = 1 / 100, f = localFrame(p);
-      const a = p === property ? baseAt(p, f - dt * rate) : read(p, f - dt * rate);
-      const b = p === property ? baseAt(p, f + dt * rate) : read(p, f + dt * rate);
+      const a = p === property ? baseAt(p, f - dt * fps) : read(p, f - dt * fps);
+      const b = p === property ? baseAt(p, f + dt * fps) : read(p, f + dt * fps);
       return Array.isArray(a) ? a.map((v, i) => (b[i] - v) / (2 * dt)) : (b - a) / (2 * dt);
     };
-    const handle = record({
+    return {
+      __proto__: null,
       name: p.definition?.name || named(p),
-      valueAtTime: t => p === property ? copy(baseAt(p, Number(t) * rate - offset)) : get(Number(t) * rate - offset + (ancestor(p, is(PZ.clip))?.start || 0)),
+      valueAtTime: t => p === property ? copy(baseAt(p, Number(t) * fps - offset)) : get(Number(t) * fps - offset + (ancestorOfType(p, PZ.clip)?.start || 0)),
       key,
       nearestKey(t) {
-        const keys = keyMetadata();
-        if (!keys.length) throw new Error("Expression property has no keys");
+        const list = keyMetadata();
+        if (!list.length) throw new Error("Expression property has no keys");
         let best = 0;
-        const distance = k => Math.abs((k.frame + offset) / rate - t);
-        keys.forEach((k, i) => { if (distance(k) < distance(keys[best])) best = i; });
+        const distance = k => Math.abs((k.frame + offset) / fps - t);
+        list.forEach((k, i) => { if (distance(k) < distance(list[best])) best = i; });
         return key(best + 1);
       },
-    });
-    Object.defineProperties(handle, {
-      numKeys: { enumerable: true, get: () => keyMetadata().length },
-      value: { enumerable: true, get: () => p === property ? copy(base) : get() },
-      velocity: { enumerable: true, get: derivative },
-      speed: { enumerable: true, get: () => { const v = derivative(); return Array.isArray(v) ? Math.hypot(...v) : Math.abs(v); } },
-    });
-    return handle;
+      get numKeys() { return keyMetadata().length; },
+      get value() { return p === property ? copy(base) : get(); },
+      get velocity() { return derivative(); },
+      get speed() { const v = derivative(); return Array.isArray(v) ? Math.hypot(...v) : Math.abs(v); },
+    };
   }
-  const handles = new WeakMap();
+  let handles = null;
   function objectHandle(node) {
     if (!node) return null;
+    if (!handles) handles = new WeakMap();
     if (handles.has(node)) return handles.get(node);
     const handle = name => {
       if (typeof name === "number") { let p = node; for (let i = 1; i < name; i++) p = parentObject(p); return objectHandle(p); }
@@ -167,24 +267,29 @@ function createAPI(options) {
       parent: { get: () => objectHandle(parentObject(node)) },
       // One frame in seconds at the owning sequence rate, so
       // `valueAtTime(time - thisComp.frameDuration)` samples the previous frame.
-      frameDuration: { enumerable: true, get: () => 1 / rate },
+      frameDuration: { enumerable: true, get: () => 1 / getRate() },
     });
-    if (options.world) Object.assign(handle, options.world(node, { frame: localFrame(node), absolute, sequence, read, propertyHandle, cache: worldCache }));
+    if (options.world) Object.assign(handle, options.world(node, { frame: localFrame(node), absolute, get sequence() { return getSequence(); }, read, propertyHandle, get cache() { return getWorldCache(); } }));
     return handle;
   }
   function parentObject(node) {
     return ancestor(node?.parent, n => n !== node && n.properties && !(PZ.propertyList && n instanceof PZ.propertyList));
   }
-  function layers(node = sequence) {
-    const seq = node?.videoTracks ? node : sequence;
-    return Array.from(seq?.videoTracks || []).flatMap(track => {
-      const c = track.getCurrentClip?.(absolute) || Array.from(track.clips || []).find(c => absolute >= c.start && absolute < c.start + c.length);
-      return c?.object ? [c.object] : [];
-    });
+  function layers(node = getSequence()) {
+    const seq = node?.videoTracks ? node : getSequence();
+    const out = [];
+    for (const track of seq?.videoTracks || []) {
+      let c = track.getCurrentClip?.(absolute);
+      if (!c && track.clips) {
+        for (const candidate of track.clips) {
+          if (absolute >= candidate.start && absolute < candidate.start + candidate.length) { c = candidate; break; }
+        }
+      }
+      if (c?.object) out.push(c.object);
+    }
+    return out;
   }
-  const controls = Object.create(null);
-  const controlIds = new Map();
-  let controlsReady = false;
+  let controls = null, controlIds = null;
   function readControl(p) {
     const value = read(p, absolute);
     if (p.definition?.zoidiumControlKind === "Checkbox" && typeof value === "string" && value.trim()) {
@@ -194,19 +299,22 @@ function createAPI(options) {
     return copy(value);
   }
   function loadControls() {
-    if (controlsReady) return controls;
-    controlsReady = true;
-    for (const p of options.controls?.(sequence) || []) {
+    if (controls) return controls;
+    controls = Object.create(null);
+    controlIds = new Map();
+    for (const p of options.controls?.(getSequence()) || []) {
       Object.defineProperty(controls, named(p) || p.definition?.name, { enumerable: true, get: () => readControl(p) });
       if (p.definition?.zoidiumControlId) controlIds.set(p.definition.zoidiumControlId, p);
     }
     return controls;
   }
-  const api = record({
-    fps: rate,
+  let ownProperty;
+  const api = {
+    __proto__: null,
     value: copy(base),
     layer: name => objectHandle(find(layers(), name)),
-    effect: name => objectHandle(owner)?.effect(name), object: name => objectHandle(owner)?.object(name),
+    effect: name => objectHandle(owner)?.effect(name),
+    object: name => objectHandle(owner)?.object(name),
     control(name, id) {
       loadControls();
       if (id) {
@@ -218,7 +326,7 @@ function createAPI(options) {
     },
     prop(path) {
       const segments = String(path).split("/").filter(Boolean);
-      let node = String(path).startsWith("/") ? sequence : owner;
+      let node = String(path).startsWith("/") ? getSequence() : owner;
       for (let i = 0; i < segments.length - 1; i++) {
         const s = segments[i];
         if (s === "..") node = parentObject(node);
@@ -227,47 +335,23 @@ function createAPI(options) {
       }
       return propertyHandle(propertyOf(node, segments.at(-1))).value;
     },
-    easeIn: (...args) => interpolate(args, t => t * t),
-    easeOut: (...args) => interpolate(args, t => t * (2 - t)),
-    degreesToRadians: x => x * Math.PI / 180,
-    radiansToDegrees: x => x * 180 / Math.PI,
-    lookAt(from, to) { const d = to.map((v, i) => v - from[i]); return [Math.atan2(-d[1], Math.hypot(d[0], d[2])), Math.atan2(d[0], d[2]), 0]; },
-  });
-  let ownProperty;
-  Object.defineProperties(api, {
-    thisProperty: { enumerable: true, get: () => ownProperty ||= property ? propertyHandle(property) : record({ value: copy(base) }) },
-    thisObject: { enumerable: true, get: () => objectHandle(owner) },
-    thisLayer: { enumerable: true, get: () => objectHandle(ancestor(owner, is(PZ.layer))) || objectHandle(owner) },
-    thisClip: { enumerable: true, get: () => objectHandle(clip) },
-    thisSequence: { enumerable: true, get: () => objectHandle(sequence) },
-    thisComp: { enumerable: true, get: () => objectHandle(sequence) },
-    controls: { enumerable: true, get: loadControls },
-  });
-  if (options.world) Object.assign(api, options.world(owner, { frame, absolute, sequence, read, propertyHandle, cache: worldCache }));
-  let seed = 0, timeless = false, randomIndex = 0, seeded = false;
-  api.seedRandom = (offset = 0, stable = false) => { seed = Number(offset); timeless = !!stable; randomIndex = 0; seeded = true; };
-  const methods = options.methods, overrides = new Map();
-  const nativeRandom = methods.random;
-  // random(seed) retains CM3's exact one-argument meaning. No-argument
-  // sampling is reset for every property evaluation and has no frame history.
-  overrides.set(nativeRandom, function (...args) {
-    if (args.length || !seeded) return nativeRandom.apply(methods, args);
-    const n = seed + (timeless ? 0 : frame + clockOffset) * 17.173 + randomIndex++ * 71.137;
-    return nativeRandom ? nativeRandom.call(methods, n) : (Math.sin(n) * 10000 + 10000) % 1;
-  });
-  for (const name of ["linear", "ease", "easeIn", "easeOut"]) {
-    const original = methods[name];
-    const curve = name === "easeIn" ? t => t * t : name === "easeOut" ? t => t * (2 - t) : name === "ease" ? t => t * t * (3 - 2 * t) : t => t;
-    if (original) overrides.set(original, (...args) => options.extended !== false && args.length === 5 ? interpolate(args, curve) : original.apply(options.methods, args));
-  }
-  const oldClamp = methods.clamp;
-  overrides.set(oldClamp, (v, a, b) => Array.isArray(v) || options.extended === false ? oldClamp.call(options.methods, v, a, b) : Math.min(Math.max(v, a), b));
-  const privateContext = Object.assign(Object.create(options.methods), { currentFrame: frame + clockOffset, currentValue: base, currentProperty: property });
-  for (const [name, fn] of Object.entries(options.wiggleMethods || {})) {
-    if (typeof fn === "function") privateContext[name] = fn;
-  }
-  if (privateContext.wiggle) api.wiggle = (...args) => privateContext.wiggle(...args);
-  if (methods.wiggle) overrides.set(methods.wiggle, (...args) => privateContext.wiggle(...args));
+    easeIn: apiEaseIn,
+    easeOut: apiEaseOut,
+    degreesToRadians,
+    radiansToDegrees,
+    lookAt,
+    seedRandom,
+    get fps() { return getRate(); },
+    get thisProperty() { return ownProperty ||= property ? propertyHandle(property) : record({ value: copy(base) }); },
+    get thisObject() { return objectHandle(owner); },
+    get thisLayer() { return objectHandle(ancestorOfType(owner, PZ.layer)) || objectHandle(owner); },
+    get thisClip() { return objectHandle(clip); },
+    get thisSequence() { return objectHandle(getSequence()); },
+    get thisComp() { return objectHandle(getSequence()); },
+    get controls() { return loadControls(); },
+  };
+  if (options.world) Object.assign(api, options.world(owner, { frame, absolute, get sequence() { return getSequence(); }, read, propertyHandle, get cache() { return getWorldCache(); } }));
+  if (privateContext?.wiggle) api.wiggle = (...args) => privateContext.wiggle(...args);
   return { api, methods, time, frame, overrides };
 }
-module.exports = { createAPI, createLegacyAPI, copy, record, interpolate, propertyOf, ancestor, named, find };
+module.exports = { createAPI, createLegacyAPI, copy, record, interpolate, propertyOf, ancestor, ancestorOfType, named, find };
