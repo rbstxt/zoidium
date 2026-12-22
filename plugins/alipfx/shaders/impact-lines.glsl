@@ -100,12 +100,6 @@ uniform float Blend_Mode;              // 0=Normal, 1=Add, 2=Multiply
 float hash(float n) { return fract(sin(n) * 43758.5453123); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
-// Random offset within +-0.5 * amount and random factor in low..low + range; free while the amount is 0
-float jitter(float seed, float amount) { return amount == 0.0 ? 0.0 : (hash(seed) - 0.5) * amount; }
-float scatter(float seed, float low, float range, float percent) {
-    return percent == 0.0 ? 1.0 : mix(1.0, low + hash(seed) * range, percent / 100.0);
-}
-
 // ============================================================
 // MAIN
 // ============================================================
@@ -135,7 +129,8 @@ void main() {
     float varNorm = clamp(Variation / 100.0, 0.0, 1.0);
 
     // No line is visible farther than this from its straight center
-    float reach = Thickness * (0.6 * (1.0 + Thickness_Randomness / 100.0) + 1.5 * Rough_Edge);
+    float thicknessReach = 1.0 + max(Thickness_Randomness / 100.0, 0.0) + max(-Thickness_Randomness * 0.008, 0.0);
+    float reach = Thickness * (0.6 * thicknessReach + 1.5 * abs(Rough_Edge));
     if (Line_Style > 0.5) reach += abs(Style_Amount);
 
     // Per-pixel values shared by every line. The angular test uses a triangle
@@ -146,6 +141,13 @@ void main() {
     float yScaleAbs = max(abs(Radial_Y_Scale), 0.001);
     float yScaleRoot = sqrt(yScaleAbs);
     float shearPad = abs(atan(yScaleRoot) - atan(1.0 / yScaleRoot));
+    float angleNoisePad = 0.5 * varNorm
+        + 0.5 * abs(Angle_Randomness / 100.0) * 1.57079632679
+        + 0.5 * abs(Rotation_Randomness / 100.0) * 1.57079632679;
+    if (Evolution_Enable > 0.5) {
+        angleNoisePad += abs(Evolution_Angle / 100.0) * evoAmt * 1.57079632679
+            + abs(Evolution_Rotation_Randomness / 100.0) * 3.14159265359 * evoAmt;
+    }
 
     float speedAngleAll = (Rotation + Angle_Offset) * 0.01745329252;
     vec2 speedDirAll = vec2(cos(speedAngleAll), sin(speedAngleAll));
@@ -180,14 +182,22 @@ void main() {
             // Global rotation
             baseAngle += Rotation * 0.01745329252;
 
+            // Conservative angular reject before any per-line hash work. Random
+            // and evolutionary angle offsets are bounded by angleNoisePad.
+            float testAngle = baseAngle;
+            if (Evolution_Enable > 0.5) testAngle += evoVal * Evolution_Rotation * 0.01745329252;
+            float testDelta = abs(mod(testAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+            float testLineAngle = min(testDelta, 3.14159265359 - testDelta) - shearPad - angleNoisePad;
+            if (centerDist * max(testLineAngle, 0.0) * 0.63661977237 > reach) continue;
+
             // Variation (simplified all-in-one)
-            baseAngle += jitter(lineSeed + 1.0, varNorm);
+            if (varNorm != 0.0) baseAngle += (hash(lineSeed + 1.0) - 0.5) * varNorm * 1.0;
 
             // Advanced Variation - Angle
-            baseAngle += jitter(lineSeed + 10.0, Angle_Randomness / 100.0 * 1.57079632679);
+            if (Angle_Randomness != 0.0) baseAngle += (hash(lineSeed + 10.0) - 0.5) * (Angle_Randomness / 100.0) * 1.57079632679;
 
             // Rotation Randomness
-            baseAngle += jitter(lineSeed + 11.0, Rotation_Randomness / 100.0 * 1.57079632679);
+            if (Rotation_Randomness != 0.0) baseAngle += (hash(lineSeed + 11.0) - 0.5) * (Rotation_Randomness / 100.0) * 1.57079632679;
 
             // Evolution - Angle (wave from center)
             if (Evolution_Enable > 0.5) {
@@ -212,7 +222,7 @@ void main() {
             vec2 scaleVec = vec2(1.0, Radial_Y_Scale);
 
             // Length randomness
-            outerR *= scatter(lineSeed + 20.0, 0.2, 1.8, Length_Randomness);
+            if (Length_Randomness != 0.0) outerR *= mix(1.0, 0.2 + hash(lineSeed + 20.0) * 1.8, Length_Randomness / 100.0);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -223,7 +233,7 @@ void main() {
             p2 = Center + lineDir * outerR * scaleVec;
 
             // Start position randomness (along direction)
-            p1 += lineDir * jitter(lineSeed + 30.0, Start_Position_Randomness) * scaleVec;
+            if (Start_Position_Randomness != 0.0) p1 += lineDir * (hash(lineSeed + 30.0) - 0.5) * Start_Position_Randomness * scaleVec;
 
         } else {
             // ---- SPEED LINES ----
@@ -237,14 +247,20 @@ void main() {
                 perpPos = (fi / (Lines - 1.0) - 0.5) * max(resolution.x, resolution.y) * 1.5;
             }
 
+            float testPerp = perpPos + 0.5 * Speed_Spacing_Randomness;
+            float perpPad = 0.5 * abs(Speed_Position_Randomness)
+                + 0.5 * abs(Speed_Spacing_Randomness)
+                + 0.5 * varNorm * 200.0;
+            if (abs(testPerp - pixelSpeedPerp) > reach + perpPad) continue;
+
             // Speed position randomness
-            perpPos += jitter(lineSeed + 2.0, Speed_Position_Randomness);
+            if (Speed_Position_Randomness != 0.0) perpPos += (hash(lineSeed + 2.0) - 0.5) * Speed_Position_Randomness;
 
             // Speed spacing randomness
-            perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
+            if (Speed_Spacing_Randomness != 0.0) perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
 
             // General variation
-            perpPos += jitter(lineSeed + 4.0, varNorm * 200.0);
+            if (varNorm != 0.0) perpPos += (hash(lineSeed + 4.0) - 0.5) * varNorm * 200.0;
 
             if (abs(perpPos - pixelSpeedPerp) > reach) continue;
 
@@ -253,7 +269,7 @@ void main() {
             if (sLen < 1.0) sLen = max(resolution.x, resolution.y) * 1.5;
 
             // Length randomness
-            sLen *= scatter(lineSeed + 20.0, 0.3, 1.4, Length_Randomness);
+            if (Length_Randomness != 0.0) sLen *= mix(1.0, 0.3 + hash(lineSeed + 20.0) * 1.4, Length_Randomness / 100.0);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -403,7 +419,7 @@ void main() {
         }
 
         // Thickness randomness
-        thick *= scatter(lineSeed + 400.0, 0.2, 1.8, Thickness_Randomness);
+        if (Thickness_Randomness != 0.0) thick *= mix(1.0, 0.2 + hash(lineSeed + 400.0) * 1.8, Thickness_Randomness / 100.0);
 
         // Depth curve (tunnel effect for flow)
         if (Depth_Curve > 0.0 && Mode < 0.5) {
@@ -498,10 +514,10 @@ void main() {
         }
 
         // Opacity randomness
-        alpha *= scatter(lineSeed + 500.0, 0.0, 1.0, Opacity_Randomness);
+        if (Opacity_Randomness != 0.0) alpha *= mix(1.0, hash(lineSeed + 500.0), Opacity_Randomness / 100.0);
 
         // General variation opacity
-        alpha *= scatter(lineSeed + 501.0, 0.3, 1.4, varNorm * 50.0);
+        if (varNorm != 0.0) alpha *= mix(1.0, 0.3 + hash(lineSeed + 501.0) * 1.4, varNorm * 0.5);
 
         // Flow alpha modulation
         alpha *= flowAlpha;
@@ -536,13 +552,13 @@ void main() {
             // Normal alpha blend
             lineAccum.rgb = mix(lineAccum.rgb, lc.rgb, lc.a);
             lineAccum.a = lineAccum.a + lc.a * (1.0 - lineAccum.a);
-        } else if (Blend_Mode < 1.5) {
+        } else if (Blend_Mode > 0.5) {
             // Add
             lineAccum += lc;
         } else {
             // Multiply
-            lineAccum.rgb *= mix(vec3(1.0), lineColor, alpha);
-            lineAccum.a = max(lineAccum.a, alpha);
+            lineAccum.rgb *= mix(vec3(1.0), lc.rgb, lc.a);
+            lineAccum.a = max(lineAccum.a, lc.a);
         }
     }
 
@@ -556,13 +572,14 @@ void main() {
 
     if (Output_Mode < 0.5) {
         // Composite over input
-        if (Blend_Mode > 1.5) {
-            // Multiply blend over input
-            finalColor = vec4(inputColor.rgb * lineAccum.rgb, inputColor.a);
-        } else if (Blend_Mode > 0.5) {
+        if (Blend_Mode > 0.5) {
             // Add blend over input
             finalColor = inputColor + lineAccum;
             finalColor.a = min(inputColor.a + lineAccum.a, 1.0);
+        } else if (Blend_Mode > 1.5) {
+            // Multiply blend over input
+            finalColor.rgb = inputColor.rgb * mix(vec3(1.0), lineAccum.rgb, lineAccum.a);
+            finalColor.a = inputColor.a;
         } else {
             // Normal blend over input
             finalColor = mix(inputColor, lineAccum, lineAccum.a);
