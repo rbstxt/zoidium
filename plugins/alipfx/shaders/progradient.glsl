@@ -164,15 +164,13 @@ float hash21(vec2 p, float s) {
 }
 
 vec3 rgb2ok(vec3 c) {
-    float l = 0.4122 * c.r + 0.5363 * c.g + 0.0514 * c.b;
-    float m = 0.2119 * c.r + 0.6807 * c.g + 0.1074 * c.b;
-    float s = 0.0883 * c.r + 0.2817 * c.g + 0.63 * c.b;
-    l = pow(l, 0.333);
-    m = pow(m, 0.333);
-    s = pow(s, 0.333);
-    return vec3(0.2104 * l + 0.7936 * m - 0.00407 * s,
-                  1.978 * l - 2.4286 * m + 0.4506 * s,
-                  0.0259 * l + 0.7828 * m - 0.8087 * s);
+    float l = max(0.4122 * c.r + 0.5363 * c.g + 0.0514 * c.b, 0.0);
+    float m = max(0.2119 * c.r + 0.6807 * c.g + 0.1074 * c.b, 0.0);
+    float s = max(0.0883 * c.r + 0.2817 * c.g + 0.63 * c.b, 0.0);
+    vec3 lms = pow(vec3(l, m, s), vec3(0.333));
+    return vec3(0.2104 * lms.x + 0.7936 * lms.y - 0.00407 * lms.z,
+                1.978 * lms.x - 2.4286 * lms.y + 0.4506 * lms.z,
+                0.0259 * lms.x + 0.7828 * lms.y - 0.8087 * lms.z);
 }
 
 vec3 ok2rgb(vec3 c) {
@@ -283,7 +281,7 @@ void getDef(out vec2 p1, out vec2 p2, out vec2 c, out float r) {
     }
 }
 
-float gT(vec2 uv, out float forceTransparent) {
+float gT(vec2 uv, float myAlpha, out float forceTransparent) {
     vec2 p1, p2, c;
     float r;
     getDef(p1, p2, c, r);
@@ -312,8 +310,7 @@ float gT(vec2 uv, out float forceTransparent) {
         // =====================================================================
         // CONTOUR MODE: auto-detects alpha boundary vs full-layer UV border
         // =====================================================================
-        float myAlpha = texture2D(tDiffuse, vUvScaled).a;
-        vec2 px = 1.0 / resolution;
+        vec2 px = 1.0 / max(resolution, vec2(1.0));
         float maxR = max(Max_Length * min(resolution.x, resolution.y) * 0.5, 1.0);
         float bestDist = maxR;
         bool foundEdge = false;
@@ -322,23 +319,26 @@ float gT(vec2 uv, out float forceTransparent) {
             bestDist = 0.0;
             foundEdge = true;
         } else {
+            const float D = 0.70710678;
             vec2 dirs[8];
             dirs[0] = vec2(1.0, 0.0);
             dirs[1] = vec2(-1.0, 0.0);
             dirs[2] = vec2(0.0, 1.0);
             dirs[3] = vec2(0.0, -1.0);
-            dirs[4] = normalize(vec2(1.0, 1.0));
-            dirs[5] = normalize(vec2(-1.0, 1.0));
-            dirs[6] = normalize(vec2(1.0, -1.0));
-            dirs[7] = normalize(vec2(-1.0, -1.0));
+            dirs[4] = vec2(D, D);
+            dirs[5] = vec2(-D, D);
+            dirs[6] = vec2(D, -D);
+            dirs[7] = vec2(-D, -D);
 
+            float stepDist = maxR * 0.125;
             for (int i = 0; i < 8; i++) {
+                vec2 stepUv = dirs[i] * stepDist * px;
                 for (int j = 1; j <= 8; j++) {
-                    float dist = float(j) * maxR / 8.0;
-                    vec2 off = dirs[i] * dist * px;
-                    float sa = texture2D(tDiffuse, vUvScaled + off).a;
+                    float dist = float(j) * stepDist;
+                    if (dist >= bestDist) break;
+                    float sa = texture2D(tDiffuse, vUvScaled + stepUv * float(j)).a;
                     if (sa < 0.5) {
-                        bestDist = min(bestDist, dist);
+                        bestDist = dist;
                         foundEdge = true;
                         break;
                     }
@@ -397,8 +397,12 @@ float gT(vec2 uv, out float forceTransparent) {
 void main() {
     vec2 uv = vUv;
     vec4 b = texture2D(tDiffuse, vUvScaled);
+    if (b.a <= 0.0) {
+        gl_FragColor = vec4(0.0);
+        return;
+    }
     float forceTransparent = 0.0;
-    float t = gT(uv, forceTransparent);
+    float t = gT(uv, b.a, forceTransparent);
     float tc = clamp(t, 0.0, 1.0);
 
     vec3 col = getGradientColor(tc, Gradient_Color_Space, Gradient_Hue_Interpolation);

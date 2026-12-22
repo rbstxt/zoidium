@@ -23,17 +23,18 @@ function installControlsUI({ context, store, patch }) {
   }
   function safe(work) { try { work(); } catch (error) { ui.notify({ title: "Sequence Controls", message: error.message }); } }
   function inline(row, fields, commit) {
-    const line = doc.createElement("li");line.className = "proprow";
+    const after = row.nextElementSibling?.tagName === "UL" ? row.nextElementSibling : row;
+    if (after.nextElementSibling?.classList?.contains("zoidium-control-inline")) after.nextElementSibling.remove();
+    const line = doc.createElement("li"); line.className = "proprow zoidium-control-inline";
     const inputs = fields.map(field => {
-      const input = doc.createElement("input"); input.className = "pz-inputbox";input.type = field.type || "text";
-      input.value = field.value;input.setAttribute("aria-label", field.label);input.title = field.label;
+      const input = doc.createElement("input"); input.className = "pz-inputbox"; input.type = field.type || "text";
+      input.value = field.value; input.placeholder = field.label; input.setAttribute("aria-label", field.label); input.title = field.label;
       input.style.width = fields.length === 1 ? "95%" : "30%";
       line.appendChild(input); return input;
     });
     const done = () => { safe(() => commit(inputs.map(input => input.value))); line.remove(); };
     line.addEventListener("keydown", event => { event.stopPropagation(); if (event.isComposing || event.keyCode === 229) return; if (event.key === "Enter") done(); if (event.key === "Escape") line.remove(); });
-    const button = doc.createElement("button");button.textContent = "Apply";button.className = "proprow propbutton";button.onclick = done;line.appendChild(button);
-    const after = row.nextElementSibling?.tagName === "UL" ? row.nextElementSibling : row;
+    const button = doc.createElement("button"); button.textContent = "Apply"; button.className = "proprow propbutton"; button.onclick = done; line.appendChild(button);
     after.after(line); inputs[0].focus(); inputs[0].select();
   }
   function addMenu(anchor, sequence) {

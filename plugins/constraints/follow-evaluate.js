@@ -14,45 +14,52 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
     return result.every(Number.isFinite) ? result : fallback.slice();
   }
 
+  // applyScene only writes transforms in `scene` and Track To stays within one
+  // scene, so a scene without followers of its own never needs the cross-scene
+  // Follow graph.
   function hasFollow(scene) {
-    return sequenceScenes(scene, PZ).some(entry => {
-      if (typeof trackEvaluator.collect === "function") {
-        const index = trackEvaluator.collect(entry.scene);
-        if (index?.followers) return index.followers.length > 0;
-      }
-      const pending = Array.from(entry.scene.objects || []);
-      while (pending.length) {
-        const host = pending.pop();
-        if (store.readFollow(host)) return true;
-        pending.push(...(host.objects || []));
-      }
-      return false;
-    });
+    if (!scene) return false;
+    if (typeof trackEvaluator.collect === "function") {
+      const index = trackEvaluator.collect(scene);
+      if (index?.followers) return index.followers.length > 0;
+    }
+    const pending = Array.from(scene.objects || []);
+    while (pending.length) {
+      const host = pending.pop();
+      if (store.readFollow(host)) return true;
+      if (host.objects?.length) pending.push(...host.objects);
+    }
+    return false;
   }
 
   function applyFollow(node, target) {
     const { host, frame, threeObj: three } = node;
     const local = Number(read(host, store.KEYS.followSpace, frame, 0)) === 1;
-    const position = new THREE.Vector3(), rotation = new THREE.Quaternion(), scale = new THREE.Vector3();
+    const position = new THREE.Vector3();
+    const rotation = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
     const matrix = new THREE.Matrix4();
     if (local) matrix.copy(target.threeObj.matrix);
     else matrix.copy(target.threeObj.matrixWorld);
     const p = readVector(host, store.KEYS.positionOffset, frame, [0, 0, 0]);
     const r = readVector(host, store.KEYS.rotationOffset, frame, [0, 0, 0]);
     const s = readVector(host, store.KEYS.scaleOffset, frame, [1, 1, 1]);
-    if (r.some(value => value !== 0)) {
+    if (r[0] !== 0 || r[1] !== 0 || r[2] !== 0) {
       matrix.decompose(position, rotation, scale);
-      rotation.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...r, three.rotation.order)));
+      const offsetEuler = new THREE.Euler().set(r[0], r[1], r[2], three.rotation.order);
+      rotation.multiply(new THREE.Quaternion().setFromEuler(offsetEuler));
       matrix.compose(position, rotation, scale);
     }
     matrix.elements[12] += p[0]; matrix.elements[13] += p[1]; matrix.elements[14] += p[2];
-    matrix.scale(new THREE.Vector3(...s));
+    matrix.scale(new THREE.Vector3().set(s[0], s[1], s[2]));
     if (!local && three.parent) {
       if (Math.abs(three.parent.matrixWorld.determinant()) < 1e-12) return;
       matrix.premultiply(new THREE.Matrix4().getInverse(three.parent.matrixWorld));
     }
     matrix.decompose(position, rotation, scale);
-    if (![...position.toArray(), ...rotation.toArray(), ...scale.toArray()].every(Number.isFinite)) return;
+    if (!Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z) ||
+        !Number.isFinite(rotation.x) || !Number.isFinite(rotation.y) || !Number.isFinite(rotation.z) || !Number.isFinite(rotation.w) ||
+        !Number.isFinite(scale.x) || !Number.isFinite(scale.y) || !Number.isFinite(scale.z)) return;
     if (Number(read(host, store.KEYS.followPosition, frame, 1)) === 1) three.position.copy(position);
     if (Number(read(host, store.KEYS.followRotation, frame, 1)) === 1) three.quaternion.copy(rotation);
     if (Number(read(host, store.KEYS.followScale, frame, 1)) === 1) three.scale.copy(scale);
@@ -140,21 +147,29 @@ function createFollowEvaluator({ PZ, THREE, store, trackEvaluator, report = cons
         report("[Zoidium] Constraints: Follow or Track To was skipped because it forms a dependency cycle.");
       }
     }
-    let tracking = null;
-    const mirrorStore = {
-      ...store, isAttached: () => true,
-      readId: node => store.readId(node.host),
-      readTarget: node => node === tracking ? store.readTarget(node.host) : "",
-      readInfluence: node => store.readInfluence(node.host, node.frame),
-      readTrackAxis: node => store.readTrackAxis(node.host),
-      readUpAxis: node => store.readUpAxis(node.host),
-      classify: node => store.classify(node.host),
-    };
-    const tracker = createEvaluator({ THREE, store: mirrorStore, report });
+    let tracker = null;
     for (const node of order) {
       const targets = active.get(node);
       if (targets.follow) applyFollow(node, targets.follow);
-      if (targets.track) { tracking = node; tracker.applyScene(root, node.frame); }
+      if (targets.track) {
+        if (!tracker) {
+          tracker = createEvaluator({
+            THREE,
+            store: {
+              ...store,
+              isAttached: () => true,
+              readId: item => store.readId(item.host),
+              readTarget: item => store.readTarget(item.host),
+              readInfluence: item => store.readInfluence(item.host, item.frame),
+              readTrackAxis: item => store.readTrackAxis(item.host),
+              readUpAxis: item => store.readUpAxis(item.host),
+              classify: item => store.classify(item.host),
+            },
+            report,
+          });
+        }
+        tracker.applyConstraint(node, targets.track, node.frame);
+      }
     }
     // Only publish constrained transforms in the scene being evaluated. Other
     // scenes, materials, renderers and project data are never updated here.

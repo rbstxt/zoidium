@@ -130,7 +130,7 @@ test("active effector evaluation maps 420 authored children without repeated tre
   };
   try {
     h.support.apply({ objects: [effector] }, 3);
-    assert.equal(reads, 840, "one parallel source/render traversal");
+    assert.equal(reads, 0, "authored render nodes need no self-mapping traversal");
     assert.equal(h.calls.filter(call => call[0] === "deform").length, 420);
     assert.equal(h.calls.filter(call => call[0] === "stage").length, 420);
   } finally { h.close(); }

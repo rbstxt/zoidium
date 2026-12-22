@@ -286,7 +286,8 @@ function activateCameraPlus(context, teardown) {
     pass.__cameraPlusState = entry;
     const cameraTime = master ? master.local : entry.sampling && entry.master ? entry.master.local + time - entry.time : time;
     const settings = cameraObject.readDepthOfField?.(cameraTime);
-    if (settings) {
+    const activeDof = settings && settings.aperture > 0 && (settings.nearBlurLevel > 0 || settings.farBlurLevel > 0);
+    if (activeDof) {
       if (!entry.dof) entry.dof = new SceneDof();
       entry.dof.configure(settings);
       entry.dof.enabled = true;

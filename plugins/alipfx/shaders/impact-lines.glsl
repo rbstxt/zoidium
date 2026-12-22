@@ -99,16 +99,11 @@ uniform float Blend_Mode;              // 0=Normal, 1=Add, 2=Multiply
 // ============================================================
 float hash(float n) { return fract(sin(n) * 43758.5453123); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
-// ============================================================
-// SDF FOR ROUND-CAP SEGMENT
-// ============================================================
-float sdSegmentRound(vec2 p, vec2 a, vec2 b) {
-    vec2 pa = p - a;
-    vec2 ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    return length(pa - ba * h);
+// Random offset within +-0.5 * amount and random factor in low..low + range; free while the amount is 0
+float jitter(float seed, float amount) { return amount == 0.0 ? 0.0 : (hash(seed) - 0.5) * amount; }
+float scatter(float seed, float low, float range, float percent) {
+    return percent == 0.0 ? 1.0 : mix(1.0, low + hash(seed) * range, percent / 100.0);
 }
 
 // ============================================================
@@ -139,11 +134,15 @@ void main() {
     int lineCount = int(min(Lines, 300.0));
     float varNorm = clamp(Variation / 100.0, 0.0, 1.0);
 
+    // No line is visible farther than this from its straight center
+    float reach = Thickness * (0.6 * (1.0 + Thickness_Randomness / 100.0) + 1.5 * Rough_Edge);
+    if (Line_Style > 0.5) reach += abs(Style_Amount);
+
     for (int i = 0; i < 300; i++) {
         if (i >= lineCount) break;
 
         float fi = float(i);
-        float lineSeed = Seed + fi * 137.0 + floor(evoTime * 0.01) * 0.0; // prevent unroll issues
+        float lineSeed = Seed + fi * 137.0;
 
         // --------------------------------------------------------
         // 1. CALCULATE BASE GEOMETRY
@@ -152,7 +151,6 @@ void main() {
         float baseAngle = 0.0;
         vec2 lineDir = vec2(1.0, 0.0);
         vec2 linePerp = vec2(0.0, 1.0);
-        float lineLenEst = 100.0;
 
         if (Mode < 0.5) {
             // ---- RADIAL LINES ----
@@ -169,13 +167,13 @@ void main() {
             baseAngle += Rotation * 0.01745329252;
 
             // Variation (simplified all-in-one)
-            baseAngle += (hash(lineSeed + 1.0) - 0.5) * varNorm * 1.0;
+            baseAngle += jitter(lineSeed + 1.0, varNorm);
 
             // Advanced Variation - Angle
-            baseAngle += (hash(lineSeed + 10.0) - 0.5) * (Angle_Randomness / 100.0) * 1.57079632679;
+            baseAngle += jitter(lineSeed + 10.0, Angle_Randomness / 100.0 * 1.57079632679);
 
             // Rotation Randomness
-            baseAngle += (hash(lineSeed + 11.0) - 0.5) * (Rotation_Randomness / 100.0) * 1.57079632679;
+            baseAngle += jitter(lineSeed + 11.0, Rotation_Randomness / 100.0 * 1.57079632679);
 
             // Evolution - Angle (wave from center)
             if (Evolution_Enable > 0.5) {
@@ -196,8 +194,7 @@ void main() {
             vec2 scaleVec = vec2(1.0, Radial_Y_Scale);
 
             // Length randomness
-            float lenRand = hash(lineSeed + 20.0);
-            outerR *= mix(1.0, 0.2 + lenRand * 1.8, Length_Randomness / 100.0);
+            outerR *= scatter(lineSeed + 20.0, 0.2, 1.8, Length_Randomness);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -208,10 +205,7 @@ void main() {
             p2 = Center + lineDir * outerR * scaleVec;
 
             // Start position randomness (along direction)
-            float startPosRand = (hash(lineSeed + 30.0) - 0.5) * Start_Position_Randomness;
-            p1 += lineDir * startPosRand * scaleVec;
-
-            lineLenEst = length(p2 - p1);
+            p1 += lineDir * jitter(lineSeed + 30.0, Start_Position_Randomness) * scaleVec;
 
         } else {
             // ---- SPEED LINES ----
@@ -227,20 +221,20 @@ void main() {
             }
 
             // Speed position randomness
-            perpPos += (hash(lineSeed + 2.0) - 0.5) * Speed_Position_Randomness;
+            perpPos += jitter(lineSeed + 2.0, Speed_Position_Randomness);
 
             // Speed spacing randomness
             perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
 
             // General variation
-            perpPos += (hash(lineSeed + 4.0) - 0.5) * varNorm * 200.0;
+            perpPos += jitter(lineSeed + 4.0, varNorm * 200.0);
 
             // Line length
             float sLen = Speed_Line_Length;
             if (sLen < 1.0) sLen = max(resolution.x, resolution.y) * 1.5;
 
             // Length randomness
-            sLen *= mix(1.0, 0.3 + hash(lineSeed + 20.0) * 1.4, Length_Randomness / 100.0);
+            sLen *= scatter(lineSeed + 20.0, 0.3, 1.4, Length_Randomness);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -270,7 +264,6 @@ void main() {
             lineCenter += lineDir * flowOffset;
             p1 = lineCenter - lineDir * sLen * 0.5;
             p2 = lineCenter + lineDir * sLen * 0.5;
-            lineLenEst = sLen;
         }
 
         // --------------------------------------------------------
@@ -326,6 +319,7 @@ void main() {
         vec2 closest = p1 + dirNorm * segLen * tProj;
         float dist = length(px - closest);
         float bestT = tProj;
+        if (dist > reach) continue;
 
         // Styled lines: sample along path
         int samples = 1;
@@ -386,7 +380,7 @@ void main() {
         }
 
         // Thickness randomness
-        thick *= mix(1.0, 0.2 + hash(lineSeed + 400.0) * 1.8, Thickness_Randomness / 100.0);
+        thick *= scatter(lineSeed + 400.0, 0.2, 1.8, Thickness_Randomness);
 
         // Depth curve (tunnel effect for flow)
         if (Depth_Curve > 0.0 && Mode < 0.5) {
@@ -481,10 +475,10 @@ void main() {
         }
 
         // Opacity randomness
-        alpha *= mix(1.0, hash(lineSeed + 500.0), Opacity_Randomness / 100.0);
+        alpha *= scatter(lineSeed + 500.0, 0.0, 1.0, Opacity_Randomness);
 
         // General variation opacity
-        alpha *= mix(1.0, 0.3 + hash(lineSeed + 501.0) * 1.4, varNorm * 0.5);
+        alpha *= scatter(lineSeed + 501.0, 0.3, 1.4, varNorm * 50.0);
 
         // Flow alpha modulation
         alpha *= flowAlpha;
@@ -519,13 +513,13 @@ void main() {
             // Normal alpha blend
             lineAccum.rgb = mix(lineAccum.rgb, lc.rgb, lc.a);
             lineAccum.a = lineAccum.a + lc.a * (1.0 - lineAccum.a);
-        } else if (Blend_Mode > 0.5) {
+        } else if (Blend_Mode < 1.5) {
             // Add
             lineAccum += lc;
         } else {
             // Multiply
-            lineAccum.rgb *= mix(vec3(1.0), lc.rgb, lc.a);
-            lineAccum.a = max(lineAccum.a, lc.a);
+            lineAccum.rgb *= mix(vec3(1.0), lineColor, alpha);
+            lineAccum.a = max(lineAccum.a, alpha);
         }
     }
 
@@ -539,14 +533,13 @@ void main() {
 
     if (Output_Mode < 0.5) {
         // Composite over input
-        if (Blend_Mode > 0.5) {
+        if (Blend_Mode > 1.5) {
+            // Multiply blend over input
+            finalColor = vec4(inputColor.rgb * lineAccum.rgb, inputColor.a);
+        } else if (Blend_Mode > 0.5) {
             // Add blend over input
             finalColor = inputColor + lineAccum;
             finalColor.a = min(inputColor.a + lineAccum.a, 1.0);
-        } else if (Blend_Mode > 1.5) {
-            // Multiply blend over input
-            finalColor.rgb = inputColor.rgb * mix(vec3(1.0), lineAccum.rgb, lineAccum.a);
-            finalColor.a = inputColor.a;
         } else {
             // Normal blend over input
             finalColor = mix(inputColor, lineAccum, lineAccum.a);

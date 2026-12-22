@@ -19,6 +19,8 @@ var GraphGrid = function (graph, opts) {
   this.graph = graph;
   this.numGridLines = 0;
   this.numTexts = 0;
+  this._lines = [];
+  this._texts = [];
   this.options = { gridUnit: 20, lineWidth: 1, dimension: 0, textSize: 10 };
   if (opts) Object.assign(this.options, opts);
   this.create();
@@ -52,10 +54,18 @@ GraphGrid.prototype.createText = function () {
   return e;
 };
 GraphGrid.prototype.ensure = function (lines, texts) {
-  var lineCount = this.el.querySelectorAll("line").length;
-  var textCount = this.el.querySelectorAll("text").length;
-  while (lineCount++ < lines) this.el.appendChild(this.createGridLine());
-  while (textCount++ < texts) this.el.appendChild(this.createText());
+  if (!this._lines) this._lines = Array.from(this.el.querySelectorAll("line"));
+  if (!this._texts) this._texts = Array.from(this.el.querySelectorAll("text"));
+  while (this._lines.length < lines) {
+    var line = this.createGridLine();
+    this.el.appendChild(line);
+    this._lines.push(line);
+  }
+  while (this._texts.length < texts) {
+    var text = this.createText();
+    this.el.appendChild(text);
+    this._texts.push(text);
+  }
 };
 GraphGrid.prototype.update = function () {
   var g = this.graph;
@@ -71,10 +81,11 @@ GraphGrid.prototype.update = function () {
   var end = Math.ceil((center + 0.5 * viewSize) / step);
   var count = end - start + 1;
   if (count < 1 || count > 500) count = Math.min(Math.max(count, 1), 500);
-  var majors = Math.ceil(count / 5) + 1;
+  // C4D-style: frame numbers live in the top ruler — no in-grid x labels.
+  var majors = dim === 0 ? 0 : Math.ceil(count / 5) + 1;
   this.ensure(count, majors);
-  var lines = this.el.querySelectorAll("line");
-  var texts = this.el.querySelectorAll("text");
+  var lines = this._lines;
+  var texts = this._texts;
   var ti = 0;
   var halfH = 0.5 * g.height * g.zoomY;
   var halfW = 0.5 * g.width * g.zoomX;
@@ -92,11 +103,6 @@ GraphGrid.prototype.update = function () {
       line.setAttributeNS(null, "x2", a);
       line.setAttributeNS(null, "y1", g.centerY - halfH);
       line.setAttributeNS(null, "y2", g.centerY + halfH);
-      // C4D-style: frame numbers live in the top ruler — no in-grid x labels
-      if (isMajor && ti < texts.length) {
-        var tx = texts[ti++];
-        tx.textContent = "";
-      }
     } else {
       line.setAttributeNS(null, "y1", a);
       line.setAttributeNS(null, "y2", a);
@@ -110,8 +116,7 @@ GraphGrid.prototype.update = function () {
         ty.setAttributeNS(null, "y", -5);
         ty.setAttributeNS(null, "font-size", "10");
         ty.setAttributeNS(null, "fill", "var(--zui-text-bright)");
-        var v = -a;
-        ty.textContent = tickLabel(v);
+        ty.textContent = tickLabel(-a);
       }
     }
   }
@@ -125,10 +130,20 @@ GraphGrid.prototype.resize = function () {
     : Math.ceil(this.graph.height / this.options.gridUnit) + 6;
   n = clamp(n, 8, 400);
   this.numGridLines = n;
-  this.numTexts = Math.ceil(n / 2) + 1;
+  this.numTexts = this.options.dimension === 0 ? 0 : Math.ceil(n / 2) + 1;
   while (this.el.firstChild) this.el.firstChild.remove();
-  for (var e = 0; e < this.numGridLines; e++) this.el.appendChild(this.createGridLine());
-  for (var t = 0; t < this.numTexts; t++) this.el.appendChild(this.createText());
+  this._lines = [];
+  this._texts = [];
+  for (var e = 0; e < this.numGridLines; e++) {
+    var line = this.createGridLine();
+    this.el.appendChild(line);
+    this._lines.push(line);
+  }
+  for (var t = 0; t < this.numTexts; t++) {
+    var text = this.createText();
+    this.el.appendChild(text);
+    this._texts.push(text);
+  }
 };
 
 /* ================= GRAPH (rebuilt) ================= */
@@ -410,12 +425,12 @@ PZ.ui.graph.prototype.updateViewBox = function () {
   for (var g = 0; g < groups.length; g++) {
     var gel = groups[g];
     if (expressionOf(gel.pz_object)) { this.drawExpression(gel); continue; }
-    var keys = gel._keys ? Array.prototype.slice.call(gel._keys.children) : [];
+    var keys = gel._keys ? gel._keys.children : [];
     for (var k = 0; k < keys.length; k++) {
       this.updateKeyframe(keys[k]);
       if (keys[k].pz_handles) this.updateHandles(keys[k].pz_handles);
     }
-    var paths = gel._curves ? Array.prototype.slice.call(gel._curves.children) : [];
+    var paths = gel._curves ? gel._curves.children : [];
     for (var p = 0; p < paths.length; p++) {
       var ph = paths[p];
       this.updateCurve(ph, ph.pz_left || null, ph.pz_right || null);

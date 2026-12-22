@@ -125,7 +125,14 @@ module.exports = function createSources(state, deps) {
   }
 
   function isSequenceMember(track, project) {
-    return getProjectTracks(project).includes(track);
+    try {
+      const tracks = project?.sequence?.videoTracks;
+      if (!tracks || typeof tracks.length !== "number") return false;
+      for (let i = 0; i < tracks.length; i++) if (tracks[i] === track) return true;
+      return false;
+    } catch (_error) {
+      return false;
+    }
   }
 
   // True while a positional token keeps the binding it was first resolved to.
@@ -162,9 +169,17 @@ module.exports = function createSources(state, deps) {
     const project = getProject(consumer) || state.editor?.project;
     if (!project) return null;
     if (parsed.id) {
-      return (
-        getProjectTracks(project).find((track) => ensureTrackId(track) === parsed.id) || null
-      );
+      try {
+        const tracks = project.sequence?.videoTracks;
+        if (tracks && typeof tracks.length === "number") {
+          for (let i = 0; i < tracks.length; i++) {
+            if (ensureTrackId(tracks[i]) === parsed.id) return tracks[i];
+          }
+        }
+      } catch (_error) {
+        return null;
+      }
+      return null;
     }
     if (!project.addressLookup) return null;
     // A stale address may throw; the caller reports the track as missing.
@@ -178,14 +193,17 @@ module.exports = function createSources(state, deps) {
 
   function getSourceProperties(consumer) {
     if (!consumer) return [];
-    let customProperties = null;
     try {
-      customProperties = consumer.customProperties;
-      if (customProperties && consumer.type === 1) {
-        const properties = Array.from(customProperties).filter(
-          (property) => property?.definition?._zoidiumLayerSource
-        );
-        if (properties.length > 0) return properties;
+      const customProperties = consumer.customProperties;
+      if (customProperties && consumer.type === 1 && customProperties.length > 0) {
+        let properties = null;
+        for (let i = 0; i < customProperties.length; i++) {
+          if (customProperties[i]?.definition?._zoidiumLayerSource) {
+            if (!properties) properties = [];
+            properties.push(customProperties[i]);
+          }
+        }
+        if (properties) return properties;
       }
     } catch (_error) {
       // Detached consumers may throw when reading their property lists.
@@ -484,13 +502,16 @@ module.exports = function createSources(state, deps) {
     if (hasImageProperty && !shaderInput) {
       options.push({ value: "image", label: "Image", disabled: false });
     }
-    for (const [index, track] of getProjectTracks(project).entries()) {
+    const tracks = getProjectTracks(project);
+    const edges = project && owner ? getConsumerEdges(project, consumer, null, property) : null;
+    for (let index = 0; index < tracks.length; index++) {
+      const track = tracks[index];
       const clipLabel = getClipLabel(track);
       const suffix = clipLabel ? ` — ${clipLabel}` : "";
       options.push({
         value: trackToken(track),
         label: `Track ${index + 1}${suffix}`,
-        disabled: track === owner || wouldCreateCycle(consumer, track, sourceProperty),
+        disabled: track === owner || Boolean(edges && canReach(edges, track, owner)),
       });
     }
     const current = getCurrentSourceToken(consumer, sourceProperty);

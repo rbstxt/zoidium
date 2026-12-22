@@ -315,18 +315,12 @@ and the glow is narrow.
 
 ## AlipFX migration
 
-`plugins/alipfx/controls.json` maps five representative effects at build time.
-It adds editor metadata only. Shader source, native types, values, keyframes,
-expressions and uniform names remain unchanged. Existing saved effects keep
-their own definitions; the mapping does not rewrite projects.
-
 To replace numbered colors such as ProGradient's `Color_1` through `Color_8`,
 create a Gradient property, copy the colors into stops in their existing order,
 then replace the shader's interpolation routine with `zGradient(Ramp,t)` and
 add its include. Match color space, stop spacing, hue behavior and alpha
 explicitly. This is a shader migration and can change pixels; keep the old
-shader when exact compatibility is required. The metadata mapping performs
-none of these shader edits.
+shader when exact compatibility is required.
 
 ## Gradient and curve editors
 

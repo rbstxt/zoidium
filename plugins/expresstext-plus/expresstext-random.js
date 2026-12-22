@@ -81,18 +81,32 @@ function fractalNoise3(x, y, z, seedInt, octaves, turbulence) {
   return norm > 0 ? sum / norm : 0.5;
 }
 
-// Fisher-Yates shuffle of [0..count), deterministic per salt. Sorted mode
-// hands each letter a distinct stratum so values spread evenly.
-function shuffledStrata(count, salt) {
+const PERMUTATION_CACHE_LIMIT = 64;
+const strataCache = new Map();
+const randomShuffleCache = new Map();
+const randomRankCache = new Map();
+
+function cachedPermutation(cache, count, salt, randomAt) {
+  const key = `${count}:${salt}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
   const order = [];
   for (let i = 0; i < count; i += 1) order.push(i);
   for (let i = count - 1; i > 0; i -= 1) {
-    const j = Math.floor(hashSeed(salt, i) * (i + 1));
+    const j = Math.floor(randomAt(i) * (i + 1));
     const swap = order[i];
     order[i] = order[j];
     order[j] = swap;
   }
+  if (cache.size >= PERMUTATION_CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  cache.set(key, order);
   return order;
+}
+
+// Fisher-Yates shuffle of [0..count), deterministic per salt. Sorted mode
+// hands each letter a distinct stratum so values spread evenly.
+function shuffledStrata(count, salt) {
+  return cachedPermutation(strataCache, count, salt, i => hashSeed(salt, i));
 }
 
 // Rank of a letter inside an ordered list for stagger math.
@@ -105,16 +119,19 @@ function delayRank(order, position, count, seed) {
     return Math.abs(position - middle);
   }
   if (kind === 3) {
-    // Deterministic shuffle:_latest_ rank of this position.
-    const slots = [];
-    for (let i = 0; i < count; i += 1) slots.push(i);
-    for (let i = count - 1; i > 0; i -= 1) {
-      const j = Math.floor(seededRandom(seed, i, 101) * (i + 1));
-      const swap = slots[i];
-      slots[i] = slots[j];
-      slots[j] = swap;
+    // Cache inverse ranks: the shuffle depends only on count and seed, while
+    // a text reads it once per letter per frame.
+    const seedValue = numberValue(seed, 1);
+    const key = `${count}:${seedValue}`;
+    let ranks = randomRankCache.get(key);
+    if (!ranks) {
+      const slots = cachedPermutation(randomShuffleCache, count, seedValue, i => seededRandom(seedValue, i, 101));
+      ranks = [];
+      for (let i = 0; i < count; i += 1) ranks[slots[i]] = i;
+      if (randomRankCache.size >= PERMUTATION_CACHE_LIMIT) randomRankCache.delete(randomRankCache.keys().next().value);
+      randomRankCache.set(key, ranks);
     }
-    return slots.indexOf(position);
+    return Number.isSafeInteger(position) && position >= 0 && position < count ? ranks[position] : -1;
   }
   return position;
 }

@@ -118,16 +118,21 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
     const value = property.get();
     if (kind === "gradient") {
       const key = value;
-      if (entry.key !== key) { entry.texture.image.data.set(bakeGradient(value)); entry.texture.wrapS = parseJSON(value).cyclic ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; entry.texture.needsUpdate = true; entry.key = key;
-        const n = Number(parseJSON(value).repetitions); entry.repetitions = Number.isFinite(n) ? Math.max(1, n) : 1;
+      if (entry.key !== key) {
+        const parsed = parseJSON(value);
+        entry.texture.image.data.set(bakeGradient(parsed.stops, parsed));
+        entry.texture.wrapS = parsed.cyclic ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        entry.texture.needsUpdate = true; entry.key = key;
+        const n = Number(parsed.repetitions); entry.repetitions = Number.isFinite(n) ? Math.max(1, n) : 1;
       }
     } else if (kind === "curve") {
       if (entry.key !== value) {
         const half = entry.texture.type === THREE.HalfFloatType;
+        const parsed = parseCurve(value, curves);
         const data = bakeCurve(value, curves, half);
         if (half) for (let i = 0; i < data.length; i++) entry.texture.image.data[i] = halfBits(data[i]);
         else entry.texture.image.data.set(data);
-        entry.range.fromArray(parseCurve(value, curves).range);
+        entry.range.fromArray(parsed.range);
         entry.texture.needsUpdate = true; entry.key = value;
       }
     } else if (kind === "palette") {
@@ -142,12 +147,13 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
 
   function configure(effect, source = pipeline.source(effect) || "", preview = false) {
     const uniforms = effect.pass.uniforms, defines = effect.pass.material.defines;
-    const referenced = new Set(source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").match(/[A-Za-z_]\w*/g) || []);
+    let referenced = null;
     for (const property of effect.customProperties) {
       const kind = kindOf(property);
       if (!kind) continue;
       const name = effect.fixPropertyName(property.properties.name.get());
       if (kind === "dropdown" || kind === "staticDropdown") {
+        if (!referenced) referenced = new Set(source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ").match(/[A-Za-z_]\w*/g) || []);
         for (const [key, index] of Object.entries(constants(name, items(property.definition)))) if (referenced.has(key)) defines[key] = index;
       }
       if (!KINDS[kind].texture) continue;
@@ -191,31 +197,47 @@ function installRuntime({ PZ, THREE, doc, patch, curves, editor, presetFont, pip
   onDispose(pipeline.register({
     id: "shader-plus",
     transformSource(source) {
-      const names = new Set();
-      for (const p of this.customProperties || []) if (kindOf(p) === "curve") names.add(this.fixPropertyName(p.properties.name.get()));
-      if (names.size) source = bindCurveRanges(source, names);
-      const gradients = new Set();
-      for (const p of this.customProperties || []) if (kindOf(p) === "gradient") gradients.add(this.fixPropertyName(p.properties.name.get()));
-      return gradients.size ? bindGradientCycles(source, gradients) : source;
+      let curvesSet = null, gradients = null;
+      const list = this.customProperties;
+      if (list) for (let i = 0; i < list.length; i++) {
+        const k = kindOf(list[i]);
+        if (k === "curve") (curvesSet || (curvesSet = new Set())).add(this.fixPropertyName(list[i].properties.name.get()));
+        else if (k === "gradient") (gradients || (gradients = new Set())).add(this.fixPropertyName(list[i].properties.name.get()));
+      }
+      if (curvesSet) source = bindCurveRanges(source, curvesSet);
+      return gradients ? bindGradientCycles(source, gradients) : source;
     },
     declare(source) { configure(this, source); },
     previewDeclare(source) { configure(this, source, true); },
     update() {
       // Native NUMBER/VECTOR values are never overridden here.
-      for (const property of this.customProperties || []) {
-        const kind = kindOf(property);
+      const list = this.customProperties;
+      if (!list || !list.length) return;
+      const uniforms = this.pass.uniforms;
+      for (let i = 0; i < list.length; i++) {
+        const property = list[i], kind = kindOf(property);
         if (!kind || !KINDS[kind].texture || KINDS[kind].sampled) continue;
         const entry = prepareEntry(this, property, kind);
-        const name = this.fixPropertyName(property.properties.name.get());
-        if (kind === "gradient" && this.pass.uniforms[name+"_repetitions"]) {
-          this.pass.uniforms[name+"_repetitions"].value = entry.repetitions;
+        const rawName = property.properties.name.get();
+        if (entry.rawName !== rawName) {
+          entry.rawName = rawName;
+          entry.uniformName = this.fixPropertyName(rawName);
         }
-        if (kind === "text" && this.pass.uniforms[name]) {
-          this.pass.uniforms[name].value = entry.texture;
-          this.pass.uniforms[name + "_aspect"].value = entry.aspect;
-          this.pass.uniforms[name + "_count"].value = entry.count;
+        const name = entry.uniformName;
+        if (kind === "gradient") {
+          const u = uniforms[name + "_repetitions"];
+          if (u) u.value = entry.repetitions;
+        } else if (kind === "text") {
+          const u = uniforms[name];
+          if (u) {
+            u.value = entry.texture;
+            uniforms[name + "_aspect"].value = entry.aspect;
+            uniforms[name + "_count"].value = entry.count;
+          }
+        } else if (kind === "palette") {
+          const u = uniforms[name + "_count"];
+          if (u) u.value = entry.count;
         }
-        if (kind === "palette" && this.pass.uniforms[name + "_count"]) this.pass.uniforms[name + "_count"].value = entry.count;
       }
     },
   }));

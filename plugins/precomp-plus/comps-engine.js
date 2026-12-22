@@ -19,11 +19,11 @@ const compMedia = model.compMedia;
 const findComp = model.findComp;
 const compName = model.compName;
 const lengthOf = model.lengthOf;
+const liveLengthOf = model.liveLengthOf;
 const liveTracks = model.liveTracks;
 const liveMarkers = model.liveMarkers;
 const compMarkers = model.compMarkers;
 const withCompMarkers = model.withCompMarkers;
-const compTracks = model.compTracks;
 const mainLength = model.mainLength;
 const commitActive = model.commitActive;
 const sequenceFor = model.sequenceFor;
@@ -32,6 +32,7 @@ const cloneCompRef = model.cloneCompRef;
 const nameProblem = model.nameProblem;
 const uniqueName = model.uniqueName;
 const usageOf = model.usageOf;
+const usageCounts = model.usageCounts;
 const describeUsage = model.describeUsage;
 const reaches = model.reaches;
 const collectAssetKeys = model.collectAssetKeys;
@@ -89,6 +90,7 @@ function openComp(editor, id) {
 }
 
 function invalidateRenderCopies(node) {
+  if (!node) return;
   if (node.compId) {
     for (const track of [...(node.nested || []), ...(node.nestedAudio || [])]) {
       for (const clip of track.clips) clip.unload();
@@ -396,16 +398,16 @@ function entries(editor) {
     length: mainLength(project, session),
     uses: 0,
   }];
+  const counts = usageCounts(project, session);
   compMedia(project).forEach(function (media) {
     const id = media.comp.id;
-    const uses = usageOf(project, session, id).reduce(function (sum, item) { return sum + item.count; }, 0);
     rows.push({
       id: id,
       name: compName(media),
       isMain: false,
       editing: session.activeId === id,
-      length: lengthOf(compTracks(project, session, media)),
-      uses: uses,
+      length: session.activeId === id ? liveLengthOf(project.sequence) : lengthOf(Array.isArray(media.data) ? media.data : []),
+      uses: counts.get(id) || 0,
     });
   });
   return rows;
@@ -437,18 +439,18 @@ function selectionSummary(editor) {
   const tracks = findTimelineTracks(editor);
   if (!tracks) return { video: 0, audio: 0, ready: false };
   tracks.selectClips();
-  const selected = Array.from(tracks.selection || []);
+  const selected = new Set(tracks.selection || []);
   const seq = editor.project.sequence;
   let video = 0;
   let audio = 0;
   seq.videoTracks.forEach(function (track) {
     track.clips.forEach(function (clip) {
-      if (selected.indexOf(clip) >= 0) video += 1;
+      if (selected.has(clip)) video += 1;
     });
   });
   seq.audioTracks.forEach(function (track) {
     track.clips.forEach(function (clip) {
-      if (selected.indexOf(clip) >= 0) audio += 1;
+      if (selected.has(clip)) audio += 1;
     });
   });
   return { video: video, audio: audio, ready: true };

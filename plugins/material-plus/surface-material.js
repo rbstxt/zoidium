@@ -431,9 +431,9 @@ target.setGraphChannel = function (slot, canvas, batch) {
 
 target.graphBakeKey = function (time) {
     var graph = nodes.parse(this.properties.graph.get());
-    return JSON.stringify([graph, this.properties.bakeResolution.get(),
+    return nodes.cacheKey(graph, this.properties.bakeResolution.get(),
         time,
-        nodes.dependencySignature(graph, this)]);
+        nodes.dependencySignature(graph, this));
 };
 
 target.bakeGraph = function (time) {

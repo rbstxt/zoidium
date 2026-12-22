@@ -13,8 +13,6 @@ const ParticlesPlus = (() => {
     active: false,
     PZ: null,
     editor: null,
-    window: null,
-    document: null,
     plugin: null,
     manifest: null,
     dataUrls: new Map(),
@@ -68,25 +66,12 @@ const ParticlesPlus = (() => {
     }
   }
 
-  function readTextureValue(particle) {
-    return readPropertyValue(getTextureProperty(particle));
-  }
-
   function spriteIdForValue(value) {
     return typeof value === 'string' ? state.idsByDataUrl.get(value) || null : null;
   }
 
   function spriteIdForProperty(property) {
-    const value = readPropertyValue(property);
-    const sprite = spriteIdForValue(value);
-    if (sprite) {
-      property._zoidiumParticlesPlusSprite = sprite;
-      return sprite;
-    }
-    const markedSprite = property?._zoidiumParticlesPlusSprite;
-    if (markedSprite && state.dataUrls.get(markedSprite) === value) return markedSprite;
-    if (property) delete property._zoidiumParticlesPlusSprite;
-    return null;
+    return spriteIdForValue(readPropertyValue(property));
   }
 
   function metadataForSprite(sprite) {
@@ -230,8 +215,6 @@ const ParticlesPlus = (() => {
       if (!select || !container) return result;
 
       const originalOnchange = select.onchange;
-      let lastPluginSprite = null;
-      let lastPluginValue = null;
       const selectPluginSprite = (sprite) => {
         if (!state.dataUrls.has(sprite)) return;
         if (fileInput?.style) fileInput.style.display = 'none';
@@ -241,9 +224,6 @@ const ParticlesPlus = (() => {
       const patchedOnchange = function () {
         const sprite = property.definition.items?.[this.selectedIndex];
         if (!state.dataUrls.has(sprite)) {
-          lastPluginSprite = null;
-          lastPluginValue = null;
-          delete property._zoidiumParticlesPlusSprite;
           const selectedIndex = this.selectedIndex;
           const result = typeof originalOnchange === 'function'
             ? originalOnchange.apply(this, arguments)
@@ -259,13 +239,10 @@ const ParticlesPlus = (() => {
           state.PZ.asset.type.IMAGE,
           state.dataUrls.get(sprite),
         );
-        lastPluginSprite = sprite;
-        lastPluginValue = asset.key;
         let started = false;
         try {
           state.PZ.ui.controls.editStart.call(this, property);
           started = true;
-          property._zoidiumParticlesPlusSprite = sprite;
           property.set(asset.key);
           state.PZ.ui.controls.editFinish.call(this, property);
         } catch (error) {
@@ -276,9 +253,6 @@ const ParticlesPlus = (() => {
               // The property edit is already closed or could not be undone.
             }
           }
-          delete property._zoidiumParticlesPlusSprite;
-          lastPluginSprite = null;
-          lastPluginValue = null;
           throw error;
         }
         trackParticle(getOwner(property), sprite);
@@ -290,8 +264,7 @@ const ParticlesPlus = (() => {
 
       const originalPzUpdate = container.pz_update;
       const patchedPzUpdate = function () {
-        const sprite = spriteIdForProperty(property) ||
-          (property.value === lastPluginValue ? lastPluginSprite : null);
+        const sprite = spriteIdForProperty(property);
         if (!sprite) {
           return typeof originalPzUpdate === 'function'
             ? originalPzUpdate.apply(this, arguments)
@@ -310,9 +283,6 @@ const ParticlesPlus = (() => {
           try {
             return await originalFileOnchange.apply(this, arguments);
           } finally {
-            lastPluginSprite = null;
-            lastPluginValue = null;
-            delete property._zoidiumParticlesPlusSprite;
             syncParticle(getOwner(property));
           }
         };
@@ -388,8 +358,6 @@ const ParticlesPlus = (() => {
     state.manifest = null;
     state.editor = null;
     state.PZ = null;
-    state.window = null;
-    state.document = null;
     state.active = false;
   }
 
@@ -423,8 +391,6 @@ const ParticlesPlus = (() => {
 
     state.PZ = PZ;
     state.editor = context.editor;
-    state.window = context.window;
-    state.document = context.document;
     state.plugin = plugin;
     state.manifest = manifest;
     state.active = true;
@@ -474,9 +440,7 @@ const ParticlesPlus = (() => {
   function isInUse() {
     if (!state.active) return false;
     scanProject(state.editor?.project);
-    return Array.from(state.trackedParticles.keys()).some(
-      (particle) => getProject(particle) === state.editor?.project,
-    );
+    return state.trackedParticles.size > 0;
   }
 
   return { activate, deactivate, isInUse, attributePanelSpec };

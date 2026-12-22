@@ -249,3 +249,20 @@ test("the Path row keeps reporting a source that really disappeared", () => {
     host.restore();
   }
 });
+
+test("updating a Path reuses the points DataTexture instead of reallocating per frame", () => {
+  const host = bindingHost();
+  const reference = formatReference({ source: "mask", mask: "m1", clip: [0] });
+  const effect = host.effectFor(reference);
+  host.stages[0].beforeUpdate.call(effect, 0);
+  const firstPoints = effect.pass.uniforms.GlowPathPoints.value;
+  let disposed = 0;
+  firstPoints.dispose = () => { disposed += 1; };
+  firstPoints.needsUpdate = false;
+  // Mutate mask geometry so the path signature changes on the next frame.
+  host.layer[FIELD][0].properties.path.keyframes[0].value[0] += 2;
+  host.stages[0].beforeUpdate.call(effect, 1);
+  assert.equal(effect.pass.uniforms.GlowPathPoints.value, firstPoints, "points DataTexture is reused in place");
+  assert.equal(disposed, 0, "points DataTexture is not disposed on update");
+  assert.equal(firstPoints.needsUpdate, true, "reused points texture uploads new samples");
+});

@@ -434,26 +434,50 @@ function buildExpressRendering(textObject, splitState, repeatCounts, voronoiSpec
   }
 }
 
+let transformScratch = null;
+
+function scratchFor(THREE) {
+  if (!transformScratch || transformScratch.THREE !== THREE) {
+    transformScratch = {
+      THREE,
+      euler: new THREE.Euler(),
+      matrix: new THREE.Matrix4(),
+      vector: new THREE.Vector3(),
+    };
+  }
+  return transformScratch;
+}
+
+function resetEuler(euler, x, y, z, order) {
+  if (typeof euler.set === "function") return euler.set(x, y, z, order);
+  euler.x = x;
+  euler.y = y;
+  euler.z = z;
+  euler.order = order;
+  return euler;
+}
+
 function applyLetterTransform(THREE, node, base, controls, pivotPoint, eulerOrder) {
   const order = PZ_EULER_ORDERS.has(eulerOrder) ? eulerOrder : "XYZ";
-  const euler = new THREE.Euler(controls.rotation[0], controls.rotation[1], controls.rotation[2], order);
+  const scratch = scratchFor(THREE);
+  const euler = resetEuler(scratch.euler, controls.rotation[0], controls.rotation[1], controls.rotation[2], order);
   const pivot = pivotPoint || base;
   const centered =
     pivot[0] === base[0] && pivot[1] === base[1] && pivot[2] === base[2];
-  let v;
+  const v = scratch.vector;
   if (centered) {
     // Character pivot: the rotation spins the letter inside its position
     // offset (in place), so scattered letters turn without swinging out
     // of the text. Scale still rides the offset, as before.
-    v = new THREE.Vector3(
+    v.set(
       pivot[0] + controls.position[0] * controls.scale[0],
       pivot[1] + controls.position[1] * controls.scale[1],
       pivot[2] + controls.position[2] * controls.scale[2]
     );
   } else {
     // Text pivot: orbit about the string center, as before.
-    const rot = new THREE.Matrix4().makeRotationFromEuler(euler);
-    v = new THREE.Vector3(
+    const rot = scratch.matrix.makeRotationFromEuler(euler);
+    v.set(
       base[0] + controls.position[0] - pivot[0],
       base[1] + controls.position[1] - pivot[1],
       base[2] + controls.position[2] - pivot[2]
@@ -682,16 +706,17 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
   } catch (_rootTransform) {}
   const { globalList, sharedPivot, aux, evaluate } = createLetterEvaluator(
     textObject, stack, container, run, splitState.textCenter, frame);
+  const plainLists = plainListsAt(stack, frame);
+  const usesEcho = repeaters.some((r) => r.mode === 2 && r.copies > 0);
   for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
     const globalIndex = run.selfStart + entry.index;
     const controls = evaluate(entry);
     const order = controls.eulerOrder || "XYZ";
     applyLetterTransform(THREE, entry.anchor, entry.base, controls, sharedPivot || entry.base, order);
-    const plainLists = plainListsAt(stack, frame);
     // Echo ghosts trail the letter's motion: sample the previous frame.
     let velocity = null;
-    if (entry.copies && entry.copies.length && repeaters.some((r) => r.mode === 2 && r.copies > 0)) {
+    if (entry.copies && entry.copies.length && usesEcho) {
       const prev = evaluate(entry, frame - 1);
       velocity = [
         controls.position[0] - prev.position[0],

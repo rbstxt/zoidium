@@ -616,3 +616,30 @@ for (const invalidation of ["project", "ancestor"]) {
     assert.equal(win.open, false, "invalid session closes before timer refresh");
   }));
 }
+
+test("presets that edit sibling targets and add new ones record one undo step", () => {
+  withGlobals(({ history }) => {
+    const { PZ, designer, root, Particular, makeSystem } = setup();
+    const sibling = makeSystem();
+    root.systems.push(sibling);
+    let created = null;
+    Particular.designer.applyPreset = (presetRoot) => {
+      sibling.properties.particle.size.set(12);
+      created = makeSystem();
+      presetRoot.systems.push(created);
+    };
+    const win = designer.open(root);
+    byClass(win.body, "tc-preset")[0].onclick();
+    assert.equal(history.started, 1);
+    assert.equal(history.finished, 1);
+    assert.equal(PZ.ops.length, 1);
+    assert.equal(PZ.ops[0].oldValue, 6);
+    assert.equal(PZ.ops[0].value, 12);
+    assert.equal(root.systems.length, 3);
+    assert.equal(history.commands.length, 1);
+    const undo = history.commands.pop();
+    undo.fn(undo.payload);
+    assert.equal(root.systems.length, 2);
+    assert.ok(!root.systems.includes(created));
+  });
+});

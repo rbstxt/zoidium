@@ -86,13 +86,6 @@ test("idle video fill restores the retained live image and reuses its snapshot",
   h.api.dispose();
 });
 
-test("video queue bounds respect the cache budget", () => {
-  const { windowBounds } = require("../plugins/core/output-frame-video.js");
-  assert.deepEqual(windowBounds(100), { ahead: 30, behind: 4 });
-  assert.deepEqual(windowBounds(6), { ahead: 2, behind: 4 });
-  assert.deepEqual(windowBounds(0), { ahead: 0, behind: 0 });
-});
-
 test("two slow video preparations stop the queue", async () => {
   const h = await videoHarness();
   const prepare = h.sampler.prepareLowerSchedules;

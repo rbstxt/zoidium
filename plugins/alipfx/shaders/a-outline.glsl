@@ -153,8 +153,11 @@ vec2 getAlphaAndDepth(vec2 uv, float size, vec2 offset, float sharp, float ls, f
     
     vec2 finalOffset = offset * ((invOff > 0.5) ? -1.0 : 1.0);
     
+    bool sweep = ls > 0.5 && finalOffset != vec2(0.0);
     for(int j = 0; j < 30; j++) {
-        if (ls < 0.5 && j > 0) break;
+        if (!sweep && j > 0) break;
+        // Nothing changes any more once the pixel is covered
+        if (finalAlpha >= 1.0 && (depth == 0.0 || !doDepthCalculation)) break;
         
         float t = (ls > 0.5) ? float(j) / 29.0 : 0.0;
         vec2 c = uv - finalOffset * px * t; 

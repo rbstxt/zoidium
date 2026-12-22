@@ -2,7 +2,6 @@
 (function outputFrameCaptureModule(global) {
   "use strict";
 
-  const MAX_PENDING = 4;
   const MAX_PENDING_BYTES = 64 * 1024 * 1024;
 
   class CaptureQueue {
@@ -33,9 +32,11 @@
       this.timer = null;
     }
     valid(item) {
-      const { controller, key, generation, revision, project, signal, epoch } = item;
+      // The frame was drawn from the state that its key describes. A later
+      // edit changes the key, which starts a new controller generation.
+      const { controller, key, generation, revision, project } = item;
       return !controller.disposed && controller.key === key && controller.generation === generation &&
-        this.store.generation === revision && controller.viewport.editor.project === project && signal() === epoch;
+        this.store.generation === revision && controller.viewport.editor.project === project;
     }
     finish(item, clean) {
       if (!this.pending.delete(item)) return;
@@ -86,7 +87,7 @@
       this.contexts.clear();
       for (const item of Array.from(this.pending)) this.finish(item, clean);
     }
-    capture(controller, frame, signal) {
+    capture(controller, frame) {
       const renderer = controller.viewport.renderer, gl = renderer.context;
       const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, bytes = width * height * 4;
       // A frame larger than the pending byte cap may occupy the queue alone.
@@ -96,7 +97,9 @@
         controller.reason = "One frame exceeds the preview cache memory limit";
         return Promise.resolve(null);
       }
-      if (this.blocked.has(gl) || this.pending.size >= MAX_PENDING || this.bytes + bytes > limit) {
+      // Input postpones the check. Do it now instead of losing frames.
+      if (this.bytes + bytes > limit) this.check();
+      if (this.blocked.has(gl) || !this.available(gl)) {
         controller.reason = "Waiting for preview capture verification";
         return Promise.resolve(null);
       }
@@ -138,7 +141,7 @@
         owner: controller.id, complete: false, dispose: () => { if (!released) { released = true; target.dispose(); } } };
       const promise = new Promise(resolve => {
         const item = { entry, resolve, gl, controller, key: controller.key, generation: controller.generation,
-          revision, project: controller.viewport.editor.project, signal, epoch: signal() };
+          revision, project: controller.viewport.editor.project };
         entry.isCurrent = () => this.valid(item) && this.available(gl);
         this.pending.add(item);
       });

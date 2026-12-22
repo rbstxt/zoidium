@@ -148,11 +148,6 @@ PZ.ui.graph.prototype.attachKeyframeHandlers = function (el) {
   };
   el.addEventListener("pointerdown", el._g2down);
 };
-/* legacy shims: keep method names so old callers don't break */
-PZ.ui.graph.prototype.keyframeDragStart = function () {};
-PZ.ui.graph.prototype.keyframeDrag = function () {};
-PZ.ui.graph.prototype.keyframeDragUpdate = function () {};
-PZ.ui.graph.prototype.keyframeDragEnd = function () {};
 PZ.ui.graph.prototype.finishMovingKeyframes = function (selEls) {
   var els = selEls || this.selectedKeys();
   // group by curve layer
@@ -304,10 +299,6 @@ PZ.ui.graph.prototype.attachHandleHandlers = function (el, cpIdx, kfEl) {
   };
   el.addEventListener("dblclick", el._g2double);
 };
-PZ.ui.graph.prototype.handleDragStart = function () {};
-PZ.ui.graph.prototype.handleDrag = function () {};
-PZ.ui.graph.prototype.handleDragUpdate = function () {};
-PZ.ui.graph.prototype.handleDragEnd = function () {};
 PZ.ui.graph.prototype.finishMovingHandles = function (brokeTangent) {
   var sel = this.selectedKeys();
   var byLayer = {};
@@ -340,12 +331,5 @@ PZ.ui.graph.prototype.finishMovingHandles = function (brokeTangent) {
   });
   // snapshot oldCP for next drag
   this.updateViewBox();
-};
-// store oldCP on selection for undo of handles
-PZ.ui.graph.prototype.snapshotHandleUndo = function () {
-  var sel = this.selectedKeys();
-  sel.forEach(function (el) {
-    el.pz_oldControlPoints = JSON.parse(JSON.stringify(el.pz_object.controlPoints));
-  });
 };
 };

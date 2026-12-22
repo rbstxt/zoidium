@@ -546,13 +546,16 @@ function uvForEachMesh(root, callback) {
 // face whose material does not use the shared layout. Rebuild only when the
 // face mask or the face grouping changes, never on an unchanged frame.
 function uvSyncCharacterMesh(mesh, geometry, removed) {
-  const source = mesh.material?.__zoidiumSourceMaterials || mesh.material;
-  const materials = Array.isArray(source) ? source : [source];
-  let mask = 0;
-  for (let i = 0; i < materials.length; i++) {
-    if (materials[i] !== removed && materials[i]?.__zoidiumUvLayout) mask |= Array.isArray(source) ? 1 << i : 3;
-  }
   if (!geometry) return;
+  const source = mesh.material?.__zoidiumSourceMaterials || mesh.material;
+  let mask = 0;
+  if (Array.isArray(source)) {
+    for (let i = 0; i < source.length; i++) {
+      if (source[i] !== removed && source[i]?.__zoidiumUvLayout) mask |= 1 << i;
+    }
+  } else if (source !== removed && source?.__zoidiumUvLayout) {
+    mask = 3;
+  }
   // Character Material can move faces between the two slots (bevel mode), so
   // the cached per-face decision is only valid for the same grouping.
   const grouping = geometry.__zoidiumBevelMaterialRevision || 0;
@@ -596,14 +599,26 @@ function uvEnsureMaterial(material) {
   if (!owner) return;
   uvOwners.set(material, owner);
   if (material.threeObj) material.threeObj.__zoidiumUvLayout = true;
-  uvForEachMesh(owner.threeObj, (mesh, geometry) => {
+  const root = owner.threeObj;
+  if (!root) return;
+  const characterOnly = owner.zoidiumTextPlusMode === "character-material";
+  // Common case: single mesh without children — skip traverse and closures.
+  if (Array.isArray(root.children) && root.children.length === 0) {
+    const geometry = root.__zoidiumSourceGeometry || root.geometry;
+    if (!geometry) return;
+    if (characterOnly && !root.__zoidiumSyncMaterialUvs) return;
+    if (root.__zoidiumSyncMaterialUvs) uvSyncCharacterMesh(root, geometry);
+    else if (!geometry.__zoidiumUvNormalized && !geometry.__zoidiumUvSkipped) uvApplyToGeometry(geometry);
+    return;
+  }
+  uvForEachMesh(root, (mesh, geometry) => {
     // Slot owners contain unselected Text and ordinary meshes too.
-    if (owner.zoidiumTextPlusMode === "character-material" && !mesh.__zoidiumSyncMaterialUvs) return;
+    if (characterOnly && !mesh.__zoidiumSyncMaterialUvs) return;
     if (mesh.__zoidiumSyncMaterialUvs) {
       uvSyncCharacterMesh(mesh, geometry);
       return;
     }
-    uvApplyToGeometry(geometry);
+    if (!geometry.__zoidiumUvNormalized && !geometry.__zoidiumUvSkipped) uvApplyToGeometry(geometry);
   });
 }
 

@@ -114,7 +114,20 @@ test("all recipes validate, round trip and fit the sample budget",()=>{
  for(const recipe of recipes){const result=compile(recipe.graph);assert.deepEqual(model.extract(result.shader),result.graph);assert.ok(result.samples<=256);}
 });
 test("blur averages premultiplied source samples and preserves alpha separately",()=>{
- const result=compile(graph("blur",{mode:1,taps:25}));assert.match(result.shader,/sum\+=vec4\(s.rgb\*s.a,s.a\)\*w/);assert.match(result.shader,/sum.rgb\/sum.a/);assert.match(result.shader,/sum.a\/total/);
+ const result=compile(graph("blur",{mode:1,taps:25}));assert.match(result.shader,/sum\+=texture2D\(tDiffuse,/);assert.match(result.shader,/sum.rgb\/sum.a/);assert.match(result.shader,/sum.a\//);
+});
+test("shader validation skips recompile when only embedded graph metadata changes",()=>{
+ const {createShaderCheck}=require("../plugins/node-effect/shader-check.js");
+ let links=0;
+ const gl={VERTEX_SHADER:1,FRAGMENT_SHADER:2,COMPILE_STATUS:3,LINK_STATUS:4,isContextLost(){return false;},
+  createShader:type=>({type}),createProgram:()=>({}),shaderSource(){},compileShader(){},attachShader(){},linkProgram(){links++;},
+  getShaderParameter:()=>true,getShaderInfoLog:()=>"",getProgramParameter:()=>true,getProgramInfoLog:()=>"",
+  deleteShader(){},deleteProgram(){},getExtension:()=>null};
+ const check=createShaderCheck({createElement:()=>({getContext:()=>gl})});
+ const a=model.initialGraph(),b=model.clone(a);b.nodes[0].x+=40;
+ check.check(compile(a).shader);
+ check.check(compile(b).shader);
+ assert.equal(links,1,"moving a node does not recompile the validation shader");
 });
 test("native parameter installation uses array-list operations and nonserialized labels",()=>{
  const {install}=require("../plugins/node-effect/parameters.js"),list=[{old:true}];

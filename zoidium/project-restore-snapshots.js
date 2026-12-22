@@ -122,9 +122,10 @@
     return record;
   }
 
-  async function localPointToArchive(point, assetRecords) {
+  // Older split records keep the project and its assets apart.
+  async function restorePointToArchive(point, assetRecords) {
     if (!point || !point.projectBlob || !Array.isArray(point.assetRefs)) {
-      return Promise.reject(new Error("This restore point is incomplete."));
+      throw new Error("This restore point is incomplete.");
     }
     var byId = Object.create(null);
     (assetRecords || []).forEach(function (record) {
@@ -142,24 +143,8 @@
       if (io && ref.sha256 && await io.hash(blob) !== ref.sha256) throw new Error("Restore point asset has the wrong hash: " + ref.name);
       archive.addFile(ref.name, io ? await io.bytes(blob, ref.name) : blob);
     }
-    if (projectFiles.validateProjectArchive) await projectFiles.validateProjectArchive(archive, "restore");
+    await projectFiles.validateProjectArchive(archive, "restore");
     return archive;
-  }
-
-  function restorePointToArchive(point, assetRecords) {
-    if (projectFiles && typeof projectFiles.restorePointToArchive === "function") {
-      return projectFiles.restorePointToArchive(point, assetRecords);
-    }
-    return localPointToArchive(point, assetRecords);
-  }
-
-  function archiveFromPoint(point, assetRecords) {
-    if (projectFiles && typeof projectFiles.createArchiveFromRestorePoint === "function") {
-      return projectFiles.createArchiveFromRestorePoint(point, assetRecords);
-    }
-    return localPointToArchive(point, assetRecords).then(function (archive) {
-      return PZ.zoidiumProjectArchive ? PZ.zoidiumProjectArchive.encode(archive) : archive.tar();
-    });
   }
 
   async function downloadSnapshot(snapshot) {
@@ -173,7 +158,8 @@
         return;
       }
       var assets = await loadAssets(record.assetRefs);
-      var blob = await archiveFromPoint(record, assets);
+      var archive = await restorePointToArchive(record, assets);
+      var blob = PZ.zoidiumProjectArchive ? await PZ.zoidiumProjectArchive.encode(archive) : await archive.tar();
       await projectFiles.triggerDownload(blob, snapshotFilename(record));
     } catch (error) {
       var toasts = parts.toasts;
@@ -198,7 +184,6 @@
     matchesSnapshot: matchesSnapshot,
     loadSnapshotForAction: loadSnapshotForAction,
     restorePointToArchive: restorePointToArchive,
-    archiveFromPoint: archiveFromPoint,
     downloadSnapshot: downloadSnapshot,
   };
   if (typeof module === "object" && module.exports) module.exports = parts.snapshots;

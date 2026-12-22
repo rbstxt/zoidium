@@ -249,7 +249,10 @@ var PZ = PZ || {};
             this._near = new Int32Array(MAX_NEAR);
             this._nearDistances = new Float64Array(MAX_NEAR);
             this._seen = new Set();
-            this._segments = null;
+            this._workKey = null;
+            this._linesKey = null;
+            this._meshKey = null;
+            this._colorsDirty = true;
             this.pointCloud = null;
             this.lineMesh = null;
             this.mesh = null;
@@ -367,11 +370,14 @@ var PZ = PZ || {};
             this.pointsMaterial = null;
             this.lineMaterial = null;
             this.meshMaterial = null;
+            this._workKey = null;
+            this._linesKey = null;
+            this._meshKey = null;
         }
         // Concatenates the enabled geometry sources into the work buffer.
         // _sourceIds[i] is the work-buffer order index of the source that
         // produced point i, so the shape line mode can stay within objects.
-        gatherPoints() {
+        gatherPoints(needColors) {
             var t = PZ.trapcode.currentTime;
             var sources = [];
             var total = 0;
@@ -382,10 +388,13 @@ var PZ = PZ || {};
                 sources.push(points);
                 total += points.length / 3;
             }
+            var grew = false;
             if (this._work.length < total * 3) {
                 var capacity = Math.max(total * 3, Math.ceil(this._work.length * 1.5));
                 this._work = new Float32Array(capacity);
                 this._colors = new Float32Array(capacity);
+                this._colors.fill(1);
+                grew = true;
             }
             if (this._sourceIds.length < total) {
                 this._sourceIds = new Int32Array(Math.max(total, this._sourceIds.length * 2, 64));
@@ -398,7 +407,9 @@ var PZ = PZ || {};
                 for (var k = begin; k < end; k++) this._sourceIds[k] = s;
                 offset += sources[s].length;
             }
-            this._colors.fill(1, 0, total * 3);
+            if (!grew && (needColors !== false || this._colorsDirty)) {
+                this._colors.fill(1, 0, total * 3);
+            }
             this._count = total;
             return total;
         }
@@ -441,46 +452,89 @@ var PZ = PZ || {};
             PZ.trapcode.setTime(e);
             this._time = e;
             if (!this.pointCloud) this.rebuildRenderers();
-            for (var o = 0; o < this.objects.length; o++) this.objects[o].requestAssets();
-            var count = this.gatherPoints();
-            this.applyEffectors(count);
+            var t = PZ.trapcode.currentTime;
+            var keyParts = "";
+            var hasColorEffector = false;
+            for (var o = 0; o < this.objects.length; o++) {
+                var obj = this.objects[o];
+                obj.requestAssets();
+                if (Number(obj.properties.common.enabled.get(t)) !== 1) continue;
+                if (obj.isGeometry()) {
+                    keyParts += "G:" + obj.sourceKey(Number(obj.properties.geometry.geometryType.get(t))) + ";";
+                } else if (obj.isEffector()) {
+                    var effType = Math.max(0, Math.round(obj.properties.effector.effectorType.get(t)));
+                    if (effType === 4 || effType === 5) hasColorEffector = true;
+                    keyParts += "E:" + obj.effectorKey(t, effType) + ";";
+                }
+            }
+            var count = this._count;
+            if (this._workKey !== keyParts) {
+                count = this.gatherPoints(hasColorEffector);
+                this.applyEffectors(count);
+                this.updateBuffer(this.pointCloud, count, hasColorEffector);
+                this._colorsDirty = hasColorEffector;
+                this._workKey = keyParts;
+                this._linesKey = null;
+                this._meshKey = null;
+            }
             var state = this.rendererState();
             this.pointCloud.visible = state.points;
             this.lineMesh.visible = state.lines || state.beams;
             this.mesh.visible = state.mesh || state.triangulation;
-            // Opacity UI is 0..100, shaders expect 0..1.
-            var alpha = Math.max(0, Math.min(1, state.opacity / 100));
-            // Geometry Size is the volume scale; renderer Point Size (0..10)
-            // is the point sprite scale. Keep them independent.
+            // Opacity UI is 0..100, shaders expect 0..1. Each renderer keeps
+            // its own color and opacity when multiple renderers are active.
+            var pCol = state.pointsColor || state.color;
+            var pAlpha = Math.max(0, Math.min(1, (state.pointsOpacity !== undefined ? state.pointsOpacity : state.opacity) / 100));
+            var lCol = state.linesColor || state.color;
+            var lAlpha = Math.max(0, Math.min(1, (state.linesOpacity !== undefined ? state.linesOpacity : state.opacity) / 100));
+            var mCol = state.meshColor || state.color;
+            var mAlpha = Math.max(0, Math.min(1, (state.meshOpacity !== undefined ? state.meshOpacity : state.opacity) / 100));
             this.pointsMaterial.uniforms.size.value = Math.max(0, state.size);
-            this.pointsMaterial.uniforms.color.value.set(state.color[0], state.color[1], state.color[2], alpha);
-            this.lineMaterial.uniforms.color.value.set(state.color[0], state.color[1], state.color[2], alpha);
-            this.meshMaterial.uniforms.color.value.set(state.color[0], state.color[1], state.color[2], alpha);
+            this.pointsMaterial.uniforms.color.value.set(pCol[0], pCol[1], pCol[2], pAlpha);
+            this.lineMaterial.uniforms.color.value.set(lCol[0], lCol[1], lCol[2], lAlpha);
+            this.meshMaterial.uniforms.color.value.set(mCol[0], mCol[1], mCol[2], mAlpha);
             this.meshMaterial.uniforms.ambient.value = state.ambient;
             this.meshMaterial.uniforms.diffuse.value = state.diffuse;
             this.meshMaterial.uniforms.specular.value = state.specular;
 
-            this.updateBuffer(this.pointCloud, count);
-            if (state.lines || state.beams) this.buildLines(count, state);
-            if (state.mesh || state.triangulation) this.buildMesh(count, state);
+            if (state.lines || state.beams) {
+                var linesKey = keyParts + "|" + state.lineType + "|" + state.maxDistance + "|" + state.maxConnections + "|" + (state.beams ? 1 : 0);
+                if (this._linesKey !== linesKey) {
+                    this.buildLines(count, state);
+                    this._linesKey = linesKey;
+                }
+            }
+            if (state.mesh || state.triangulation) {
+                var meshKey = keyParts + "|" + (state.mesh ? 1 : 0) + "|" + (state.triangulation ? 1 : 0) + "|" + state.maxDistance + "|" + state.maxConnections;
+                if (this._meshKey !== meshKey) {
+                    this.buildMesh(count, state);
+                    this._meshKey = meshKey;
+                }
+            }
             this._renderedRevision = this.assetRevision();
         }
         // Copies the work buffer into a point geometry, growing it when needed.
-        updateBuffer(target, count) {
+        updateBuffer(target, count, hasColors) {
             var geometry = target.geometry;
             var position = geometry.attributes.position;
+            var created = false;
             if (!position || position.array.length < count * 3) {
                 if (geometry.dispose) geometry.dispose();
                 var capacity = Math.max(count, 64);
+                var vcol = new Float32Array(capacity * 3);
+                vcol.fill(1);
                 geometry = new THREE.BufferGeometry();
                 geometry.addAttribute("position", new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
-                geometry.addAttribute("vcolor", new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
+                geometry.addAttribute("vcolor", new THREE.BufferAttribute(vcol, 3));
                 target.geometry = geometry;
+                created = true;
             }
             geometry.attributes.position.array.set(this._work.subarray(0, count * 3));
-            geometry.attributes.vcolor.array.set(this._colors.subarray(0, count * 3));
             geometry.attributes.position.needsUpdate = true;
-            geometry.attributes.vcolor.needsUpdate = true;
+            if (created || hasColors !== false || this._colorsDirty) {
+                geometry.attributes.vcolor.array.set(this._colors.subarray(0, count * 3));
+                geometry.attributes.vcolor.needsUpdate = true;
+            }
             geometry.setDrawRange(0, count);
             // Setting needsUpdate recompiles the shader; only do it when the
             // define actually changes.
@@ -515,27 +569,11 @@ var PZ = PZ || {};
             var positions = geometry.attributes.position.array;
             var colors = geometry.attributes.vcolor.array;
             var verts = 0;
-            var emit = function (i, j, work, colorsIn) {
-                var v = verts * 3;
-                positions[v] = work[i * 3];
-                positions[v + 1] = work[i * 3 + 1];
-                positions[v + 2] = work[i * 3 + 2];
-                positions[v + 3] = work[j * 3];
-                positions[v + 4] = work[j * 3 + 1];
-                positions[v + 5] = work[j * 3 + 2];
-                colors[v] = colorsIn[i * 3];
-                colors[v + 1] = colorsIn[i * 3 + 1];
-                colors[v + 2] = colorsIn[i * 3 + 2];
-                colors[v + 3] = colorsIn[j * 3];
-                colors[v + 4] = colorsIn[j * 3 + 1];
-                colors[v + 5] = colorsIn[j * 3 + 2];
-                verts += 2;
-            };
             if (n > 0 && maxConnections > 0) {
                 if (lineType === 1) {
-                    verts = this.buildLinesAdjacency(n, maxConnections, positions, colors, emit, verts);
+                    verts = this.buildLinesAdjacency(n, maxConnections, positions, colors, null, verts);
                 } else if (maxDistance > 0) {
-                    verts = this.buildLinesDistance(n, maxDistance, maxConnections, positions, colors, emit, verts, lineType === 2);
+                    verts = this.buildLinesDistance(n, maxDistance, maxConnections, positions, colors, null, verts, lineType === 2);
                 }
             }
             geometry.setDrawRange(0, verts);
@@ -586,12 +624,13 @@ var PZ = PZ || {};
             var cells = grid.cells;
             var maxSq = maxDistance * maxDistance;
             for (var i = 0; i < n; i++) {
-                var ax = work[i * 3];
-                var ay = work[i * 3 + 1];
-                var az = work[i * 3 + 2];
-                var acx = cells[i * 3];
-                var acy = cells[i * 3 + 1];
-                var acz = cells[i * 3 + 2];
+                var i3 = i * 3;
+                var ax = work[i3];
+                var ay = work[i3 + 1];
+                var az = work[i3 + 2];
+                var acx = cells[i3];
+                var acy = cells[i3 + 1];
+                var acz = cells[i3 + 2];
                 var connections = 0;
                 for (var ox = -1; ox <= 1 && connections < maxConnections; ox++) {
                     for (var oy = -1; oy <= 1 && connections < maxConnections; oy++) {
@@ -599,18 +638,27 @@ var PZ = PZ || {};
                             var j = grid.head[grid.bucket(acx + ox, acy + oy, acz + oz)];
                             // Remaining indices are lower still, so they cannot link to i.
                             while (j > i && connections < maxConnections) {
-                                if (j > i && (!sourceIds || sourceIds[j] === sourceIds[i])) {
-                                    var bx = work[j * 3];
-                                    var by = work[j * 3 + 1];
-                                    var bz = work[j * 3 + 2];
+                                if (!sourceIds || sourceIds[j] === sourceIds[i]) {
+                                    var j3 = j * 3;
+                                    var bx = work[j3];
+                                    var by = work[j3 + 1];
+                                    var bz = work[j3 + 2];
                                     var dx = ax - bx;
                                     var dy = ay - by;
                                     var dz = az - bz;
                                     if (dx * dx + dy * dy + dz * dz < maxSq &&
-                                        cells[j * 3] === acx + ox &&
-                                        cells[j * 3 + 1] === acy + oy &&
-                                        cells[j * 3 + 2] === acz + oz) {
-                                        emit(i, j, work, colorsIn);
+                                        cells[j3] === acx + ox &&
+                                        cells[j3 + 1] === acy + oy &&
+                                        cells[j3 + 2] === acz + oz) {
+                                        if (emit) {
+                                            emit(i, j, work, colorsIn);
+                                        } else {
+                                            var v = verts * 3;
+                                            positions[v] = ax; positions[v + 1] = ay; positions[v + 2] = az;
+                                            positions[v + 3] = bx; positions[v + 4] = by; positions[v + 5] = bz;
+                                            colors[v] = colorsIn[i3]; colors[v + 1] = colorsIn[i3 + 1]; colors[v + 2] = colorsIn[i3 + 2];
+                                            colors[v + 3] = colorsIn[j3]; colors[v + 4] = colorsIn[j3 + 1]; colors[v + 5] = colorsIn[j3 + 2];
+                                        }
                                         verts += 2;
                                         connections++;
                                     }
@@ -735,11 +783,14 @@ var PZ = PZ || {};
                         if (pointDistSq(work, b, c) > maxSq) continue;
                         // Skip degenerate (zero-area) triangles.
                         if (triangleAreaSq(work, a, b, c) < 1e-8) continue;
-                        var t = [a, b, c].sort(function (x, y) { return x - y; });
-                        var tkey = (t[0] * n + t[1]) * n + t[2];
+                        var t0 = a, t1 = b, t2 = c, tmp;
+                        if (t0 > t1) { tmp = t0; t0 = t1; t1 = tmp; }
+                        if (t1 > t2) { tmp = t1; t1 = t2; t2 = tmp; }
+                        if (t0 > t1) { tmp = t0; t0 = t1; t1 = tmp; }
+                        var tkey = (t0 * n + t1) * n + t2;
                         if (seen.has(tkey)) continue;
                         seen.add(tkey);
-                        indices.push(t[0], t[1], t[2]);
+                        indices.push(t0, t1, t2);
                         // One fan triangle per neighbor pair is enough; cap fan-out
                         // so dense clouds do not explode into overlapping sheets.
                         if (ni - mi > 4) break;

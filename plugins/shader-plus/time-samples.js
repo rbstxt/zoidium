@@ -3,25 +3,58 @@ const { kindOf, weakMap, MAX_TIME_SAMPLES } = require("./kinds.js");
 const feedback = require("./feedback.js");
 const GUARD = "#ifndef ZOIDIUM_TIME_SAMPLES\n#error Shader+ Time sample requires Shader+ v24 or newer\n#endif\n";
 // Feedback shares the sampler descriptor, the pass and the cleanup.
-const usesSampler = effect => propertiesOf(effect).length > 0 || feedback.feedbackOf(effect).length > 0;
-const propertiesOf = effect => Array.from(effect.customProperties || []).filter(p => kindOf(p) === "timeSample");
+function propertiesOf(effect) {
+  const list = effect.customProperties;
+  if (!list || !list.length) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) if (kindOf(list[i]) === "timeSample") out.push(list[i]);
+  return out;
+}
+function usesSampler(effect) {
+  const list = effect.customProperties;
+  if (!list || !list.length) return false;
+  for (let i = 0; i < list.length; i++) {
+    const k = kindOf(list[i]);
+    if (k === "timeSample" || k === "feedback") return true;
+  }
+  return false;
+}
 function readSamples(effect, frame) {
-  const properties = propertiesOf(effect);
-  if (properties.length > MAX_TIME_SAMPLES) throw new Error("Shader+ supports at most four Time sample properties per effect");
+  const list = effect.customProperties;
+  if (!list || !list.length) return [];
+  let properties = null;
+  for (let i = 0; i < list.length; i++) {
+    if (kindOf(list[i]) !== "timeSample") continue;
+    if (!properties) properties = [];
+    properties.push(list[i]);
+    if (properties.length > MAX_TIME_SAMPLES) throw new Error("Shader+ supports at most four Time sample properties per effect");
+  }
+  if (!properties) return [];
   let rate = 30;
   try { rate = Number(effect.parentProject?.sequence?.properties?.rate?.get?.(frame) || 30); }
   catch (_detached) { /* Detached effects use the default frame rate. */ }
-  return properties.map(property => {
+  const result = new Array(properties.length);
+  for (let i = 0; i < properties.length; i++) {
+    const property = properties[i];
     const value = Number(property.get(frame));
     const offset = property.definition.zoidiumShader.units === "seconds" ? value * rate : value;
     if (!Number.isFinite(offset) || !Number.isFinite(Number(frame || 0) + offset)) throw new Error("Shader+ Time sample offsets must be finite numbers");
-    return { property, name: effect.fixPropertyName(property.properties.name.get()), offset };
-  });
+    result[i] = { property, name: effect.fixPropertyName(property.properties.name.get()), offset };
+  }
+  return result;
 }
 function declareGuards(effect) {
   const { defines } = effect.pass.material;
-  if (propertiesOf(effect).length) defines.ZOIDIUM_TIME_SAMPLES = 1;
-  if (feedback.feedbackOf(effect).length) defines.ZOIDIUM_SHADER_FEEDBACK = 1;
+  const list = effect.customProperties;
+  if (!list || !list.length) return;
+  let hasTime = false, hasFb = false;
+  for (let i = 0; i < list.length; i++) {
+    const k = kindOf(list[i]);
+    if (k === "timeSample") hasTime = true;
+    else if (k === "feedback") hasFb = true;
+  }
+  if (hasTime) defines.ZOIDIUM_TIME_SAMPLES = 1;
+  if (hasFb) defines.ZOIDIUM_SHADER_FEEDBACK = 1;
 }
 function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => null }) {
   const proto = PZ.effect.shader.prototype, live = weakMap(), unloaded = new WeakSet();
@@ -188,6 +221,7 @@ function installTimeSamples({ PZ, patch, pipeline, onDispose, editor = () => nul
     id: "shader-plus-time-samples",
     beforeUpdate(frame) {
       if (unloaded.has(this)) { if (this.pass) this.pass.enabled = false; return false; }
+      if (!live.has(this) && !usesSampler(this)) return;
       sync(this);
       if (!this._zoidiumFrameSampler) return;
       this._zoidiumFrameSamplerFrame = frame;

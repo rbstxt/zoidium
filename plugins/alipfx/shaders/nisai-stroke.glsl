@@ -51,22 +51,20 @@ void main() {
     float aspect = resolution.x / resolution.y;
     vec2 pxSize = 1.0 / resolution;
 
-    // 128-Tap Golden Spiral for High-Quality Single-Pass Stroke
-    int SAMPLES = 128;
-    float fSAMPLES = float(SAMPLES);
-    float goldenAngle = 2.39996323;
-
     // Skip heavy sampling if it's just a Fill placement
     if (Placement == 3.0) { 
          maxA = 1.0;
          avgA = 1.0;
     } else {
          float rawAvgA = 0.0; // Used to track pure density for "Both" mode
+         // A solid stroke only asks whether anything is in reach: stop at the first hit
+         bool anyHit = Shape_Style == 0.0 && Placement != 2.0;
+         vec2 reach = Stroke_Width / sqrt(128.0) * pxSize * uvScale;
+         vec2 dir = vec2(1.0, 0.0);
+         // 128-tap golden spiral
          for(int i = 1; i <= 128; i++) {
-             float r = sqrt(float(i) / fSAMPLES);
-             float theta = float(i) * goldenAngle;
-             vec2 offset = vec2(cos(theta), sin(theta)) * r * Stroke_Width * pxSize;
-             float a = texture2D(tDiffuse, vUvScaled + (offset * uvScale)).a;
+             dir = vec2(-0.73736888 * dir.x - 0.67549029 * dir.y, 0.67549029 * dir.x - 0.73736888 * dir.y);
+             float a = texture2D(tDiffuse, vUvScaled + dir * (sqrt(float(i)) * reach)).a;
              
              rawAvgA += a;
              
@@ -77,9 +75,10 @@ void main() {
              
              maxA = max(maxA, a);
              avgA += a;
+             if (anyHit && maxA >= 0.01) break;
          }
-         avgA /= fSAMPLES;
-         rawAvgA /= fSAMPLES;
+         avgA /= 128.0;
+         rawAvgA /= 128.0;
 
          // [FIX]: Special handling for "Both" placement to grow inwards and outwards
          if (Placement == 2.0) {

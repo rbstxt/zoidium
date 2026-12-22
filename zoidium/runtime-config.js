@@ -107,6 +107,7 @@
       "./plugins/core/output-frame-capture.js",
       "./plugins/core/output-frame-validation.js",
       "./plugins/core/output-frame-cache.js",
+      "./plugins/core/timeline-repaint.js",
       "./plugins/core/timeline-cache-bar.js",
       "./plugins/core/paused-video-seek.js",
       "./plugins/core/project-resources.js",
@@ -114,6 +115,7 @@
       "./plugins/core/shader-program-cache.js",
       "./plugins/core/timeline-clip-move.js",
       "./plugins/core/timeline-track-lock.js",
+      "./plugins/core/editor-add-picker.js",
       "./plugins/core/timeline-track-insert.js",
       // Keeps the editor's main preview reachable as editor.mainViewport. It
       // must be installed before initTool() builds the viewport.

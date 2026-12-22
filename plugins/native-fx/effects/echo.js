@@ -3,9 +3,9 @@
 const echoEffect = this;
 const echoVertexShader = [
   "uniform vec2 uvScale;",
-  "varying vec2 vUvScaled;",
+  "varying vec2 vUv;",
   "void main() {",
-  "  vUvScaled = uv * uvScale;",
+  "  vUv = uv;",
   "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
   "}",
 ].join("\n");
@@ -15,7 +15,9 @@ const echoFragmentShader = [
   "uniform sampler2D tEcho;",
   "uniform float echoOpacity;",
   "uniform int compositeMode;",
-  "varying vec2 vUvScaled;",
+  "uniform vec2 baseScale;",
+  "uniform vec2 echoScale;",
+  "varying vec2 vUv;",
   "vec4 over(vec4 top, vec4 bottom) {",
   "  return top + bottom * (1.0 - top.a);",
   "}",
@@ -30,8 +32,8 @@ const echoFragmentShader = [
   "  return vec4(rgb, alpha);",
   "}",
   "void main() {",
-  "  vec4 base = texture2D(tBase, vUvScaled);",
-  "  vec4 echo = texture2D(tEcho, vUvScaled) * echoOpacity;",
+  "  vec4 base = texture2D(tBase, vUv * baseScale);",
+  "  vec4 echo = texture2D(tEcho, vUv * echoScale) * echoOpacity;",
   "  if (compositeMode == 0) {",
   "    gl_FragColor = over(echo, base);",
   "  } else if (compositeMode == 1) {",
@@ -71,16 +73,15 @@ function targetMatches(target, width, height) {
   return ZoidiumPluginApis.gl.sameSize(target, width, height);
 }
 
-function ensureTargets(effect, width, height) {
-  for (let index = 0; index < 2; index += 1) {
-    let target = effect._zoidiumEchoTargets[index];
-    if (!target) {
-      target = createTarget(width, height);
-      effect._zoidiumEchoTargets[index] = target;
-    } else if (!targetMatches(target, width, height)) {
-      target.setSize(width, height);
-    }
+function echoTarget(effect, index, width, height) {
+  let target = effect._zoidiumEchoTargets[index];
+  if (!target) {
+    target = createTarget(width, height);
+    effect._zoidiumEchoTargets[index] = target;
+  } else if (!targetMatches(target, width, height)) {
+    target.setSize(width, height);
   }
+  return target;
 }
 
 ZoidiumPluginApis.defineFrameSampler.call(echoEffect, {
@@ -166,6 +167,8 @@ ZoidiumPluginApis.defineFrameSampler.call(echoEffect, {
           tBase: { type: "t", value: null },
           tEcho: { type: "t", value: null },
           uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          baseScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          echoScale: { type: "v2", value: new THREE.Vector2(1, 1) },
           echoOpacity: { type: "f", value: 1 },
           compositeMode: { type: "i", value: 0 },
         },
@@ -177,23 +180,10 @@ ZoidiumPluginApis.defineFrameSampler.call(echoEffect, {
         depthTest: false,
         depthWrite: false,
       });
-      const copyMaterial = new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.clone(THREE.CopyShader.uniforms),
-        vertexShader: THREE.CopyShader.vertexShader,
-        fragmentShader: THREE.CopyShader.fragmentShader,
-        transparent: true,
-        premultipliedAlpha: true,
-        blending: THREE.NoBlending,
-        depthTest: false,
-        depthWrite: false,
-      });
       const blendPass = new THREE.ShaderPass(blendMaterial);
-      const copyPass = new THREE.ShaderPass(copyMaterial);
 
       echoEffect._zoidiumEchoBlendMaterial = blendMaterial;
-      echoEffect._zoidiumEchoCopyMaterial = copyMaterial;
       echoEffect._zoidiumEchoBlendPass = blendPass;
-      echoEffect._zoidiumEchoCopyPass = copyPass;
       echoEffect._zoidiumEchoTargets = [];
       echoEffect._zoidiumEchoComposite = 0;
       echoEffect.pass = {
@@ -207,24 +197,25 @@ ZoidiumPluginApis.defineFrameSampler.call(echoEffect, {
           const samples = temporal?.resolveFrameSamples?.(echoEffect) || [];
           const uvScale = echoEffect.pass.uniforms.uvScale.value;
           if (samples.length === 0) {
-            copyPass.uniforms.uvScale.value.copy(uvScale);
-            copyPass.uniforms.uvOffset.value.set(0, 0);
-            copyPass.uniforms.opacity.value = 1;
-            copyPass.render(renderer, writeBuffer, readBuffer, true);
+            this.needsSwap = false;
             return;
           }
+          this.needsSwap = true;
 
-          ensureTargets(echoEffect, readBuffer.width, readBuffer.height);
+          const width = Math.max(1, Math.round(readBuffer.width * uvScale.x));
+          const height = Math.max(1, Math.round(readBuffer.height * uvScale.y));
           let baseTexture = readBuffer.texture;
           blendPass.uniforms.uvScale.value.copy(uvScale);
+          blendPass.uniforms.echoScale.value.set(uvScale.x, uvScale.y);
           blendPass.uniforms.compositeMode.value = echoEffect._zoidiumEchoComposite;
           for (let index = 0; index < samples.length; index += 1) {
             const sample = samples[index];
             const isLast = index === samples.length - 1;
             const target = isLast
               ? writeBuffer
-              : echoEffect._zoidiumEchoTargets[index % 2];
+              : echoTarget(echoEffect, index % 2, width, height);
             blendPass.uniforms.tBase.value = baseTexture;
+            blendPass.uniforms.baseScale.value.set(index === 0 ? uvScale.x : 1, index === 0 ? uvScale.y : 1);
             blendPass.uniforms.tEcho.value = sample.texture;
             blendPass.uniforms.echoOpacity.value = sample.opacity;
             blendPass.render(renderer, target, null, true);
@@ -250,14 +241,10 @@ ZoidiumPluginApis.defineFrameSampler.call(echoEffect, {
     unload() {
       for (const target of echoEffect._zoidiumEchoTargets || []) target?.dispose?.();
       echoEffect._zoidiumEchoBlendMaterial?.dispose?.();
-      echoEffect._zoidiumEchoCopyMaterial?.dispose?.();
       echoEffect._zoidiumEchoTargets = [];
       echoEffect._zoidiumEchoBlendMaterial = null;
-      echoEffect._zoidiumEchoCopyMaterial = null;
       echoEffect._zoidiumEchoBlendPass?.quad?.geometry?.dispose?.();
-      echoEffect._zoidiumEchoCopyPass?.quad?.geometry?.dispose?.();
       echoEffect._zoidiumEchoBlendPass = null;
-      echoEffect._zoidiumEchoCopyPass = null;
       echoEffect.pass = null;
     },
   },

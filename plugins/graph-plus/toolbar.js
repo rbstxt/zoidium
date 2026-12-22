@@ -121,16 +121,14 @@ PZ.ui.graph.prototype.buildToolbar = function () {
     } catch (e) {}
     return document.createElement(tag);
   }
-  function group() {
+  function sectionGroup(label) {
     var g = mk("div");
     g.className = "g2-group";
+    g.dataset.label = label;
+    g.setAttribute("role", "group");
+    g.setAttribute("aria-label", label);
     tb.appendChild(g);
     return g;
-  }
-  function sep() {
-    var s = mk("span");
-    s.className = "g2-sep";
-    tb.appendChild(s);
   }
   function white(el) {
     // bulletproof white text: inline !important beats any stylesheet
@@ -141,12 +139,14 @@ PZ.ui.graph.prototype.buildToolbar = function () {
     } catch (e) { /* Cosmetic only; the tile still works unstyled. */ }
     return el;
   }
-  /* big tile: dark box with artwork + label beneath (user design) */
-  function tile(parent, icon, label, title, fn, cls) {
+  var needsKeyBtns = [];
+  function tile(parent, icon, label, title, fn, cls, needsKeys) {
     var b = mk("button");
     b.className = "g2-tile" + (cls ? " " + cls : "");
     b.title = title;
     b.setAttribute("aria-label", label);
+    b.dataset.needsKeys = String(!!needsKeys);
+    if (needsKeys) needsKeyBtns.push(b);
     b.innerHTML = '<span class="g2-box">' + icon + '</span><span class="g2-tlabel">' + label + "</span>";
     white(b);
     b.addEventListener("mousedown", function (e) { e.preventDefault(); });
@@ -154,37 +154,85 @@ PZ.ui.graph.prototype.buildToolbar = function () {
     parent.appendChild(b);
     return b;
   }
-  function small(parent, icon, label, kbd, title, fn, cls) {
-    return tile(parent, icon, label, title + (kbd ? " (" + kbd + ")" : ""), fn, "g2-small" + (cls ? " " + cls : ""));
+  function small(parent, icon, label, kbd, title, fn, cls, needsKeys) {
+    return tile(parent, icon, label, title + (kbd ? " (" + kbd + ")" : ""), fn, "g2-small" + (cls ? " " + cls : ""), needsKeys);
   }
-  /* ---- interpolation presets (big tiles, matching the reference design) ---- */
-  var gi = group();
-  tile(gi, tileIcon("linear"), "Linear", "Linear interpolation — apply to selected keys", function () { self.applyEasingToSelected(1); });
-  tile(gi, tileIcon("step"), "Step", "Step / hold — value jumps at the key", function () { self.applyEasingToSelected(0); });
-  tile(gi, tileIcon("ease"), "Ease", "Smooth ease (cubic in-out) — apply to selected keys", function () { self.applyEasingToSelected(7); });
-  tile(gi, tileIcon("break"), "Break Tangents", "Break tangents on selected keys", function () { self.setTangentsOnSelected(false); });
-  tile(gi, tileIcon("auto"), "Auto Tangents", "Auto (continuous) tangents on selected keys", function () { self.setTangentsOnSelected(true); });
-  sep();
-  /* ---- custom easings: thumbnail + label to the RIGHT (mockup) ---- */
-  var gc = group();
+  var gInterp = sectionGroup("Interpolation");
+  tile(gInterp, tileIcon("linear"), "Linear", "Linear interpolation — apply to selected keys", function () { self.applyEasingToSelected(1); }, "", true);
+  tile(gInterp, tileIcon("step"), "Step", "Step / hold — value jumps at the key", function () { self.applyEasingToSelected(0); }, "", true);
+  tile(gInterp, tileIcon("ease"), "Ease", "Smooth ease (cubic in-out) — apply to selected keys", function () { self.applyEasingToSelected(7); }, "", true);
   this.customEaseBtn = (function () {
     var b = mk("button");
     b.className = "g2-custom";
     b.title = "Custom easings — pick any of the 33 easings";
     b.setAttribute("aria-label", "Custom easings");
+    b.dataset.needsKeys = "true";
+    needsKeyBtns.push(b);
     b.innerHTML = '<span class="g2-sbox">' + customEaseIcon() + '</span><span class="g2-clabel">Custom easings</span>';
     white(b);
     b.addEventListener("mousedown", function (e) { e.preventDefault(); });
     b.addEventListener("click", function (e) { e.stopPropagation(); focusNoScroll(self.bodyEl); self.toggleEasePopup(); });
-    gc.appendChild(b);
+    gInterp.appendChild(b);
     return b;
   })();
-  /* ---- other functions, right-aligned (user placeholder area) ---- */
-  var spacer = mk("span");
-  spacer.className = "g2-spacer";
-  tb.appendChild(spacer);
-  var gf = group();
-  this.followBtn = small(gf, toolIcon("follow"), "Follow selection", "", "Follow selection", function () {
+  var gTangents = sectionGroup("Tangents");
+  small(gTangents, toolIcon("bez"), "Bezier", "I", "Toggle bezier / linear", function () {
+    self.editor.history.startOperation();
+    try { self.toggleInterpolation(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
+  }, "", true);
+  tile(gTangents, tileIcon("break"), "Break Tangents", "Break tangents on selected keys", function () { self.setTangentsOnSelected(false); }, "", true);
+  tile(gTangents, tileIcon("auto"), "Auto Tangents", "Auto (continuous) tangents on selected keys", function () { self.setTangentsOnSelected(true); }, "", true);
+  small(gTangents, toolIcon("link"), "Link", "T", "Toggle continuous tangent", function () {
+    self.editor.history.startOperation();
+    try { self.toggleContinuousTangents(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
+  }, "", true);
+  small(gTangents, toolIcon("flat"), "Flat", "R", "Reset handles", function () {
+    self.editor.history.startOperation();
+    try { self.resetHandles(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
+  }, "", true);
+  var gView = sectionGroup("View");
+  this.panBtn = small(gView, toolIcon("pan"), "Pan", "H", "Pan tool — left-drag moves the grid", function () { self.setTool("pan"); });
+  this.selToolBtn = small(gView, toolIcon("marquee"), "Marquee", "V", "Marquee tool — left-drag selects keys (Shift+drag in any tool)", function () { self.setTool("sel"); }, "on");
+  small(gView, toolIcon("fit"), "Fit", "\\", "Fit all curves", function () { self.fitAll(false); });
+  small(gView, toolIcon("frame"), "Frame", "F", "Frame selected keys", function () { self.frameSelected(); }, "", true);
+  this.normBtn = small(gView, toolIcon("norm"), "Norm", "N", "Normalize curves to same height", function () {
+    self.options.normalize = !self.options.normalize;
+    self.normBtn.classList.toggle("on", self.options.normalize);
+    self.refreshAllScales(); self.updateViewBox(); self.updateLegend(); self.updateStatus();
+  });
+  if (this.options.normalize) this.normBtn.classList.add("on");
+  var gKeys = sectionGroup("Keys");
+  small(gKeys, toolIcon("key"), "+Key", "K", "Add keyframe at playhead on all curves", function () { self.addKeyframeAtPlayhead(); }, "g2-acc");
+  small(gKeys, toolIcon("del"), "Del", "Del", "Delete selected", function () {
+    self.editor.history.startOperation();
+    try { self.deleteKeyframes(self.selectedKeys()); }
+    finally { self.editor.history.finishOperation(); }
+  }, "", true);
+  small(gKeys, toolIcon("copy"), "Copy", "Ctrl+C", "Copy", function () { self.copySelected(); }, "", true);
+  small(gKeys, toolIcon("paste"), "Paste", "Ctrl+V", "Paste at playhead", function () { self.pasteAtPlayhead(); });
+  var gOpts = sectionGroup("Options");
+  this.snapBtn = small(gOpts, toolIcon("snap"), "Snap", "S", "Snap to playhead + keys", function () {
+    self.options.snap = !self.options.snap;
+    self.snapBtn.classList.toggle("on", self.options.snap);
+    self.updateStatus();
+  }, "on");
+  if (!this.options.snap) this.snapBtn.classList.remove("on");
+  this.labelsBtn = small(gOpts, toolIcon("tag"), "Labels", "", "Toggle curve labels", function () {
+    self.options.showLabels = !self.options.showLabels;
+    self.labelsBtn.classList.toggle("on", self.options.showLabels !== false);
+    self.updateViewBox();
+  }, "on");
+  if (this.options.showLabels === false) this.labelsBtn.classList.remove("on");
+  this.axesBtn = small(gOpts, toolIcon("axes"), "Link axes", "", "Move sibling keys together in time", function () {
+    self.options.linkAxes = !self.options.linkAxes;
+    self.axesBtn.classList.toggle("on", self.options.linkAxes);
+    self.axesBtn.setAttribute("aria-pressed", String(self.options.linkAxes));
+  });
+  this.axesBtn.setAttribute("aria-pressed", "false");
+  this.followBtn = small(gOpts, toolIcon("follow"), "Follow selection", "", "Follow selection", function () {
     var controller = controllers.get(self.editor);
     if (controller) controller.setFollow(!controller.follow);
   });
@@ -192,64 +240,6 @@ PZ.ui.graph.prototype.buildToolbar = function () {
   var follow = controller ? controller.follow : readFollow(null);
   this.followBtn.classList.toggle("on", follow);
   this.followBtn.setAttribute("aria-pressed", String(follow));
-  this.axesBtn = small(gf, toolIcon("axes"), "Link axes", "", "Move sibling keys together in time", function () {
-    self.options.linkAxes = !self.options.linkAxes;
-    self.axesBtn.classList.toggle("on", self.options.linkAxes);
-    self.axesBtn.setAttribute("aria-pressed", String(self.options.linkAxes));
-  });
-  this.axesBtn.setAttribute("aria-pressed", "false");
-  var gv = group();
-  this.panBtn = small(gv, toolIcon("pan"), "Pan", "H", "Pan tool — left-drag moves the grid", function () { self.setTool("pan"); }, "on");
-  this.selToolBtn = small(gv, toolIcon("marquee"), "Marquee", "V", "Marquee tool — left-drag selects keys (Shift+drag in any tool)", function () { self.setTool("sel"); });
-  small(gv, toolIcon("fit"), "Fit", "\\", "Fit all curves", function () { self.fitAll(false); });
-  small(gv, toolIcon("frame"), "Frame", "F", "Frame selected keys", function () { self.frameSelected(); });
-  this.normBtn = small(gv, toolIcon("norm"), "Norm", "N", "Normalize curves to same height", function () {
-    self.options.normalize = !self.options.normalize;
-    self.normBtn.classList.toggle("on", self.options.normalize);
-    self.refreshAllScales(); self.updateViewBox(); self.updateLegend(); self.updateStatus();
-  });
-  if (this.options.normalize) this.normBtn.classList.add("on");
-  this.snapBtn = small(gv, toolIcon("snap"), "Snap", "S", "Snap to playhead + keys", function () {
-    self.options.snap = !self.options.snap;
-    self.snapBtn.classList.toggle("on", self.options.snap);
-    self.updateStatus();
-  }, "on");
-  if (!this.options.snap) this.snapBtn.classList.remove("on");
-  sep();
-  var gk = group();
-  small(gk, toolIcon("key"), "+Key", "K", "Add keyframe at playhead on all curves", function () { self.addKeyframeAtPlayhead(); }, "g2-acc");
-  small(gk, toolIcon("del"), "Del", "Del", "Delete selected", function () {
-    self.editor.history.startOperation();
-    try { self.deleteKeyframes(self.selectedKeys()); }
-    finally { self.editor.history.finishOperation(); }
-  });
-  sep();
-  var ge = group();
-  small(ge, toolIcon("bez"), "Bezier", "I", "Toggle bezier / linear", function () {
-    self.editor.history.startOperation();
-    try { self.toggleInterpolation(self.selectedKeys()); }
-    finally { self.editor.history.finishOperation(); }
-  });
-  small(ge, toolIcon("link"), "Link", "T", "Toggle continuous tangent", function () {
-    self.editor.history.startOperation();
-    try { self.toggleContinuousTangents(self.selectedKeys()); }
-    finally { self.editor.history.finishOperation(); }
-  });
-  small(ge, toolIcon("flat"), "Flat", "R", "Reset handles", function () {
-    self.editor.history.startOperation();
-    try { self.resetHandles(self.selectedKeys()); }
-    finally { self.editor.history.finishOperation(); }
-  });
-  sep();
-  var gd = group();
-  small(gd, toolIcon("copy"), "Copy", "Ctrl+C", "Copy", function () { self.copySelected(); });
-  small(gd, toolIcon("paste"), "Paste", "Ctrl+V", "Paste at playhead", function () { self.pasteAtPlayhead(); });
-  this.labelsBtn = small(gd, toolIcon("tag"), "Labels", "", "Toggle curve labels", function () {
-    self.options.showLabels = !self.options.showLabels;
-    self.labelsBtn.classList.toggle("on", self.options.showLabels !== false);
-    self.updateViewBox();
-  }, "on");
-  if (this.options.showLabels === false) this.labelsBtn.classList.remove("on");
   var help = mk("button"); help.className = "g2-help"; help.textContent = "?";
   help.title = "Gestures (?)"; help.setAttribute("aria-label", "Gesture help");
   this.helpBtn = help;
@@ -268,28 +258,7 @@ PZ.ui.graph.prototype.buildToolbar = function () {
       '<tr><td colspan="2">Double-click handle: reset · Preset handle drag: convert to Bezier</td></tr></table>';
     self.rootEl.appendChild(card); self.gestureCard = card; help.setAttribute("aria-expanded", "true");
   });
-  var buttons = Array.from(tb.querySelectorAll("button"));
-  while (tb.firstChild) tb.firstChild.remove();
-  var sections = [
-    ["Interpolation", ["Linear", "Step", "Ease", "Custom easings"]],
-    ["Tangents", ["Bezier", "Break Tangents", "Auto Tangents", "Link", "Flat"]],
-    ["View", ["Pan", "Marquee", "Fit", "Frame", "Norm"]],
-    ["Keys", ["+Key", "Del", "Copy", "Paste"]],
-    ["Options", ["Snap", "Labels", "Link axes", "Follow selection"]]
-  ];
-  sections.forEach(function (section) {
-    var container = group(); container.dataset.label = section[0]; container.setAttribute("role", "group");
-    container.setAttribute("aria-label", section[0]);
-    section[1].forEach(function (label) {
-      var button = buttons.find(b => b.getAttribute("aria-label") === label);
-      if (button) {
-        button.dataset.needsKeys = String(["Interpolation", "Tangents"].includes(section[0]) || ["Del", "Copy", "Frame"].includes(label));
-        container.appendChild(button);
-      }
-    });
-  });
   tb.appendChild(help);
-  this.panBtn.classList.remove("on"); this.selToolBtn.classList.add("on");
-
+  this._needsKeyBtns = needsKeyBtns;
 };
 };

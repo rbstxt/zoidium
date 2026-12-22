@@ -50,17 +50,28 @@ function createCallGuard(limit = 10000000) {
   let remaining = limit, depth = 0, bounded = true;
   let overrides = new Map();
   const info = new WeakMap(), wrappers = new WeakMap(), receivers = new WeakMap();
-  const boundMethods = new WeakMap(), resolved = new WeakMap();
+  const resolved = new WeakMap();
+  const SPECIAL_NATIVES = new Set([
+    "call", "apply", "bind", "__defineGetter__", "__defineSetter__",
+    "defineProperty", "defineProperties", "create",
+    "getOwnPropertyDescriptor", "getOwnPropertyDescriptors",
+  ]);
   function tick() { if (bounded && --remaining < 0) throw new Error("Expression iteration/call budget exceeded"); }
   function describe(fn) {
     if (typeof fn !== "function") return Object.create(null);
     if (info.has(fn)) return info.get(fn);
     const source = apply(nativeSource, fn, []);
     const native = nativeName.exec(source)?.[1];
+    const slots = callbackSlots.get(native), protocol = protocolMethods.get(native);
     // Precompute everything dispatch derives from the function identity, so a
     // plain call costs one WeakMap lookup instead of repeated Map lookups.
-    const value = Object.assign(Object.create(null), { forbidden: constructors.test(source) || dynamic.test(source), native,
-      slots: callbackSlots.get(native), protocol: protocolMethods.get(native) });
+    const value = Object.assign(Object.create(null), {
+      forbidden: constructors.test(source) || dynamic.test(source),
+      native,
+      slots,
+      protocol,
+      special: slots !== undefined || protocol !== undefined || SPECIAL_NATIVES.has(native),
+    });
     info.set(fn, value);
     return value;
   }
@@ -112,11 +123,12 @@ function createCallGuard(limit = 10000000) {
   // property descriptors. Constructors become guarded proxies, built-ins
   // read-only views. Identity is stable for both.
   function safe(value) {
+    if (value === null || (typeof value !== "object" && typeof value !== "function")) return value;
     if (typeof value === "function") {
       const meta = describe(value);
       if (meta.target) return value;
       if (meta.forbidden) return wrap(value);
-    } else if (typeof value !== "object" || value === null) return value;
+    }
     return intrinsics.has(value) ? view(value) : value;
   }
   function sanitizeDescriptor(descriptor) {
@@ -154,7 +166,8 @@ function createCallGuard(limit = 10000000) {
     fn = record.fn;
     const meta = record.meta;
     if (meta.forbidden) throw new Error("Expression cannot call Function constructors or eval, or functions they create");
-    if (overrides.has(fn)) return apply(overrides.get(fn), receiver, args);
+    if (overrides.size && overrides.has(fn)) return apply(overrides.get(fn), receiver, args);
+    if (!meta.special) return newTarget ? construct(fn, args, newTarget) : apply(fn, receiver, args);
     if (meta.native === "call") return invoke(receiver, args[0], args.slice(1));
     if (meta.native === "apply") return invoke(receiver, args[0], args[1] == null ? [] : Array.from(args[1]));
     if (meta.native === "bind") {
@@ -208,11 +221,11 @@ function createCallGuard(limit = 10000000) {
       // pair returns the identical proxy. The method is still read fresh on
       // every access, so getters that return a new function are never stale;
       // only the wrapper for an unchanged method is reused.
+      let byMethod;
       const proxy = new Proxy(Object.create(null), { get(_target, key) {
         const current = Reflect.get(object, key, value);
         if (typeof current !== "function" || (typeof value !== "object" && typeof value !== "function")) return wrap(current, value, true);
-        let byMethod = boundMethods.get(object);
-        if (!byMethod) { byMethod = new Map(); boundMethods.set(object, byMethod); }
+        if (!byMethod) byMethod = new Map();
         let bound = byMethod.get(current);
         if (!bound) { bound = wrap(current, value, true); byMethod.set(current, bound); }
         return bound;

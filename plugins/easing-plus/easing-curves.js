@@ -15,10 +15,10 @@ const BEZIER_TWEEN = 257;
   function shouldPreserveCrossingX(start, end) {
     const duration = end.frame - start.frame;
     if (!(duration > 0)) return false;
-    const x1 = start.controlPoints[1][0] / duration;
-    const x2 = 1 + end.controlPoints[0][0] / duration;
-    const normalized = x1 >= 0 && x1 <= 1 && x2 >= 0 && x2 <= 1;
-    return normalized && x1 > x2 + EPSILON;
+    const ox = start.controlPoints[1][0];
+    const ix = end.controlPoints[0][0];
+    if (ox < 0 || ox > duration || ix > 0 || ix < -duration || ox - ix <= duration) return false;
+    return ox / duration > 1 + ix / duration + EPSILON;
   }
 
   function point(x, y, incoming = [0, 0], outgoing = [0, 0]) {
@@ -123,13 +123,16 @@ const BEZIER_TWEEN = 257;
   }
 
   function valueScaleFor(property, referenceValue) {
-    const numericValues = property.keyframes
-      .map((keyframe) => keyframe.value)
-      .filter((value) => Number.isFinite(value));
-    if (numericValues.length > 1) {
-      const range = Math.max(...numericValues) - Math.min(...numericValues);
-      if (range > EPSILON) return range;
+    let min = Infinity, max = -Infinity, count = 0;
+    const keyframes = property.keyframes;
+    for (let i = 0; i < keyframes.length; i += 1) {
+      const value = keyframes[i].value;
+      if (!Number.isFinite(value)) continue;
+      if (value < min) min = value;
+      if (value > max) max = value;
+      count += 1;
     }
+    if (count > 1 && max - min > EPSILON) return max - min;
     const definition = property.definition || {};
     if (Number.isFinite(definition.max) && Number.isFinite(definition.min)) {
       const range = definition.max - definition.min;
@@ -301,10 +304,19 @@ const BEZIER_TWEEN = 257;
     return [];
   }
 
+  function sortedKeyframes(keyframes) {
+    for (let i = 1; i < keyframes.length; i += 1) {
+      if (keyframes[i].frame < keyframes[i - 1].frame) {
+        return [...keyframes].sort((a, b) => a.frame - b.frame);
+      }
+    }
+    return keyframes;
+  }
+
   function snapshotChannelSegments(channel) {
     const keyframes = channel?.keyframes;
     if (!Array.isArray(keyframes) || keyframes.length < 2) return [];
-    const sorted = [...keyframes].sort((a, b) => a.frame - b.frame);
+    const sorted = sortedKeyframes(keyframes);
     const entries = [];
     for (let index = 0; index < sorted.length - 1; index += 1) {
       const start = sorted[index];
@@ -315,7 +327,8 @@ const BEZIER_TWEEN = 257;
       const outgoing = start.controlPoints?.[1];
       const incoming = end.controlPoints?.[0];
       if (!Array.isArray(outgoing) || !Array.isArray(incoming)) continue;
-      if (![...outgoing, ...incoming].every(Number.isFinite)) continue;
+      if (!Number.isFinite(outgoing[0]) || !Number.isFinite(outgoing[1]) ||
+          !Number.isFinite(incoming[0]) || !Number.isFinite(incoming[1])) continue;
       // Fresh native Bezier handles stay absolute; Easing+ keeps presenting
       // them as the neutral Linear default.
       if (hasNativeBezierDefaults(start, end)) continue;
@@ -337,7 +350,9 @@ const BEZIER_TWEEN = 257;
     if (!snapshot || snapshot.length === 0) return;
     const keyframes = channel?.keyframes;
     if (!Array.isArray(keyframes) || keyframes.length < 2) return;
-    const sorted = [...keyframes].sort((a, b) => a.frame - b.frame);
+    const sorted = sortedKeyframes(keyframes);
+    const byStart = new Map();
+    for (let i = 0; i < snapshot.length; i += 1) byStart.set(snapshot[i].start, snapshot[i]);
     const touched = new Set();
     for (let index = 0; index < sorted.length - 1; index += 1) {
       const start = sorted[index];
@@ -345,9 +360,9 @@ const BEZIER_TWEEN = 257;
       if (!(end.frame - start.frame > 0)) continue;
       if (!Number.isFinite(end.tween) || end.tween >> 8 !== 1) continue;
       if (!Number.isFinite(start.value) || !Number.isFinite(end.value)) continue;
-      const before = snapshot.find((entry) => entry.start === start && entry.end === end);
+      const before = byStart.get(start);
       // Segments formed by reordering or fresh keyframes keep native behavior.
-      if (!before) continue;
+      if (!before || before.end !== end) continue;
       const rescaled = rescaleSegmentHandles(
         { duration: before.duration, delta: before.delta },
         { duration: end.frame - start.frame, delta: end.value - start.value },

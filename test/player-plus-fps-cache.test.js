@@ -51,8 +51,8 @@ test("cache ranges reflect additions, eviction, and invalidation", () => {
   store.put("b", entry(1, 2));
   assert.deepEqual(frameRanges(store.entries.values(), 1), [[1, 3]]);
   store.put("c", entry(2, 3));
-  assert.deepEqual(frameRanges(store.entries.values(), 1), [[2, 3]]);
-  assert.deepEqual(store.ranges(1), [[2, 3]]);
+  assert.deepEqual(frameRanges(store.entries.values(), 1), [[1, 2]], "the frame farthest from the playhead leaves");
+  assert.deepEqual(store.ranges(1), [[1, 2]]);
   const beforeClear = changes;
   store.clear();
   assert.equal(changes, beforeClear + 1);
@@ -77,6 +77,21 @@ test("timeline cache bar batches cache changes and draws clipped frame ranges", 
   assert.equal(queue.length, 1);
   queue.shift()();
   assert.deepEqual(calls.filter(call => call[0] === "fill"), [["fill", 0, 0, 20, 3], ["fill", 60, 0, 40, 3]]);
+  bar.dispose();
+});
+
+test("timeline cache bar rounds fractional edges outward", () => {
+  const { createBar } = require("../plugins/core/timeline-cache-bar.js");
+  const calls = [], queue = [];
+  const context = { clearRect() {}, fillRect: (...args) => calls.push(args) };
+  const canvas = { style: {}, setAttribute() {}, getContext: () => context, remove() {} };
+  const win = { document: { createElement: () => canvas }, requestAnimationFrame: fn => { queue.push(fn); return queue.length; }, cancelAnimationFrame() {} };
+  const cache = { ranges: () => [[1, 2], [3, 4]], subscribe: () => () => {} };
+  const timeline = { timerule: { clientWidth: 100, appendChild() {} }, editor: { mainViewport: {} },
+    scrollBar: { scrollLeft: 0 }, zoom: 1, frameToPx: frame => frame * 10.2 + 0.2 };
+  const bar = createBar(win, timeline, cache);
+  queue.shift()();
+  assert.deepEqual(calls, [[10, 0, 11, 3], [30, 0, 11, 3]]);
   bar.dispose();
 });
 

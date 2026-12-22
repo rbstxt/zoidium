@@ -11,7 +11,7 @@ Shape+ coordinates use composition pixels centered at `(0, 0)` with positive Y u
 2. Open **Objects**, then click **+** on **Contents**.
 3. Choose **Rectangle**, **Ellipse**, **Polystar**, or **Path**, and edit its properties.
 4. Click a **Path** item in **Contents** (or click its outline in the preview) to edit vertices and Bezier handles with the Selection (`V`) or Pen (`Q` or `P`) tool.
-5. To animate a path, enable its path animation stopwatch (`⏱`) or click its keyframe diamond, move the playhead, and reshape the path at the new frame.
+5. To animate a path, enable its path animation stopwatch or click its keyframe diamond, move the playhead, and reshape the path at the new frame.
 
 You can also create a Shape+ layer straight from the preview. With no compatible clip selected, press `Q` (or `P`) and click in the preview. Zoidium creates a new **Shape+** clip on a new video track at the playhead with your first path, a default fill, a `2` px stroke, and the default `180`-frame duration in one **Undo** step.
 
@@ -22,44 +22,46 @@ Every item has an **Enabled** choice (default **on**). Numbers, vectors, colors,
 ## Mask a Scene or Adjustment layer
 
 1. Select a **Scene** or **Adjustment** clip on the timeline. If the preview shows a 3D perspective camera, press `C` to switch to the composited view.
-2. Press `Q` (or `P`), or click the **Mask pen (q)** toolbar button, to arm the Pen tool. Pressing `Q` alone creates nothing.
-3. Click in the preview to place mask vertices. Click the first vertex to close the mask, or press `Escape` or `V` to stop drawing. You do not need to press `Enter`.
-4. To edit an existing mask, click its name in **Properties** under **Masks**, click **Edit**, or click its outline in the preview.
-5. Adjust combine mode, **Feather**, **Opacity**, **Expansion**, keyframes, lock state, and combine order in the mask row under **Masks**.
+2. Open **Edit**. In the **Masks** row of the layer, click **+ Add mask**.
+3. Choose how to start:
+   - **Add centered** adds a **Rectangle**, **Rounded rectangle**, **Ellipse**, **Polygon**, or **Star** in the middle of the layer at once.
+   - **Draw in the preview** lets you drag the same shapes on the preview. Hold `Shift` for equal sides and `Alt` (`Option` on macOS) to draw from the center. A click without a drag adds a default size at the pointer. Press `Escape` to cancel.
+   - **Pen** (or `Q`) places vertices one by one. Click the first vertex to close the mask, or press `Escape` or `V` to stop drawing.
+4. Edit the mask in the preview. A shape is stored as a normal path, so you can move its vertices and handles. To edit another mask, click its name in **Masks** or its outline in the preview.
+5. Set the mode, **Feather**, **Opacity**, **Expansion**, and path keyframes in the mask row.
 
 Masks multiply layer alpha by their coverage after all effects run. On a **Scene** layer they cut the layer to transparent, and on an **Adjustment** layer they limit the effects to the masked region. An open path closes for coverage and stays open for shader sampling. Masks save with the layer without altering older projects.
 
 ### Mask row controls
 
-Each mask appears as an expandable row under **Masks** in **Properties** (expanded by default). Click `▾` or `▸` to collapse or expand its settings, and click **+ Add mask** at the bottom of the list to add a new mask.
+Each mask has a header row under **Masks**. Click its arrow to show or hide its settings. A new mask opens its settings and closes the others.
 
 | Control | Range or options | Default | Behavior |
 | --- | --- | --- | --- |
-| Enable (`●` or `○`) | On or off | On | Includes or excludes the mask from layer coverage. |
-| Mask name | Click or `Shift`-click | `Mask 1`, `Mask 2`, ... | Click to activate the mask in the preview. `Shift`-click to select multiple masks. The active mask shows `●`. |
-| Combine mode | **Add**, **Subtract**, **Intersect** | **Add** | Combines masks from top to bottom in list order. |
-| **INV** | On or off | Off | Inverts the mask coverage. |
-| Keyframe diamond | `◇`, `◈`, `◆` | Off (`◇`) | Hollow means animation is off. Outlined (`◈`) means animation is on with no key at the playhead. Filled (`◆`) means a key exists at the playhead. Click to enable animation or add and remove a key. |
-| Stopwatch (`⏱`) | On or off | Off | Turns path animation on or off. Turning it off keeps the sampled shape at the playhead. |
-| **Edit** | Button | — | Selects the mask and focuses point editing in the preview. |
+| Color swatch | Color | Palette starting at `#58a6ff` | Sets the outline color of this mask in the preview. |
+| Mask name | Click or `Shift`-click | `Mask 1`, `Mask 2`, ... | Click to edit the mask in the preview. `Shift`-click to select more than one mask. Double-click or press `F2` to rename it. |
+| Eye | On or off | On | Includes or excludes the mask from layer coverage. |
+| Lock | Shown on a locked mask | — | Click to unlock the mask. |
+| More (`…`) | Menu | — | **Rename**, **Duplicate**, **Lock**, **Move up**, **Move down**, **Convert to Shape+**, and **Delete**. Right-click the row for the same menu. |
 | Delete (`×`) | Button | — | Deletes the mask. |
-| Previous (`‹`) and Next (`›`) | Buttons | — | Jumps the playhead to the previous or next path keyframe in project time. |
+| **Path** | Stopwatch | Off | Turns path animation on or off. While it is on, the row shows the previous key, keyframe, and next key buttons. See [Path keyframe controls](#path-keyframe-controls). |
+| **Mode** | **Add**, **Subtract**, **Intersect** | **Add** | Combines masks from top to bottom in list order. |
+| **Invert** | **off**, **on** | **off** | Inverts the mask coverage. |
 | **Feather** | `0` to `500` px | `0` | Softens the mask edge in pixels. |
 | **Opacity** | `0` to `100`% | `100`% | Scales mask alpha (`0` to `1` in saved data). |
-| **Expansion** | `-128` to `128` px | `0` | Expands (positive) or contracts (negative) coverage in layer pixels before feather, opacity, invert, and combination. At `0`, rendering uses the original path unchanged. Out-of-range values are rejected visibly rather than clamped. |
-| **Outline color** | `#rrggbb` | Palette starting at `#58a6ff` | Sets the preview outline color for this mask. |
-| **Name** | Text | `Mask 1`, ... | Renames the mask in place without changing its internal ID or references. |
-| Lock (`🔓` or `🔒`) | On or off | Unlocked | Blocks geometry, topology, keyframe, property, and delete changes. You can still select, unlock, and reorder a locked mask. |
-| **Duplicate** | Button | — | Creates a copy after the original with fresh mask and vertex IDs, keeping geometry, keyframes, properties, and combine mode. |
-| Move up (`▲`) and Move down (`▼`) | Buttons | — | Changes combine order. Works on locked masks too. |
+| **Expansion** | `-128` to `128` px | `0` | Expands (positive) or contracts (negative) coverage in layer pixels before feather, opacity, invert, and combination. At `0`, rendering uses the original path unchanged. |
+
+Drag a number to change it with a live preview, or click it to type. Values outside the range are set to the nearest limit.
+
+A locked mask blocks geometry, keyframe, property, and delete changes. You can still select, duplicate, and reorder it.
 
 ### Edit multiple masks together
 
 - `Shift`-click mask names in **Properties** under **Masks** to select more than one mask on the same layer.
-- One mask stays active (marked with `●`) for Pen drawing and timeline focus.
+- One mask stays active (brighter row) for Pen drawing and timeline focus.
 - In Selection mode (`V`), moving, scaling, or rotating transforms the stored vertex selections across every selected unlocked mask in one **Undo** step. Pressing `Escape` cancels the drag across all of them.
 - Locked masks in the selection keep their geometry, keyframes, and settings untouched.
-- Clicking **Move up** (`▲`) or **Move down** (`▼`) moves all selected masks one step in combine order while preserving their relative order.
+- **Move up** and **Move down** in the row menu move all selected masks one step in combine order while preserving their relative order.
 - Active path and multi-mask selections survive panel switches and clear when the project closes.
 
 ## Draw and edit paths in the preview
@@ -162,11 +164,11 @@ A path keyframe is one logical key across all six channels (`x`, `y`, `inX`, `in
 
 Path keyframe controls appear in three places: each mask row in **Properties**, the **Path** property row in **Objects** on a **Shape+** layer, and the bottom-right corner of the preview overlay.
 
-- **Diamond states:** hollow (`◇`) means animation is off. Outlined active (`◈` in mask rows, accent-colored `◇` in **Objects** and the overlay) means animation is on with no key at the playhead. Filled (`◆`) means a keyframe exists at the playhead.
+- **Diamond states:** hollow means animation is off. The rows in **Properties** and **Objects** then show only the stopwatch. Colored outline means animation is on with no key at the playhead. Filled means a keyframe exists at the playhead.
 - **Add or remove a key:** click the diamond to enable animation (when off) or to add or remove a logical key at the current frame. At least one key per channel must remain.
-- **Animation stopwatch (`⏱`):** toggles path animation on or off. Turning animation off keeps the sampled shape at the current playhead frame.
+- **Animation stopwatch:** toggles path animation on or off. Turning animation off keeps the sampled shape at the current playhead frame.
 - **Auto-key:** while animation is on, editing vertices at an unkeyed frame samples every channel using its existing interpolation, inserts one logical key, and commits one **Undo** step. A drag that changes nothing creates neither a key nor an **Undo** step.
-- **Jump between keys:** click Previous (`‹`) or Next (`›`) to jump to the nearest logical keyframe in project time, accounting for clip start and trim offset.
+- **Jump between keys:** click Previous or Next to jump to the nearest logical keyframe in project time, accounting for clip start and trim offset.
 
 ### Timeline rows
 
@@ -197,7 +199,7 @@ Adding a vertex on a segment, appending an endpoint, deleting vertices, reversin
 
 While the preview overlay, a mask row, or a single **Path** item in **Objects** has focus, press `Ctrl+C`, `Ctrl+X`, or `Ctrl+V` (`Cmd` on macOS) to copy, cut, or paste a path between masks and **Shape+** layers, or within the same layer.
 
-- Copied path data includes geometry, vertex order and modes, closed state, and all channel keyframes and tweens. Mask combine settings (mode, **Feather**, **Opacity**, **Expansion**, and **INV**) are not copied.
+- Copied path data includes geometry, vertex order and modes, closed state, and all channel keyframes and tweens. Mask combine settings (mode, **Feather**, **Opacity**, **Expansion**, and **Invert**) are not copied.
 - Pasting creates fresh IDs and maps coordinates from the source layer space to the destination layer space at the playhead using an affine transform. Handle vectors transform without translation, and keyframe timings stay in clip-local frames.
 - Pasting into a **Shape+** layer adds a group with a default **Fill**. Pasting into a **Scene** or **Adjustment** layer adds a mask with default combine settings.
 - Pasting plain SVG or Shape+ contents text still works as before, and unrecognized clipboard text falls back to native paste.
@@ -216,13 +218,13 @@ When an edit cannot run safely without altering data or animation, Zoidium refus
 | Case | Behavior and reason |
 | --- | --- |
 | **3D perspective view** | Path editing, copy, paste, and conversion are refused. Press `C` to switch to the composited view. |
-| **Locked mask** | Geometry, topology, keyframe, property, cut, convert, and delete edits are blocked. Unlock the mask first. Selecting, unlocking, and reordering (`▲` and `▼`) remain allowed. |
+| **Locked mask** | Geometry, topology, keyframe, property, cut, convert, and delete edits are blocked. Unlock the mask first. Selecting, unlocking, and reordering remain allowed. |
 | **Singular transform** | A layer or parent group with a non-invertible transform (such as zero scale on an axis) blocks pointer editing and path transfer because screen coordinates cannot map back to local path space. |
 | **Expression-driven path** | Paths or path channels driven by an expression cannot be edited, re-topologized, or transferred. |
 | **Animated topology refusals** | Vertex insert, append, delete, reverse, and **Set First Vertex** are refused on animated paths that use curve-controlled or unsupported tweens. They are also refused when unsynchronized keys would change an eased segment, or (for insert and append) when channels use different keyframe schedules or tweens. |
 | **Path transfer and conversion refusals** | Refused when a nontrivial affine transform (rotation, shear, or scale) meets curve-controlled or unsupported tweens, or when mixed channel schedules cannot be synchronized under rotation or shear. Conversion also fails when no compatible clip exists at the playhead, and clipboard payloads over `262,144` characters (`256` KiB) are refused. |
 | **Open-path Set First Vertex** | Choosing an interior vertex on an open path is refused. Choose the other endpoint instead. |
-| **Final keyframe deletion** | You cannot delete the last remaining keyframe on a path channel. Turn off animation with the stopwatch (`⏱`) instead. |
+| **Final keyframe deletion** | You cannot delete the last remaining keyframe on a path channel. Turn off animation with the stopwatch instead. |
 | **Timeline diamond collisions and copy** | Dragging timeline path diamonds onto a frame already occupied by an unselected keyframe is refused. Copying or cutting individual path diamonds in the timeline with `Ctrl+C` or `Ctrl+X` is not supported. Copy the path from the preview, mask row, or **Objects** instead. |
 | **Animated primitives** | **Convert to Path** works only on static **Rectangle**, **Ellipse**, and **Polystar** items so animated procedural parameters are not flattened. |
 | **Count and range bounds** | A path supports up to `256` vertices. A layer supports up to `32` masks. **Feather** accepts `0` to `500` px. **Expansion** accepts `-128` to `128` layer px. |

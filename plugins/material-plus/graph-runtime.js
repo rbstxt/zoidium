@@ -60,6 +60,46 @@ function createGraphRuntime(PZ, document) {
 
     const parseCache = new Map();
     const MAX_PARSE_CACHE = 50;
+    const stableParsedGraphs = new WeakSet();
+    const graphMeta = new WeakMap();
+    const cacheKeys = new WeakMap();
+    const MAX_CACHE_KEYS = 8;
+    const ANIMATED_TYPES = new Set(["noise", "ridgedFractal", "turbulence", "marble", "dirt", "voronoi"]);
+
+    function analyzeGraph(graph) {
+        let hasAnimatedNodes = false;
+        let hasFresnelOutput = false;
+        const assetNodes = [];
+        for (let i = 0; i < graph.nodes.length; i++) {
+            const n = graph.nodes[i];
+            if (n.params.asset) assetNodes.push(n);
+            if (!hasAnimatedNodes && ANIMATED_TYPES.has(n.type)) {
+                if (n.params.speedX || n.params.speedY) hasAnimatedNodes = true;
+                else {
+                    for (let j = 0; j < graph.links.length; j++) {
+                        const l = graph.links[j];
+                        if (l.to === n.id && (l.toPort === "speedX" || l.toPort === "speedY")) {
+                            hasAnimatedNodes = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!hasFresnelOutput && n.type === "output" && nodes.findLink(graph, n.id, "fresnel")) {
+                hasFresnelOutput = true;
+            }
+        }
+        return { hasAnimatedNodes, hasFresnelOutput, assetNodes };
+    }
+
+    function metaOf(graph) {
+        if (stableParsedGraphs.has(graph)) {
+            let meta = graphMeta.get(graph);
+            if (!meta) graphMeta.set(graph, meta = analyzeGraph(graph));
+            return meta;
+        }
+        return analyzeGraph(graph);
+    }
 
     function parseGraph(json) {
         let graph;
@@ -123,6 +163,7 @@ function createGraphRuntime(PZ, document) {
         const hit = parseCache.get(json);
         if (hit) return hit;
         const parsed = parseGraph(json);
+        stableParsedGraphs.add(parsed);
         if (parseCache.size >= MAX_PARSE_CACHE) parseCache.delete(parseCache.keys().next().value);
         parseCache.set(json, parsed);
         return parsed;
@@ -139,6 +180,7 @@ function createGraphRuntime(PZ, document) {
     };
 
     nodes.fresnelSettings = function (graph, time = 0, context = {}) {
+        if (stableParsedGraphs.has(graph) && !metaOf(graph).hasFresnelOutput) return null;
         for (var i = 0; i < graph.nodes.length; i++) {
             if (graph.nodes[i].type !== "output") continue;
             var link = nodes.findLink(graph, graph.nodes[i].id, "fresnel");
@@ -164,37 +206,63 @@ function createGraphRuntime(PZ, document) {
     };
 
     nodes.isAnimated = function (graph, material) {
+        const meta = metaOf(graph);
+        if (meta.hasAnimatedNodes) return true;
+        if (!meta.assetNodes.length) return false;
         const cache = nodes.getImageCache(material);
-        return graph.nodes.some(n => (["noise", "ridgedFractal", "turbulence", "marble", "dirt", "voronoi"].includes(n.type) && (n.params.speedX || n.params.speedY || graph.links.some(l => l.to === n.id && ["speedX", "speedY"].includes(l.toPort)))) || cache[n.params.asset]?.loaded?.data?.gif?.frames?.length > 1);
+        for (let i = 0; i < meta.assetNodes.length; i++) {
+            if (cache[meta.assetNodes[i].params.asset]?.loaded?.data?.gif?.frames?.length > 1) return true;
+        }
+        return false;
     };
     nodes.cacheKey = function (graph, resolution, frame, assets) {
-        return JSON.stringify([nodes.parse(graph), resolution, frame, assets]);
+        const parsed = stableParsedGraphs.has(graph) ? graph : nodes.parse(graph);
+        const assetKey = Array.isArray(assets) && assets.length === 0 ? "[]" : JSON.stringify(assets);
+        const scalarKey = resolution + "\n" + frame + "\n" + assetKey;
+        let entries = cacheKeys.get(parsed);
+        if (!entries) cacheKeys.set(parsed, entries = new Map());
+        const hit = entries.get(scalarKey);
+        if (hit) return hit;
+        const key = JSON.stringify([parsed, resolution, frame, assets]);
+        if (entries.size >= MAX_CACHE_KEYS) entries.delete(entries.keys().next().value);
+        entries.set(scalarKey, key);
+        return key;
     };
     // Output-only conversion. Central differences wrap at the bake boundary,
     // use UV units rather than pixel units, and never modify upstream buffers.
     function normalBuffer(source, size, params, linked) {
         const result = new Uint8ClampedArray(source.length);
-        const fallback = linked?.scalar ?? params.normalStrength ?? 1;
-        const height = (x, y) => luminanceAt(source, (((y + size) % size) * size + (x + size) % size) * 4);
-        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-            const i = (y * size + x) * 4;
-            const strength = clamp(linked && linked.scalar === undefined ? luminanceAt(linked, i) : fallback, 0, 8);
-            let nx, ny, nz;
-            if (params.normalMode === 1) {
-                nx = (height(x - 1, y) - height(x + 1, y)) * size * 0.5 * strength;
-                // Canvas rows run downwards; tangent V runs upwards.
-                ny = (height(x, y + 1) - height(x, y - 1)) * size * 0.5 * strength;
-                nz = 1;
-            } else {
-                nx = (source[i] / 255 * 2 - 1) * strength;
-                ny = (source[i + 1] / 255 * 2 - 1) * strength;
-                nz = source[i + 2] / 255 * 2 - 1;
+        const perPixelStrength = Boolean(linked && linked.scalar === undefined);
+        const scalarStrength = clamp(linked?.scalar ?? params.normalStrength ?? 1, 0, 8);
+        const heightMode = params.normalMode === 1;
+        const heightScale = size * 0.5;
+        for (let y = 0; y < size; y++) {
+            const row = y * size;
+            const rowUp = (y === 0 ? size - 1 : y - 1) * size;
+            const rowDown = (y === size - 1 ? 0 : y + 1) * size;
+            for (let x = 0; x < size; x++) {
+                const i = (row + x) * 4;
+                const strength = perPixelStrength ? clamp(luminanceAt(linked, i), 0, 8) : scalarStrength;
+                let nx, ny, nz;
+                if (heightMode) {
+                    const xm1 = x === 0 ? size - 1 : x - 1;
+                    const xp1 = x === size - 1 ? 0 : x + 1;
+                    const scale = heightScale * strength;
+                    nx = (luminanceAt(source, (row + xm1) * 4) - luminanceAt(source, (row + xp1) * 4)) * scale;
+                    // Canvas rows run downwards; tangent V runs upwards.
+                    ny = (luminanceAt(source, (rowDown + x) * 4) - luminanceAt(source, (rowUp + x) * 4)) * scale;
+                    nz = 1;
+                } else {
+                    nx = (source[i] / 255 * 2 - 1) * strength;
+                    ny = (source[i + 1] / 255 * 2 - 1) * strength;
+                    nz = source[i + 2] / 255 * 2 - 1;
+                }
+                const length = Math.hypot(nx, ny, nz) || 1;
+                result[i] = (nx / length * 0.5 + 0.5) * 255;
+                result[i + 1] = (ny / length * 0.5 + 0.5) * 255;
+                result[i + 2] = (nz / length * 0.5 + 0.5) * 255;
+                result[i + 3] = 255;
             }
-            const length = Math.hypot(nx, ny, nz) || 1;
-            result[i] = (nx / length * 0.5 + 0.5) * 255;
-            result[i + 1] = (ny / length * 0.5 + 0.5) * 255;
-            result[i + 2] = (nz / length * 0.5 + 0.5) * 255;
-            result[i + 3] = 255;
         }
         return result;
     }

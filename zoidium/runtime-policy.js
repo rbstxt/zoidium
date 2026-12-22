@@ -61,36 +61,30 @@
   function zoidiumOwnerLabel(owner) {
     return owner ? " (" + owner + ")" : "";
   }
-  if (typeof PZ.zoidium.define !== "function") {
-    PZ.zoidium.define = function (name, api, owner) {
-      if (typeof name !== "string" || !name) {
-        throw new Error("Zoidium namespace name must be a non-empty string");
-      }
-      // Assigning PZ.zoidium.__proto__ would replace the namespace's
-      // prototype instead of registering an entry.
-      if (name === "__proto__") {
-        throw new Error("Zoidium namespace name cannot be __proto__");
-      }
-      if (
-        Object.prototype.hasOwnProperty.call(PZ.zoidium, name) &&
-        PZ.zoidium[name] !== api
-      ) {
-        console.warn(
-          "[Zoidium] namespace collision on PZ.zoidium." + name +
-          ": previously registered" + zoidiumOwnerLabel(zoidiumNamespaceOwners[name]) +
-          ", now overwritten" + zoidiumOwnerLabel(owner)
-        );
-      }
-      zoidiumNamespaceOwners[name] = owner || null;
-      PZ.zoidium[name] = api;
-      return api;
-    };
-  }
-  if (typeof PZ.zoidium.ownerOf !== "function") {
-    PZ.zoidium.ownerOf = function (name) {
-      return name in zoidiumNamespaceOwners ? zoidiumNamespaceOwners[name] : null;
-    };
-  }
-
-  global.__ZOIDIUM_AD_BLOCK__ = true;
+  PZ.zoidium.define = function (name, api, owner) {
+    if (typeof name !== "string" || !name) {
+      throw new Error("Zoidium namespace name must be a non-empty string");
+    }
+    // Assigning PZ.zoidium.__proto__ would replace the namespace's
+    // prototype instead of registering an entry.
+    if (name === "__proto__") {
+      throw new Error("Zoidium namespace name cannot be __proto__");
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(PZ.zoidium, name) &&
+      PZ.zoidium[name] !== api
+    ) {
+      console.warn(
+        "[Zoidium] namespace collision on PZ.zoidium." + name +
+        ": previously registered" + zoidiumOwnerLabel(zoidiumNamespaceOwners[name]) +
+        ", now overwritten" + zoidiumOwnerLabel(owner)
+      );
+    }
+    zoidiumNamespaceOwners[name] = owner || null;
+    PZ.zoidium[name] = api;
+    return api;
+  };
+  PZ.zoidium.ownerOf = function (name) {
+    return name in zoidiumNamespaceOwners ? zoidiumNamespaceOwners[name] : null;
+  };
 })(window);

@@ -156,3 +156,18 @@ test("media frame rate keeps zero and invalid durations safe and rounds fraction
     assert.equal((await f.panel.loadVideo({ length: 1 })).length, 30);
   } finally { f.restore(); }
 });
+
+test("a second export from the same options page has the current project length", () => {
+  const node = () => ({ classList: { add() {} }, style: {}, setAttribute() {}, appendChild() {}, listeners: {},
+    querySelectorAll: () => [], addEventListener(type, fn) { this.listeners[type] = fn; } });
+  const PZ = { ui: { export: { device: class { createOptionsPage() { return node(); } } } } };
+  global.document = { createElement: node };
+  try { loadCoreScript("export-fps.js", PZ);
+    const sequence = { length: 180, properties: { rate: { get: () => 30 } } };
+    const device = Object.assign(new PZ.ui.export.device(), { editor: { sequence }, params: { rate: 60, length: 360 } });
+    const page = device.createOptionsPage();
+    sequence.length = 300;
+    page.listeners.click();
+    assert.equal(device.params.length, 600);
+  } finally { delete global.document; }
+});

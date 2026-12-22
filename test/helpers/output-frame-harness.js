@@ -26,7 +26,7 @@ function harness({ prefetch = false, stale = false, manualChecks = false, native
     }
     toJSON() {
       counts.serialized += 1;
-      return { length: this.length, value: this.value,
+      return { length: this.length, value: this.value, videoTracks: [],
         ...(prefetch ? { schedules: this.videoSchedules.map(({ padding, items }) => ({ padding, items })) } : {}) };
     }
     load(data) {

@@ -34,9 +34,8 @@ float profilePreset(float s, int preset)
 
   if (preset == 0) {
     // Bump: smooth rounded hill
-    float base = sin(3.14159265 * sc);
-    base = max(base, 0.0);
-    return pow(base, 2.0);
+    float base = max(sin(3.14159265 * sc), 0.0);
+    return base * base;
   }
   else if (preset == 1) {
     // Sharp: pure triangle

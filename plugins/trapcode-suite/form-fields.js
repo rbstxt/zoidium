@@ -118,32 +118,36 @@ var PZ = PZ || {};
         geometry.addAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
         this.strings.geometry = geometry;
         this._stringBright = pointBright;
+        this._stringPosDirty = true;
+        this._stringColorKey = null;
     };
     PZ.object3d.form.instance.prototype.updatePalettes = function () {
         var t = PZ.trapcode.currentTime;
         var particle = this.properties.particle;
         var colorOver = particle.colorOver.get(t);
-        if (this._colorSig !== T.signature(colorOver)) {
-            this._colorSig = T.signature(colorOver);
+        var colorSig = T.stopsSignature(colorOver);
+        if (this._colorSig !== colorSig) {
+            this._colorSig = colorSig;
             T.fillGradient(this.palettes.colorOver, colorOver);
         }
         var sizeCurve = particle.sizeCurve.get(t);
         var sizeEnabled = particle.sizeOverEnabled.get(t);
-        if (this._sizeSig !== sizeEnabled + "|" + T.signature(sizeCurve)) {
-            this._sizeSig = sizeEnabled + "|" + T.signature(sizeCurve);
+        var sizeSig = sizeEnabled + "|" + (sizeEnabled ? T.stopsSignature(sizeCurve) : "");
+        if (this._sizeSig !== sizeSig) {
+            this._sizeSig = sizeSig;
             T.fillCurve(this.palettes.sizeOver, sizeCurve, sizeEnabled);
         }
         var opacityCurve = particle.opacityCurve.get(t);
         var opacityEnabled = particle.opacityOverEnabled.get(t);
-        if (this._opacitySig !== opacityEnabled + "|" + T.signature(opacityCurve)) {
-            this._opacitySig = opacityEnabled + "|" + T.signature(opacityCurve);
+        var opacitySig = opacityEnabled + "|" + (opacityEnabled ? T.stopsSignature(opacityCurve) : "");
+        if (this._opacitySig !== opacitySig) {
+            this._opacitySig = opacitySig;
             T.fillCurve(this.palettes.opacityOver, opacityCurve, opacityEnabled);
         }
     };
     PZ.object3d.form.instance.prototype.applyDeformations = function (count, audio) {
         var audioMult = audio || { disperse: 1, twist: 1, fractal: 1 };
         var out = this.outPositions;
-        out.set(this.basePositions);
         var t = PZ.trapcode.currentTime;
         var base = this.properties.base;
         var disperse = this.properties.disperse;
@@ -244,20 +248,53 @@ var PZ = PZ || {};
         var useColors = !!colorMapSample;
         this.setVertexColors(useColors);
 
+        var hasRot = rotation[0] !== 0 || rotation[1] !== 0 || rotation[2] !== 0;
+        var hasBasePos = basePosition[0] !== 0 || basePosition[1] !== 0 || basePosition[2] !== 0;
+        var hasFluidEffect = fluidOn && (buoyancy !== 0 || swirlOn || vortexStrength !== 0);
+        var hasSphere = sphereStrength !== 0 || (sphere2On && sphere2Strength !== 0);
+        var hasMirror = mirrorX || mirrorY || mirrorZ;
+        var hasAnyMap = !!(fractalStrengthSample || displacementSample || rotateSample || colorMapSample || sizeMapSample || disperseMapSample);
+        var fractalMoves = useFractal && fractalParams.flowEvolution !== 0 &&
+            (fractalParams.flowX !== 0 || fractalParams.flowY !== 0 || fractalParams.flowZ !== 0);
+        var deformKey = this._baseSig + "|" + count + "|" +
+            rotation[0] + "," + rotation[1] + "," + rotation[2] + "|" +
+            basePosition[0] + "," + basePosition[1] + "," + basePosition[2] + "|" +
+            disperseAmount + "|" + (disperseAmount ? seed + "," + fluidSeed : "") + "|" + twist + "|" +
+            (hasAnyMap ? this._assets.revision + "," + (fractalStrengthSample ? 1 : 0) + (displacementSample ? 1 : 0) +
+                (rotateSample ? 1 : 0) + (colorMapSample ? 1 : 0) + (sizeMapSample ? 1 : 0) + (disperseMapSample ? 1 : 0) : "") + "|" +
+            (useFractal ? [fractalAmount, fractalY, fractalZ, dispMode, affectSize, affectOpacity, fScale, seed,
+                fractalParams.complexity, fractalParams.octaveMultiplier, fractalParams.octaveScale,
+                fractalParams.flowX, fractalParams.flowY, fractalParams.flowZ, fractalParams.flowEvolution,
+                fractalParams.sum, fractalParams.gamma, fractalParams.addSubtract, fractalParams.min, fractalParams.max,
+                fractalMoves ? fTime : 0].join(",") : "") + "|" +
+            (hasFluidEffect ? [buoyancy, swirlOn ? 1 : 0, swirlScale, fluidSeed, vortexStrength, vortexCore, vortexTilt, vortexRotate, clock].join(",") : "") + "|" +
+            (hasSphere ? [sphereStrength, sphereCenter[0], sphereCenter[1], sphereCenter[2], sphereRadius, sphereFeather,
+                sphereScale[0], sphereScale[1], sphereScale[2], sphereRot[0], sphereRot[1], sphereRot[2],
+                sphere2On ? 1 : 0, sphere2Strength, sphere2Center[0], sphere2Center[1], sphere2Center[2], sphere2Radius].join(",") : "") + "|" +
+            (hasMirror ? [mirrorX ? 1 : 0, mirrorY ? 1 : 0, mirrorZ ? 1 : 0, kaleidoBehaviour,
+                kaleidoCenter[0], kaleidoCenter[1], kaleidoCenter[2]].join(",") : "");
+
+        if (this._deformKey === deformKey) {
+            if (this.strings && this.strings.visible) this.updateStrings(count, false);
+            return;
+        }
+        this._deformKey = deformKey;
+        out.set(this.basePositions);
+
         var sizeMod = this.sizeModArray;
         var alphaMod = this.alphaModArray;
         var colors = this.colorArray;
-        for (var zz = 0; zz < count; zz++) {
-            sizeMod[zz] = 1;
-            alphaMod[zz] = 1;
-        }
+        var writeSizeMod = (useFractal && affectSize !== 0) || !!sizeMapSample;
+        var writeAlphaMod = (useFractal && affectOpacity !== 0) || !!sizeMapSample;
+        if (writeSizeMod || this._sizeModDirty) sizeMod.fill(1, 0, count);
+        if (writeAlphaMod || this._alphaModDirty) alphaMod.fill(1, 0, count);
 
-        var cosSX = Math.cos(-sphereRot[0]);
-        var sinSX = Math.sin(-sphereRot[0]);
-        var cosSY = Math.cos(-sphereRot[1]);
-        var sinSY = Math.sin(-sphereRot[1]);
-        var cosSZ = Math.cos(-sphereRot[2]);
-        var sinSZ = Math.sin(-sphereRot[2]);
+        var cosSX = hasSphere ? Math.cos(-sphereRot[0]) : 1;
+        var sinSX = hasSphere ? Math.sin(-sphereRot[0]) : 0;
+        var cosSY = hasSphere ? Math.cos(-sphereRot[1]) : 1;
+        var sinSY = hasSphere ? Math.sin(-sphereRot[1]) : 0;
+        var cosSZ = hasSphere ? Math.cos(-sphereRot[2]) : 1;
+        var sinSZ = hasSphere ? Math.sin(-sphereRot[2]) : 0;
         // Writes the displaced point to SPHERE_OUT.
         var applySphere = function (px, py, pz, cx, cy, cz, strength, radius, featherAmt) {
             var dx = px - cx;
@@ -308,37 +345,41 @@ var PZ = PZ || {};
         var swirlFreq = Math.max(swirlScale, 0.01) * 0.002;
         var buoyOffset = buoyancy * (clock / 30) * 4.0;
         var vortexCorePx = 20 + (Math.max(0, Math.min(100, vortexCore)) / 100) * 220;
+        var invVortexCore2 = 1 / Math.max(vortexCorePx * vortexCorePx, 1);
+        var cT = vortexStrength !== 0 ? Math.cos(vortexTilt) : 1;
+        var sT = vortexStrength !== 0 ? Math.sin(vortexTilt) : 0;
         var tSec = clock / 30;
+        var vortexTimeFactor = vortexStrength * (1.0 + tSec * 0.6);
+        var swAmt = Math.max(swirlScale, 0) * 3.0;
+        var bp0 = basePosition[0], bp1 = basePosition[1], bp2 = basePosition[2];
 
         for (var i = 0; i < count; i++) {
-            var x = out[i * 3];
-            var y = out[i * 3 + 1];
-            var z = out[i * 3 + 2];
-
-            var u = 0.5 + x * 0.001;
-            var v = 0.5 + y * 0.001;
-
-            // deterministic per-particle random offsets (seeded, decorrelated per axis)
-            var r1 = hash3(i, 0, fluidSeed, seed) - 0.5;
-            var r2 = hash3(i, 1, fluidSeed, seed) - 0.5;
-            var r3 = hash3(i, 2, fluidSeed, seed) - 0.5;
-
-            var dispMod = 1;
-            var fracMod = 1;
-            if (disperseMapSample && sampleMap(disperseMapSample, u, v)) {
-                dispMod = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3;
-            }
-            if (fractalStrengthSample && sampleMap(fractalStrengthSample, u, v)) {
-                fracMod = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3;
+            var i3 = i * 3;
+            var x = out[i3];
+            var y = out[i3 + 1];
+            var z = out[i3 + 2];
+            var u = 0, v = 0;
+            if (hasAnyMap) {
+                u = 0.5 + x * 0.001;
+                v = 0.5 + y * 0.001;
             }
 
             if (disperseAmount !== 0) {
-                x += r1 * disperseAmount * dispMod;
-                y += r2 * disperseAmount * dispMod;
-                z += r3 * disperseAmount * dispMod;
+                var dispMod = 1;
+                if (disperseMapSample && sampleMap(disperseMapSample, u, v)) {
+                    dispMod = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3;
+                }
+                var dispScale = disperseAmount * dispMod;
+                x += (hash3(i, 0, fluidSeed, seed) - 0.5) * dispScale;
+                y += (hash3(i, 1, fluidSeed, seed) - 0.5) * dispScale;
+                z += (hash3(i, 2, fluidSeed, seed) - 0.5) * dispScale;
             }
 
             if (useFractal) {
+                var fracMod = 1;
+                if (fractalStrengthSample && sampleMap(fractalStrengthSample, u, v)) {
+                    fracMod = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3;
+                }
                 var nx0 = x * fractalScale;
                 var ny0 = y * fractalScale;
                 var nz0 = z * fractalScale;
@@ -361,8 +402,6 @@ var PZ = PZ || {};
                 var fYAmt = fractalY * fracMod;
                 var fZAmt = fractalZ * fracMod;
                 if (dispMode === 3) {
-                    // SCALE mode: uniform scale around origin driven by noise.
-                    // Displace acts as % scale (100 = +/-100% at full noise).
                     var sAmt = (fAmt !== 0 ? fAmt : fYAmt !== 0 ? fYAmt : fZAmt) / 100;
                     var sF = 1 + nMain * 0.5 * sAmt;
                     if (sF < 0.01) sF = 0.01;
@@ -370,39 +409,29 @@ var PZ = PZ || {};
                     y *= sF;
                     z *= sF;
                 } else if (dispMode === 2) {
-                    // SPHERICAL: push along radial direction
                     var rl = Math.sqrt(x * x + y * y + z * z);
                     if (rl < 0.0001) {
                         x += nMain * fAmt;
                     } else {
-                        var ux = x / rl;
-                        var uy = y / rl;
-                        var uz = z / rl;
                         var avg = (fAmt + fYAmt + fZAmt) / 3;
-                        var pushS = nMain * avg;
-                        x += ux * pushS;
-                        y += uy * pushS;
-                        z += uz * pushS;
+                        var pushS = (nMain * avg) / rl;
+                        x += x * pushS;
+                        y += y * pushS;
+                        z += z * pushS;
                     }
                 } else {
-                    // 0 = XYZ linked (single noise), 1 = independent XYZ
                     x += nX * fAmt;
                     y += nY * fYAmt;
                     z += nZ * fZAmt;
                 }
-                // Affect size / opacity driven by same fractal value
                 if (affectSize !== 0) {
                     var sm = 1 + nMain * 0.5 * (affectSize / 100);
-                    if (sm < 0.05) sm = 0.05;
-                    sizeMod[i] = sm;
+                    sizeMod[i] = sm < 0.05 ? 0.05 : sm;
                 }
                 if (affectOpacity !== 0) {
                     var am = 1 + nMain * 0.5 * (affectOpacity / 100);
-                    if (am < 0) am = 0;
-                    if (am > 1) am = 1;
-                    alphaMod[i] = am;
+                    alphaMod[i] = am < 0 ? 0 : am > 1 ? 1 : am;
                 }
-                // Layer-map size modulation
                 if (sizeMapSample && sampleMap(sizeMapSample, u, v)) {
                     var lum = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3;
                     sizeMod[i] *= 0.2 + lum * 1.6;
@@ -414,7 +443,6 @@ var PZ = PZ || {};
                 alphaMod[i] = 0.25 + MAP_RGBA[3] * 0.75;
             }
 
-            // Layer-map displacement (along normal-ish Z + slight XY)
             if (displacementSample && sampleMap(displacementSample, u, v)) {
                 var dlum = (MAP_RGBA[0] + MAP_RGBA[1] + MAP_RGBA[2]) / 3 - 0.5;
                 x += dlum * 60;
@@ -422,26 +450,22 @@ var PZ = PZ || {};
                 z += (MAP_RGBA[3] - 0.5) * 120;
             }
 
-            // Fluid: buoyancy + random swirl + vortex
-            if (fluidOn) {
+            if (hasFluidEffect) {
                 if (buoyancy !== 0) y += buoyOffset;
                 if (swirlOn) {
                     var sxn = smoothNoise(y * swirlFreq + fluidSeed, z * swirlFreq, fTime * 0.7 + i * 0.0001, fluidSeed);
                     var syn = smoothNoise(z * swirlFreq, x * swirlFreq + fluidSeed, fTime * 0.7, fluidSeed + 5.2);
                     var szn = smoothNoise(x * swirlFreq, y * swirlFreq, fTime * 0.7, fluidSeed + 9.1);
-                    var swAmt = Math.max(swirlScale, 0) * 3.0;
                     x += sxn * swAmt;
                     y += syn * swAmt;
                     z += szn * swAmt;
                 }
                 if (vortexStrength !== 0) {
-                    var cT = Math.cos(vortexTilt);
-                    var sT = Math.sin(vortexTilt);
                     var vy2 = y * cT - z * sT;
                     var vz2 = y * sT + z * cT;
-                    var rad = Math.sqrt(x * x + vz2 * vz2);
-                    var fall = Math.exp(-(rad * rad) / Math.max(vortexCorePx * vortexCorePx, 1));
-                    var vang = vortexStrength * fall * (1.0 + tSec * 0.6) + vortexRotate;
+                    var rad2 = x * x + vz2 * vz2;
+                    var fall = Math.exp(-rad2 * invVortexCore2);
+                    var vang = vortexTimeFactor * fall + vortexRotate;
                     var cv = Math.cos(vang);
                     var sv = Math.sin(vang);
                     var nxv = x * cv - vz2 * sv;
@@ -461,9 +485,8 @@ var PZ = PZ || {};
                 var ca = Math.cos(angle);
                 var sa = Math.sin(angle);
                 var nx = x * ca - z * sa;
-                var nz = x * sa + z * ca;
+                z = x * sa + z * ca;
                 x = nx;
-                z = nz;
             }
 
             if (sphereStrength !== 0) {
@@ -479,10 +502,8 @@ var PZ = PZ || {};
                 z = SPHERE_OUT[2];
             }
 
-            // Kaleidospace
-            if (mirrorX || mirrorY || mirrorZ) {
+            if (hasMirror) {
                 if (kaleidoBehaviour === 1) {
-                    // mirror and keep: distribute folded copies on both sides
                     var keep = (i % 2 === 0) ? 1 : -1;
                     if (mirrorX) x = kaleidoCenter[0] + Math.abs(x - kaleidoCenter[0]) * keep;
                     if (mirrorY) y = kaleidoCenter[1] + Math.abs(y - kaleidoCenter[1]) * keep;
@@ -494,65 +515,85 @@ var PZ = PZ || {};
                 }
             }
 
-            var ty = y * cosX - z * sinX;
-            var tz = y * sinX + z * cosX;
-            y = ty;
-            z = tz;
-            var tx = x * cosY + z * sinY;
-            tz = -x * sinY + z * cosY;
-            x = tx;
-            z = tz;
-            tx = x * cosZ - y * sinZ;
-            ty = x * sinZ + y * cosZ;
-            x = tx;
-            y = ty;
+            if (hasRot) {
+                var ty = y * cosX - z * sinX;
+                var tz = y * sinX + z * cosX;
+                y = ty;
+                z = tz;
+                var tx = x * cosY + z * sinY;
+                tz = -x * sinY + z * cosY;
+                x = tx;
+                z = tz;
+                tx = x * cosZ - y * sinZ;
+                ty = x * sinZ + y * cosZ;
+                x = tx;
+                y = ty;
+            }
 
-            out[i * 3] = x + basePosition[0];
-            out[i * 3 + 1] = y + basePosition[1];
-            out[i * 3 + 2] = z + basePosition[2];
+            if (hasBasePos) {
+                out[i3] = x + bp0;
+                out[i3 + 1] = y + bp1;
+                out[i3 + 2] = z + bp2;
+            } else {
+                out[i3] = x;
+                out[i3 + 1] = y;
+                out[i3 + 2] = z;
+            }
 
             if (useColors) {
                 if (sampleMap(colorMapSample, u, v)) {
-                    colors[i * 3] = MAP_RGBA[0];
-                    colors[i * 3 + 1] = MAP_RGBA[1];
-                    colors[i * 3 + 2] = MAP_RGBA[2];
+                    colors[i3] = MAP_RGBA[0];
+                    colors[i3 + 1] = MAP_RGBA[1];
+                    colors[i3 + 2] = MAP_RGBA[2];
                 } else {
-                    colors[i * 3] = 1;
-                    colors[i * 3 + 1] = 1;
-                    colors[i * 3 + 2] = 1;
+                    colors[i3] = 1;
+                    colors[i3 + 1] = 1;
+                    colors[i3 + 2] = 1;
                 }
             }
         }
 
         var geometry = this.points.geometry;
         geometry.attributes.position.needsUpdate = true;
-        geometry.attributes.aSizeM.needsUpdate = true;
-        geometry.attributes.aAlphaM.needsUpdate = true;
+        if (writeSizeMod || this._sizeModDirty) {
+            geometry.attributes.aSizeM.needsUpdate = true;
+            this._sizeModDirty = writeSizeMod;
+        }
+        if (writeAlphaMod || this._alphaModDirty) {
+            geometry.attributes.aAlphaM.needsUpdate = true;
+            this._alphaModDirty = writeAlphaMod;
+        }
         if (useColors) {
             this.colorAttribute.needsUpdate = true;
         }
         if (this.strings && this.strings.visible) {
-            this.updateStrings(count);
+            this.updateStrings(count, true);
         }
     };
     // Copies the displaced lattice into the string geometry and colors each
-    // point from the color-over ramp (sampled from the palette texture),
-    // scaled by the per-string brightness from String size random.
-    PZ.object3d.form.instance.prototype.updateStrings = function (count) {
+    // point from the color-over ramp when the palette or topology changes.
+    PZ.object3d.form.instance.prototype.updateStrings = function (count, positionsChanged) {
         var geometry = this.strings.geometry;
-        geometry.attributes.position.array.set(this.outPositions);
-        geometry.attributes.position.needsUpdate = true;
-        var ramp = this.palettes.colorOver.image.data;
-        var cols = geometry.attributes.color.array;
-        var pointBright = this._stringBright || null;
-        for (var s = 0; s < count; s++) {
-            var ri = Math.round((count > 1 ? s / (count - 1) : 0) * 255) * 4;
-            var b = pointBright && s < pointBright.length ? pointBright[s] : 1;
-            cols[s * 3] = (ramp[ri] / 255) * b;
-            cols[s * 3 + 1] = (ramp[ri + 1] / 255) * b;
-            cols[s * 3 + 2] = (ramp[ri + 2] / 255) * b;
+        if (positionsChanged !== false || this._stringPosDirty) {
+            geometry.attributes.position.array.set(this.outPositions);
+            geometry.attributes.position.needsUpdate = true;
+            this._stringPosDirty = false;
         }
-        geometry.attributes.color.needsUpdate = true;
+        var colorKey = this._colorSig + "|" + this._stringKey;
+        if (this._stringColorKey !== colorKey) {
+            this._stringColorKey = colorKey;
+            var ramp = this.palettes.colorOver.image.data;
+            var cols = geometry.attributes.color.array;
+            var pointBright = this._stringBright || null;
+            for (var s = 0; s < count; s++) {
+                var ri = Math.round((count > 1 ? s / (count - 1) : 0) * 255) * 4;
+                var b = pointBright && s < pointBright.length ? pointBright[s] : 1;
+                cols[s * 3] = (ramp[ri] / 255) * b;
+                cols[s * 3 + 1] = (ramp[ri + 1] / 255) * b;
+                cols[s * 3 + 2] = (ramp[ri + 2] / 255) * b;
+            }
+            geometry.attributes.color.needsUpdate = true;
+        }
     };
     PZ.object3d.form.instance.prototype.setVertexColors = function (on) {
         if (on === this._useVColor) return;

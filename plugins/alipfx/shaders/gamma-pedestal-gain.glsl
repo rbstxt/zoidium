@@ -36,11 +36,9 @@ float blackStretchCurve(float x, float stretch) {
     x = clamp(x, 0.0, 1.0);
     stretch = max(stretch, EPS);
 
-    // Base lift curve that preserves 0 and 1
-    float lifted = 1.0 - pow(1.0 - x, stretch);
-
-    // Fade the effect out toward highlights
-    float shadowMask = pow(1.0 - x, 2.0);
+    float om = 1.0 - x;
+    float lifted = 1.0 - pow(om, stretch);
+    float shadowMask = om * om;
 
     return mix(x, lifted, shadowMask);
 }

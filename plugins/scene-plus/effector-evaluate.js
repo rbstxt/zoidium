@@ -82,22 +82,27 @@ function normalsFor(stage, positions, rigid = false) {
   const normal = new Float32Array(positions.length);
   if (rigid && computeFractureNormals(stage, positions, normal)) return normal;
   if (!stage.smooth && (stage.index || !stage.attributes.normal)) {
-    const face = (a, b, c) => {
-      const cbx = positions[c] - positions[b], cby = positions[c + 1] - positions[b + 1], cbz = positions[c + 2] - positions[b + 2];
-      const abx = positions[a] - positions[b], aby = positions[a + 1] - positions[b + 1], abz = positions[a + 2] - positions[b + 2];
-      return [cby * abz - cbz * aby, cbz * abx - cbx * abz, cbx * aby - cby * abx];
-    };
     if (stage.index) {
-      const groups = stage.groups.length ? stage.groups : [{ start: 0, count: stage.index.length }];
+      const idx = stage.index;
+      const groups = stage.groups.length ? stage.groups : [{ start: 0, count: idx.length }];
       for (const group of groups) for (let i = group.start; i < group.start + group.count; i += 3) {
-        const offsets = [stage.index[i] * 3, stage.index[i + 1] * 3, stage.index[i + 2] * 3];
-        const n = face(...offsets);
-        for (const offset of offsets) for (let axis = 0; axis < 3; axis++) normal[offset + axis] += n[axis];
+        const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+        const cbx = positions[c] - positions[b], cby = positions[c + 1] - positions[b + 1], cbz = positions[c + 2] - positions[b + 2];
+        const abx = positions[a] - positions[b], aby = positions[a + 1] - positions[b + 1], abz = positions[a + 2] - positions[b + 2];
+        const nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
+        normal[a] += nx; normal[a + 1] += ny; normal[a + 2] += nz;
+        normal[b] += nx; normal[b + 1] += ny; normal[b + 2] += nz;
+        normal[c] += nx; normal[c + 1] += ny; normal[c + 2] += nz;
       }
     } else {
-      for (let offset = 0; offset + 8 < positions.length; offset += 9) {
-        const n = face(offset, offset + 3, offset + 6);
-        for (let corner = 0; corner < 3; corner++) normal.set(n, offset + corner * 3);
+      for (let a = 0; a + 8 < positions.length; a += 9) {
+        const b = a + 3, c = a + 6;
+        const cbx = positions[c] - positions[b], cby = positions[c + 1] - positions[b + 1], cbz = positions[c + 2] - positions[b + 2];
+        const abx = positions[a] - positions[b], aby = positions[a + 1] - positions[b + 1], abz = positions[a + 2] - positions[b + 2];
+        const nx = cby * abz - cbz * aby, ny = cbz * abx - cbx * abz, nz = cbx * aby - cby * abx;
+        normal[a] = normal[b] = normal[c] = nx;
+        normal[a + 1] = normal[b + 1] = normal[c + 1] = ny;
+        normal[a + 2] = normal[b + 2] = normal[c + 2] = nz;
       }
     }
     for (let offset = 0; offset < normal.length; offset += 3) {

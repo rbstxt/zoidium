@@ -249,73 +249,7 @@ function pzRandom(seed) {
     };
 }
 
-function pzNoiseCanvas(size, cells, seed) {
-    var canvas = null;
-    if (typeof document !== "undefined") {
-        canvas = document.createElement("canvas");
-    } else if (typeof OffscreenCanvas !== "undefined") {
-        canvas = new OffscreenCanvas(size, size);
-    }
-    if (!canvas) return null;
-    canvas.width = size;
-    canvas.height = size;
-    var context = canvas.getContext("2d");
-    if (!context || !context.createImageData) return null;
-    var image = context.createImageData(size, size);
-    var data = image.data;
-    var random = pzRandom(seed);
-    var octaves = 3;
-    var frequency = Math.max(2, Math.round(cells));
-    var amplitude = 1;
-    var total = 0;
-    var values = new Float32Array(size * size);
-    for (var o = 0; o < octaves; o++) {
-        var lattice = new Float32Array((frequency + 1) * (frequency + 1));
-        for (var i = 0; i < lattice.length; i++) {
-            lattice[i] = random();
-        }
-        for (var y = 0; y < size; y++) {
-            var gy = (y / size) * frequency;
-            var y0 = Math.min(gy | 0, frequency - 1);
-            var fy = gy - y0;
-            var sy = fy * fy * (3 - 2 * fy);
-            for (var x = 0; x < size; x++) {
-                var gx = (x / size) * frequency;
-                var x0 = Math.min(gx | 0, frequency - 1);
-                var fx = gx - x0;
-                var sx = fx * fx * (3 - 2 * fx);
-                var i00 = x0 + y0 * (frequency + 1);
-                var i10 = i00 + 1;
-                var i01 = i00 + frequency + 1;
-                var i11 = i01 + 1;
-                var top = lattice[i00] + (lattice[i10] - lattice[i00]) * sx;
-                var bottom = lattice[i01] + (lattice[i11] - lattice[i01]) * sx;
-                values[x + y * size] += (top + (bottom - top) * sy) * amplitude;
-            }
-        }
-        total += amplitude;
-        amplitude *= 0.5;
-        frequency *= 2;
-    }
-    for (var p = 0; p < size * size; p++) {
-        var gray = Math.round((values[p] / total) * 255);
-        var index = p * 4;
-        data[index] = gray;
-        data[index + 1] = gray;
-        data[index + 2] = gray;
-        data[index + 3] = 255;
-    }
-    context.putImageData(image, 0, 0);
-    return canvas;
-}
-
-// Seamless variant of pzNoiseCanvas: the lattice edge wraps onto its first
-// row and column, so the tile can repeat without seams. Up to 64 cells the
-// output matches pzNoiseCanvas inside each cell; only the last cell of the
-// right and bottom edges changes, which is what removes the seam. Scales
-// above 64 reuse this tile at a higher sampling frequency instead of
-// allocating a lattice larger than the canvas can resolve.
-function pzNoiseTileCanvas(size, cells, seed) {
+function buildNoiseCanvas(size, cells, seed, seamless) {
     var canvas = null;
     if (typeof document !== "undefined") {
         canvas = document.createElement("canvas");
@@ -341,30 +275,32 @@ function pzNoiseTileCanvas(size, cells, seed) {
         for (var i = 0; i < lattice.length; i++) {
             lattice[i] = random();
         }
-        // Wrap the extra edge row and column onto the first one. Interior
-        // samples are unchanged from pzNoiseCanvas for the same seed.
-        for (var k = 0; k < frequency; k++) {
-            lattice[frequency + k * step] = lattice[k * step];
-            lattice[k + frequency * step] = lattice[k];
+        if (seamless) {
+            // Wrap the extra edge row and column onto the first one so the tile
+            // repeats without seams. Interior samples stay unchanged.
+            for (var k = 0; k < frequency; k++) {
+                lattice[frequency + k * step] = lattice[k * step];
+                lattice[k + frequency * step] = lattice[k];
+            }
+            lattice[frequency + frequency * step] = lattice[0];
         }
-        lattice[frequency + frequency * step] = lattice[0];
         for (var y = 0; y < size; y++) {
             var gy = (y / size) * frequency;
             var y0 = Math.min(gy | 0, frequency - 1);
             var fy = gy - y0;
             var sy = fy * fy * (3 - 2 * fy);
+            var rowOffset = y * size;
+            var latRow = y0 * step;
             for (var x = 0; x < size; x++) {
                 var gx = (x / size) * frequency;
                 var x0 = Math.min(gx | 0, frequency - 1);
                 var fx = gx - x0;
                 var sx = fx * fx * (3 - 2 * fx);
-                var i00 = x0 + y0 * step;
-                var i10 = i00 + 1;
+                var i00 = x0 + latRow;
                 var i01 = i00 + step;
-                var i11 = i01 + 1;
-                var top = lattice[i00] + (lattice[i10] - lattice[i00]) * sx;
-                var bottom = lattice[i01] + (lattice[i11] - lattice[i01]) * sx;
-                values[x + y * size] += (top + (bottom - top) * sy) * amplitude;
+                var top = lattice[i00] + (lattice[i00 + 1] - lattice[i00]) * sx;
+                var bottom = lattice[i01] + (lattice[i01 + 1] - lattice[i01]) * sx;
+                values[x + rowOffset] += (top + (bottom - top) * sy) * amplitude;
             }
         }
         total += amplitude;
@@ -381,6 +317,14 @@ function pzNoiseTileCanvas(size, cells, seed) {
     }
     context.putImageData(image, 0, 0);
     return canvas;
+}
+
+function pzNoiseCanvas(size, cells, seed) {
+    return buildNoiseCanvas(size, cells, seed, false);
+}
+
+function pzNoiseTileCanvas(size, cells, seed) {
+    return buildNoiseCanvas(size, cells, seed, true);
 }
 
 function pzParseStopColor(value) {

@@ -229,6 +229,7 @@ function devicePageHarness(sources) {
   };
   const page = {
     querySelector: () => null,
+    addEventListener() {},
     querySelectorAll: (selector) => (
       selector === "select.pz-inputbox" ? [frameRateSelect] : []
     ),

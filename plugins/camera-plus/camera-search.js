@@ -5,29 +5,46 @@ parts.cameraSearch = function (PZ, TYPE) {
   function isCamera(object) {
     return object.type === 6 || object.type === TYPE || object instanceof PZ.object3d.camera;
   }
-  function hasExpression(value, seen = new Set()) {
-    if (!value || typeof value !== 'object' || seen.has(value)) return false;
-    seen.add(value);
+  function hasExpression(value, seen) {
+    if (!value || typeof value !== 'object') return false;
+    if (seen) {
+      if (seen.has(value)) return false;
+      seen.add(value);
+    }
     if (value.expression) return true;
+    const nextSeen = seen || new Set([value]);
     // Inspect only property payloads, never ownership links or observers.
-    if (Array.isArray(value)) return value.some(child => hasExpression(child, seen));
-    if (value instanceof PZ.propertyList) return Object.keys(value).some(key => hasExpression(value[key], seen));
-    return hasExpression(value.objects, seen) || hasExpression(value.childProperties, seen);
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) if (hasExpression(value[i], nextSeen)) return true;
+      return false;
+    }
+    if (value instanceof PZ.propertyList) {
+      for (const key in value) if (Object.prototype.hasOwnProperty.call(value, key) && hasExpression(value[key], nextSeen)) return true;
+      return false;
+    }
+    return hasExpression(value.objects, nextSeen) || hasExpression(value.childProperties, nextSeen);
   }
   function plan(scene) {
     const nodes = [];
     const required = new Set();
-    function walk(objects, ancestors) {
-      for (const object of objects || []) {
+    const ancestors = [];
+    function walk(objects) {
+      if (!objects) return;
+      for (let i = 0; i < objects.length; i++) {
+        const object = objects[i];
         nodes.push(object);
         if (isCamera(object)) {
           required.add(object);
-          for (const ancestor of ancestors) required.add(ancestor);
+          for (let j = 0; j < ancestors.length; j++) required.add(ancestors[j]);
         }
-        if (object.objects) walk(object.objects, ancestors.concat(object));
+        if (object.objects) {
+          ancestors.push(object);
+          walk(object.objects);
+          ancestors.pop();
+        }
       }
     }
-    walk(scene.objects, []);
+    walk(scene.objects);
     if (!required.size) return null;
     // Expressions may read world transforms or execute arbitrary native code.
     // Track To and custom objects may depend on siblings as well. Inspect only

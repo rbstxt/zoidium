@@ -2,13 +2,11 @@
 (function () {
   "use strict";
   const manager = window.ZoidiumPluginManagerInternals;
-  const { EFFECT_UUID_PROPERTY, NATIVE_FX_PLUGIN_ID, DEFAULT_PLUGIN_COLORS, pluginStates, effectUuidByEntry } = manager;
+  const { NATIVE_FX_PLUGIN_ID, DEFAULT_PLUGIN_COLORS, pluginStates } = manager;
 
   // BEGIN manager body 387
   function getEffectTypes() {
-    const effectTypes = PZ.ui.objectTypes.get(PZ.effect);
-    ensureEffectEntryIds(effectTypes);
-    return effectTypes;
+    return PZ.ui.objectTypes.get(PZ.effect);
   }
 
   function getMaterialTypes() {
@@ -22,82 +20,12 @@
       .toLowerCase();
   }
 
-  function createEffectUuid() {
-    const cryptoApi = typeof globalThis !== "undefined" ? globalThis.crypto : null;
-    if (typeof cryptoApi?.randomUUID === "function") {
-      try {
-        return cryptoApi.randomUUID();
-      } catch (_error) {
-        // Fall back to getRandomValues below when randomUUID is unavailable.
-      }
-    }
-
-    const bytes = new Uint8Array(16);
-    if (typeof cryptoApi?.getRandomValues === "function") {
-      try {
-        cryptoApi.getRandomValues(bytes);
-      } catch (_error) {
-        // Identity generation can fall back to random bytes without cryptographic guarantees.
-        for (let index = 0; index < bytes.length; index += 1) {
-          bytes[index] = Math.floor(Math.random() * 256);
-        }
-      }
-    } else {
-      for (let index = 0; index < bytes.length; index += 1) {
-        bytes[index] = Math.floor(Math.random() * 256);
-      }
-    }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(
-      16,
-      20
-    )}-${hex.slice(20)}`;
-  }
-
-  function ensureEffectEntryUuid(entry) {
-    if (!entry || typeof entry !== "object" || entry.category === true) return null;
-    let uuid = effectUuidByEntry.get(entry);
-    if (!uuid) {
-      const existing = entry[EFFECT_UUID_PROPERTY];
-      uuid = typeof existing === "string" && existing ? existing : createEffectUuid();
-      effectUuidByEntry.set(entry, uuid);
-      // Keep this marker out of project JSON and other enumerable metadata.
-      try {
-        Object.defineProperty(entry, EFFECT_UUID_PROPERTY, {
-          configurable: true,
-          enumerable: false,
-          value: uuid,
-          writable: false,
-        });
-      } catch (_error) {
-        // The WeakMap above still provides the internal identity for frozen entries.
-      }
-    }
-    return uuid;
-  }
-
-  function ensureEffectEntryIds(effectTypes) {
-    if (!Array.isArray(effectTypes)) return;
-    for (const entry of effectTypes) ensureEffectEntryUuid(entry);
-  }
-
   function syncPluginPanelScrollState(panel) {
     if (!panel || panel.clientHeight === 0) return;
     panel.classList.toggle(
       "zoidium-plugin-panel--scrolling",
       panel.scrollHeight > panel.clientHeight
     );
-  }
-
-  function pickerCategoryForItem(item) {
-    let sibling = item.previousElementSibling;
-    while (sibling) {
-      if (sibling.tagName === "SPAN") return normalizePickerLabel(sibling.textContent);
-      sibling = sibling.previousElementSibling;
-    }
-    return "";
   }
 
   function pluginBadgeRgba(color, alpha) {
@@ -110,105 +38,16 @@
     return `rgba(${channels.join(", ")}, ${alpha})`;
   }
 
-  function addEffectLookupEntry(map, key, entry) {
-    const matches = map.get(key) || [];
-    matches.push(entry);
-    map.set(key, matches);
-  }
-
-  function buildEffectPickerLookup(effectTypes) {
-    const lookup = {
-      entries: new Set(),
-      entriesByUuid: new Map(),
-      entriesByCategoryName: new Map(),
-      entriesByName: new Map(),
-      entriesBySignature: new Map(),
-    };
-    let category = "";
-    for (const entry of effectTypes) {
-      if (entry?.category === true) {
-        category = normalizePickerLabel(entry.name);
-        continue;
-      }
-      if (!entry?.name) continue;
-      const uuid = ensureEffectEntryUuid(entry);
-      const normalizedName = normalizePickerLabel(entry.name);
-      const normalizedDescription = normalizePickerLabel(entry.desc);
-      const signature = `${normalizedName}\u0000${normalizedDescription}`;
-      lookup.entries.add(entry);
-      lookup.entriesByUuid.set(uuid, entry);
-      addEffectLookupEntry(lookup.entriesByName, normalizedName, entry);
-      addEffectLookupEntry(lookup.entriesBySignature, signature, entry);
-      if (!entry._zoidiumPluginId) continue;
-      addEffectLookupEntry(
-        lookup.entriesByCategoryName,
-        `${category}\u0000${normalizedName}`,
-        entry
-      );
-    }
-    return lookup;
-  }
-
-  function findEffectPickerEntry(item, lookup) {
-    // Panzoid keeps the source definition on every picker row. This is the
-    // authoritative link and remains correct through search and localization.
-    const directEntry = item.pz_item;
-    if (directEntry) {
-      if (lookup.entries.has(directEntry)) return directEntry;
-      const directUuid = effectUuidByEntry.get(directEntry);
-      return directUuid ? lookup.entriesByUuid.get(directUuid) || null : null;
-    }
-
-    // The UUID is also written to the row so a future picker implementation
-    // that clones rows can still resolve them without comparing translated text.
-    const uuidEntry = lookup.entriesByUuid.get(item.dataset.zoidiumEffectUuid);
-    if (uuidEntry) return uuidEntry;
-
-    // Compatibility fallback for picker rows from older/custom UI code that
-    // does not expose pz_item yet. Only unambiguous matches are accepted.
-    const titleNode = Array.from(item.childNodes).find(
-      (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
-    );
-    const normalizedTitle = normalizePickerLabel(titleNode?.textContent);
-    if (!normalizedTitle) return null;
-    const description = item.querySelector(":scope > span:not(.zoidium-effect-plugin-badge)");
-    const normalizedDescription = normalizePickerLabel(description?.textContent);
-    const category = pickerCategoryForItem(item);
-    const categoryMatches = lookup.entriesByCategoryName.get(
-      `${category}\u0000${normalizedTitle}`
-    ) || [];
-    if (categoryMatches.length === 1) return categoryMatches[0];
-
-    const signatureMatches = (lookup.entriesBySignature.get(
-      `${normalizedTitle}\u0000${normalizedDescription}`
-    ) || []).filter((entry) => entry._zoidiumPluginId);
-    if (signatureMatches.length === 1) return signatureMatches[0];
-
-    const nameMatches = (lookup.entriesByName.get(normalizedTitle) || []).filter(
-      (entry) => entry._zoidiumPluginId
-    );
-    return nameMatches.length === 1 ? nameMatches[0] : null;
-  }
-
   function decorateEffectPicker() {
     installNativeFxSearchPriority();
-    const effectTypes = getEffectTypes();
-    if (!Array.isArray(effectTypes)) return;
-    const lookup = buildEffectPickerLookup(effectTypes);
-
+    const effects = new Set(getEffectTypes());
     document.querySelectorAll(".pz-options").forEach((options) => {
       options.querySelectorAll(":scope > li").forEach((item) => {
         const existingBadge = item.querySelector(":scope > .zoidium-effect-plugin-badge");
         const description = item.querySelector(":scope > span:not(.zoidium-effect-plugin-badge)");
-        const entry = findEffectPickerEntry(item, lookup);
-        if (!entry) {
-          existingBadge?.remove();
-          delete item.dataset.zoidiumPluginBadge;
-          delete item.dataset.zoidiumEffectUuid;
-          return;
-        }
-        item.dataset.zoidiumEffectUuid = ensureEffectEntryUuid(entry);
-        if (!entry._zoidiumPluginId) {
+        // CM3 keeps the registry entry on every picker row.
+        const entry = item.pz_item;
+        if (!effects.has(entry) || !entry._zoidiumPluginId) {
           existingBadge?.remove();
           delete item.dataset.zoidiumPluginBadge;
           return;
@@ -475,7 +314,6 @@
 
   function isHeadingCollapsed(heading, layout) {
     const info = layout.headings.get(heading);
-    if (layout.overrides.has(heading)) return layout.overrides.get(heading);
     if (info && info.parent) return !readPickerExpanded(layout.identity).has(headingKey(heading, layout));
     return readPickerCollapsed(layout.identity).has(headingKey(heading, layout));
   }
@@ -500,7 +338,7 @@
       if (!sub) parent = name;
       headings.set(span, { name, parent: sub ? parent : "", sub });
     });
-    layout = { identity, order: kids, headings, overrides: new Map(), recent: layout?.recent || null };
+    layout = { identity, order: kids, headings, recent: layout?.recent || null };
     pickerLayouts.set(list, layout);
     return layout;
   }
@@ -595,14 +433,6 @@
     for (const node of desired) list.appendChild(node);
   }
 
-  // Direct control for one heading in the open picker (stored state is left
-  // untouched; togglePickerGroup persists).
-  function setPickerGroupCollapsed(list, heading, collapse) {
-    const layout = pickerLayouts.get(list) || capturePickerLayout(list, pickerIdentity(list));
-    layout.overrides.set(heading, !!collapse);
-    applyPickerGroups(list);
-  }
-
   function decoratePickerHeading(list, heading) {
     if (heading.dataset.zoidiumPickerGroup) return;
     heading.dataset.zoidiumPickerGroup = "1";
@@ -621,7 +451,6 @@
   function togglePickerGroup(list, heading) {
     const layout = pickerLayouts.get(list) || capturePickerLayout(list, pickerIdentity(list));
     const collapse = !isHeadingCollapsed(heading, layout);
-    layout.overrides.delete(heading);
     const info = layout.headings.get(heading);
     const key = headingKey(heading, layout);
     if (info && info.sub) {
@@ -775,5 +604,5 @@
   }
 
   // END manager body
-  Object.assign(manager, { getEffectTypes, getMaterialTypes, normalizePickerLabel, createEffectUuid, ensureEffectEntryUuid, ensureEffectEntryIds, syncPluginPanelScrollState, pickerCategoryForItem, pluginBadgeRgba, addEffectLookupEntry, buildEffectPickerLookup, findEffectPickerEntry, decorateEffectPicker, scheduleEffectPickerBadges, isNativeFxSearchEntry, prioritizeNativeFxResults, installNativeFxSearchPriority, isPickerMutation, onBodyMutations, installEffectPickerBadges, pickerIdentity, readPickerCollapsed, writePickerCollapsed, pickerGroupItems, setPickerGroupCollapsed, decoratePickerHeading, togglePickerGroup, applyPickerGroups, watchPickerUse, decoratePickerList, decoratePickerGroups, schedulePickerGroups, getObjectTypes, configureBundledLightDefault, insertionIndex, categorizedEffectEntries, insertEffectEntries, keepsSharedHeading, readPickerExpanded, writePickerExpanded, recordPickerUse, pickerEntryKey, capturePickerLayout });
+  Object.assign(manager, { getEffectTypes, getMaterialTypes, normalizePickerLabel, syncPluginPanelScrollState, pluginBadgeRgba, decorateEffectPicker, scheduleEffectPickerBadges, isNativeFxSearchEntry, prioritizeNativeFxResults, installNativeFxSearchPriority, isPickerMutation, onBodyMutations, installEffectPickerBadges, pickerIdentity, readPickerCollapsed, writePickerCollapsed, pickerGroupItems, decoratePickerHeading, togglePickerGroup, applyPickerGroups, watchPickerUse, decoratePickerList, decoratePickerGroups, schedulePickerGroups, getObjectTypes, configureBundledLightDefault, insertionIndex, categorizedEffectEntries, insertEffectEntries, keepsSharedHeading, readPickerExpanded, writePickerExpanded, recordPickerUse, pickerEntryKey, capturePickerLayout });
 })();

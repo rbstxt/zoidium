@@ -74,8 +74,8 @@ vec4 blendModes(vec4 base, vec4 blend, int mode) {
     if (mode == 6) return mix(2.0 * base * blend, 1.0 - 2.0 * (1.0 - base) * (1.0 - blend), step(0.5, base.r)); // Overlay
     if (mode == 7) return mix(2.0 * blend * base, base + blend - 2.0 * base * blend, step(0.5, blend.r)); // Soft Light
     if (mode == 8) return mix(2.0 * base * blend, base + blend - 2.0 * base * blend, step(0.5, base.r)); // Hard Light
-    if (mode == 9) return base / (1.0 - blend); // Color Dodge
-    if (mode == 10) return 1.0 - (1.0 - base) / blend; // Color Burn
+    if (mode == 9) return base / max(1.0 - blend, vec4(1e-5)); // Color Dodge
+    if (mode == 10) return 1.0 - (1.0 - base) / max(blend, vec4(1e-5)); // Color Burn
     if (mode == 11) return min(base, blend); // Darken
     if (mode == 12) return max(base, blend); // Lighten
     if (mode == 13) return abs(base - blend); // Difference
@@ -116,9 +116,8 @@ void main() {
     float lineY = step(distY, Border);
     float grid = (Invert_grid == 1) ? (1.0 - max(lineX, lineY)) : max(lineX, lineY);
 
-    // Feather softness
-    float fx = smoothstep(0.0, Feather_Width, distX - Border);
-    float fy = smoothstep(0.0, Feather_Height, distY - Border);
+    float fx = Feather_Width > 0.0 ? smoothstep(0.0, Feather_Width, distX - Border) : step(0.0, distX - Border);
+    float fy = Feather_Height > 0.0 ? smoothstep(0.0, Feather_Height, distY - Border) : step(0.0, distY - Border);
     float feather = 1.0 - (fx * fy);
     feather = clamp(feather, 0.3, 1.0); // Prevent full fade for visibility
 

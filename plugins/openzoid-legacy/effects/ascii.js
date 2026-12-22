@@ -382,9 +382,8 @@ function asciiGrid(cw, ch, block) {
     };
 }
 
-// Draws the glyph grid for one layer region. The region is the bottom-left
-// grid.width x grid.height part of the W x H canvas, which matches the layer's
-// place in CM3's shared render buffer (canvas row 0 is the buffer's top).
+// Draws the glyph grid into a canvas cropped to the layer region. Canvas row 0
+// is the region's top row, matching the bottom-left layer crop sampled by vUv.
 function asciiDrawOverlay(ctx, W, H, st, sample, grid) {
     var block = grid.block;
     var cols = grid.cols;
@@ -588,7 +587,7 @@ if (!THREE.AsciiPass) {
                 "varying vec2 vUvScaled;",
                 "void main() {",
                 "    vec4 bg = texture2D(tDiffuse, vUvScaled);",
-                "    vec4 ov = texture2D(tOverlay, vUvScaled);",
+                "    vec4 ov = texture2D(tOverlay, vUv);",
                 "    float a = clamp(ov.a * opacity, 0.0, 1.0);",
                 "    vec3 rgb = mix(bg.rgb, ov.rgb, a);",
                 "    float alpha = max(bg.a, a);",
@@ -667,15 +666,15 @@ if (!THREE.AsciiPass) {
             var grid = asciiGrid(region.width, region.height, block);
             var cols = grid.cols;
             var rows = grid.rows;
-            if (!this.canvas || this.canvasWidth !== w || this.canvasHeight !== h) {
+            if (!this.canvas || this.canvasWidth !== region.width || this.canvasHeight !== region.height) {
                 this.canvas = document.createElement("canvas");
-                this.canvas.width = w;
-                this.canvas.height = h;
-                this.canvasWidth = w;
-                this.canvasHeight = h;
+                this.canvas.width = region.width;
+                this.canvas.height = region.height;
+                this.canvasWidth = region.width;
+                this.canvasHeight = region.height;
                 if (this.canvasTexture) this.canvasTexture.dispose();
                 this.canvasTexture = new THREE.CanvasTexture(this.canvas);
-                if ((w & (w - 1)) !== 0 || (h & (h - 1)) !== 0) {
+                if ((region.width & (region.width - 1)) !== 0 || (region.height & (region.height - 1)) !== 0) {
                     this.canvasTexture.minFilter = THREE.LinearFilter;
                     this.canvasTexture.generateMipmaps = false;
                 }
@@ -715,7 +714,7 @@ if (!THREE.AsciiPass) {
                     var sw = cols;
                     var sh = rows;
                     var px = this.samplePixels;
-                    asciiDrawOverlay(ctx, w, h, st, function (x, y) {
+                    asciiDrawOverlay(ctx, region.width, region.height, st, function (x, y) {
                         var sx = Math.max(0, Math.min(sw - 1, x));
                         var sy = Math.max(0, Math.min(sh - 1, sh - 1 - y));
                         var o = (sy * sw + sx) * 4;

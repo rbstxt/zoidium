@@ -4,15 +4,30 @@ function activate(context) {
  const require=context.apis.modules.createRequire(context.getAsset,{root:"./plugins/node-effect/"});
  const {compile}=require("./compiler.js"),model=require("./model.js"),params=require("./parameters.js");
  const {types}=require("./catalogue.js");
- const shaderCheck=require("./shader-check.js").createShaderCheck(doc);
+ const {createShaderCheck,shaderBody}=require("./shader-check.js");
+ const shaderCheck=createShaderCheck(doc);
  context.lifecycle.onDispose(()=>shaderCheck.dispose());
- const ids=new WeakMap();let nextId=0;
+ const ids=new WeakMap(),graphCache=new WeakMap();let nextId=0;
  function attached(effect) {try{return Boolean(effect&&effect.parent)&&effect.parentProject===CM.project&&typeof effect.properties?.fragShader?.get==="function"&&typeof effect.properties?.fragShader?.set==="function"&&Array.isArray(effect.customProperties);}catch{return false;}}
- function graphOf(effect) {try{return effect?.type===1?model.extract(effect.properties.fragShader.get()):null;}catch{return null;}}
+ function savedGraph(effect) {
+  try{
+   if(effect?.type!==1)return null;
+   const shader=effect.properties.fragShader.get();
+   let cached=graphCache.get(effect);
+   if(cached?.shader!==shader)graphCache.set(effect,cached={shader,graph:model.extract(shader)});
+   return cached.graph;
+  }catch{return null;}
+ }
+ function graphOf(effect) {const graph=savedGraph(effect);return graph?model.clone(graph):null;}
  function snapshot(effect) {return {shader:effect.properties.fragShader.get(),custom:JSON.parse(JSON.stringify(effect.customProperties))};}
  function apply(effect,data) {
-  effect.properties.fragShader.set(data.shader);params.install(PZ,effect,data.custom);
-  CM.project.ui?.onChanged?.update();CM.mainViewport?.requestRender?.();
+  const layoutOnly=shaderBody(effect.properties.fragShader.get())===shaderBody(data.shader)&&
+   JSON.stringify(effect.customProperties)===JSON.stringify(data.custom),wasDirty=effect.fragmentShaderNeedsUpdate;
+  effect.properties.fragShader.set(data.shader);
+  // Moving a node changes only the saved graph, so the compiled shader stays.
+  if(layoutOnly)effect.fragmentShaderNeedsUpdate=wasDirty;
+  else{params.install(PZ,effect,data.custom);CM.mainViewport?.requestRender?.();}
+  CM.project.ui?.onChanged?.update();
   context.ui.refreshEditors();
  }
  function resolve(address) {try{const effect=CM.project.addressLookup(address,0);return attached(effect)?effect:null;}catch{return null;}}
@@ -68,8 +83,7 @@ function activate(context) {
   }});
  }
  context.ui.registerEditor({title:"Node Editor",match:effect=>{
-  if(!attached(effect))return false;
-  const graph=graphOf(effect);if(!graph)return false;
+  if(!attached(effect)||!savedGraph(effect))return false;
   for(const p of effect.customProperties)params.label(p);
   return true;
  },open});

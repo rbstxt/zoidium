@@ -6,25 +6,31 @@ const { expressionOf, evaluatedValue } = require("./property-state.js");
 function easingPoints(fn, width, height, tolerance = 0.35) {
   const start = fn(0), end = fn(1);
   const nearStart = fn(1e-10), nearEnd = fn(1 - 1e-10);
-  const jumpStart = Math.abs(start - nearStart) * Math.abs(height) > tolerance;
-  const jumpEnd = Math.abs(end - nearEnd) * Math.abs(height) > tolerance;
+  const absH = Math.abs(height);
+  const jumpStart = Math.abs(start - nearStart) * absH > tolerance;
+  const jumpEnd = Math.abs(end - nearEnd) * absH > tolerance;
   const evaluate = u => u === 0 && jumpStart ? nearStart : u === 1 && jumpEnd ? nearEnd : fn(u);
   const result = [[0, start]];
   if (jumpStart) result.push([0, nearStart]);
   let remaining = 4096;
-  function split(a, va, b, vb, depth) {
-    const m = (a + b) / 2, vm = evaluate(m);
-    const q = (3 * a + b) / 4, vq = evaluate(q);
-    const r = (a + 3 * b) / 4, vr = evaluate(r);
+  function split(a, va, b, vb, vm, depth) {
+    const m = (a + b) / 2;
+    const vq = evaluate((3 * a + b) / 4);
+    const vr = evaluate((a + 3 * b) / 4);
     const error = Math.max(Math.abs(vm - (va + vb) / 2),
-      Math.abs(vq - (3 * va + vb) / 4), Math.abs(vr - (va + 3 * vb) / 4)) * Math.abs(height);
+      Math.abs(vq - (3 * va + vb) / 4), Math.abs(vr - (va + 3 * vb) / 4)) * absH;
     if (remaining > 1 && depth < 24 && (error > tolerance || (b - a) * width > 8)) {
       remaining--;
-      split(a, va, m, vm, depth + 1);
-      split(m, vm, b, vb, depth + 1);
+      split(a, va, m, vm, vq, depth + 1);
+      split(m, vm, b, vb, vr, depth + 1);
     } else result.push([b, vb]);
   }
-  for (let i = 0; i < 32; i++) split(i / 32, evaluate(i / 32), (i + 1) / 32, evaluate((i + 1) / 32), 0);
+  let a = 0, va = evaluate(0);
+  for (let i = 0; i < 32; i++) {
+    const b = (i + 1) / 32, vb = evaluate(b);
+    split(a, va, b, vb, evaluate((a + b) / 2), 0);
+    a = b; va = vb;
+  }
   if (jumpEnd) result.push([1, end]);
   return result;
 }
@@ -68,29 +74,35 @@ class ExpressionSamples {
 // those columns look like noise. Returns dense: true when any column was
 // reduced.
 function expressionPath(points, toX, toY) {
-  let d = "", connected = false, dense = false, group = [];
+  let d = "", connected = false, dense = false;
+  let colCount = 0, colFloor = 0, colX = 0, colFirst = 0, colLast = 0, colLow = 0, colHigh = 0;
   const flush = () => {
-    if (!group.length) return;
-    if (group.length === 1) {
-      d += (connected ? " L " : " M ") + group[0][0] + " " + group[0][1];
+    if (!colCount) return;
+    if (colCount === 1) {
+      d += (connected ? " L " : " M ") + colX + " " + colFirst;
     } else {
       dense = true;
-      const x = Math.floor(group[0][0]) + 0.5;
-      let low = group[0][1], high = group[0][1];
-      for (const point of group) { low = Math.min(low, point[1]); high = Math.max(high, point[1]); }
-      const first = group[0][1], last = group[group.length - 1][1];
+      const x = colFloor + 0.5;
       // Enter at the first value and leave at the last, so neighbouring
       // columns connect where the samples do.
-      d += (connected ? " L " : " M ") + x + " " + first + " L " + x + " " + low + " L " + x + " " + high + " L " + x + " " + last;
+      d += (connected ? " L " : " M ") + x + " " + colFirst + " L " + x + " " + colLow + " L " + x + " " + colHigh + " L " + x + " " + colLast;
     }
     connected = true;
-    group = [];
+    colCount = 0;
   };
-  for (const point of points) {
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
     if (!Number.isFinite(point[1])) { flush(); connected = false; continue; }
-    const screen = [toX(point[0]), toY(point[1])];
-    if (group.length && Math.floor(group[0][0]) !== Math.floor(screen[0])) flush();
-    group.push(screen);
+    const sx = toX(point[0]), sy = toY(point[1]), fl = Math.floor(sx);
+    if (colCount && fl !== colFloor) flush();
+    if (!colCount) {
+      colFloor = fl; colX = sx; colFirst = sy; colLast = sy; colLow = sy; colHigh = sy; colCount = 1;
+    } else {
+      if (sy < colLow) colLow = sy;
+      if (sy > colHigh) colHigh = sy;
+      colLast = sy;
+      colCount++;
+    }
   }
   flush();
   return { d, dense };

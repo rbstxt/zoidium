@@ -1,242 +1,199 @@
 precision highp float;
 
-// --------------------------------------------------------------------------
-// VARYINGS & INPUTS
-// --------------------------------------------------------------------------
 uniform sampler2D tDiffuse;
 varying vec2 vUvScaled;
 
-// --------------------------------------------------------------------------
-// UNIFIED EDITABLE PARAMETERS (UNIFORMS)
-// --------------------------------------------------------------------------
+uniform float uMode;
+uniform vec2 uResolution;
+uniform vec2 uFlarePosition;
+uniform float uFlareBrightness;
+uniform vec3 uFlareColor;
 
-// --- GLOBAL CONTROLS ---
-// 0.0 = Anamorphic, 1.0 = Geometric, 2.0 = Orbs
-uniform float uMode;             
+uniform float uAnamorphicStretch;
+uniform float uAnamorphicHeight;
+uniform float uAnamorphicBrightness;
+uniform float uGhostDispersal;
 
-uniform vec2 uResolution;        // Canvas resolution (width, height)
-uniform vec2 uFlarePosition;     // 0.0 to 1.0 (0.5, 0.5 is center)
-uniform float uFlareBrightness;  // Global Brightness Multiplier
-uniform vec3 uFlareColor;        // Global Color Tint
+uniform float uTime;
 
-// --- MODE 0 SPECIFIC (Anamorphic) ---
-uniform float uAnamorphicStretch;    // Width. Range: 0.0 to 3.0 (Multiplied internally)
-uniform float uAnamorphicHeight;     // NEW: Thickness. Range: 5.0 (Thick) to 50.0 (Thin)
-uniform float uAnamorphicBrightness; // Brightness.
-uniform float uGhostDispersal;       // Spread of ghosts.
-
-// --- MODE 1 SPECIFIC (Geometric) ---
-uniform float uTime;             
-
-// --- MODE 2 SPECIFIC (Orbs) ---
-uniform float uScale;            
-uniform float uDistortion;       
-
-// --------------------------------------------------------------------------
-// MODE 0 HELPER FUNCTIONS (Anamorphic & Ghosts)
-// --------------------------------------------------------------------------
+uniform float uScale;
+uniform float uDistortion;
 
 vec3 genAnamorphicShape(vec2 uv, float stretch, float thickness, float brightness) {
-    // 1. Safety max to prevent division by zero
-    float safeStretch = max(stretch, 1.0); 
-    float safeThickness = max(thickness, 1.0);
-
-    vec2 scaledUv = uv;
-    
-    // 2. Horizontal Stretch
-    scaledUv.x /= safeStretch; 
-    
-    // 3. Vertical Thickness (Height)
-    // Controlled by the new uAnamorphicHeight uniform
-    scaledUv.y *= safeThickness; 
-    
-    // 4. Gradient Generation
-    // Increased base radius from 0.2 to 0.5 to allow longer tails
+    vec2 scaledUv = vec2(uv.x / max(stretch, 1.0), uv.y * max(thickness, 1.0));
     float streak = smoothstep(0.5, 0.0, length(scaledUv));
-    
-    // 5. Sharpening
-    // Reduced power from 4.0 to 3.0 to keep the streak visible longer
-    streak = pow(streak, 3.0);
-    
-    return vec3(streak) * brightness;
+    return vec3(streak * streak * streak * brightness);
 }
 
 vec3 lensflaresMode0(vec2 uv, vec2 pos, float dispersal) {
     vec2 mainVec = uv - pos;
-    vec2 uvd = uv * (length(uv));
+    vec2 uvd = uv * length(uv);
     float ang = atan(mainVec.y, mainVec.x);
-    float dist = length(mainVec);
-    dist = pow(dist, 0.1);
+    float mainLen = length(mainVec);
+    float dist = pow(max(mainLen, 1e-6), 0.1);
 
-    // Sun Glow
-    float f0 = 1.0 / (length(uv - pos) * 25.0 + 1.0);
-    f0 = pow(f0, 2.0);
-    f0 = f0 + f0 * (sin((ang + 1.0 / 18.0) * 12.0) * 0.1 + dist * 0.1 + 0.8);
+    float f0 = 1.0 / (mainLen * 25.0 + 1.0);
+    f0 *= f0;
+    f0 += f0 * (sin((ang + 1.0 / 18.0) * 12.0) * 0.1 + dist * 0.1 + 0.8);
 
-    // Ghosts
-    float f2  = max(1.0 / (1.0 + 32.0 * pow(length(uvd + 0.8 * dispersal * pos), 2.0)), 0.0) * 0.25;
-    float f22 = max(1.0 / (1.0 + 32.0 * pow(length(uvd + 0.85 * dispersal * pos), 2.0)), 0.0) * 0.23;
-    float f23 = max(1.0 / (1.0 + 32.0 * pow(length(uvd + 0.9 * dispersal * pos), 2.0)), 0.0) * 0.21;
+    vec2 dp = dispersal * pos;
+    vec2 a0 = uvd + 0.8 * dp;
+    vec2 a1 = uvd + 0.85 * dp;
+    vec2 a2 = uvd + 0.9 * dp;
+    vec3 f2 = (1.0 / (1.0 + 32.0 * vec3(dot(a0, a0), dot(a1, a1), dot(a2, a2)))) * vec3(0.25, 0.23, 0.21);
 
-    vec2 uvx = mix(uv, uvd, -0.5);
-    float f4  = max(0.01 - pow(length(uvx + 0.4 * dispersal * pos), 2.4), 0.0) * 6.0;
-    float f42 = max(0.01 - pow(length(uvx + 0.45 * dispersal * pos), 2.4), 0.0) * 5.0;
-    float f43 = max(0.01 - pow(length(uvx + 0.5 * dispersal * pos), 2.4), 0.0) * 3.0;
+    vec2 uvx5 = mix(uv, uvd, -0.5);
+    vec2 b0 = uvx5 + 0.4 * dp;
+    vec2 b1 = uvx5 + 0.45 * dp;
+    vec2 b2 = uvx5 + 0.5 * dp;
+    vec3 d4 = max(vec3(dot(b0, b0), dot(b1, b1), dot(b2, b2)), vec3(1e-12));
+    vec3 f4 = max(vec3(0.01) - pow(d4, vec3(1.2)), vec3(0.0)) * vec3(6.0, 5.0, 3.0);
 
-    uvx = mix(uv, uvd, -0.4);
-    float f5  = max(0.01 - pow(length(uvx + 0.2 * dispersal * pos), 5.5), 0.0) * 2.0;
-    float f52 = max(0.01 - pow(length(uvx + 0.4 * dispersal * pos), 5.5), 0.0) * 2.0;
-    float f53 = max(0.01 - pow(length(uvx + 0.6 * dispersal * pos), 5.5), 0.0) * 2.0;
+    vec2 uvx4 = mix(uv, uvd, -0.4);
+    vec2 c0 = uvx4 + 0.2 * dp;
+    vec2 c1 = uvx4 + 0.4 * dp;
+    vec2 c2 = uvx4 + 0.6 * dp;
+    vec3 d5 = max(vec3(dot(c0, c0), dot(c1, c1), dot(c2, c2)), vec3(1e-12));
+    vec3 f5 = max(vec3(0.01) - pow(d5, vec3(2.75)), vec3(0.0)) * 2.0;
 
-    uvx = mix(uv, uvd, -0.5);
-    float f6  = max(0.01 - pow(length(uvx - 0.3 * dispersal * pos), 1.6), 0.0) * 6.0;
-    float f62 = max(0.01 - pow(length(uvx - 0.325 * dispersal * pos), 1.6), 0.0) * 3.0;
-    float f63 = max(0.01 - pow(length(uvx - 0.35 * dispersal * pos), 1.6), 0.0) * 5.0;
+    vec2 e0 = uvx5 - 0.3 * dp;
+    vec2 e1 = uvx5 - 0.325 * dp;
+    vec2 e2 = uvx5 - 0.35 * dp;
+    vec3 d6 = max(vec3(dot(e0, e0), dot(e1, e1), dot(e2, e2)), vec3(1e-12));
+    vec3 f6 = max(vec3(0.01) - pow(d6, vec3(0.8)), vec3(0.0)) * vec3(6.0, 3.0, 5.0);
 
-    vec3 lensflare = vec3(f2 + f4 + f5 + f6, f22 + f42 + f52 + f62, f23 + f43 + f53 + f63);
-    return vec3(f0) + lensflare;
+    return vec3(f0) + f2 + f4 + f5 + f6;
 }
 
-// --------------------------------------------------------------------------
-// MODE 1 HELPER FUNCTIONS (Geometric)
-// --------------------------------------------------------------------------
 float rnd_float(float w) {
-    float f = fract(sin(w) * 1000.0);
-    return f;
-}
-float regShape(vec2 p, float N) {
-    float f;
-    float a = atan(p.x, p.y) + 0.2;
-    float b = 6.28319 / N;
-    f = smoothstep(0.5, 0.51, cos(floor(0.5 + a / b) * b - a) * length(p.xy));
-    return f;
-}
-vec3 circleMode1(vec2 p, float size, float decay, vec3 colorInput, vec3 colorInput2, float dist, vec2 mouse) {
-    float l = length(p + mouse * (dist * 4.0)) + size / 2.0;
-    float c = max(0.01 - pow(length(p + mouse * dist), size * 1.4), 0.0) * 50.0;
-    float c1 = max(0.001 - pow(l - 0.3, 1.0 / 40.0) + sin(l * 30.0), 0.0) * 3.0;
-    float c2 = max(0.04 / pow(length(p - mouse * dist / 2.0 + 0.09) * 1.0, 1.0), 0.0) / 20.0;
-    float s = max(0.01 - pow(regShape(p * 5.0 + mouse * dist * 5.0 + 0.9, 6.0), 1.0), 0.0) * 5.0;
-    vec3 col = 0.5 + 0.5 * sin(colorInput);
-    col = cos(vec3(0.44, 0.24, 0.2) * 8.0 + dist * 4.0) * 0.5 + 0.5;
-    vec3 f = c * col; f += c1 * col; f += c2 * col; f += s * col;
-    return f - 0.01;
+    return fract(sin(w) * 1000.0);
 }
 
-// --------------------------------------------------------------------------
-// MODE 2 HELPER FUNCTIONS (Orbs)
-// --------------------------------------------------------------------------
+float regShape(vec2 p) {
+    float a = atan(p.x, p.y) + 0.2;
+    const float b = 6.28319 / 6.0;
+    return smoothstep(0.5, 0.51, cos(floor(0.5 + a / b) * b - a) * length(p));
+}
+
+vec3 circleMode1(vec2 p, float size, float dist, vec2 mouse) {
+    vec2 mDist = mouse * dist;
+    float l = length(p + mDist * 4.0) + size * 0.5;
+    vec2 v0 = p + mDist;
+    float c = max(0.01 - pow(max(dot(v0, v0), 1e-12), size * 0.7), 0.0) * 50.0;
+    float c1 = max(0.001 - pow(max(l - 0.3, 0.0), 0.025) + sin(l * 30.0), 0.0) * 3.0;
+    float c2 = 0.002 / max(length(p - mDist * 0.5 + 0.09), 1e-5);
+    float s = max(0.01 - regShape(p * 5.0 + mDist * 5.0 + 0.9), 0.0) * 5.0;
+    vec3 col = cos(vec3(3.52, 1.92, 1.6) + dist * 4.0) * 0.5 + 0.5;
+    return (c + c1 + c2 + s) * col - 0.01;
+}
+
 #define ORB_FLARE_COUNT 6.0
+
 vec2 GetDistOffset(vec2 uv, vec2 pxoffset) {
-    vec2 tocenter = uv.xy;
-    vec3 prep = normalize(vec3(tocenter.y, -tocenter.x, 0.0));
-    float angle = length(tocenter.xy) * 2.221 * uDistortion;
+    float len = length(uv);
+    if (len < 1e-6) return pxoffset;
+    vec3 prep = vec3(uv.y / len, -uv.x / len, 0.0);
+    float angle = len * 2.221 * uDistortion;
+    float ca = cos(angle);
+    float sa = sin(angle);
     vec3 oldoffset = vec3(pxoffset, 0.0);
-    vec3 rotated = oldoffset * cos(angle) + cross(prep, oldoffset) * sin(angle) + prep * dot(prep, oldoffset) * (1.0 - cos(angle));
+    vec3 rotated = oldoffset * ca + cross(prep, oldoffset) * sa + prep * dot(prep, oldoffset) * (1.0 - ca);
     return rotated.xy;
 }
-float glareMode2(vec2 uv, vec2 pos, float size) {
+
+float glareMode2(vec2 uv, vec2 pos, float safeScale) {
     vec2 main = uv - pos;
+    float mainLen = length(main);
     float ang = atan(main.y, main.x);
-    float dist = length(main); dist = pow(dist, 0.1);
-    float f0 = 1.0 / (length(uv - pos) * (1.0 / size * 16.0) + 1.0);
-    return f0 + f0 * (sin((ang) * 8.0) * 0.2 + dist * 0.1 + 0.9);
+    float dist = pow(max(mainLen, 1e-6), 0.1);
+    float f0 = 1.0 / (mainLen * (16.0 / safeScale) + 1.0);
+    return f0 + f0 * (sin(ang * 8.0) * 0.2 + dist * 0.1 + 0.9);
 }
-vec3 flareMode2Calc(vec2 uv, vec2 pos, float dist, float size) {
-    pos = GetDistOffset(uv, pos);
-    float r = max(0.01 - pow(length(uv + (dist - 0.05) * pos), 2.4) * (1.0 / (size * 2.0)), 0.0) * 6.0;
-    float g = max(0.01 - pow(length(uv +  dist         * pos), 2.4) * (1.0 / (size * 2.0)), 0.0) * 6.0;
-    float b = max(0.01 - pow(length(uv + (dist + 0.05) * pos), 2.4) * (1.0 / (size * 2.0)), 0.0) * 6.0;
-    return vec3(r, g, b);
+
+vec3 flareMode2Calc(vec2 uv, vec2 distPos, float dist, float size) {
+    float invSize2 = 0.5 / max(abs(size), 1e-5);
+    vec2 vr = uv + (dist - 0.05) * distPos;
+    vec2 vg = uv + dist * distPos;
+    vec2 vb = uv + (dist + 0.05) * distPos;
+    vec3 d2 = max(vec3(dot(vr, vr), dot(vg, vg), dot(vb, vb)), vec3(1e-12));
+    return max(vec3(0.01) - pow(d2, vec3(1.2)) * invSize2, vec3(0.0)) * 6.0;
 }
-vec3 flareMode2Color(vec2 uv, vec2 pos, float dist, float size, vec3 color) {
-    return flareMode2Calc(uv, pos, dist, size) * color;
-}
-vec3 orbMode2(vec2 uv, vec2 pos, float dist, float size) {
+
+vec3 orbMode2(vec2 uv, vec2 distPos, float dist, float size) {
     vec3 c = vec3(0.0);
-    for(float i = 0.0; i < ORB_FLARE_COUNT; i += 1.0) {
+    for (float i = 0.0; i < ORB_FLARE_COUNT; i += 1.0) {
         float j = i + 1.0;
         float offset = j / (j + 1.0);
         float colOffset = j / (ORB_FLARE_COUNT * 2.0);
-        c += flareMode2Color(uv, pos, dist + offset, size / (j + 0.1), vec3(1.0 - colOffset, 1.0, 0.5 + colOffset));
+        c += flareMode2Calc(uv, distPos, dist + offset, size / (j + 0.1)) * vec3(1.0 - colOffset, 1.0, 0.5 + colOffset);
     }
-    c += flareMode2Color(uv, pos, dist + 0.5, 4.0 * size, vec3(1.0)) * 4.0;
-    return c / 4.0;
-}
-vec3 ringMode2(vec2 uv, vec2 pos, float dist) {
-    vec2 uvd = uv * (length(uv));
-    float r = max(1.0 / (1.0 + 32.0 * pow(length(uvd + (dist - 0.05) * pos), 2.0)), 0.0) * 0.25;
-    float g = max(1.0 / (1.0 + 32.0 * pow(length(uvd +  dist         * pos), 2.0)), 0.0) * 0.23;
-    float b = max(1.0 / (1.0 + 32.0 * pow(length(uvd + (dist + 0.05) * pos), 2.0)), 0.0) * 0.21;
-    return vec3(r, g, b);
+    c += flareMode2Calc(uv, distPos, dist + 0.5, 4.0 * size) * 4.0;
+    return c * 0.25;
 }
 
-// --------------------------------------------------------------------------
-// MAIN
-// --------------------------------------------------------------------------
+vec3 ringMode2(vec2 uvd, vec2 pos, float dist) {
+    vec2 vr = uvd + (dist - 0.05) * pos;
+    vec2 vg = uvd + dist * pos;
+    vec2 vb = uvd + (dist + 0.05) * pos;
+    return (1.0 / (1.0 + 32.0 * vec3(dot(vr, vr), dot(vg, vg), dot(vb, vb)))) * vec3(0.25, 0.23, 0.21);
+}
+
 void main() {
-    float aspect = uResolution.x / uResolution.y;
-    
+    vec4 original = texture2D(tDiffuse, vUvScaled);
+    if (uFlareBrightness <= 0.0) {
+        gl_FragColor = original;
+        return;
+    }
+
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
     vec2 uv = vUvScaled - 0.5;
     uv.x *= aspect;
-    
+
     vec2 mouse = uFlarePosition - 0.5;
     mouse.x *= aspect;
 
-    vec4 original = texture2D(tDiffuse, vUvScaled);
     vec3 flareResult = vec3(0.0);
 
-    // MODE 0: Anamorphic
-    if (uMode < 0.5) { 
-        // 1. Ghosts
+    if (uMode < 0.5) {
         vec3 flare = lensflaresMode0(uv * 1.5, mouse * 1.5, uGhostDispersal);
-        
-        // 2. Anamorphic Streak
         vec3 anflare = genAnamorphicShape(
-            uv - mouse, 
-            2.0 * uAnamorphicStretch, 
-            uAnamorphicHeight, 
+            uv - mouse,
+            2.0 * uAnamorphicStretch,
+            uAnamorphicHeight,
             uAnamorphicBrightness
         );
-        
-        flareResult = (flare + anflare);
-        
-        // Tone mapping
-        flareResult = pow(flareResult, vec3(1.0 / 2.2));
-    
-    // MODE 1: Geometric
+        flareResult = pow(max(flare + anflare, vec3(0.0)), vec3(1.0 / 2.2));
     } else if (uMode < 1.5) {
-        vec3 circColor = vec3(0.9, 0.2, 0.1); 
-        vec3 circColor2 = vec3(0.3, 0.1, 0.5);
+        flareResult = vec3(-0.052 * sin(uTime * 2.5) + 0.2);
 
-        flareResult = mix(vec3(0.0), vec3(0.0), uv.y) * 3.0 - 0.52 * sin(uTime / 0.4) * 0.1 + 0.2;
-        
         for (float i = 0.0; i < 10.0; i += 1.0) {
-            flareResult += circleMode1(uv, pow(rnd_float(i * 2000.0) * 1.0, 2.0) + 1.41, 0.0, circColor + i, circColor2 + i, rnd_float(i * 20.0) * 3.0 + 0.2 - 0.5, mouse);
+            float r = rnd_float(i * 2000.0);
+            flareResult += circleMode1(uv, r * r + 1.41, rnd_float(i * 20.0) * 3.0 - 0.3, mouse);
         }
-        
-        float a = atan(uv.y - mouse.y, uv.x - mouse.x);
-        flareResult += max(0.1 / pow(length(uv - mouse) * 5.0, 5.0), 0.0) * abs(sin(a * 5.0 + cos(a * 9.0))) / 20.0;
-        flareResult += max(0.1 / pow(length(uv - mouse) * 10.0, 1.0 / 20.0), 0.0) + abs(sin(a * 3.0 + cos(a * 9.0))) / 8.0 * (abs(sin(a * 9.0))) / 1.0;
-        flareResult += (max(0.1 / pow(length(uv - mouse) * 4.0, 1.0 / 2.0), 0.0) * 4.0) * vec3(0.2, 0.21, 0.3) * 4.0;
-        
-        flareResult *= exp(1.0 - length(uv - mouse)) / 5.0;
 
-    // MODE 2: Orbs
+        vec2 delta = uv - mouse;
+        float d = max(length(delta), 1e-5);
+        float a = atan(delta.y, delta.x);
+        float d5 = d * 5.0;
+        float d5_2 = d5 * d5;
+        flareResult += (0.005 / (d5_2 * d5_2 * d5)) * abs(sin(a * 5.0 + cos(a * 9.0)));
+        flareResult += 0.1 / pow(d * 10.0, 0.05) + abs(sin(a * 3.0 + cos(a * 9.0))) * 0.125 * abs(sin(a * 9.0));
+        flareResult += (1.6 / sqrt(d * 4.0)) * vec3(0.2, 0.21, 0.3);
+
+        flareResult *= exp(1.0 - d) * 0.2;
     } else {
-        flareResult = vec3(glareMode2(uv, mouse, uScale));
-        flareResult += flareMode2Calc(uv, mouse, -3.0, 3.0 * uScale);
-        flareResult += flareMode2Calc(uv, mouse, -1.0, uScale) * 3.0;
-        flareResult += flareMode2Calc(uv, mouse,  0.5, 0.8 * uScale);
-        flareResult += flareMode2Calc(uv, mouse, -0.4, 0.8 * uScale);
-        flareResult += orbMode2(uv, mouse, 0.0, 0.5 * uScale);
-        flareResult += ringMode2(uv, mouse, -1.0) * 0.5 * uScale;
-        flareResult += ringMode2(uv, mouse,  1.0) * 0.5 * uScale;
+        float safeScale = max(abs(uScale), 1e-4);
+        vec2 distPos = GetDistOffset(uv, mouse);
+        vec2 uvd = uv * length(uv);
+        flareResult = vec3(glareMode2(uv, mouse, safeScale));
+        flareResult += flareMode2Calc(uv, distPos, -3.0, 3.0 * safeScale);
+        flareResult += flareMode2Calc(uv, distPos, -1.0, safeScale) * 3.0;
+        flareResult += flareMode2Calc(uv, distPos, 0.5, 0.8 * safeScale);
+        flareResult += flareMode2Calc(uv, distPos, -0.4, 0.8 * safeScale);
+        flareResult += orbMode2(uv, distPos, 0.0, 0.5 * safeScale);
+        flareResult += (ringMode2(uvd, mouse, -1.0) + ringMode2(uvd, mouse, 1.0)) * (0.5 * uScale);
     }
 
-    // Color Tint & Global Brightness
     flareResult *= uFlareColor * uFlareBrightness;
-    
-    vec3 finalColor = original.rgb + flareResult;
-    gl_FragColor = vec4(finalColor, original.a);
+    gl_FragColor = vec4(original.rgb + flareResult, original.a);
 }

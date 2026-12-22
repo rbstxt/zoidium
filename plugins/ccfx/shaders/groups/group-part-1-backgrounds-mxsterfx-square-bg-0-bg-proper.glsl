@@ -2,39 +2,26 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D tDiffuse;
+uniform vec2 resolution;
 varying vec2 vUvScaled;
 
 uniform float t;
 uniform float size;
 uniform float min;
-uniform float u_max; // Renamed from 'max' to avoid compiler error
+uniform float u_max;
 uniform float wl;
-uniform vec2 u_center; // <-- New uniform for the dynamic center position
+uniform vec2 u_center;
 
-void main()
-{
-  // vec4 texel = texture2D(tDiffuse, vUvScaled); // Keep this if you use the texture later
-  vec2 vSc = vUvScaled * vec2(1.0, 0.5625);
-  // gl_FragColor = texel; 
+void main() {
+    vec2 aspectScale = vec2(1.0, resolution.y / max(resolution.x, 1.0));
+    vec2 vSc = vUvScaled * aspectScale;
 
-  // --- MODIFIED TO USE U_CENTER ---
-  
-  // Calculate the coordinate within each tile
-  vec2 tiled_coords = mod(vSc * vec2(size), vec2(1.0));
+    vec2 tiled_coords = fract(vSc * size);
+    float grid_dst = max(abs(tiled_coords.x - 0.5), abs(tiled_coords.y - 0.5));
 
-  // Use the 'max' of the coordinate delta from the center (0.5) to define squares
-  float grid_dst = max(abs(tiled_coords.x - 0.5), abs(tiled_coords.y - 0.5));
-  
-  // Normalize/Scale if necessary (not strictly needed for this approach)
-  // grid_dst /= 1.41421356237; 
+    float main_dst = distance(vSc, u_center * aspectScale);
+    grid_dst += sin(main_dst * wl - t) * 0.5 + 0.5;
 
-  // --- MODIFIED TO USE U_CENTER ---
-  // The animation wave now originates from the dynamic center U_CENTER
-  float main_dst = distance(vSc, u_center * vec2(1.0, 0.5625));
-  grid_dst += sin(main_dst * wl - t) / 2.0 + 0.5;
-
-
-  gl_FragColor = vec4(1.0);
-  // The thresholding line still works perfectly to cut the gradient into solid shapes
-  gl_FragColor[3] = float(1.0 - grid_dst * u_max > min);
+    float a = float(1.0 - grid_dst * u_max > min);
+    gl_FragColor = vec4(a);
 }

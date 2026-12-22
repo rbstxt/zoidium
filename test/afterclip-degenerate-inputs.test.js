@@ -3,8 +3,7 @@
 // AfterClip shaders whose own code gives 0 a meaning must not divide by it.
 // Line Wave's pixelateY() treats Step <= 0 as no stepping, and Polygon draws a
 // circle for N = 0; Line Wave's half-step offset and Shockwave's polygon used
-// to divide by those zeros and fill the layer with NaN. The builder applies
-// the same guards, so a rebuild keeps them.
+// to divide by those zeros and fill the layer with NaN.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,7 +13,6 @@ const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const shader = (name) => read("plugins/afterclip/shaders/" + name + ".glsl")
   .replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-const builder = read("tools/build-afterclip-plugin.js");
 
 // JS mirror of the Line Wave row choice: the half-step offset, then pixelateY.
 function lineWaveRow(y, step, guarded) {
@@ -34,7 +32,6 @@ test("Line Wave keeps Step = 0 finite, as pixelateY intends", () => {
     assert.match(source, /float h = Step > 0\.0 \? 1\.0 \/ Step : 0\.0;/, name + " guards the half step");
     assert.doesNotMatch(source, /=\s*1\.0\s*\/\s*Step\s*;/, name + " has no bare 1.0 / Step");
   }
-  assert.ok(builder.includes("\"float h = Step > 0.0 ? 1.0 / Step : 0.0;\""), "the builder writes the same guard");
 });
 
 test("Shockwave draws a circle for N = 0, like Polygon", () => {
@@ -42,7 +39,4 @@ test("Shockwave draws a circle for N = 0, like Polygon", () => {
   for (const name of ["afterclip-shape-polygon", "afterclip-shape-polygon-echo", "afterclip-shape-shockwave"]) {
     assert.match(shader(name), guard, name + " guards N = 0 before dividing by it");
   }
-  assert.ok(builder.includes("normalizedName === \"Shockwave\""), "the builder patches Shockwave");
-  assert.ok(builder.includes("if (sides == 0) {\\n        return length(point) - radius;\\n    }"),
-    "the builder writes the same guard");
 });

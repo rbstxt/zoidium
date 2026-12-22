@@ -131,6 +131,7 @@ this.looksTest = {
     tintName: looksTintName,
     buildUniforms: looksBuildUniforms,
     refreshLUT: looksRefreshLUT,
+    visibleToolEffect: looksVisibleToolEffect,
     Looks: Looks,
 };
 
@@ -329,6 +330,35 @@ function looksSetTint(instance, u, triple, e) {
     uniform.value.set(Math.max(0, r), Math.max(0, g), Math.max(0, b));
 }
 
+// Exact shader no-ops. A control such as Star Size can be animated while the
+// matching amount stays zero; the stage then costs a full image pass without
+// changing one pixel. These predicates only suppress mathematically exact
+// identity cases and leave input-dependent effects active.
+function looksToolValue(instance, u, toolId, key) {
+    var prop = instance._looksPropMap[toolId] && instance._looksPropMap[toolId].params[key];
+    var uniform = prop && u[looksUniformName(prop)];
+    return uniform ? Number(uniform.value) || 0 : 0;
+}
+
+function looksVisibleToolEffect(instance, u, toolId) {
+    function v(key) { return looksToolValue(instance, u, toolId, key); }
+    switch (toolId) {
+        case "lens-distortion": return v("distortion") !== 0;
+        case "vignette": return v("strength") > 0 || v("exposure") !== 0;
+        case "haze-flare": return v("spillage") > 0 || v("exposure") !== 0 ||
+            (v("reflection") !== 0 && v("reflectionExposure") !== 0);
+        case "pop": return v("pop") !== 0;
+        case "diffusion": return v("glow") !== 0 || v("exposure") !== 0;
+        case "star-filter":
+        case "anamorphic-flare": return v("boost") !== 0 || v("showThreshold") !== 0;
+        case "shutter-streak": return v("boost") > 0;
+        case "edge-softness": return v("blurSize") > 0;
+        case "chromatic-aberration": return v("redCyan") !== 0 || v("greenMagenta") !== 0 || v("blueYellow") !== 0;
+        case "telecine-net": return v("strength") !== 0 || v("exposure") !== 0;
+        default: return true;
+    }
+}
+
 this.update = function (e) {
     if (!this.pass) {
         return;
@@ -387,7 +417,7 @@ this.update = function (e) {
         var changed = this._looksDirty || enableChanged;
         if (ids[t] === "curves") changed = changed || !this._looksCurvesIdentity;
         if (ids[t] === "s-curve") changed = changed || !this._looksScurveIdentity;
-        this._looksActiveTools[ids[t]] = toolOn === 1 && changed;
+        this._looksActiveTools[ids[t]] = toolOn === 1 && changed && looksVisibleToolEffect(this, u, ids[t]);
     }
     // Enable flags of the two LUT stages also depend on their table content.
     u.u_curvEnable.value *= this._looksCurvesIdentity ? 0 : 1;

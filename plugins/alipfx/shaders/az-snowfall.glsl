@@ -21,15 +21,16 @@ uniform float Wiggle_Amount;     // Wiggle amplitude
 uniform float Wiggle_Variation;  // Variation % (Amount)
 uniform float Wiggle_Frequency;  // Base wiggle frequency
 uniform float Frequency_Variation; // Variation % (Frequency)
-uniform float Stochastic_Wiggle; // 0 = off, 1 = on
 uniform float Flake_Flatness;    // Flatness %
 uniform vec3 Color;              // Snow color
 uniform float Opacity;           // Snow opacity
 uniform float Time;              // Animation time
 
-// Random generator
-float rand(float n) {
-    return fract(sin(n) * 43758.5453123);
+// Four random numbers per flake
+vec4 rand4(vec3 id) {
+    vec4 p = fract(id.xyzx * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+    p += dot(p, p.wzxy + 33.33);
+    return fract((p.xxyz + p.yzzw) * p.zywx);
 }
 
 void main() {
@@ -37,71 +38,46 @@ void main() {
     vec2 uv = vUvScaled;
     float snowAlpha = 0.0;
 
-    for (int i = 0; i < 300; i++) {
-        if (float(i) >= Flakes) break;
+    // The flakes fall in layers. A layer is an endless grid with one flake per cell, so every
+    // pixel looks at one flake per layer instead of all of them.
+    const float LAYERS = 20.0;
+    float flatness = Flake_Flatness / 100.0;
+    vec2 flakesPerLayer = max(vec2(sqrt(min(Flakes, 300.0) / LAYERS * resolution.x / resolution.y)), 0.001);
+    flakesPerLayer.y *= resolution.y / resolution.x;
 
-        float seed = float(i);
-        float x = rand(seed * 12.9898);
-        float y = rand(seed * 78.233);
-        float z = rand(seed * 45.164) * Scene_Depth;
+    for (float layer = 0.0; layer < LAYERS; layer++) {
+        vec3 rnd = fract(layer * vec3(0.75487767, 0.56984029, 0.38196601) + 0.5);
+        float depth = (layer + 0.5) / LAYERS;
+        float depthFactor = 1.0 / (1.0 + depth * Scene_Depth * 0.01);
+        float blurFactor = 0.004 * depth; // farther flakes are softer
 
-        // Depth factor
-        float depthFactor = 1.0 / (1.0 + z * 0.01);
-        float sizeVariation = 1.0 + (rand(seed * 55.5) - 0.5) * (Size_Variation / 100.0);
-        float flakeSize = (Size / resolution.x) * depthFactor * sizeVariation;
-        float flakeLength = flakeSize * (Flake_Flatness / 100.0);
-        float speedVariation = 1.0 + (rand(seed * 66.6) - 0.5) * (Speed_Variation / 100.0);
-        float flakeSpeed = Speed * depthFactor * speedVariation;
+        // Fall along the wind, plus a drift in the layer's own direction
+        float angle = radians(Wind + (rnd.x - 0.5) * 2.0 * Wind_Variation);
+        float s = sin(angle), c = cos(angle);
+        float speed = Speed * depthFactor * (1.0 + (rnd.y - 0.5) * Speed_Variation / 100.0);
+        float driftAngle = rnd.z * 6.2831853;
+        vec2 motion = (vec2(s, -c) * speed + vec2(cos(driftAngle), sin(driftAngle)) * Spread) * Time / resolution;
 
-        // Depth-based opacity
-        float depthOpacity = mix(1.0, 0.3, z / Scene_Depth);
+        // Room a flake needs around its center; large flakes get larger cells
+        vec2 size = Size / resolution.x * depthFactor * vec2(1.0, flatness);
+        vec2 room = size * (1.0 + Size_Variation / 200.0) + blurFactor;
+        room = vec2(abs(c) * room.x + abs(s) * room.y, abs(s) * room.x + abs(c) * room.y);
+        room.x += Wiggle_Amount * (1.0 + Wiggle_Variation / 200.0) / resolution.x;
+        vec2 cells = min(flakesPerLayer, 0.45 / room);
+        room *= cells;
 
-        // ✅ Wind fix: full directional control + chaotic variation
-        float baseAngle = radians(Wind);
-        float angleOffset = radians((rand(seed * 99.9) - 0.5) * 2.0 * Wind_Variation);
-        float finalAngle = baseAngle + angleOffset;
-        vec2 fallDir = vec2(sin(finalAngle), -cos(finalAngle));
+        vec2 p = (uv - motion) * cells + rnd.yz * 91.7;
+        vec2 cell = floor(p);
+        vec4 flakeRnd = rand4(vec3(cell, layer * 7.0));
+        float sway = sin(Time * Wiggle_Frequency * (1.0 + (flakeRnd.z - 0.5) * Frequency_Variation / 100.0) + flakeRnd.x * 91.7)
+            * Wiggle_Amount * (1.0 + (flakeRnd.y - 0.5) * Wiggle_Variation / 100.0) / resolution.x;
+        vec2 diff = (p - cell - mix(room, 1.0 - room, flakeRnd.xy)) / cells;
+        diff.x -= sway;
 
-        // Apply motion along wind direction
-        x += fallDir.x * flakeSpeed * Time / resolution.x;
-        y += fallDir.y * flakeSpeed * Time / resolution.y;
-
-        // Spread chaos (independent of wind)
-        float spreadAngle = radians((rand(seed * 77.7) - 0.5) * 360.0);
-        vec2 spreadDir = vec2(cos(spreadAngle), sin(spreadAngle));
-        x += spreadDir.x * Spread * Time / resolution.x;
-        y += spreadDir.y * Spread * Time / resolution.y;
-
-        // Realistic wiggle drift (horizontal sway + slight vertical jitter)
-        float wiggleAmp = Wiggle_Amount * (1.0 + (rand(seed * 88.8) - 0.5) * (Wiggle_Variation / 100.0));
-        float freqVariation = 1.0 + (rand(seed * 101.1) - 0.5) * (Frequency_Variation / 100.0);
-        float wigglePhase = Time * Wiggle_Frequency * freqVariation + seed;
-
-        // Horizontal sway
-        x += sin(wigglePhase) * wiggleAmp / resolution.x;
-
-        // Slight vertical jitter for realism
-        if (Stochastic_Wiggle > 0.5) {
-            y += (rand(seed * 222.2) - 0.5) * wiggleAmp * 0.2 / resolution.y;
-        }
-
-        // Wrap around
-        x = mod(x, 1.0);
-        y = mod(y, 1.0);
-
-        // Rotate flake based on wind angle
-        mat2 rotation = mat2(cos(finalAngle), -sin(finalAngle),
-                              sin(finalAngle),  cos(finalAngle));
-        vec2 diff = rotation * (uv - vec2(x, y));
-
-        // ✅ Depth-based blur: farther flakes appear softer
-        float blurFactor = mix(0.0, 0.004, z / Scene_Depth);
-
-        // Compute flake intensity with blur
-        float flake = smoothstep(flakeSize + blurFactor, 0.0, abs(diff.x)) *
-                      smoothstep(flakeLength + blurFactor, 0.0, abs(diff.y));
-
-        snowAlpha += flake * depthOpacity;
+        // Rotate the flake with the wind
+        diff = abs(vec2(c * diff.x + s * diff.y, c * diff.y - s * diff.x));
+        size = size * (1.0 + (flakeRnd.w - 0.5) * Size_Variation / 100.0) + blurFactor;
+        snowAlpha += smoothstep(size.x, 0.0, diff.x) * smoothstep(size.y, 0.0, diff.y) * mix(1.0, 0.3, depth);
     }
 
     snowAlpha = clamp(snowAlpha * Opacity, 0.0, 1.0);

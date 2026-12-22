@@ -417,3 +417,21 @@ test("mesh updates reuse one index attribute and normals never see capacity padd
   assert.ok(root.mesh.geometry.index.array instanceof Uint32Array);
   assert.ok(root.mesh.geometry.index instanceof THREE.BufferAttribute);
 });
+
+test("multiple renderers keep their own color and opacity", () => {
+  const { PZ, root } = setup();
+  const lines = root.objects[1];
+  lines.properties.renderer.color.set([0.2, 0.4, 0.8]);
+  lines.properties.renderer.opacity.set(35);
+  const points = new PZ.object3d.plexus.object();
+  root.objects.push(points);
+  points.load({ objectKind: 2, subType: 0, properties: {} }, root);
+  points.applyPreset("points");
+  points.properties.renderer.color.set([1, 0.2, 0.1]);
+  points.properties.renderer.opacity.set(90);
+  root.update(0);
+  const lc = root.lineMaterial.uniforms.color.value;
+  const pc = root.pointsMaterial.uniforms.color.value;
+  assert.deepEqual([lc.x, lc.y, lc.z, lc.w], [0.2, 0.4, 0.8, 0.35]);
+  assert.deepEqual([pc.x, pc.y, pc.z, pc.w], [1, 0.2, 0.1, 0.9]);
+});

@@ -137,15 +137,44 @@
       blockers.push(() => "Local plugins are not verified for preview caching");
     }
 
+    // CM3 keeps one factory per effect type, and a saved project names only the
+    // type. Two scripts that use one type cannot both work, so say which two.
+    const effectTypeOwners = new Map();
+
+    function effectRegistrations() {
+      const { effect, ui } = window.PZ;
+      return { factories: { ...effect.fnList }, rows: new Set(ui.objectTypes.get(effect)) };
+    }
+
+    function claimEffectTypes(entry, before) {
+      const { factories, rows } = effectRegistrations();
+      const types = new Set(Object.keys(factories).filter((type) => factories[type] !== before.factories[type]));
+      for (const row of rows) if (!before.rows.has(row) && typeof row.type === "string") types.add(row.type);
+      let clash = "";
+      for (const type of types) {
+        const other = effectTypeOwners.get(type);
+        if (other && other !== entry && entries.get(other.record.id) === other && isActive(other)) {
+          clash = `The scripts "${other.record.name}" and "${entry.record.name}" both use the effect type "${type}", ` +
+            "so choosing the effect of one can add the effect of the other. Give each script its own type.";
+        }
+        effectTypeOwners.set(type, entry);
+      }
+      return clash;
+    }
+
     async function start(entry) {
       blockPreviewCache();
       view.note(entry, "");
+      const before = entry.record.format === "script" ? effectRegistrations() : null;
       const activation = manager.enablePlugin(entry.state, false);
       const finished = Promise.resolve(activation).then(() => {
         if (entries.get(entry.record.id) !== entry) return;
-        view.note(entry, isActive(entry) && entry.record.format === "script" && !entry.hasCleanup
-          ? "This script has no deactivate() hook. Disabling, replacing, or removing it takes full effect after you reload Zoidium."
-          : "");
+        if (!before || !isActive(entry)) return;
+        const clash = claimEffectTypes(entry, before);
+        if (clash) window.ZoidiumUI.notify({ title: "Two scripts use the same effect type", message: clash });
+        view.note(entry, [clash, entry.hasCleanup ? ""
+          : "This script has no deactivate() hook. Disabling, replacing, or removing it takes full effect after you reload Zoidium."]
+          .filter(Boolean).join(" "));
       });
       try {
         await within(finished, "This plugin is still starting. If it never finishes, open Zoidium in safe mode to disable it.", timeout);

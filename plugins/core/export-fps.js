@@ -85,6 +85,11 @@
       const page = originalCreateOptionsPage.apply(this, arguments);
       if (!page || !this.params || !this.editor) return page;
 
+      // Start stops CM3's length watcher, and Back returns to this page without
+      // it. Read the length before each click, so that a second export has the
+      // current end of the project.
+      page.addEventListener("click", () => updateExportLength(this, this.params.rate), true);
+
       const fpsRow = createFpsInput(this);
       const frameRateRow = findFrameRateRow(page);
       if (frameRateRow && frameRateRow.parentElement) {

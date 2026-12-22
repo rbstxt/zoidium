@@ -148,6 +148,14 @@
       resume(this, schedule);
       return result;
     };
+    // CM3 rounds its fractional clock, so the last half frame before the end
+    // showed the frame after the last one, where no clip exists.
+    const shown = Symbol("currentFrame");
+    Object.defineProperty(prototype, "_currentFrame", {
+      configurable: true,
+      get() { return this[shown]; },
+      set(frame) { this[shown] = this._sequence ? Math.max(Math.min(frame, this.totalFrames - 1), 0) : frame; },
+    });
     prototype[MARKER] = true;
     return true;
   }

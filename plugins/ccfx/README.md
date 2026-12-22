@@ -6,4 +6,4 @@ Optional CCFX shader effects and group presets for Zoidium.
 - Group presets: 7
 - Source author: CCFX
 
-The generated files are built by `tools/build-ccfx-plugin.js` from the external CCFX Shader Pack source tree. The original source dump and project file are not included in the repository.
+The files were imported once from the external CCFX Shader Pack and are edited here by hand since then.

@@ -60,8 +60,9 @@ function install(context) {
   require("./mask-persist.js").installMaskPersistence(PZ, own);
   const groupProperties = require("./group-property-ui.js").install(context, Layer, Content);
   require("./native-ui.js").install(PZ, Layer, Content, own, groupProperties);
-  const { maskOverlay, transfer, paths } = installPathEditing(context, Layer, Content);
-  require("./mask-panels.js").installMaskPanels(context, Content, mode => maskOverlay.setMode(mode), transfer, paths);
+  const { maskOverlay, activateMask, transfer, paths } = installPathEditing(context, Layer, Content);
+  require("./mask-panels.js").installMaskPanels(context, Content,
+    { overlay: maskOverlay, activate: activateMask, transfer, paths });
   require("./mask-api.js").installMaskApi({ PZ, THREE, Content, onDispose: own });
   require("./convert-native.js").install(context, Layer);
   require("./workflow.js").install(context, Layer, Content, transfer);
@@ -199,16 +200,10 @@ function installPathEditing(context, Layer, Content) {
   });
   const publicPaths = Object.freeze({ activate: paths.activate });
   // Clicking a mask name in Properties starts editing that mask at once.
-  const maskPanels = require("./mask-panels.js");
-  maskPanels.setPanelActivator((session, layer, maskId, focusPen, refresh, additive = false) => {
+  function activateMask(layer, maskId, additive = false) {
     maskOverlay.sessionFor(layer);
-    if (!paths.selectMask(layer, maskId, additive)) {
-      session.s.selectItem(maskId);
-      if (!isPerspectiveView(viewport) && typeof focusPen === "function") focusPen("select");
-    }
-    if (typeof refresh === "function") refresh();
-  });
-  own(() => maskPanels.setPanelActivator(null));
+    paths.selectMask(layer, maskId, additive);
+  }
   PZ.zoidium ??= {};
   if (PZ.zoidium.define) PZ.zoidium.define("pathEditor", publicPaths, "shape-plus");
   else PZ.zoidium.pathEditor = publicPaths;
@@ -307,7 +302,7 @@ function installPathEditing(context, Layer, Content) {
   }
   viewport.el.addEventListener("pointerdown", canvasPress, true);
   own(() => viewport.el.removeEventListener("pointerdown", canvasPress, true));
-  return { paths, shapeOverlay, maskOverlay, sessionFor, transfer };
+  return { paths, shapeOverlay, maskOverlay, activateMask, sessionFor, transfer };
 }
 
 module.exports = { install, gradientFacade, installPathEditing };

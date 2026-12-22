@@ -44,7 +44,7 @@ PZ.ui.graph.prototype.onKeyframeCreated = function (gel, kfObj) {
     at.pz_object = kfObj;
     this.updateKeyframe(at);
     if (at.classList.contains("selected")) {
-      if (!at.pz_handles) { at.pz_handles = this.createHandles(kfObj); gel._handles.appendChild(at.pz_handles); }
+      if (!at.pz_handles) { at.pz_handles = this.createHandles(kfObj, at); gel._handles.appendChild(at.pz_handles); }
       this.updateHandles(at.pz_handles);
     }
     this.refreshAdjacentCurves(at);
@@ -128,9 +128,10 @@ PZ.ui.graph.prototype.onKeyframeChanged = function (gel, kfObj) {
   this.refreshAdjacentCurves(at);
   this.positionLabel(gel);
 };
-PZ.ui.graph.prototype.createHandles = function (kfObj) {
+PZ.ui.graph.prototype.createHandles = function (kfObj, kfEl) {
   var g = this._doc().createElementNS(SVGNS, "g");
   g.pz_object = kfObj;
+  g.pz_keyEl = kfEl || null;
   var mk = function () {
     var e = g.ownerDocument.createElementNS(SVGNS, "ellipse");
     e.setAttributeNS(null, "fill", "var(--zui-accent)");
@@ -162,7 +163,11 @@ PZ.ui.graph.prototype.updateHandles = function (hEl) {
   // SVG g transform via attribute for reliability
   hEl.setAttributeNS(null, "transform", "translate(" + kf.frame + " " + (-kf.value * scale) + ")");
   var h0 = hEl.children[0], h1 = hEl.children[1], l0 = hEl.children[2], l1 = hEl.children[3];
-  var keyEl = Array.from(gel._keys?.children || []).find(el => el.pz_object === kf);
+  var keyEl = hEl.pz_keyEl;
+  if (!keyEl || keyEl.pz_object !== kf) {
+    var keys = gel._keys ? gel._keys.children : [];
+    for (var i = 0; i < keys.length; i++) if (keys[i].pz_object === kf) { keyEl = keys[i]; break; }
+  }
   var incoming = segmentType(PZ, kf.tween) !== "step";
   var outgoing = keyEl?.nextElementSibling ? segmentType(PZ, keyEl.nextElementSibling.pz_object.tween) !== "step" : incoming;
   var bez = incoming || outgoing;
@@ -232,7 +237,7 @@ PZ.ui.graph.prototype.selectKeyframe = function (kfEl) {
   if (expressionOf(kfEl.parentElement.parentElement.pz_object)) return;
   if (kfEl.classList.contains("selected")) return;
   var gel = kfEl.parentElement.parentElement;
-  kfEl.pz_handles = this.createHandles(kfEl.pz_object);
+  kfEl.pz_handles = this.createHandles(kfEl.pz_object, kfEl);
   gel._handles.appendChild(kfEl.pz_handles);
   // wire handles
   var h0 = kfEl.pz_handles.children[0], h1 = kfEl.pz_handles.children[1];
@@ -323,9 +328,10 @@ PZ.ui.graph.prototype.updateCurve = function (path, leftKf, rightKf) {
       d = "M " + sx(sX) + " " + sy(sY) + " L " + sx(eX) + " " + sy(eY);
     } else {
       d = "M " + sx(sX) + " " + sy(sY);
-      easingPoints(fn, Math.abs(eX - sX) / zoomX, (eY - sY) / zoomY).slice(1).forEach(function (point) {
-        d += " L " + sx(sX + (eX - sX) * point[0]) + " " + sy(sY + (eY - sY) * point[1]);
-      });
+      var pts = easingPoints(fn, Math.abs(eX - sX) / zoomX, (eY - sY) / zoomY);
+      for (var pi = 1; pi < pts.length; pi++) {
+        d += " L " + sx(sX + (eX - sX) * pts[pi][0]) + " " + sy(sY + (eY - sY) * pts[pi][1]);
+      }
     }
   } else {
     d = "M " + sx(sX) + " " + sy(sY) + " L " + sx(eX) + " " + sy(eY);
@@ -363,31 +369,73 @@ PZ.ui.graph.prototype.drawExpression = function (gel) {
 };
 PZ.ui.graph.prototype.redrawAllKeyframes = function (gel) {
   // BUGFIX: preserve selection across redraw (was losing sel on move)
-  var keep = {};
+  var keep = null;
   try {
-    var cur = gel._keys ? Array.prototype.slice.call(gel._keys.querySelectorAll(".selected")) : [];
-    for (var q = 0; q < cur.length; q++) if (cur[q].pz_object) keep[cur[q].pz_object.frame] = true;
+    var cur = gel._keys ? gel._keys.querySelectorAll(".selected") : [];
+    if (cur.length) {
+      keep = new Set();
+      for (var q = 0; q < cur.length; q++) if (cur[q].pz_object) keep.add(cur[q].pz_object.frame);
+    }
   } catch (e) { /* Selection snapshot is best-effort; the keys redraw regardless. */ }
   while (gel._keys.firstChild) gel._keys.firstChild.remove();
   while (gel._curves.firstChild) gel._curves.firstChild.remove();
   while (gel._handles.firstChild) gel._handles.firstChild.remove();
+  gel._expression = null;
+  gel._samples = null;
   var prop = gel.pz_object;
   this.refreshScaleFor(gel);
   if (expressionOf(prop)) {
+    if (gel._label) gel._label.textContent = "";
     gel._expression = this.createCurve();
     gel._curves.appendChild(gel._expression);
     this.drawExpression(gel);
     return;
   }
-  for (var i = 0; i < prop.keyframes.length; i++) {
-    this.onKeyframeCreated(gel, prop.keyframes[i]);
-  }
-  try {
-    var keys = gel._keys.children;
-    for (var k = 0; k < keys.length; k++) {
-      if (keep[keys[k].pz_object.frame]) this.selectKeyframe(keys[k]);
+  // Build all keys and curve segments in one linear pass instead of calling
+  // onKeyframeCreated N times (which rebuilt the track list and ran O(N^2)).
+  var raw = prop.keyframes, count = raw.length;
+  var sorted = raw;
+  for (var si = 1; si < count; si++) {
+    if (raw[si].frame < raw[si - 1].frame) {
+      sorted = Array.from(raw).sort(function (a, b) { return a.frame - b.frame; });
+      break;
     }
-  } catch (e) { /* Selection restore is best-effort; the keys are already redrawn. */ }
+  }
+  var keysEl = gel._keys, curvesEl = gel._curves;
+  var prevEl = null, prevKf = null;
+  for (var i = 0; i < count; i++) {
+    var kf = sorted[i];
+    if (prevKf && prevKf.frame === kf.frame) {
+      prevEl.pz_object = kf;
+      prevKf = kf;
+      this.updateKeyframe(prevEl);
+      continue;
+    }
+    var kfEl = this.createKeyframe(kf);
+    keysEl.appendChild(kfEl);
+    this.updateKeyframe(kfEl);
+    var leftCurve = this.createCurve();
+    curvesEl.appendChild(leftCurve);
+    kfEl.pz_curveLeft = leftCurve;
+    if (prevEl) prevEl.pz_curveRight = leftCurve;
+    this.updateCurve(leftCurve, prevKf, kf);
+    prevEl = kfEl;
+    prevKf = kf;
+  }
+  if (prevEl) {
+    var rightCurve = this.createCurve();
+    curvesEl.appendChild(rightCurve);
+    prevEl.pz_curveRight = rightCurve;
+    this.updateCurve(rightCurve, prevKf, null);
+  }
+  if (keep || this.selectNewKeyframes) {
+    try {
+      var keys = keysEl.children;
+      for (var k = 0; k < keys.length; k++) {
+        if (this.selectNewKeyframes || keep.has(keys[k].pz_object.frame)) this.selectKeyframe(keys[k]);
+      }
+    } catch (e) { /* Selection restore is best-effort; the keys are already redrawn. */ }
+  }
   this.positionLabel(gel);
 };
 PZ.ui.graph.prototype.positionLabel = function (gel) {

@@ -52,6 +52,8 @@ test('seeded streams reset while existing function identities remain intact',()=
  assert.deepEqual([a.overrides.get(a.methods.random)(),a.overrides.get(a.methods.random)()],[b.overrides.get(b.methods.random)(),b.overrides.get(b.methods.random)()]);
  assert.equal(a.methods.linear.length,3);assert.equal(a.overrides.get(a.methods.linear)(.5,0,1,10,20),15);
  assert.equal(a.overrides.get(a.methods.linear)(10,20,.25),12.5);
+ assert.equal(a.overrides.get(a.methods.linear)(5,5,5,10,20),20);
+ assert.equal(a.overrides.get(a.methods.linear)(4,5,5,10,20),10);
 });
 
 test('grouped handles sample no key values until a key is selected',()=>{

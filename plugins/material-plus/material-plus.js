@@ -21,16 +21,17 @@ const MaterialPlus = (() => {
     return ZoidiumPluginApis.props.readNumberCoerced(property, frame, fallback);
   }
 
-  function readColor(property, frame) {
+  function setColorUniform(property, frame, target) {
     try {
       const value = property?.get?.(frame);
       if (Array.isArray(value) && value.length >= 3) {
-        return [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0];
+        target.set(Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0);
+        return;
       }
     } catch (_error) {
       // Use the white fallback below when a property is unavailable.
     }
-    return [1, 1, 1];
+    target.set(1, 1, 1);
   }
 
   function getOptionValue(property, fallback) {
@@ -55,11 +56,7 @@ const MaterialPlus = (() => {
       material.threeObj.uniforms[uniformKey].value = null;
     }
     if (asset) {
-      try {
-        material.parentProject?.assets?.unload(asset);
-      } catch (error) {
-        console.warn("[Zoidium] Material+: could not unload a Matcap asset", error);
-      }
+      projectAssetsOf(material)?.unload?.(asset);
     }
     texture?.dispose?.();
   }
@@ -67,7 +64,12 @@ const MaterialPlus = (() => {
   function loadMatcapTexture(material, value) {
     disposeTexture(material, "matcapAsset", "matcapTexture");
     const assets = projectAssetsOf(material);
-    if (!value || !assets || !material.threeObj) return;
+    if (!value || !assets || !material.threeObj) {
+      if (material.threeObj?.uniforms?.hasMatcap) {
+        material.threeObj.uniforms.hasMatcap.value = 0;
+      }
+      return;
+    }
 
     try {
       material.matcapAsset = new state.PZ.asset.image(
@@ -79,7 +81,6 @@ const MaterialPlus = (() => {
       texture.needsUpdate = true;
       material.threeObj.uniforms.matcapTexture.value = texture;
       material.threeObj.uniforms.hasMatcap.value = 1;
-      material.threeObj.needsUpdate = true;
     } catch (error) {
       console.warn("[Zoidium] Material+: could not load the Matcap texture", error);
       material.matcapAsset = null;
@@ -89,29 +90,34 @@ const MaterialPlus = (() => {
   }
 
   function applyRenderSettings(material) {
-    if (!material.threeObj) return;
+    const threeObj = material.threeObj;
+    if (!threeObj) return;
 
     const transparent = getOptionValue(material.properties.transparent, 0) === 1;
     const blendingIndex = getOptionValue(material.properties.blending, 1);
     const sideIndex = getOptionValue(material.properties.side, 0);
 
-    const blendingValues = [
+    const blending = [
       state.THREE.NoBlending,
       state.THREE.NormalBlending,
       state.THREE.AdditiveBlending,
       state.THREE.SubtractiveBlending,
       state.THREE.MultiplyBlending,
-    ];
-    const sideValues = [
+    ][blendingIndex] ?? state.THREE.NormalBlending;
+    const side = [
       state.THREE.FrontSide,
       state.THREE.BackSide,
       state.THREE.DoubleSide,
-    ];
+    ][sideIndex] ?? state.THREE.FrontSide;
 
-    material.threeObj.transparent = transparent;
-    material.threeObj.blending = blendingValues[blendingIndex] ?? state.THREE.NormalBlending;
-    material.threeObj.side = sideValues[sideIndex] ?? state.THREE.FrontSide;
-    material.threeObj.needsUpdate = true;
+    const changed =
+      threeObj.transparent !== transparent ||
+      threeObj.blending !== blending ||
+      threeObj.side !== side;
+    threeObj.transparent = transparent;
+    threeObj.blending = blending;
+    threeObj.side = side;
+    if (changed) threeObj.needsUpdate = true;
   }
 
   function trackMaterial(material, plugin) {
@@ -261,8 +267,9 @@ const MaterialPlus = (() => {
       };
 
       material.update = function (frame) {
-        if (!material.threeObj) return;
-        const color = readColor(material.properties.color, frame);
+        const threeObj = material.threeObj;
+        if (!threeObj) return;
+        setColorUniform(material.properties.color, frame, threeObj.uniforms.tint.value);
         const brightness = Math.max(
           0,
           readNumber(material.properties.brightness, frame, 1)
@@ -271,10 +278,9 @@ const MaterialPlus = (() => {
           0,
           Math.min(1, readNumber(material.properties.opacity, frame, 1))
         );
-        material.threeObj.uniforms.tint.value.set(color[0], color[1], color[2]);
-        material.threeObj.uniforms.brightness.value = brightness;
-        material.threeObj.uniforms.opacity.value = opacity;
-        material.threeObj.opacity = opacity;
+        threeObj.uniforms.brightness.value = brightness;
+        threeObj.uniforms.opacity.value = opacity;
+        threeObj.opacity = opacity;
       };
 
       material.prepare = async function () {

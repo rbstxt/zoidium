@@ -32,14 +32,14 @@ function clipState(editor, PZ, clip) {
   if (!(frame >= clip.start && frame < clip.start + clip.length)) return null;
   return { frame, local: frame - clip.start + (clip.offset || 0) };
 }
-function rect(element) {
-  const r = element.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? r : null;
+function sourceRectOf(context) {
+  const r = context._sourceRect || context.viewport.canvas.getBoundingClientRect();
+  return r && r.width > 0 && r.height > 0 ? r : null;
 }
 function layerPath(context, clip, state) {
-  const { PZ, editor, viewport } = context, layer = clip.object;
+  const { PZ, editor } = context, layer = clip.object;
   const position = positionGroup(PZ, layer, 2);
-  const canvasRect = rect(viewport.canvas);
+  const canvasRect = sourceRectOf(context);
   if (!position || !canvasRect) return null;
   const mapping = projection.sequenceMapping(canvasRect, editor.sequence.properties.resolution.get());
   if (!mapping) return null;
@@ -47,7 +47,7 @@ function layerPath(context, clip, state) {
     id: clip, kind: "2d", owner: layer, clip, ...position, local: state.local, length: clip.length, startFrame: clip.offset || 0, endFrame: (clip.offset || 0) + clip.length,
     dynamicGeometry: expressionDriven(position.group),
     space: projection.planarSpace(mapping),
-    projectionKey: JSON.stringify([canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height, mapping.ratio]),
+    projectionKey: [canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height, mapping.ratio],
   };
 }
 function sceneClip(PZ, object) {
@@ -70,15 +70,17 @@ function findCameraObject(PZ, objects, camera, depth = 0) {
 // layer transform.
 function cameraFor(context, layer, clip, local) {
   const { PZ, THREE, editor, viewport } = context;
-  const canvasRect = rect(viewport.canvas);
+  const canvasRect = sourceRectOf(context);
   if (!canvasRect) return null;
   if (viewport.renderMode) {
     if (viewport.layer !== layer) return null;
     const camera = viewport.camera;
     camera.updateMatrixWorld();
-    return { view: new THREE.Matrix4().getInverse(camera.matrixWorld), projection: camera.projectionMatrix, ndc: projection.canvasNdc(canvasRect),
-      key: JSON.stringify([camera.matrixWorld.elements, camera.projectionMatrix.elements,
-        canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height]) };
+    const view = new THREE.Matrix4().getInverse(camera.matrixWorld);
+    const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, view);
+    return { view, projection: camera.projectionMatrix, viewProjection, ndc: projection.canvasNdc(canvasRect),
+      key: [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements,
+        canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height] };
   }
   const camera = layer.pass?.camera;
   if (!camera) return null;
@@ -100,9 +102,12 @@ function cameraFor(context, layer, clip, local) {
   const transform = projection.layerTransform(position, scale, rotation);
   const ndc = mapping && projection.layerNdc(mapping, resolution, transform);
   if (!ndc) return null;
-  return { view: new THREE.Matrix4().getInverse(world), projection: camera.projectionMatrix, ndc,
-    key: JSON.stringify([world.elements, camera.projectionMatrix.elements, position, scale, rotation, resolution,
-      canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height, mapping.ratio]) };
+  const view = new THREE.Matrix4().getInverse(world);
+  const viewProjection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, view);
+  return { view, projection: camera.projectionMatrix, viewProjection, ndc,
+    key: [...world.elements, ...camera.projectionMatrix.elements,
+      position[0], position[1], scale[0], scale[1], rotation, resolution[0], resolution[1],
+      canvasRect.left, canvasRect.top, canvasRect.width, canvasRect.height, mapping.ratio] };
 }
 function objectPaths(context) {
   const { PZ, THREE, editor, viewport } = context;
@@ -117,14 +122,16 @@ function objectPaths(context) {
     if (!cameras.has(scene.layer)) cameras.set(scene.layer, cameraFor(context, scene.layer, scene.clip, state.local));
     const camera = cameras.get(scene.layer);
     if (!camera) continue;
-    const parent = projection.ancestorMatrix(THREE, PZ, object, state.local);
-    if (Math.abs(parent.determinant()) < 1e-12) continue;
+    const hasParent3d = object.parentObject instanceof PZ.object3d;
+    const parent = hasParent3d ? projection.ancestorMatrix(THREE, PZ, object, state.local) : new THREE.Matrix4();
+    if (hasParent3d && Math.abs(parent.determinant()) < 1e-12) continue;
+    const space = projection.cameraSpace(THREE, { parent, ...camera });
     paths.push({
       id: object, kind: "3d", owner: object, clip: scene.clip, ...position, local: state.local, length: scene.clip.length, startFrame: scene.clip.offset || 0, endFrame: (scene.clip.offset || 0) + scene.clip.length,
       dynamicGeometry: dynamicGeometry(PZ, object),
       projectionKey: camera.key,
-      space: projection.cameraSpace(THREE, { parent, ...camera }),
-      spaceAt: frame => projection.cameraSpace(THREE, { parent: projection.ancestorMatrix(THREE, PZ, object, frame), ...camera }),
+      space,
+      spaceAt: hasParent3d ? frame => projection.cameraSpace(THREE, { parent: projection.ancestorMatrix(THREE, PZ, object, frame), ...camera }) : null,
     });
   }
   return paths;

@@ -68,10 +68,7 @@ test("temporal and multisample projects retain their existing preparation contra
   assert.equal(video.eligible(sequence, { usesSingleEvaluation: () => false }), false);
 });
 
-test("streaming mode expands prefetch window bounds within the fit limit and checks exact live frames", () => {
-  assert.deepEqual(video.windowBounds(200, false), { ahead: 30, behind: 4 });
-  assert.deepEqual(video.windowBounds(200, true), { ahead: 90, behind: 8 });
-  assert.deepEqual(video.windowBounds(20, true), { ahead: 12, behind: 8 });
+test("the streaming player tells which live video frames are exact", () => {
   const prev = globalThis.ZoidiumVideoStream;
   try {
     globalThis.ZoidiumVideoStream = { isFrameExact: (_seq, frame) => frame === 12 };

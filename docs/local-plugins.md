@@ -45,6 +45,8 @@ Return or export an object with these functions:
 
 You can also return a cleanup function, or register one with `context.lifecycle.onDispose()`. Without any cleanup, the changes stay until you reload Zoidium.
 
+If a script adds an effect, give the effect a `type` that no other script uses. When two scripts use one type, one effect can replace the other. Zoidium then shows a message with the names of both scripts.
+
 ## Write a bundle
 
 A bundle is the format of the plugins that ship with Zoidium. It is one `.json` file with a manifest and the source files as text. This example adds an effect named **Red Tint**.

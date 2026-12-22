@@ -36,18 +36,16 @@ function createTarget(width, height) {
   });
 }
 
-const MIX_FRAGMENT = [
-  "uniform sampler2D tDry;",
-  "uniform sampler2D tWet;",
-  "uniform float strength;",
-  "varying vec2 vUv;",
-  "varying vec2 vUvScaled;",
-  "void main() {",
-  "  vec4 dry = texture2D(tDry, vUvScaled);",
-  "  vec4 wet = texture2D(tWet, vUv);",
-  "  gl_FragColor = mix(dry, wet, clamp(strength, 0.0, 1.0));",
-  "}",
-].join("\n");
+function echoTarget(state, index, width, height) {
+  let target = state.targets[index];
+  if (!target) {
+    target = createTarget(width, height);
+    state.targets[index] = target;
+  } else {
+    ZoidiumPluginApis.gl.ensureSize(target, width, height);
+  }
+  return target;
+}
 
 // Builds the blend pass. The pass is assigned only after both shaders exist;
 // prepare() waits for this promise so no frame is rendered against a
@@ -83,30 +81,21 @@ async function buildEchoPass(data, generation) {
     uniforms: {
       tBase: { type: "t", value: null },
       tTap: { type: "t", value: null },
+      tDry: { type: "t", value: null },
+      strength: { type: "f", value: 1 },
       uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
       weight: { type: "f", value: 0 },
       threshold: { type: "f", value: 0 },
       wsum: { type: "f", value: 1 },
       finalize: { type: "f", value: 0 },
-      useScaledBase: { type: "f", value: 0 },
+      baseScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+      tapScale: { type: "v2", value: new THREE.Vector2(1, 1) },
     },
     vertexShader,
     fragmentShader: stepFragment,
   });
   stepMaterial.premultipliedAlpha = true;
   stepMaterial.defines.ECHO_MODE = 1;
-
-  const mixMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      tDry: { type: "t", value: null },
-      tWet: { type: "t", value: null },
-      uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
-      strength: { type: "f", value: 1 },
-    },
-    vertexShader,
-    fragmentShader: MIX_FRAGMENT,
-  });
-  mixMaterial.premultipliedAlpha = true;
 
   const quad = new THREE.Mesh(new THREE.PlaneBufferGeometry(2, 2), null);
   quad.frustumCulled = false;
@@ -116,7 +105,6 @@ async function buildEchoPass(data, generation) {
 
   const state = {
     stepMaterial,
-    mixMaterial,
     scene,
     camera,
     quad,
@@ -135,42 +123,38 @@ async function buildEchoPass(data, generation) {
       const samples = (temporal && temporal.resolveFrameSamples
         ? temporal.resolveFrameSamples(echo)
         : null) || [];
-      const width = readBuffer.width;
-      const height = readBuffer.height;
-      for (let index = 0; index < 2; index += 1) {
-        const target = state.targets[index];
-        if (!target) {
-          state.targets[index] = createTarget(width, height);
-        } else {
-          ZoidiumPluginApis.gl.ensureSize(target, width, height);
-        }
+      if (!samples.length) {
+        this.needsSwap = false;
+        return;
       }
+      this.needsSwap = true;
+      const scale = this.uniforms.uvScale.value;
+      const width = Math.max(1, Math.round(readBuffer.width * scale.x));
+      const height = Math.max(1, Math.round(readBuffer.height * scale.y));
       const output = writeBuffer || readBuffer;
       let wsum = 1;
       for (const sample of samples) wsum += sample.opacity;
 
-      let previous = null;
       const su = state.stepMaterial.uniforms;
+      su.uvScale.value.set(scale.x, scale.y);
+      let previous = null;
+      su.tDry.value = readBuffer.texture;
+      su.strength.value = state.strength;
       for (let index = 0; index < samples.length; index += 1) {
         const sample = samples[index];
+        const last = index === samples.length - 1;
         su.tBase.value = index === 0 ? readBuffer.texture : previous.texture;
-        su.useScaledBase.value = index === 0 ? 1 : 0;
+        su.baseScale.value.set(index === 0 ? scale.x : 1, index === 0 ? scale.y : 1);
+        su.tapScale.value.set(scale.x, scale.y);
         su.tTap.value = sample.texture;
         su.weight.value = sample.opacity;
         su.wsum.value = wsum;
-        su.finalize.value = index === samples.length - 1 ? 1 : 0;
+        su.finalize.value = last ? 1 : 0;
         state.quad.material = state.stepMaterial;
-        const target = state.targets[index % 2];
+        const target = last ? output : echoTarget(state, index % 2, width, height);
         renderer.render(state.scene, state.camera, target, true);
         previous = target;
       }
-
-      const mu = state.mixMaterial.uniforms;
-      mu.tDry.value = readBuffer.texture;
-      mu.tWet.value = previous ? previous.texture : readBuffer.texture;
-      mu.strength.value = previous ? state.strength : 0;
-      state.quad.material = state.mixMaterial;
-      renderer.render(state.scene, state.camera, output, true);
     },
   };
   echo.properties.load(data && data.properties);
@@ -299,7 +283,6 @@ ZoidiumPluginApis.defineFrameSampler.call(echo, {
       if (state) {
         for (const target of state.targets) target.dispose();
         state.stepMaterial.dispose();
-        state.mixMaterial.dispose();
         state.quad.geometry.dispose();
       }
       echo._zoidiumEcho = null;

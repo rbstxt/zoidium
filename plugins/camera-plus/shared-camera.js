@@ -116,6 +116,7 @@ parts.shared = function (options) {
     rotationX: { dynamic: true, name: "Rotation X (3D)", type: PZ.property.type.NUMBER, value: 0, scaleFactor: Math.PI / 180, step: 3, decimals: 1 },
     rotationY: { dynamic: true, name: "Rotation Y (3D)", type: PZ.property.type.NUMBER, value: 0, scaleFactor: Math.PI / 180, step: 3, decimals: 1 },
   };
+  const depthKeys = Object.keys(depthDefinitions);
   const touched = new Set();
   const trackedMaterials = new Map();
   const trackedClipPlanes = new Map();
@@ -184,22 +185,38 @@ parts.shared = function (options) {
     for (const effect of layer.effects) restoreEffectClipPlanes(effect);
   }
   function ensureDepth(layer, data, loading) {
-    let saved = data?.properties;
-    if (!saved && !loading && Object.keys(depthDefinitions).some(key => !layer.properties[key]) && typeof layer.toJSON === "function") {
-      // Read only the property payload. A Text/Shape layer may not yet have
-      // the geometry needed to serialize its full object during load.
-      try {
-        const properties = layer.toJSON().properties;
-        saved = typeof properties?.toJSON === "function" ? properties.toJSON() : properties;
-      } catch (_error) { /* native loading will provide the authored values */ }
-    }
-    for (const [key, definition] of Object.entries(depthDefinitions)) {
-      if (!layer.properties[key]) {
-        layer.properties.add(key, PZ.property.create(Object.assign({}, definition)));
-        if (!loading) layer.properties[key].load(saved?.[key]);
+    const props = layer.properties;
+    const visible = !(layer instanceof CameraLayer);
+    if (!data && !loading && touched.has(layer)) {
+      let ready = true;
+      for (let i = 0; i < depthKeys.length; i++) {
+        const prop = props[depthKeys[i]];
+        if (!prop || prop.keyframes?.length === 0) { ready = false; break; }
+        prop.visible = visible;
       }
-      if (!loading && layer.properties[key].keyframes?.length === 0) layer.properties[key].load(saved?.[key]?.keyframes?.length === 0 ? undefined : saved?.[key]);
-      layer.properties[key].visible = !(layer instanceof CameraLayer);
+      if (ready) return;
+    }
+    let saved = data?.properties;
+    if (!saved && !loading && typeof layer.toJSON === "function") {
+      let missing = false;
+      for (let i = 0; i < depthKeys.length; i++) if (!props[depthKeys[i]]) { missing = true; break; }
+      if (missing) {
+        // Read only the property payload. A Text/Shape layer may not yet have
+        // the geometry needed to serialize its full object during load.
+        try {
+          const properties = layer.toJSON().properties;
+          saved = typeof properties?.toJSON === "function" ? properties.toJSON() : properties;
+        } catch (_error) { /* native loading will provide the authored values */ }
+      }
+    }
+    for (let i = 0; i < depthKeys.length; i++) {
+      const key = depthKeys[i];
+      if (!props[key]) {
+        props.add(key, PZ.property.create(Object.assign({}, depthDefinitions[key])));
+        if (!loading) props[key].load(saved?.[key]);
+      }
+      if (!loading && props[key].keyframes?.length === 0) props[key].load(saved?.[key]?.keyframes?.length === 0 ? undefined : saved?.[key]);
+      props[key].visible = visible;
     }
     touched.add(layer);
   }
@@ -230,7 +247,7 @@ parts.shared = function (options) {
       this.composite.group.rotation.y = 0;
     }
     const result = originalUpdate.apply(this, arguments);
-    if (!ownerTrack(this)?.track3d) restoreMaterialSides(this);
+    if (trackedMaterials.size && !ownerTrack(this)?.track3d) restoreMaterialSides(this);
     return result;
   }, teardown);
   const originalUnload = layerProto.unload;
@@ -307,7 +324,22 @@ parts.shared = function (options) {
   }
   if (project?.sequence) ensureSequence(project.sequence);
   teardown.push(() => { for (const sequence of sequences) for (const key of Object.keys(sequenceDefinitions)) sequence.properties[key].visible = false; });
-  const depthPass = parts.sharedDepth({ PZ, THREE, teardown, patchMethod, masterAt, CameraLayer });
+  // Single-slot cache of the last master camera evaluated during one
+  // renderSequence pass. Because masterAt() mutates master.camera.threeObj in
+  // place, a hit is only valid while the sequence and shutter time match the
+  // most recent evaluation (and that master layer has not been updated since).
+  function cachedMasterAt(compositor, sequence, frame) {
+    const cache = compositor.__cameraPlusMasterCache;
+    if (cache && cache.sequence === sequence && cache.frame === frame) return cache.master;
+    const master = masterAt(sequence, frame);
+    if (cache) {
+      cache.sequence = sequence;
+      cache.frame = frame;
+      cache.master = master;
+    }
+    return master;
+  }
+  const depthPass = parts.sharedDepth({ PZ, THREE, teardown, patchMethod, masterAt, cachedMasterAt, CameraLayer });
   const sampledScenes = new WeakMap();
   patchMethod(PZ.compositor.prototype, "renderFrameSamplerScene", function (layer, frame) {
     const previous = sampledScenes.get(this);
@@ -323,18 +355,21 @@ parts.shared = function (options) {
   patchMethod(PZ.compositor.prototype, "renderLayer", function (layer) {
     if (layer instanceof CameraLayer) return;
     const track = ownerTrack(layer);
-    const time = layer.__cameraPlusTime ?? 0;
     const sample = sampledScenes.get(this);
     const sampled = sample?.layer === layer;
-    let root = layer;
-    while (root.parent && !(root.parent instanceof PZ.track.video) && root.parent.start === undefined) root = root.parent;
-    const frame = sampled ? sample.frame : time + (root.parent?.start || 0);
-    // A detached layer has no project; its parentProject getter would throw.
-    const sequence = this._sequence || layer.tryGetParentOfType?.(PZ.project)?.sequence;
-    const master = sequence && track?.track3d ? masterAt(sequence, frame) : null;
+    let master = null;
+    const time = layer.__cameraPlusTime ?? 0;
+    if (track?.track3d) {
+      let root = layer;
+      while (root.parent && !(root.parent instanceof PZ.track.video) && root.parent.start === undefined) root = root.parent;
+      const frame = sampled ? sample.frame : time + (root.parent?.start || 0);
+      // A detached layer has no project; its parentProject getter would throw.
+      const sequence = this._sequence || layer.tryGetParentOfType?.(PZ.project)?.sequence;
+      if (sequence) master = cachedMasterAt(this, sequence, frame);
+    }
     if (!master) {
-      restoreMaterialSides(layer);
-      restoreLayerClipPlanes(layer);
+      if (trackedMaterials.size) restoreMaterialSides(layer);
+      if (trackedClipPlanes.size) restoreLayerClipPlanes(layer);
       if (sampled) {
         // Clear any borrowed camera left by a different tap.
         syncScene(layer, time);
@@ -402,7 +437,7 @@ parts.shared = function (options) {
     const shutter = properties.motionBlurShutter.get(frame) * properties.motionBlurSensitivity.get(frame) * .01;
     const direction = properties.motionBlurTrackFrame.get(frame);
     this.ratio = this.readBuffer.width / properties.resolution.get()[0];
-    this.renderer.clearTarget(this.accumBuffers[0], true, true, true);
+    if (count > 1) this.renderer.clearTarget(this.accumBuffers[0], true, true, true);
     try {
       depthPass.begin(this, frame);
       for (let sample = 0; sample < count; sample++) {
@@ -415,13 +450,17 @@ parts.shared = function (options) {
           // A broken per-layer amount keeps that layer on the authored frame.
           const offset = Number.isFinite(amount) ? parts.sharedShutterOffset(sample, count, shutter, direction) * amount : 0;
           layer.update(local + offset);
+          const cache = this.__cameraPlusMasterCache;
+          if (cache && cache.master?.layer === layer) cache.frame = NaN;
           this.renderLayer(layer, 0, false);
         }
-        this.mixPass.render(this.renderer, this.accumBuffers[1], this.accumBuffers[0], this.screenBuffers[0], true);
-        this.swapAccumBuffers();
+        if (count > 1) {
+          this.mixPass.render(this.renderer, this.accumBuffers[1], this.accumBuffers[0], this.screenBuffers[0], true);
+          this.swapAccumBuffers();
+        }
       }
       if (!depthPass.finish(this, count)) {
-        this.copyPass.uniforms.tDiffuse.value = this.accumBuffers[0].texture;
+        this.copyPass.uniforms.tDiffuse.value = count === 1 ? this.screenBuffers[0].texture : this.accumBuffers[0].texture;
         this.copyPass.uniforms.opacity.value = 1 / count;
         this.copyPass.render(this.renderer, null, null, true);
       }
@@ -436,7 +475,14 @@ parts.shared = function (options) {
     if (!sequence?.videoTracks?.some(track => track.track3d || track.layer instanceof CameraLayer)) return renderSequence.apply(this, arguments);
     const temporal = PZ.zoidium?.temporal;
     const draw = () => renderSharedSequence.call(this, frame);
-    return temporal?.withSequenceContext ? temporal.withSequenceContext(this, frame, draw) : draw();
+    const previousMasterCache = this.__cameraPlusMasterCache;
+    this.__cameraPlusMasterCache = { sequence: null, frame: NaN, master: null };
+    try {
+      return temporal?.withSequenceContext ? temporal.withSequenceContext(this, frame, draw) : draw();
+    } finally {
+      if (previousMasterCache) this.__cameraPlusMasterCache = previousMasterCache;
+      else delete this.__cameraPlusMasterCache;
+    }
   }, teardown);
   return { CameraLayer, masterAt, toggleTrack3d, projectChanged() {
     for (const layer of touched) for (const key of Object.keys(depthDefinitions)) layer.properties[key].visible = false;

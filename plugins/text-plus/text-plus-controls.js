@@ -184,16 +184,24 @@ function getGradientTransformControls(textPlus, frame, index, count) {
   };
 }
 
-function parseCharacterSelection(value, count) {
+const CHARACTER_SELECTION_CACHE_LIMIT = 64;
+const characterSelectionCache = new Map();
+
+// A selection depends only on its text and the character count. Keep the
+// sorted list with an index-to-rank lookup so every glyph after the first is
+// constant-time; edits create a new key, so no manual invalidation is needed.
+function characterSelectionPlan(value, count) {
   const maximum = Math.max(
     0,
     Math.trunc(numberValue(count, Number.MAX_SAFE_INTEGER))
   );
+  const text = String(value == null ? "" : value);
+  const key = maximum + "\n" + text;
+  const cached = characterSelectionCache.get(key);
+  if (cached) return cached;
   const selected = [];
   const seen = new Set();
-  const parts = String(value == null ? "" : value).split(
-    /[,.\u3002\uFF0C\uFF0E\s]+/
-  );
+  const parts = text.split(/[,.\u3002\uFF0C\uFF0E\s]+/);
 
   for (const part of parts) {
     if (!/^\d+$/.test(part)) continue;
@@ -211,7 +219,27 @@ function parseCharacterSelection(value, count) {
     selected.push(index);
   }
   selected.sort((left, right) => left - right);
-  return selected;
+  const ranks = new Map();
+  for (let rank = 0; rank < selected.length; rank += 1) ranks.set(selected[rank], rank);
+  if (characterSelectionCache.size >= CHARACTER_SELECTION_CACHE_LIMIT) {
+    characterSelectionCache.delete(characterSelectionCache.keys().next().value);
+  }
+  const plan = { selected, ranks };
+  characterSelectionCache.set(key, plan);
+  return plan;
+}
+
+function parseCharacterSelection(value, count) {
+  return characterSelectionPlan(value, count).selected.slice();
+}
+
+function characterSelectionRank(value, index, count) {
+  const plan = characterSelectionPlan(value, count);
+  const rank = plan.ranks.get(index);
+  return {
+    rank: rank === undefined ? -1 : rank,
+    count: plan.selected.length,
+  };
 }
 
 function getSelectedCharacterContext(textPlus, frame, index, count) {
@@ -221,10 +249,9 @@ function getSelectedCharacterContext(textPlus, frame, index, count) {
     frame,
     ""
   );
-  const selected = parseCharacterSelection(value, count);
-  const selectedIndex = selected.indexOf(index);
-  if (selectedIndex < 0) return null;
-  return { index: selectedIndex, count: selected.length };
+  const selected = characterSelectionRank(value, index, count);
+  if (selected.rank < 0) return null;
+  return { index: selected.rank, count: selected.count };
 }
 
 function getRandomScatterControls(scatter, frame, index) {
@@ -308,6 +335,7 @@ module.exports = {
   lerpVector,
   getGradientTransformControls,
   parseCharacterSelection,
+  characterSelectionRank,
   getSelectedCharacterContext,
   getRandomScatterControls,
   getTextPlusControls,

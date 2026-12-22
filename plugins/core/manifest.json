@@ -381,6 +381,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "timeline-repaint",
+      "source": "./plugins/core/timeline-repaint.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "timeline-cache-bar",
       "source": "./plugins/core/timeline-cache-bar.js",
       "phase": "pre-init"
@@ -413,6 +418,11 @@
     {
       "id": "timeline-track-lock",
       "source": "./plugins/core/timeline-track-lock.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "editor-add-picker",
+      "source": "./plugins/core/editor-add-picker.js",
       "phase": "pre-init"
     },
     {
@@ -588,6 +598,16 @@
     {
       "id": "marker-groups-ui",
       "source": "./plugins/core/marker-groups-ui.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "timeline-keyframe-rows",
+      "source": "./plugins/core/timeline-keyframe-rows.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "timeline-editing-fixes",
+      "source": "./plugins/core/timeline-editing-fixes.js",
       "phase": "pre-init"
     },
     {
