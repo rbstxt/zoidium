@@ -2,6 +2,9 @@
 
 const UV_LAYOUT_SOURCE = "./plugins/material-plus/uv-layout.js";
 const MATERIAL_ROOT = "./plugins/material-plus/";
+const BAKE_SIZES = [128, 256, 512, 1024, 2048];
+const DISABLED_BAKE_KEY = "disabled";
+const EMPTY_GRAPH = Object.freeze({ schemaVersion: 1, nodes: Object.freeze([]), links: Object.freeze([]) });
 let active = null;
 
 function projectAssetsOf(material) {
@@ -175,6 +178,8 @@ function activate(context) {
     let preparing = false;
     let prepareQueue = Promise.resolve();
     let lastIdentity = null;
+    const previewListeners = new Set();
+    material._zoidiumGraphListeners = previewListeners;
     const clock = () => context.window.performance?.now?.() ?? Date.now();
     const trace = (event, job, extra = {}) => material._surfaceBakeTrace?.({ event, key: job.key, size: job.size, time: job.time, at: clock(), ...extra });
     // One worker per material, one active bake and one replaceable pending request.
@@ -216,6 +221,7 @@ function activate(context) {
         material.threeObj.emissive.setRGB(lit, lit, lit);
       }
       material.updateDefines();
+      for (const listener of previewListeners) listener();
     }
     const pure = bundleRequire("./graph-runtime.js")({}, null);
     let cancelBake = null;
@@ -275,36 +281,64 @@ function activate(context) {
       });
     }
     material.bakeGraph = function () { if (this._surfaceReady) this._surfaceUpdate(this._surfaceFrame || 0); };
-    material._surfaceUpdate = function (frame, exact = false) {
+    material._surfaceUpdate = function (frame, exact = false, skipSurfaceControls = false) {
       if (!disposed) legacyUv.ensureMaterial(this, uvLayout);
       if (!this._surfaceReady || disposed || (preparing && !exact)) return;
       this._surfaceFrame = frame;
-      const enabled = Number(this.properties.useNodeGraph.get()) === 1;
-      const graph = nodes.parse(enabled ? this.properties.graph.get(frame) : { nodes: [], links: [] });
-      const chosenSize = [128, 256, 512, 1024, 2048][this.properties.bakeResolution.get()] || 256;
-      const size = exact ? chosenSize : Math.min(chosenSize, 128);
       let rate = 30;
       try {
         rate = Number(this.parentProject?.sequence?.properties?.rate?.get()) || 30;
       } catch (_error) { /* Detached materials use the default frame rate. */ }
-      const clock = frame + (this.properties.zoidiumClockOffset || 0);
+      const clock = (frame || 0) + (this.properties.zoidiumClockOffset || 0);
+      const time = clock / rate;
+      const enabled = Number(this.properties.useNodeGraph.get()) === 1;
+      if (!enabled) {
+        this.pzGraph = EMPTY_GRAPH;
+        const hadFresnel = Boolean(this.pzFresnel);
+        this.pzFresnel = null;
+        if (hadFresnel) this.updateDefines();
+        donor.update.call(this, frame, true, time);
+        if (nodeMode) {
+          this.initReflection();
+          this.threeObj.roughness = this.properties.roughness.get(frame);
+          this.threeObj.metalness = this.properties.metalness.get(frame);
+          this.threeObj.envMapIntensity = this.properties.reflectionBrightness.get(frame);
+          this.threeObj.emissiveIntensity = this.properties.luminanceBrightness.get(frame);
+          const lit = this.pzGraphTextures.luminance ? 1 : 0;
+          this.threeObj.emissive.setRGB(lit, lit, lit);
+        }
+        if (!skipSurfaceControls) this.pzUpdateSurfaceControls(frame);
+        if (!exact && lastIdentity === DISABLED_BAKE_KEY && this.pzBakeKey === DISABLED_BAKE_KEY) return;
+        lastIdentity = DISABLED_BAKE_KEY;
+        if (refinement !== null) clearTimeout(refinement);
+        refinement = null;
+        if (!running && !pending && this.pzBakeKey === DISABLED_BAKE_KEY) { latestKey = DISABLED_BAKE_KEY; return; }
+        latestKey = DISABLED_BAKE_KEY;
+        pending = null;
+        this._surfaceAssets = Promise.resolve();
+        this._surfaceError = null;
+        apply({}, 128);
+        this.pzBakeKey = DISABLED_BAKE_KEY;
+        return;
+      }
+      const graph = nodes.parse(this.properties.graph.get(frame));
+      const chosenSize = BAKE_SIZES[this.properties.bakeResolution.get()] || 256;
+      const size = exact ? chosenSize : Math.min(chosenSize, 128);
       const bakeFrame = nodes.isAnimated(graph, this) ? clock : 0;
       const dependencies = { rate, images: nodes.dependencySignature(graph, this) };
       const identity = nodes.cacheKey(graph, chosenSize, bakeFrame, dependencies);
-      const key = nodes.cacheKey(graph, size, bakeFrame, dependencies);
+      const key = size === chosenSize ? identity : nodes.cacheKey(graph, size, bakeFrame, dependencies);
       this.pzGraph = graph;
-      this.pzFresnel = enabled ? (this.pzBakeKey === key ? this.pzFresnel : nodes.fresnelSettings(graph, clock / rate)) : null;
+      const prevFresnel = this.pzFresnel;
+      if (this.pzBakeKey !== key) this.pzFresnel = nodes.fresnelSettings(graph, time);
       if (this.pzFresnel) {
-        this.pzUniforms.uPzFresnelColor.value.set(...this.pzFresnel.color);
+        this.pzUniforms.uPzFresnelColor.value.set(this.pzFresnel.color[0], this.pzFresnel.color[1], this.pzFresnel.color[2]);
         this.pzUniforms.uPzFresnelPower.value = this.pzFresnel.power;
         this.pzUniforms.uPzFresnelMix.value = this.pzFresnel.mix;
       }
-      this.updateDefines();
+      if (Boolean(prevFresnel) !== Boolean(this.pzFresnel)) this.updateDefines();
       // Update the shared shader parameters without starting a donor bake.
-      const oldKey = this.pzBakeKey;
-      this.pzBakeKey = this.graphBakeKey(clock / rate);
-      donor.update.call(this, frame);
-      this.pzBakeKey = oldKey;
+      donor.update.call(this, frame, true, time);
       if (nodeMode) {
         this.initReflection();
         this.threeObj.roughness = this.properties.roughness.get(frame);
@@ -314,7 +348,7 @@ function activate(context) {
         const lit = this.pzGraphTextures.luminance ? 1 : 0;
         this.threeObj.emissive.setRGB(lit, lit, lit);
       }
-      this.pzUpdateSurfaceControls(frame);
+      if (!skipSurfaceControls) this.pzUpdateSurfaceControls(frame);
       if (!exact && lastIdentity === identity) return;
       lastIdentity = identity;
       if (refinement !== null) clearTimeout(refinement);
@@ -322,17 +356,9 @@ function activate(context) {
       if (!running && !pending && (this.pzBakeKey === key || this.pzBakeKey === identity)) { latestKey = this.pzBakeKey; return; }
       if (latestKey === key) return;
       latestKey = key;
-      if (!enabled) {
-        pending = null;
-        this._surfaceAssets = Promise.resolve();
-        this._surfaceError = null;
-        apply({}, size);
-        this.pzBakeKey = key;
-        return;
-      }
       const queue = () => {
         if (disposed || latestKey !== key) return;
-        pending = { key, graph, size, time: clock / rate, images: nodes.imageBuffers(graph, size, this, clock / rate) };
+        pending = { key, graph, size, time, images: nodes.imageBuffers(graph, size, this, time) };
         trace("requested", pending);
         startDrain();
       };
@@ -348,7 +374,7 @@ function activate(context) {
         refinement = setTimeout(refine, 180);
       }
       // Asset loading always completes before a bake enters the worker.
-      this._surfaceAssets = nodes.prepareImages(graph, this, clock / rate).then(queue).catch(error => {
+      this._surfaceAssets = nodes.prepareImages(graph, this, time).then(queue).catch(error => {
         warnBake(material, "could not load a graph project image", error);
         if (latestKey === key) this._surfaceError = error;
       });
@@ -568,11 +594,15 @@ function activate(context) {
       let fitRequest = context.window.requestAnimationFrame(() => {
         fitRequest = context.window.requestAnimationFrame(() => editor.frameAll());
       });
-      const timer = setInterval(() => {
+      const drawPreview = () => {
+        const ctx = canvas.getContext("2d");
         const image = material.pzGraphTextures?.color?.image;
-        if (image) canvas.getContext("2d").drawImage(image, 0, 0, 128, 128);
-      }, 250);
-      return () => { editorDisposed = true; clearInterval(timer); context.window.cancelAnimationFrame(fitRequest); material._selectedImageNode = null; material.properties.nodeImage.definition.visible = false; material.properties.nodeImage.value = null; globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image"); material.properties.graph.onChanged.unwatch(syncGraph); assetView?.dispose(); editor.destroy(); };
+        if (image) ctx?.drawImage?.(image, 0, 0, 128, 128);
+        else ctx?.clearRect?.(0, 0, 128, 128);
+      };
+      drawPreview();
+      material._zoidiumGraphListeners?.add(drawPreview);
+      return () => { editorDisposed = true; material._zoidiumGraphListeners?.delete(drawPreview); context.window.cancelAnimationFrame(fitRequest); material._selectedImageNode = null; material.properties.nodeImage.definition.visible = false; material.properties.nodeImage.value = null; globalThis.ZoidiumFrameCache?.touch?.("material-plus-node-image"); material.properties.graph.onChanged.unwatch(syncGraph); assetView?.dispose(); editor.destroy(); };
     } });
   }
   context.ui?.registerEditor({ title: "Node Editor", match: target => target?.type === "nodes" || (target?.type === "pbrplus" && Number(target.properties?.useNodeGraph?.get?.()) === 1), open: openEditor });

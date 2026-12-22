@@ -125,11 +125,9 @@
 
   var state = {
     settings: null,
-    panel: null,
     controls: null,
     cacheUsage: null,
     cacheCaution: null,
-    cacheTimer: null,
   };
 
   function clamp(value, min, max) {
@@ -161,11 +159,8 @@
   }
 
   function readFrameRate(value, fallback) {
-    var text = normalizeDecimalText(value);
-    if (!text) return fallback;
-    var number = Number(text);
-    if (!Number.isFinite(number)) return fallback;
-    return clamp(number, MIN_FRAME_RATE, MAX_FRAME_RATE);
+    var number = readTypedNumber(value, NaN);
+    return Number.isFinite(number) ? clamp(number, MIN_FRAME_RATE, MAX_FRAME_RATE) : fallback;
   }
 
   function effectiveSaturation() {
@@ -290,18 +285,6 @@
     hosts.forEach(function (host) {
       host.style.setProperty("--zoidium-theme-saturation", String(saturation));
     });
-
-    // Older versions marked broad ancestors for CSS filtering. A child canvas
-    // cannot cancel a parent filter, so remove those marks unconditionally.
-    if (editorWindow) {
-      Array.from(editorWindow.querySelectorAll(
-        ".zoidium-color-profile-target, .zoidium-color-profile-exempt"
-      )).forEach(function (element) {
-        element.classList.remove("zoidium-color-profile-target");
-        element.classList.remove("zoidium-color-profile-exempt");
-        element.style.removeProperty("filter");
-      });
-    }
   }
 
   function applySettings() {
@@ -529,8 +512,7 @@
       state,
     );
     // Match the compact numeric width of the Hue shift field.
-    var saturationInput = row && row.querySelector ? row.querySelector("input") : null;
-    if (saturationInput) saturationInput.style.width = "80px";
+    row.querySelector("input").style.width = "80px";
     return row;
   }
 
@@ -550,12 +532,10 @@
       },
       state,
     );
-    var frameRateInput = row && row.querySelector ? row.querySelector("input") : null;
-    if (frameRateInput) {
-      frameRateInput.style.width = "90px";
-      frameRateInput.inputMode = "decimal";
-      frameRateInput.setAttribute("aria-label", "Default frame rate (FPS)");
-    }
+    var frameRateInput = row.querySelector("input");
+    frameRateInput.style.width = "90px";
+    frameRateInput.inputMode = "decimal";
+    frameRateInput.setAttribute("aria-label", "Default frame rate (FPS)");
     return row;
   }
 
@@ -654,7 +634,6 @@
     panel.appendChild(updateNotesRow);
     panel.appendChild(whatsNewButton);
 
-    state.panel = panel;
     state.cacheUsage = cacheUsage;
     state.cacheCaution = cacheCaution;
     state.controls = {
@@ -689,90 +668,32 @@
     return true;
   }
 
-  function createTab(panel) {
-    // Elevator tab chrome lives in the shared UI kit, which always loads
-    // before Settings (see postInitScripts in zoidium/runtime-config.js).
-    // Settings docks after the About tab while Restore and Plugins dock
-    // before it.
-    return !!global.ZoidiumUI.createMenubarTab({
+  function install() {
+    var panel = createPanel();
+    // Elevator tab chrome lives in the shared UI kit. Settings docks after the
+    // About tab while Restore and Plugins dock before it.
+    global.ZoidiumUI.createMenubarTab({
       title: "Settings",
       icon: "settings",
       panel: panel,
       tabClass: "zoidium-settings-tab",
       position: "afterAbout",
     });
-  }
-
-  function install() {
-    if (global.document.querySelector(".zoidium-settings-tab")) return true;
-    var PZ = global.PZ;
-    if (!PZ || !PZ.ui || typeof PZ.ui.generateIcon !== "function" || !PZ.ui.controls?.legacy) return false;
-    state.settings = state.settings || readSettings();
-    var panel = createPanel();
-    if (!createTab(panel)) {
-      state.panel = null;
-      state.controls = null;
-      return false;
-    }
     applySettings();
-    state.cacheTimer = global.setInterval(function () {
-      if (state.panel?.isConnected && state.panel.style.display !== "none") updateCacheUsage();
+    global.setInterval(function () {
+      if (panel.isConnected && panel.style.display !== "none") updateCacheUsage();
     }, 500);
-    return true;
   }
 
-  var installTimer = null;
-  var installStopped = false;
-  var installDeadline = 0;
-  var installEditor = null;
-
-  function stopInstall() {
-    installStopped = true;
-    if (installTimer !== null) global.clearTimeout(installTimer);
-    installTimer = null;
-    if (state.cacheTimer !== null) global.clearInterval(state.cacheTimer);
-    state.cacheTimer = null;
-  }
-
-  function retryInstall() {
-    installTimer = null;
-    if (installStopped || installEditor && (global.CM !== installEditor || installEditor.destroyed || installEditor._destroyed)) return;
-    if (!installEditor && global.CM) installEditor = global.CM;
-    if (install()) return;
-    var remaining = installDeadline - Date.now();
-    if (remaining <= 0) {
-      try {
-        global.dispatchEvent(new CustomEvent("zoidium:extension-script-error", {
-          detail: { script: "zoidium/settings.js", phase: "post-init", message: "Settings panel could not attach within 30 seconds." },
-        }));
-      } catch (_error) {
-        // Diagnostics must not prevent startup.
-      }
-      return;
-    }
-    installTimer = global.setTimeout(retryInstall, Math.min(250, remaining));
-  }
-
-  function start() {
-    state.settings = readSettings();
-    themeEditor.configure({ get: function () { return state.settings; }, apply: persistAndApply });
-    applySettings();
-    installDeadline = Date.now() + 30000;
-    installEditor = global.CM || null;
-    if (typeof global.addEventListener === "function") global.addEventListener("pagehide", stopInstall, { once: true });
-    retryInstall();
-  }
-
-  if (global.document.readyState === "loading") {
-    global.document.addEventListener("DOMContentLoaded", start, { once: true });
-  } else {
-    start();
-  }
+  state.settings = readSettings();
+  themeEditor.configure({ get: function () { return state.settings; }, apply: persistAndApply });
+  // Post-init scripts run after CM3 built its menubar.
+  install();
 
   global.ZoidiumSettings = {
     getDefaultFrameRate: getDefaultFrameRate,
     setDefaultFrameRate: setDefaultFrameRate,
     // Whether the What's new window may open after an update.
-    showsUpdateNotes: function () { return (state.settings || readSettings()).updateNotes; },
+    showsUpdateNotes: function () { return state.settings.updateNotes; },
   };
 })(window);

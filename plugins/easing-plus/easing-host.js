@@ -259,27 +259,13 @@ module.exports = function createHostPatch(state, options) {
     };
   }
 
-  // The native easing control always keeps its SVG as children[0]; Panzoid's
-  // refresh code calls PZ.ui.switchIcon(this.children[0], ...).  Easing+ only
-  // changes the visual treatment with a pseudo-element, so those native
-  // updates continue to work while the button clearly advertises the custom
-  // editor as “Ez+”.
-  function interpolationButtonFor(easeButton) {
-    const row = easeButton?.parentElement;
-    if (!row) return null;
-    const buttons = row.querySelectorAll?.("button.pz-tweens") || [];
-    for (const button of buttons) {
-      if (button !== easeButton) return button;
-    }
-    return null;
-  }
-
   // Native PZ.keyframe defaults: controlPoints[0] is the incoming handle and
   // controlPoints[1] is the outgoing handle.
   const NATIVE_INCOMING_DEFAULT = [-10, 0];
   const NATIVE_OUTGOING_DEFAULT = [10, 0];
 
   function siblingTweenButton(button) {
+    if (button?.__easingPlusSiblingButton) return button.__easingPlusSiblingButton;
     const row = button?.parentElement;
     if (!row) return null;
     const buttons = row.querySelectorAll?.("button.pz-tweens") || [];
@@ -290,6 +276,7 @@ module.exports = function createHostPatch(state, options) {
   }
 
   function tweenButtonsInRow(row) {
+    if (row?.__easingPlusButtons) return row.__easingPlusButtons;
     if (!row?.querySelectorAll) return {};
     const buttons = Array.from(row.querySelectorAll("button.pz-tweens"));
     return {
@@ -593,11 +580,16 @@ module.exports = function createHostPatch(state, options) {
     }
     delete row?.__easingPlusOriginalRowUpdate;
     delete row?.__easingPlusPatchedRowUpdate;
+    delete row?.__easingPlusButtons;
   }
 
   function wrapTweenButtonSets(row) {
-    const { interpolationButton, easeButton } = tweenButtonsInRow(row);
+    const pair = tweenButtonsInRow(row);
+    const { interpolationButton, easeButton } = pair;
     if (!interpolationButton || !easeButton) return;
+    row.__easingPlusButtons = pair;
+    interpolationButton.__easingPlusSiblingButton = easeButton;
+    easeButton.__easingPlusSiblingButton = interpolationButton;
     wrapRowDisplay(row);
     if (
       typeof interpolationButton.pz_set === "function" &&
@@ -651,7 +643,7 @@ module.exports = function createHostPatch(state, options) {
   }
 
   function isBezierEaseButton(easeButton) {
-    const interpolationButton = interpolationButtonFor(easeButton);
+    const interpolationButton = siblingTweenButton(easeButton);
     if (!interpolationButton) return false;
     if (interpolationButton.pz_value === 1) return true;
     const interpolationIcon =
@@ -663,7 +655,10 @@ module.exports = function createHostPatch(state, options) {
 
   function updateEaseButtonLabel(easeButton) {
     if (!easeButton || !easeButton.classList) return;
-    if (isBezierEaseButton(easeButton)) {
+    const bezier = isBezierEaseButton(easeButton);
+    if (easeButton.__easingPlusWasBezier === bezier) return;
+    easeButton.__easingPlusWasBezier = bezier;
+    if (bezier) {
       easeButton.dataset.easingPlus = "true";
       easeButton.classList.add("easing-plus-ease-button");
       if (!Object.prototype.hasOwnProperty.call(easeButton, "__easingPlusAriaLabel")) {
@@ -700,7 +695,11 @@ module.exports = function createHostPatch(state, options) {
       easeButton.pz_update = patchedUpdate;
     }
 
-    const interpolationButton = interpolationButtonFor(easeButton);
+    const interpolationButton = siblingTweenButton(easeButton);
+    if (interpolationButton) {
+      easeButton.__easingPlusSiblingButton = interpolationButton;
+      interpolationButton.__easingPlusSiblingButton = easeButton;
+    }
     if (
       interpolationButton &&
       typeof interpolationButton.pz_update === "function" &&
@@ -774,6 +773,8 @@ module.exports = function createHostPatch(state, options) {
       delete button.__easingPlusOriginalEaseUpdate;
       delete button.__easingPlusPatchedInterpolationUpdate;
       delete button.__easingPlusOriginalInterpolationUpdate;
+      delete button.__easingPlusSiblingButton;
+      delete button.__easingPlusWasBezier;
       delete button.dataset.easingPlus;
       button.classList?.remove("easing-plus-ease-button");
       if (Object.prototype.hasOwnProperty.call(button, "__easingPlusAriaLabel")) {

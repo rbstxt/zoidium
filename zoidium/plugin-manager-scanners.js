@@ -98,40 +98,10 @@
     });
   }
 
-  function findNativeFxTypes(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectNativeFxTypes(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findNativeFxTypes(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findNativeFxTypes(value[key], found, visited);
-    }
-    return found;
-  }
-
   function detectNativeFxTypes(value, found) {
     if (typeof value.type === "string" && NATIVE_FX_EFFECTS.has(value.type)) {
       found.add(value.type);
     }
-  }
-
-  function findLayerInputFeatures(
-    value,
-    found = { effects: new Set(), features: new Set() },
-    visited = new WeakSet()
-  ) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectLayerInputFeatures(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findLayerInputFeatures(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findLayerInputFeatures(value[key], found, visited);
-    }
-    return found;
   }
 
   function detectLayerInputFeatures(value, found) {
@@ -156,21 +126,8 @@
     }
   }
 
-  // Like findNativeFxTypes, but attributes every registered native effect
-  // id (all packs) to its owning plugin instead of only the native-fx set.
-  function findPluginNativeEffects(value, found = new Map(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectPluginNativeEffects(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findPluginNativeEffects(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findPluginNativeEffects(value[key], found, visited);
-    }
-    return found;
-  }
-
+  // Attributes every registered native effect id (all packs) to its owning
+  // plugin, not only the native-fx set.
   function detectPluginNativeEffects(value, found) {
     if (typeof value.type === "string" && NATIVE_EFFECT_PLUGINS.has(value.type)) {
       const pluginId = NATIVE_EFFECT_PLUGINS.get(value.type);
@@ -179,101 +136,15 @@
     }
   }
 
-  // Only authored 3D object lists claim legacy numeric ids. Flare stack
-  // elements and property definitions have their own unrelated numeric ids.
-  function findNumericObjectTypes(value, found = new Map(), visited = new WeakSet(), authoredObject = true) {
-    if (!value || typeof value !== "object" || visited.has(value)) return found;
-    visited.add(value);
-    if (authoredObject && typeof value.type === "number" && NUMERIC_OBJECT_TYPES.has(value.type) &&
-        !Array.isArray(value.effects) && (value.properties || Array.isArray(value.objects)) && !value.definition &&
-        (!value.baseTypeString || value.baseTypeString === "object3d")) {
-      const entry = NUMERIC_OBJECT_TYPES.get(value.type);
-      if (!found.has(entry.pluginId)) found.set(entry.pluginId, new Set());
-      found.get(entry.pluginId).add(entry.objectId);
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) findNumericObjectTypes(item, found, visited, authoredObject);
-    } else {
-      for (const key of ["sequence", "videoTracks", "audioTracks", "clips", "object", "objects", "media", "data"]) {
-        const childIsObject = key === "objects" || (key === "data" && value.baseType === "object3d");
-        findNumericObjectTypes(value[key], found, visited, childIsObject);
-      }
-    }
-    return found;
-  }
-
-  // Numeric layer types along track clip paths (clips[].object nodes).
-  function findNumericLayerTypes(data, found = new Map()) {
-    const visited = new WeakSet();
-    const visitTracks = (tracks) => {
-      if (!Array.isArray(tracks)) return;
-      for (const track of tracks) {
-        if (!track || typeof track !== "object" || visited.has(track)) continue;
-        visited.add(track);
-        if (!Array.isArray(track.clips)) continue;
-        for (const clip of track.clips) {
-          const layer = clip && clip.object;
-          if (!layer || typeof layer !== "object" || visited.has(layer)) continue;
-          visited.add(layer);
-          if (typeof layer.type === "number" && NUMERIC_LAYER_TYPES.has(layer.type)) {
-            const entry = NUMERIC_LAYER_TYPES.get(layer.type);
-            if (!found.has(entry.pluginId)) found.set(entry.pluginId, new Set());
-            found.get(entry.pluginId).add(entry.layerId);
-          }
-        }
-      }
-    };
-    if (data && typeof data === "object") {
-      visitTracks(data.videoTracks);
-      visitTracks(data.audioTracks);
-      visitTracks(data.sequence?.videoTracks);
-      visitTracks(data.sequence?.audioTracks);
-      if (Array.isArray(data.media)) {
-        for (const media of data.media) {
-          if (media && typeof media === "object" && Array.isArray(media.data)) {
-            visitTracks(media.data);
-          }
-        }
-      }
-    }
-    return found;
-  }
-
   // C4D light ids on vanilla light objects (type 3, objectType 5-8).
   // Legacy Hemisphere payloads (objectType 4) are intentionally ignored:
   // they are indistinguishable from vanilla Hemisphere lights in JSON and
   // render identically without the pack.
-  function findC4DLights(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectC4DLights(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findC4DLights(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findC4DLights(value[key], found, visited);
-    }
-    return found;
-  }
-
   function detectC4DLights(value, found) {
     if (value.type === 3 && typeof value.objectType === "number" &&
         value.objectType >= 5 && value.objectType <= 8) {
       found.add("c4d-lights");
     }
-  }
-
-  function findPluginMaterialTypes(value, found = new Map(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectPluginMaterialTypes(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findPluginMaterialTypes(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findPluginMaterialTypes(value[key], found, visited);
-    }
-    return found;
   }
 
   function detectPluginMaterialTypes(value, found) {
@@ -320,19 +191,6 @@
     );
   }
 
-  function findTextPlusFeatures(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectTextPlusFeatures(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findTextPlusFeatures(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findTextPlusFeatures(value[key], found, visited);
-    }
-    return found;
-  }
-
   function detectTextPlusFeatures(value, found) {
     if (value.type === 7 && value.zoidiumTextPlus2D) found.add("2d-characters");
     if (isSerializedTextObject(value)) {
@@ -360,19 +218,6 @@
     }
   }
 
-  function findParticlesPlusSprites(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectParticlesPlusSprites(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findParticlesPlusSprites(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findParticlesPlusSprites(value[key], found, visited);
-    }
-    return found;
-  }
-
   function detectParticlesPlusSprites(value, found) {
     if (typeof value._zoidiumParticlesPlusSprite === "string") {
       found.add(value._zoidiumParticlesPlusSprite);
@@ -388,19 +233,6 @@
     return match ? { pluginId: match[1], objectId: match[2] } : null;
   }
 
-  function findPluginObjectTypes(value, found = new Map(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object") return found;
-    if (visited.has(value)) return found;
-    visited.add(value);
-    detectPluginObjectTypes(value, found);
-    if (Array.isArray(value)) {
-      for (const item of value) findPluginObjectTypes(item, found, visited);
-    } else {
-      for (const key of Object.keys(value)) findPluginObjectTypes(value[key], found, visited);
-    }
-    return found;
-  }
-
   function detectPluginObjectTypes(value, found) {
     if (typeof value.type === "string") {
       const parsed = parsePluginObjectType(value.type);
@@ -411,30 +243,9 @@
     }
   }
 
-  function findCompositionFeatures(data) {
-    const found = new Set();
-    const visited = new WeakSet();
-    function visit(value) {
-      if (!value || typeof value !== "object" || visited.has(value)) return;
-      visited.add(value);
-      detectCompositionFeatures(value, found);
-      for (const child of Object.values(value)) visit(child);
-    }
-    visit(data);
-    return found;
-  }
-
   function detectCompositionFeatures(value, found) {
     if ((value.comp && typeof value.comp.id === "string") ||
         (value.type === 2 && typeof value.compId === "string")) found.add("compositions");
-  }
-
-  function findConstraintFeatures(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object" || visited.has(value)) return found;
-    visited.add(value);
-    detectConstraintFeatures(value, found);
-    for (const child of Object.values(value)) findConstraintFeatures(child, found, visited);
-    return found;
   }
 
   function detectConstraintFeatures(value, found) {
@@ -444,6 +255,9 @@
         value.properties.zoidiumFollow.length > 0) found.add("follow");
   }
 
+  // Only authored 3D object lists claim legacy numeric object ids: flare stack
+  // elements and property definitions have their own unrelated numeric ids.
+  // Legacy layer ids are read along track clip paths (clips[].object).
   // A single work stack shares record dispatch and cycle tracking. Numeric
   // paths use separate visit bits because their first path, and its order,
   // determines whether an aliased record is an authored object or a layer.
@@ -636,24 +450,8 @@
     return plugins;
   }
 
-  function findShaderProperties(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object" || visited.has(value)) return found;
-    visited.add(value);
-    detectShaderProperties(value, found);
-    for (const child of Object.values(value)) findShaderProperties(child, found, visited);
-    return found;
-  }
-
   function detectShaderProperties(value, found) {
     if (["gradient", "curve", "palette", "text", "timeSample", "feedback"].includes(value.zoidiumShader?.kind)) found.add("shader-properties");
-  }
-
-  function findExpressionFeatures(value, found = new Set(), visited = new WeakSet()) {
-    if (!value || typeof value !== "object" || visited.has(value)) return found;
-    visited.add(value);
-    detectExpressionFeatures(value, found);
-    for (const child of Object.values(value)) findExpressionFeatures(child, found, visited);
-    return found;
   }
 
   function detectExpressionFeatures(value, found) {
@@ -674,5 +472,5 @@
   // project load, so the manager substitutes data-preserving dummies and
   // swaps the real thing back in when the owning pack enables.
   // END manager body
-  Object.assign(manager, { normalizeProjectPlugins, getProjectPluginDescriptor, mergeDetectedPluginItems, serializeProjectPlugins, findNativeFxTypes, findLayerInputFeatures, findPluginNativeEffects, findNumericObjectTypes, findNumericLayerTypes, findC4DLights, findPluginMaterialTypes, serializedPropertyValues, serializedPropertyDiffers, isSerializedTextObject, findTextPlusFeatures, findParticlesPlusSprites, parsePluginObjectType, findPluginObjectTypes, findCompositionFeatures, projectPluginRequirements });
+  Object.assign(manager, { normalizeProjectPlugins, getProjectPluginDescriptor, mergeDetectedPluginItems, serializeProjectPlugins, serializedPropertyValues, serializedPropertyDiffers, isSerializedTextObject, parsePluginObjectType, projectPluginRequirements });
 })();

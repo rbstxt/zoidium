@@ -62,29 +62,35 @@ function layerNdc(mapping, layerResolution, transform) {
 }
 // 3D space: parent-space points go through `parent` (Matrix4, parent to
 // world), the camera's view/projection, then `ndc` to client pixels.
-function cameraSpace(THREE, { parent, view, projection, ndc }) {
-  const viewProjection = new THREE.Matrix4().multiplyMatrices(projection, view);
-  const toWorld = parent, fromWorld = new THREE.Matrix4().getInverse(parent);
-  const unproject = new THREE.Matrix4().getInverse(viewProjection);
-  const cameraWorld = new THREE.Matrix4().getInverse(view);
-  const forward = new THREE.Vector3(0, 0, -1).transformDirection(cameraWorld);
-  const v4 = new THREE.Vector4(), v3 = new THREE.Vector3();
-  function clip(world) {
-    v4.set(world.x, world.y, world.z, 1).applyMatrix4(viewProjection);
-    return v4.w > 1e-9 && v4.z / v4.w >= -1 ? [v4.x / v4.w, v4.y / v4.w] : null;
+// Inverse matrices for drag-plane intersection are computed lazily so path
+// sampling only performs a single combined matrix multiply per point.
+function cameraSpace(THREE, { parent, view, projection, viewProjection, ndc }) {
+  const vp = viewProjection || new THREE.Matrix4().multiplyMatrices(projection, view);
+  const mvp = new THREE.Matrix4().multiplyMatrices(vp, parent);
+  const toWorld = parent;
+  const v4 = new THREE.Vector4();
+  let fromWorld, unproject, forward;
+  function ensureDrag() {
+    if (!forward) {
+      fromWorld = new THREE.Matrix4().getInverse(parent);
+      unproject = new THREE.Matrix4().getInverse(vp);
+      const cameraWorld = new THREE.Matrix4().getInverse(view);
+      forward = new THREE.Vector3(0, 0, -1).transformDirection(cameraWorld);
+    }
   }
   return {
     kind: "3d",
-    forward,
+    get forward() { ensureDrag(); return forward; },
     toWorld: p => new THREE.Vector3(p[0], p[1], p[2]).applyMatrix4(toWorld),
     toClient(p) {
-      const n = clip(v3.set(p[0], p[1], p[2]).applyMatrix4(toWorld));
-      return n ? ndc.toClient(n) : null;
+      v4.set(p[0], p[1], p[2], 1).applyMatrix4(mvp);
+      return v4.w > 1e-9 && v4.z / v4.w >= -1 ? ndc.toClient([v4.x / v4.w, v4.y / v4.w]) : null;
     },
     // The drag plane passes through the anchor perpendicular to the view
     // direction; the hit point returns to parent space through every
     // ancestor transform.
     plane(anchor) {
+      ensureDrag();
       const origin = new THREE.Vector3(anchor[0], anchor[1], anchor[2]).applyMatrix4(toWorld);
       return (x, y) => {
         const n = ndc.toNdc(x, y);

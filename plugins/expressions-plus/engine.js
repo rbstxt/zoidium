@@ -1,12 +1,13 @@
 "use strict";
 const { compile, createSharedMutationCache, sandboxFunction } = require("./compiler.js");
 const { createCallGuard } = require("./call-guard.js");
-const { createAPI, createLegacyAPI, copy, ancestor } = require("./api.js");
+const { createAPI, createLegacyAPI, copy, ancestorOfType, BASE_FREE_API } = require("./api.js");
 
 function installEngine(options) {
   const { PZ, document: doc, patch } = options;
   const compiled = new WeakMap(), active = new Set(), errors = new WeakMap();
   const nativeParse = PZ.expression.prototype.parse;
+  const nativeGetCustomProperties = PZ.expression.prototype.getCustomProperties;
   const reported = new Set();
   const sourceKinds = new Map();
   let methodStamp = "";
@@ -17,10 +18,15 @@ function installEngine(options) {
   // closed: it cannot be proven stateless.
   const isSharedMutation = createSharedMutationCache(() => Object.keys(PZ.expression.methods));
   function report(expression, property, error) {
-    const message = error ? "Expression error: " + String(error.message || error) : null;
+    if (!error) {
+      if (expression.error !== null) expression.error = null;
+      if (property && errors.has(property)) errors.delete(property);
+      return;
+    }
+    const message = "Expression error: " + String(error.message || error);
     expression.error = message;
-    if (property) { if (message) errors.set(property, message); else errors.delete(property); }
-    if (message && !reported.has(expression.source + message)) {
+    if (property) errors.set(property, message);
+    if (!reported.has(expression.source + message)) {
       reported.add(expression.source + message);
       // Bound the diagnostic cache for long editing sessions.
       if (reported.size > 256) reported.delete(reported.values().next().value);
@@ -31,7 +37,9 @@ function installEngine(options) {
     try {
       const result = compile(source, Object.keys(PZ.expression.methods));
       const fn = sandboxFunction(doc, result.code);
-      compiled.set(this, { ...result, fn }); this.error = null;
+      const apiList = result.needs.api;
+      const usesBaseApi = !apiList || !apiList.every(name => BASE_FREE_API.has(name));
+      compiled.set(this, { ...result, fn, usesBaseApi }); this.error = null;
       const expression = this;
       // Trapcode's existing adapter invokes .fn with seven legacy arguments
       // instead of chaining evaluate(). Keep that entry point compatible, then
@@ -56,11 +64,9 @@ function installEngine(options) {
   }
   // Obtain the native value through the original getter, with the expression
   // slot temporarily clear. This keeps native interpolation and plugin fixes.
-  const baseGetters = new Map();
   const protos = [PZ.property.dynamic.prototype, PZ.property.dynamic.group.prototype, PZ.property.dynamic.keyframes.prototype];
-  for (const proto of protos) baseGetters.set(proto, proto.get);
-  const isClip = node => node instanceof PZ.clip;
-  const protoCache = new WeakMap();
+  const baseGetters = protos.map(proto => proto.get);
+  const getterCache = new WeakMap();
   function baseAt(p, frame) {
     if (!p) return undefined;
     // A property whose default is an expression, such as CM3's Glitch Time,
@@ -71,14 +77,14 @@ function installEngine(options) {
       // The host stores an observable backing slot. Avoid firing UI events
       // while reading a base value during rendering.
       p._expression = null;
-      // The prototype chain of a property never changes; cache the lookup.
-      let proto = protoCache.get(p);
-      if (proto === undefined) {
-        proto = false;
-        for (const candidate of protos) if (candidate.isPrototypeOf(p)) proto = candidate;
-        protoCache.set(p, proto);
+      // The prototype chain of a property never changes; cache the getter directly.
+      let getter = getterCache.get(p);
+      if (getter === undefined) {
+        getter = null;
+        for (let i = 0; i < protos.length; i++) if (protos[i].isPrototypeOf(p)) getter = baseGetters[i];
+        getterCache.set(p, getter);
       }
-      return copy(proto ? baseGetters.get(proto).call(p, frame) : p.get(frame));
+      return copy(getter ? getter.call(p, frame) : p.get(frame));
     } finally { p._expression = expression; }
   }
   function read(p, frame) {
@@ -103,46 +109,46 @@ function installEngine(options) {
     let previousOverrides;
     if (outer) guard.reset(result.extended);
     active.add(property);
-    const clip = ancestor(owner, isClip);
-    const isTime = clip && property === clip.properties.time;
-    const legacy = result.needs.full === false;
+    const needs = result.needs;
+    const legacy = needs.full === false;
+    const needTime = needs.time !== false;
+    const needClip = needTime || (!legacy && (!needs.api || needs.api.length > 0));
+    const clip = needClip ? ancestorOfType(owner, PZ.clip) : null;
+    const isTime = needTime && clip && property === clip.properties.time;
     const methods = PZ.expression.methods;
-    // The full API exposes the base through `value` and its derivatives, so
-    // it always needs it. Legacy reads it only for time properties and for
-    // the wiggle receiver; anything else stays unread. Wiggle use is matched
-    // by function identity, as the legacy override is, so a methods-table
-    // alias of wiggle still gets the base. When the base is read, it is read
-    // before the guarded section, so a throwing native getter propagates as
-    // before; when it is not read, such a getter is only reached on the
-    // fallback paths.
-    // Time expressions use their native value as context, without reading
-    // themselves again. Other properties read the evaluated clip time.
-    const names = result.needs.methods, wiggle = methods.wiggle;
+    const names = needs.methods, wiggle = methods.wiggle;
     let usesWiggle = !!wiggle && !names;
     if (wiggle && names) for (let i = 0; i < names.length && !usesWiggle; i += 1) usesWiggle = methods[names[i]] === wiggle;
-    const needBase = !legacy || isTime || usesWiggle;
+    const needBase = isTime || usesWiggle || (!legacy && result.usesBaseApi);
     const base = needBase ? baseAt(property, frame) : undefined;
     // `frame` still counts from the old start after a cut or a start trim of
     // the clip (clip-keyframe-shift.js in Core). Keyframes use the clip frame.
     const clockOffset = property?.zoidiumClockOffset || 0, clock = frame + clockOffset;
     try {
-      const time = clip ? isTime ? base : read(clip.properties.time, frame) : 0;
-      // Legacy programs only observe methods, the frame, the base and the
-      // property, so they skip the full context object (and its allocation).
+      const time = needTime && clip ? (isTime ? base : read(clip.properties.time, frame)) : 0;
       const context = legacy
-        ? createLegacyAPI(methods, result.needs, clock, base, property, options.wiggleMethods)
-        : createAPI({ PZ, owner, property, frame, clockOffset, time, base, read, baseAt,
+        ? createLegacyAPI(methods, needs, clock, base, property, options.wiggleMethods)
+        : createAPI({ PZ, owner, property, clip, frame, clockOffset, time, base, read, baseAt,
           methods, wiggleMethods: options.wiggleMethods,
-          controls: options.controls, world: options.world, extended: result.extended, needs: result.needs });
+          controls: options.controls, world: options.world, extended: result.extended, needs });
       const pure = result.fn.zoidiumPure;
-      // Legacy helpers never carry an API handle and the guard functions are
-      // stable per engine, so one helpers object serves every evaluation of
-      // the same compiled expression. Full programs build their own context.
-      const helpers = legacy
-        ? result.helpers || (result.helpers = { ...guard, api: undefined, pure })
-        : { ...guard, api: context.api, pure };
+      const helpers = context.api === undefined
+        ? result.helpers || (result.helpers = { tick: guard.tick, invoke: guard.invoke, safe: guard.safe, guard: guard.guard, receiver: guard.receiver, api: undefined, pure })
+        : { tick: guard.tick, invoke: guard.invoke, safe: guard.safe, guard: guard.guard, receiver: guard.receiver, api: context.api, pure };
       previousOverrides = guard.swapOverrides(context.overrides);
-      const custom = expression.getCustomProperties(frame, owner);
+      let custom;
+      if (needs.properties === false) custom = Object.prototype;
+      else if (needs.propKeys && expression.getCustomProperties === nativeGetCustomProperties) {
+        const list = owner?.parentObject?.customProperties;
+        if (list) {
+          custom = {};
+          const keys = needs.propKeys;
+          for (let i = 0; i < list.length; i++) {
+            const name = list[i].properties.name.get();
+            if (keys.includes(name)) custom[name] = list[i].get(frame);
+          }
+        } else custom = Object.prototype;
+      } else custom = expression.getCustomProperties(frame, owner);
       const value = result.fn(clock, time, context.methods, custom, pure.Math, helpers);
       const error = unusableResult(expression, property, value);
       report(expression, property, error);

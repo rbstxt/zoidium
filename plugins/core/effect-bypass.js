@@ -127,7 +127,12 @@
   const prototype = PZ.ui.edit.prototype, generate = prototype.generateListItem;
   prototype.generateListItem = function (parent, object) {
     const row = generate.apply(this, arguments);
-    if (!(object instanceof PZ.effect) || this.options.hideAllListItemButtons) return row;
+    if (!(object instanceof PZ.effect)) return row;
+    if (object.properties.name.get() === undefined) {
+      const label = row.firstElementChild.querySelector("span");
+      label.innerText = label.title = "Loading effect…";
+    }
+    if (this.options.hideAllListItemButtons) return row;
     const button = row.ownerDocument.createElement("button");
     button.className = "actionbutton zoidium-effect-bypass";
     button.type = "button";

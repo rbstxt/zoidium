@@ -335,9 +335,8 @@ test("datamosh: keyframe frames pass the source through with no samples", () => 
   const effect = createDatamosh();
   setProperties(effect, { algorithm: 0, interval: 30, samples: 6 });
   const draws = renderFrame(effect, 60);
-  assert.equal(draws.length, 1, "only the warp pass runs");
-  assert.equal(draws[0].program, "materialWarp");
-  assert.equal(draws[0].uniforms.hasSamples, 0);
+  assert.equal(draws.length, 0, "an exact keyframe is identity without a copy pass");
+  assert.equal(effect.pass.needsSwap, false);
 });
 
 test("datamosh: request windows stay inside the segment and within the sample cap", () => {
@@ -397,8 +396,8 @@ test("datamosh: no pass reads a texture it did not write in the same call", () =
 test("datamosh: an unavailable sampler falls back to the current frame", () => {
   const effect = createDatamosh({ adjustmentLayer: false });
   const draws = renderFrame(effect, 45);
-  assert.equal(draws.length, 1);
-  assert.equal(draws[0].uniforms.hasSamples, 0);
+  assert.equal(draws.length, 0, "the fallback is identity without a copy pass");
+  assert.equal(effect.pass.needsSwap, false);
 });
 
 test("datamosh: legacy Davidium properties migrate to the new keys", () => {
@@ -500,8 +499,10 @@ test("vhs: trails average source frames, never the previous output", () => {
   assert.ok(sampled.every((name) => name.startsWith("source:")), "samples are source frames");
   assert.ok(sampled.length >= 2);
   const signal = draws.find((draw) => draw.program === "materialSignal");
+  const accumulations = draws.filter((draw) => draw.program === "materialAccumulate");
   assert.equal(signal.uniforms.hasHistory, 1);
-  assert.equal(signal.uniforms.tPrev, "trailTargets[" + ((sampled.length - 1) % 2) + "].texture");
+  assert.equal(signal.uniforms.tPrev, accumulations[accumulations.length - 1].target + ".texture");
+  assert.equal(draws.length, accumulations.length + 1, "the signal renders straight to the output");
 });
 
 test("vhs: clip-sized inputs retain their active pixel size through the signal and trail passes", () => {
@@ -511,16 +512,18 @@ test("vhs: clip-sized inputs retain their active pixel size through the signal a
   const signal = draws.find(draw => draw.program === "materialSignal");
   assert.deepEqual(signal.uniforms.resolution, [64, 48]);
   assert.deepEqual(signal.uniforms.uvScale, [0.5, 0.25]);
-  assert.ok(draws.filter(draw => draw.program === "materialAccumulate")
-    .every(draw => draw.uniforms.uvScale[0] === 0.5 && draw.uniforms.uvScale[1] === 0.25));
-  assert.match(effect.pass.materialAccumulate.fragmentShader, /texture2D\(tBase, vUv \* uvScale\)/);
-  assert.match(effect.pass.materialSignal.fragmentShader, /texture2D\(tPrev,.*\* uvScale\)/);
+  const accumulations = draws.filter(draw => draw.program === "materialAccumulate");
+  assert.ok(accumulations.every(draw => draw.uniforms.sampleScale[0] === 0.5 && draw.uniforms.sampleScale[1] === 0.25));
+  assert.deepEqual(accumulations[0].uniforms.baseScale, [0.5, 0.25], "the first sample is used directly");
+  assert.deepEqual(accumulations[1].uniforms.baseScale, [1, 1], "later bases are layer-sized targets");
+  assert.match(effect.pass.materialAccumulate.fragmentShader, /texture2D\(tBase, vUv \* baseScale\)/);
+  assert.match(effect.pass.materialSignal.fragmentShader, /texture2D\(tPrev,.*\* prevScale\)/);
 });
 
 test("vhs: an unavailable sampler still renders the signal without a trail", () => {
   const effect = createVhs({ adjustmentLayer: false });
   const draws = renderFrame(effect, 30);
-  assert.deepEqual(draws.map((draw) => draw.program), ["materialSignal", "materialTube"]);
+  assert.deepEqual(draws.map((draw) => draw.program), ["materialSignal"]);
   assert.equal(draws[0].uniforms.hasHistory, 0);
   assert.equal(draws[0].uniforms.tPrev, "source:30");
 });

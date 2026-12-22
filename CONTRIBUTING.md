@@ -59,12 +59,9 @@ Bump only the manifest `version` when a plugin asset changes; the bundle builder
 rewrites embedded asset URLs to that version. Never hand-edit per-file cache-busting
 queries.
 
-For generated packs, use the named scripts and pass the source directory after
-`--`:
+The Particles+ sprites are generated:
 
 ```bash
-pnpm run generate:afterclip -- "/path/to/AfterClip/src"
-pnpm run generate:alipfx -- "/path/to/Afterzoid Shader Pack 4"
 pnpm run build:sprites
 ```
 

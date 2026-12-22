@@ -61,30 +61,16 @@ vec2 distortionForward(vec2 p, float hd, float vd)
 // ------------------------------------------------------------
 vec2 warpRadialForward(vec2 p, int style, float b, float aspect)
 {
-    // Aspect-corrected radial coordinates for circular behavior
     vec2 q = vec2(p.x * aspect, p.y);
-
-    float r = length(q);
-    float ang = atan(q.y, q.x);
-
-    // AE-ish response curve strength
+    float r2 = dot(q, q);
     float k = 1.0 + abs(b) * 1.25;
-    float expn;
+    float expn = (style == 11)
+        ? ((b >= 0.0) ? (1.0 / max(k, 1e-4)) : max(k, 1e-4))
+        : ((b >= 0.0) ? max(k, 1e-4) : (1.0 / max(k, 1e-4)));
 
-    if (style == 11) {
-        // FishEye: lens-like (strong center), we'll pin edges
-        expn = (b >= 0.0) ? (1.0 / max(k, 1e-4)) : max(k, 1e-4);
-    } else {
-        // Inflate: opposite curve (and NOT edge-pinned)
-        expn = (b >= 0.0) ? max(k, 1e-4) : (1.0 / max(k, 1e-4));
-    }
+    vec2 qWarp = r2 > 1e-12 ? q * pow(r2, 0.5 * (expn - 1.0)) : vec2(0.0);
 
-    float rr = pow(max(r, 1e-6), expn);
-    vec2 qWarp = vec2(cos(ang), sin(ang)) * rr;
-
-    // ---------- EDGE BEHAVIOR DIFFERENCE ----------
     float w = 1.0;
-
     if (style == 11) {
         float rEdge = max(abs(p.x), abs(p.y));
         w = pow(clamp(1.0 - rEdge, 0.0, 1.0), 2.8);
@@ -92,7 +78,6 @@ vec2 warpRadialForward(vec2 p, int style, float b, float aspect)
 
     q = mix(q, qWarp, w);
     q.x /= aspect;
-
     return q;
 }
 
@@ -353,28 +338,23 @@ if (style == 10) {
 // ------------------------------------------------------------
 vec2 forwardTransform(vec2 p, int style, int axis, float b, float hd, float vd, float aspect)
 {
-    // FishEye & Inflate ignore axis
     if (style == 11 || style == 12) {
-        p = warpRadialForward(p, style, b, aspect);
-        p = distortionForward(p, hd, vd);
+        if (b != 0.0) p = warpRadialForward(p, style, b, aspect);
+        if (hd != 0.0 || vd != 0.0) p = distortionForward(p, hd, vd);
         return p;
     }
 
-    float bEff = bendEffective(style, axis, b);
+    if (b != 0.0) {
+        float bEff = bendEffective(style, axis, b);
+        vec2 pa = applyAxis(p, axis);
+        pa = warpStyleForward(pa, style, axis, bEff);
+        p  = unapplyAxis(pa, axis);
+    }
 
-    vec2 pa = applyAxis(p, axis);
-    pa = warpStyleForward(pa, style, axis, bEff);
-    p  = unapplyAxis(pa, axis);
-
-    // Apply distortion after warp
-    p = distortionForward(p, hd, vd);
+    if (hd != 0.0 || vd != 0.0) p = distortionForward(p, hd, vd);
     return p;
 }
 
-// ------------------------------------------------------------
-// INVERSE solve: find p_in such that forwardTransform(p_in)=p_out
-// Fixed-point iteration with damping.
-// ------------------------------------------------------------
 vec2 inverseSolve(vec2 pOut, int style, int axis, float b, float hd, float vd, float aspect)
 {
     vec2 p = pOut;
@@ -383,22 +363,26 @@ vec2 inverseSolve(vec2 pOut, int style, int axis, float b, float hd, float vd, f
         vec2 f = forwardTransform(p, style, axis, b, hd, vd, aspect);
         vec2 e = f - pOut;
         p -= e * 0.75;
+        if (dot(e, e) < 1e-8) break;
     }
     return p;
 }
 
 void main()
 {
-    vec2 pOut = (vUv - 0.5) * 2.0;
-
-    float aspect = resolution.x / max(resolution.y, 1.0);
-
-    int style = int(floor(Warp_Style + 0.5));
-    int axis  = int(floor(Warp_Axis  + 0.5));
-
     float b  = clamp(Bend / 100.0, -1.0, 1.0);
     float hd = clamp(Horizontal_Distortion / 100.0, -1.0, 1.0);
     float vd = clamp(Vertical_Distortion / 100.0, -1.0, 1.0);
+
+    if (b == 0.0 && hd == 0.0 && vd == 0.0) {
+        gl_FragColor = texture2D(tDiffuse, vUv * uvScale);
+        return;
+    }
+
+    vec2 pOut = (vUv - 0.5) * 2.0;
+    float aspect = resolution.x / max(resolution.y, 1.0);
+    int style = int(floor(Warp_Style + 0.5));
+    int axis  = int(floor(Warp_Axis  + 0.5));
 
     vec2 pIn = inverseSolve(pOut, style, axis, b, hd, vd, aspect);
 

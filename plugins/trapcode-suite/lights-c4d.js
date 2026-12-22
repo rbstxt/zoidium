@@ -418,11 +418,13 @@
             var other = projectOf(state, item);
             if (!project || !other || other === project) profiles.push(item);
         });
-        profiles.sort(function (a, b) {
-            var aa = a.getAddress ? JSON.stringify(a.getAddress()) : "";
-            var bb = b.getAddress ? JSON.stringify(b.getAddress()) : "";
-            return aa < bb ? -1 : aa > bb ? 1 : 0;
-        });
+        if (profiles.length > 1) {
+            profiles.sort(function (a, b) {
+                var aa = a.getAddress ? JSON.stringify(a.getAddress()) : "";
+                var bb = b.getAddress ? JSON.stringify(b.getAddress()) : "";
+                return aa < bb ? -1 : aa > bb ? 1 : 0;
+            });
+        }
         profiles.forEach(function (item, index) { item.iesSlot = index < 16 ? index : undefined; });
         if (light.iesSlot === undefined) {
             if (!light.iesLimitReported) { console.warn("IES profile capacity reached. Additional photometric lights use the spotlight fallback."); light.iesLimitReported = true; }
@@ -449,17 +451,24 @@
         o.decay = -1000 - light.iesSlot - Math.max(0, Math.min(4, p.decay.get(time))) / 10;
     }
 
+    var areaDir = null, areaUp = null, areaRight = null;
+
     function syncArea(light, time) {
         var root = light.threeObj, p = light.properties, target = p.target.get(time);
         applyAreaShadows(root);
-        var direction = new THREE.Vector3(target[0] - root.position.x, target[1] - root.position.y, target[2] - root.position.z);
+        if (!areaDir) {
+            areaDir = new THREE.Vector3();
+            areaUp = new THREE.Vector3();
+            areaRight = new THREE.Vector3();
+        }
+        var direction = areaDir.set(target[0] - root.position.x, target[1] - root.position.y, target[2] - root.position.z);
         if (direction.lengthSq && direction.lengthSq() < 0.000001) direction.set(0, 0, -1);
         if (!direction.normalize) return;
         direction.normalize();
-        var up = new THREE.Vector3(0, Math.abs(direction.y) > 0.99 ? 0 : 1, Math.abs(direction.y) > 0.99 ? 1 : 0);
-        var right = new THREE.Vector3().crossVectors(direction, up).normalize();
+        var up = areaUp.set(0, Math.abs(direction.y) > 0.99 ? 0 : 1, Math.abs(direction.y) > 0.99 ? 1 : 0);
+        var right = areaRight.crossVectors(direction, up).normalize();
         up.crossVectors(right, direction).normalize();
-        var color = p.color.get(time), power = p.intensity.get(time);
+        var tint = p.color.get(time), color = tint, power = p.intensity.get(time);
         if (light.objectType === 8 && installed) {
             var source = null;
             installed.instances.forEach(function (other) {
@@ -475,8 +484,7 @@
             }
         }
         if (light.objectType === 8) {
-            var tint = p.color.get(time);
-            color = color.map(function (n, i) { return n * tint[i]; });
+            color = [color[0] * tint[0], color[1] * tint[1], color[2] * tint[2]];
         }
         if (root.isRectAreaLight) {
             root.lookAt(target[0], target[1], target[2]); root.intensity = power;
@@ -827,9 +835,10 @@
                 o.target.updateMatrixWorld();
             }
             o.updateMatrixWorld();
+            var baseColor = null;
             if (p.color && o.color) {
-                t = p.color.get(time);
-                o.color.setRGB(t[0], t[1], t[2]);
+                baseColor = p.color.get(time);
+                o.color.setRGB(baseColor[0], baseColor[1], baseColor[2]);
             } else if (p.skyColor && o.color) {
                 t = p.skyColor.get(time);
                 o.color.setRGB(t[0], t[1], t[2]);
@@ -847,7 +856,7 @@
             if (p.height && o.height !== undefined) o.height = Math.max(0.1, p.height.get(time));
             if (p.temperature && o.color) {
                 var kelvin = temperatureColor(p.temperature.get(time));
-                t = p.color.get(time);
+                t = baseColor || p.color.get(time);
                 o.color.setRGB(t[0] * kelvin[0], t[1] * kelvin[1], t[2] * kelvin[2]);
             }
             // Rebuilding the shadow projection every frame costs a matrix
@@ -887,6 +896,7 @@
     function uninstall() {
         var state = installed;
         installed = null;
+        areaDir = areaUp = areaRight = null;
         if (!state) return;
         state.instances.forEach(releaseLight);
         if (state.ltcCleanup) state.ltcCleanup();

@@ -31,15 +31,24 @@ function copyObjectState(source, target) {
   target.renderDepth = source.renderDepth;
   // Match the non-resource state copied by Three.js r91 clone(). Keep the
   // retained geometry and material, including completed deformation buffers.
-  for (const key of ["name", "castShadow", "receiveShadow", "frustumCulled", "renderOrder", "matrixWorldNeedsUpdate"]) {
-    target[key] = source[key];
-  }
-  for (const key of ["up", "matrix", "matrixWorld"]) target[key]?.copy(source[key]);
+  target.name = source.name;
+  target.castShadow = source.castShadow;
+  target.receiveShadow = source.receiveShadow;
+  target.frustumCulled = source.frustumCulled;
+  target.renderOrder = source.renderOrder;
+  target.matrixWorldNeedsUpdate = source.matrixWorldNeedsUpdate;
+  target.up?.copy(source.up);
+  target.matrix?.copy(source.matrix);
+  target.matrixWorld?.copy(source.matrixWorld);
   if (source.isLight) {
     target.color.copy(source.color);
-    for (const key of ["intensity", "distance", "decay", "angle", "penumbra", "width", "height"]) {
-      if (key in source) target[key] = source[key];
-    }
+    if ("intensity" in source) target.intensity = source.intensity;
+    if ("distance" in source) target.distance = source.distance;
+    if ("decay" in source) target.decay = source.decay;
+    if ("angle" in source) target.angle = source.angle;
+    if ("penumbra" in source) target.penumbra = source.penumbra;
+    if ("width" in source) target.width = source.width;
+    if ("height" in source) target.height = source.height;
     // A disabled light keeps its place with zero intensity and a mute mark;
     // the echo tree needs both so its own shading matches the source tree.
     if (source.zoidiumMuted) target.zoidiumMuted = true;
@@ -189,23 +198,6 @@ function traverseDeformMeshes(root, callback) {
   });
 }
 
-function findRenderNodePath(root, target, path = []) {
-  if (!root || !target) return null;
-  if (root === target) return path;
-  if (!Array.isArray(root.children)) return null;
-  for (let index = 0; index < root.children.length; index += 1) {
-    const result = findRenderNodePath(root.children[index], target, path.concat(index));
-    if (result) return result;
-  }
-  return null;
-}
-
-function getRenderNode(root, path) {
-  let node = root;
-  for (const index of path || []) node = node?.children?.[index];
-  return node || null;
-}
-
 // Build once for this evaluation. Source or clone topology can change during
 // any object update, so no mapping survives into the next evaluation.
 function mapRenderNodes(source, rendered, nodes = new Map()) {
@@ -222,5 +214,5 @@ function mapRenderNodes(source, rendered, nodes = new Map()) {
 module.exports = {
   objectSignature, copyObjectState, cloneMaterial, copyRenderCallbacks,
   cloneObjectTree, cloneRenderTree, disposeClonedResources, markGeneratedRenderTree,
-  restoreDeformedTree, traverseDeformMeshes, findRenderNodePath, getRenderNode, mapRenderNodes
+  restoreDeformedTree, traverseDeformMeshes, mapRenderNodes
 };

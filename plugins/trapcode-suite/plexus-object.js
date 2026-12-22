@@ -133,12 +133,20 @@ var PZ = PZ || {};
             var out = [];
             var t = PZ.trapcode.currentTime;
             if (Number(this.properties.common.enabled.get(t)) !== 1) return out;
+            var self = this;
+            var project = null;
+            var projectResolved = false;
+            function getProject() {
+                if (!projectResolved) {
+                    projectResolved = true;
+                    project = T.findParent(self, PZ.project);
+                }
+                return project;
+            }
             if (this.isEffector()) {
                 if (Math.round(this.properties.effector.effectorType.get(t)) !== 6) return out;
-                var audioValue = this.properties.effector.audioLayer.get(t);
-                var audioProject = T.findParent(this, PZ.project);
-                var audioEntry = this._assets.request("audio", audioValue, function (value) {
-                    return T.audioAnalysis.load(audioProject, value);
+                var audioEntry = this._assets.request("audio", this.properties.effector.audioLayer.get(t), function (value) {
+                    return T.audioAnalysis.load(getProject(), value);
                 });
                 if (audioEntry) out.push(audioEntry);
                 return out;
@@ -146,15 +154,14 @@ var PZ = PZ || {};
             if (!this.isGeometry()) return out;
             var g = this.properties.geometry;
             var type = Number(g.geometryType.get(t));
-            var project = T.findParent(this, PZ.project);
             var entry = null;
             if (type === 0) {
                 entry = this._assets.request("layer", g.imageLayer.get(t), function (value) {
-                    return T.sampleImageAsset(project, value, 256);
+                    return T.sampleImageAsset(getProject(), value, 256);
                 });
             } else if (type === 2) {
                 entry = this._assets.request("obj", g.objFile.get(t), function (value) {
-                    return loadMeshVertices(project, value);
+                    return loadMeshVertices(getProject(), value);
                 });
             }
             if (entry) out.push(entry);
@@ -405,6 +412,26 @@ var PZ = PZ || {};
             }
             return points;
         }
+        effectorKey(t, effType) {
+            var e = this.properties.effector;
+            var amt = numberOr(e.amount, t, 100);
+            if (effType === 0) {
+                var nAmt = e.noiseAmount.get(t);
+                return "0|" + amt + "|" + nAmt + "|" + e.noiseScale.get(t) + "|" + (nAmt && amt > 0 ? t + T.clockOffset(this) : 0);
+            }
+            if (effType === 1) return "1|" + amt + "|" + e.strength.get(t) + "|" + e.position.get(t).join(",") + "|" + e.radius.get(t);
+            if (effType === 2) return "2|" + e.position.get(t).join(",") + "|" + e.containerSize.get(t).join(",");
+            if (effType === 3) return "3|" + amt + "|" + e.transformScale.get(t) + "|" + e.transformRotation.get(t).join(",") + "|" + e.position.get(t).join(",");
+            if (effType === 4) return "4|" + Number(e.colorMapMode.get(t)) + "|" + e.color.get(t).join(",") + "|" + (e.color2 ? e.color2.get(t).join(",") : "");
+            if (effType === 5) return "5|" + e.color.get(t).join(",");
+            if (effType === 6) {
+                var av = e.audioLayer ? e.audioLayer.get(t) : null;
+                return "6|" + amt + "|" + (e.soundStrength ? e.soundStrength.get(t) : 100) + "|" + (av || "") + "|" +
+                    this._assets.revision + "|" + (t + T.clockOffset(this)) + "|" +
+                    numberOr(e.audioOffset, t, 0) + "|" + numberOr(e.audioTrimIn, t, 0) + "|" + numberOr(e.audioTrimOut, t, 0);
+            }
+            return String(effType);
+        }
         // Effector pass over the flat work buffer (positions and colors).
         // Amount is the overall master strength (donor intent): 100 leaves
         // every effector exactly as its own strength control says.
@@ -433,85 +460,83 @@ var PZ = PZ || {};
         applyNoise(pos, count, e, amt) {
             var t = PZ.trapcode.currentTime;
             var amount = e.noiseAmount.get(t) * (amt === undefined ? 1 : amt);
-            var scale = Math.max(e.noiseScale.get(t), 0.0001);
+            if (amount === 0) return;
+            var invScale = 0.01 / Math.max(e.noiseScale.get(t), 0.0001);
             var flow = (t + T.clockOffset(this)) * 0.05;
             for (var i = 0; i < count; i++) {
-                var n = fbm2(pos[i * 3] * 0.01 / scale, pos[i * 3 + 2] * 0.01 / scale + flow, 0);
-                pos[i * 3 + 1] += n * amount;
+                var i3 = i * 3;
+                pos[i3 + 1] += fbm2(pos[i3] * invScale, pos[i3 + 2] * invScale + flow, 0) * amount;
             }
         }
         applySpherical(pos, count, strength, center, radius) {
+            if (strength === 0) return;
             radius = Math.max(radius, 0.0001);
             strength = Math.max(-4, Math.min(4, strength));
+            var c0 = center[0], c1 = center[1], c2 = center[2];
             for (var i = 0; i < count; i++) {
-                var dx = pos[i * 3] - center[0];
-                var dy = pos[i * 3 + 1] - center[1];
-                var dz = pos[i * 3 + 2] - center[2];
+                var i3 = i * 3;
+                var dx = pos[i3] - c0;
+                var dy = pos[i3 + 1] - c1;
+                var dz = pos[i3 + 2] - c2;
                 var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
                 if (dist < 0.0001) {
                     // Push degenerate points out along X so strength is visible.
-                    pos[i * 3] = center[0] + radius * 0.05 * (strength >= 0 ? 1 : -1);
+                    pos[i3] = c0 + radius * 0.05 * (strength >= 0 ? 1 : -1);
                     continue;
                 }
                 // Visible falloff: full strength at center, zero at radius.
                 var falloff = Math.max(0, 1 - dist / radius);
-                var f = 1 + strength * falloff;
-                // Outside the radius keep a gentle push so large clouds still move.
-                if (falloff <= 0) f = 1 + strength * (radius / dist) * 0.1;
-                pos[i * 3] = center[0] + dx * f;
-                pos[i * 3 + 1] = center[1] + dy * f;
-                pos[i * 3 + 2] = center[2] + dz * f;
+                var f = falloff > 0 ? 1 + strength * falloff : 1 + strength * (radius / dist) * 0.1;
+                pos[i3] = c0 + dx * f;
+                pos[i3 + 1] = c1 + dy * f;
+                pos[i3 + 2] = c2 + dz * f;
             }
         }
         applyContainer(pos, count, e) {
             var t = PZ.trapcode.currentTime;
             var center = e.position.get(t);
             var half = e.containerSize.get(t);
+            var h0 = Math.max(half[0] / 2, 0.0001), h1 = Math.max(half[1] / 2, 0.0001), h2 = Math.max(half[2] / 2, 0.0001);
+            var min0 = center[0] - h0, max0 = center[0] + h0;
+            var min1 = center[1] - h1, max1 = center[1] + h1;
+            var min2 = center[2] - h2, max2 = center[2] + h2;
             for (var i = 0; i < count; i++) {
-                for (var axis = 0; axis < 3; axis++) {
-                    var halfSize = Math.max(half[axis] / 2, 0.0001);
-                    var min = center[axis] - halfSize;
-                    var max = center[axis] + halfSize;
-                    var k = i * 3 + axis;
-                    if (pos[k] < min) pos[k] = min;
-                    else if (pos[k] > max) pos[k] = max;
-                }
+                var i3 = i * 3;
+                if (pos[i3] < min0) pos[i3] = min0; else if (pos[i3] > max0) pos[i3] = max0;
+                if (pos[i3 + 1] < min1) pos[i3 + 1] = min1; else if (pos[i3 + 1] > max1) pos[i3 + 1] = max1;
+                if (pos[i3 + 2] < min2) pos[i3 + 2] = min2; else if (pos[i3 + 2] > max2) pos[i3 + 2] = max2;
             }
         }
         applyTransform(pos, count, e, amt) {
             var t = PZ.trapcode.currentTime;
             if (amt === undefined) amt = 1;
+            if (amt === 0) return;
             var scale = 1 + (e.transformScale.get(t) / 100 - 1) * amt;
             var rotation = e.transformRotation.get(t);
             var rx = (rotation[0] * amt * Math.PI) / 180;
             var ry = (rotation[1] * amt * Math.PI) / 180;
             var rz = (rotation[2] * amt * Math.PI) / 180;
-            var cx = Math.cos(rx);
-            var sx = Math.sin(rx);
-            var cy = Math.cos(ry);
-            var sy = Math.sin(ry);
-            var cz = Math.cos(rz);
-            var sz = Math.sin(rz);
+            var cx = Math.cos(rx), sx = Math.sin(rx);
+            var cy = Math.cos(ry), sy = Math.sin(ry);
+            var cz = Math.cos(rz), sz = Math.sin(rz);
             var offset = e.position.get(t);
+            var ox = offset[0] * amt, oy = offset[1] * amt, oz = offset[2] * amt;
             for (var i = 0; i < count; i++) {
-                var x = pos[i * 3] * scale;
-                var y = pos[i * 3 + 1] * scale;
-                var z = pos[i * 3 + 2] * scale;
+                var i3 = i * 3;
+                var x = pos[i3] * scale;
+                var y = pos[i3 + 1] * scale;
+                var z = pos[i3 + 2] * scale;
                 var t1 = y * cx - z * sx;
                 var t2 = y * sx + z * cx;
-                y = t1;
-                z = t2;
+                y = t1; z = t2;
                 t1 = x * cy + z * sy;
                 t2 = -x * sy + z * cy;
-                x = t1;
-                z = t2;
+                x = t1; z = t2;
                 t1 = x * cz - y * sz;
                 t2 = x * sz + y * cz;
-                x = t1;
-                y = t2;
-                pos[i * 3] = x + offset[0] * amt;
-                pos[i * 3 + 1] = y + offset[1] * amt;
-                pos[i * 3 + 2] = z + offset[2] * amt;
+                pos[i3] = t1 + ox;
+                pos[i3 + 1] = t2 + oy;
+                pos[i3 + 2] = z + oz;
             }
         }
         applyColorMap(pos, col, count, e) {
@@ -565,7 +590,7 @@ var PZ = PZ || {};
             }
             var strength = e.soundStrength ? e.soundStrength.get(t) : 100;
             var scale = 1 + clamp(level, 0, 1) * (strength / 100) * amt;
-            for (var i = 0; i < count * 3; i++) pos[i] *= scale;
+            if (scale !== 1) for (var i = 0; i < count * 3; i++) pos[i] *= scale;
         }
         sceneRate() {
             var sequence = T.findParent(this, PZ.sequence);
@@ -575,17 +600,23 @@ var PZ = PZ || {};
             var t = PZ.trapcode.currentTime;
             var r = this.properties.renderer;
             var color = r.color.get(t);
-            state.color = [color[0], color[1], color[2]];
-            state.opacity = r.opacity.get(t);
+            var rgb = [color[0], color[1], color[2]];
+            var opacity = r.opacity.get(t);
+            state.color = rgb;
+            state.opacity = opacity;
             var type = Number(r.rendererType.get(t));
             if (type === 0) {
                 state.points = true;
                 state.size = Math.max(0, Math.min(10, r.size.get(t)));
+                state.pointsColor = rgb;
+                state.pointsOpacity = opacity;
             } else if (type === 1) {
                 state.lines = true;
                 state.lineType = Math.max(0, Math.min(2, Math.round(r.lineType.get(t))));
                 state.maxDistance = Math.max(0, r.maxDistance.get(t));
                 state.maxConnections = Math.max(0, Math.min(10, Math.round(r.maxConnections.get(t))));
+                state.linesColor = rgb;
+                state.linesOpacity = opacity;
             } else if (type === 2) {
                 state.mesh = true;
                 state.maxDistance = Math.max(0, r.maxDistance.get(t));
@@ -593,17 +624,23 @@ var PZ = PZ || {};
                 state.ambient = r.ambient.get(t) / 100;
                 state.diffuse = r.diffuse.get(t) / 100;
                 state.specular = r.specular.get(t) / 100;
+                state.meshColor = rgb;
+                state.meshOpacity = opacity;
             } else if (type === 3) {
                 state.triangulation = true;
                 state.maxDistance = Math.max(0, r.maxDistance.get(t));
                 state.ambient = r.ambient.get(t) / 100;
                 state.diffuse = r.diffuse.get(t) / 100;
                 state.specular = r.specular.get(t) / 100;
+                state.meshColor = rgb;
+                state.meshOpacity = opacity;
             } else if (type === 4) {
                 state.beams = true;
                 state.lineType = Math.max(0, Math.min(2, Math.round(r.lineType.get(t))));
                 state.maxDistance = Math.max(0, r.maxDistance.get(t));
                 state.maxConnections = Math.max(0, Math.min(10, Math.round(r.maxConnections.get(t))));
+                state.linesColor = rgb;
+                state.linesOpacity = opacity;
             }
         }
         load(e, parent) {

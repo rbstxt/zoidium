@@ -187,36 +187,24 @@ function lerp(start, end, amount) {
   return start + (end - start) * amount;
 }
 
-function orderedRange(minimum, maximum) {
-  return [
-    Math.min(minimum[0], maximum[0]),
-    Math.min(minimum[1], maximum[1]),
-    Math.min(minimum[2], maximum[2]),
-  ];
+function vectorComponent(value, index, fallback) {
+  return Array.isArray(value) ? numberValue(value[index], fallback) : fallback;
 }
 
-function orderedRangeMaximum(minimum, maximum) {
-  return [
-    Math.max(minimum[0], maximum[0]),
-    Math.max(minimum[1], maximum[1]),
-    Math.max(minimum[2], maximum[2]),
-  ];
-}
-
-function randomVector(minimum, maximum, seed, index, channelOffset) {
-  return [
-    lerp(minimum[0], maximum[0], seededRandom(seed, index, channelOffset)),
-    lerp(
-      minimum[1],
-      maximum[1],
-      seededRandom(seed, index, channelOffset + 1)
-    ),
-    lerp(
-      minimum[2],
-      maximum[2],
-      seededRandom(seed, index, channelOffset + 2)
-    ),
-  ];
+// Random values only need the ordered scalar endpoints. Reading them
+// component-by-component avoids six temporary vector pairs per character.
+function randomRangeVector(minimum, maximum, fallback, seed, index, channelOffset) {
+  const out = [0, 0, 0];
+  for (let axis = 0; axis < 3; axis += 1) {
+    const low = vectorComponent(minimum, axis, fallback[axis]);
+    const high = vectorComponent(maximum, axis, fallback[axis]);
+    out[axis] = lerp(
+      Math.min(low, high),
+      Math.max(low, high),
+      seededRandom(seed, index, channelOffset + axis)
+    );
+  }
+  return out;
 }
 
 function getRandomScatterTransform(amount, ranges, seed, index) {
@@ -228,68 +216,51 @@ function getRandomScatterTransform(amount, ranges, seed, index) {
       scale: [1, 1, 1],
     };
   }
-  const positionMinimum = orderedRange(
-    vector3(ranges.positionMin, [0, 0, 0]),
-    vector3(ranges.positionMax, [0, 0, 0])
-  );
-  const positionMaximum = orderedRangeMaximum(
-    vector3(ranges.positionMin, [0, 0, 0]),
-    vector3(ranges.positionMax, [0, 0, 0])
-  );
-  const rotationMinimum = orderedRange(
-    vector3(ranges.rotationMin, [0, 0, 0]),
-    vector3(ranges.rotationMax, [0, 0, 0])
-  );
-  const rotationMaximum = orderedRangeMaximum(
-    vector3(ranges.rotationMin, [0, 0, 0]),
-    vector3(ranges.rotationMax, [0, 0, 0])
-  );
-  const scaleMinimum = orderedRange(
-    vector3(ranges.scaleMin, [1, 1, 1]),
-    vector3(ranges.scaleMax, [1, 1, 1])
-  );
-  const scaleMaximum = orderedRangeMaximum(
-    vector3(ranges.scaleMin, [1, 1, 1]),
-    vector3(ranges.scaleMax, [1, 1, 1])
-  );
-  const targetPosition = randomVector(
-    positionMinimum,
-    positionMaximum,
+  const position = randomRangeVector(
+    ranges.positionMin,
+    ranges.positionMax,
+    [0, 0, 0],
     seed,
     index,
     20
   );
-  const targetRotation = randomVector(
-    rotationMinimum,
-    rotationMaximum,
+  const rotation = randomRangeVector(
+    ranges.rotationMin,
+    ranges.rotationMax,
+    [0, 0, 0],
     seed,
     index,
     23
   );
-  const targetScale = randomVector(
-    scaleMinimum,
-    scaleMaximum,
+  const scale = randomRangeVector(
+    ranges.scaleMin,
+    ranges.scaleMax,
+    [1, 1, 1],
     seed,
     index,
     26
   );
 
-  return {
-    position: targetPosition.map((value) => value * strength),
-    rotation: targetRotation.map((value) => value * strength),
-    scale: targetScale.map((value) =>
-      Math.max(0.001, lerp(1, value, strength))
-    ),
-  };
+  for (let axis = 0; axis < 3; axis += 1) {
+    position[axis] *= strength;
+    rotation[axis] *= strength;
+    scale[axis] = Math.max(0.001, lerp(1, scale[axis], strength));
+  }
+  return { position, rotation, scale };
 }
 
 function getRandomOrder(count, seed) {
+  return randomOrderPlan(count, seed).order;
+}
+
+function randomOrderPlan(count, seed) {
   const characters = Math.max(0, Math.trunc(numberValue(count, 0)));
   const key = characters + ":" + seedCacheKey(seed);
   const cached = randomOrderCache.get(key);
   if (cached) return cached;
 
   const order = [];
+  const ranks = new Map();
   for (let index = 0; index < characters; index += 1) order.push(index);
   for (let index = characters - 1; index > 0; index -= 1) {
     const swap = Math.floor(seededRandom(seed, index, 11) * (index + 1));
@@ -297,10 +268,12 @@ function getRandomOrder(count, seed) {
     order[index] = order[swap];
     order[swap] = value;
   }
+  for (let index = 0; index < characters; index += 1) ranks.set(order[index], index);
 
   if (randomOrderCache.size >= RANDOM_ORDER_CACHE_LIMIT) randomOrderCache.clear();
-  randomOrderCache.set(key, order);
-  return order;
+  const plan = { order, ranks };
+  randomOrderCache.set(key, plan);
+  return plan;
 }
 
 // Rank 0 starts first. Every following rank waits one more delay step.
@@ -321,8 +294,8 @@ function getDelayRank(order, index, count, seed) {
     return distance * 2 - (offset > 0 ? 1 : 0);
   }
   if (order === "random") {
-    const rank = getRandomOrder(characters, seed).indexOf(position);
-    return rank < 0 ? position : rank;
+    const rank = randomOrderPlan(characters, seed).ranks.get(position);
+    return rank === undefined ? position : rank;
   }
   return position;
 }
@@ -556,9 +529,6 @@ module.exports = {
   seedCacheKey,
   seededRandom,
   lerp,
-  orderedRange,
-  orderedRangeMaximum,
-  randomVector,
   getRandomScatterTransform,
   getRandomOrder,
   getDelayRank,

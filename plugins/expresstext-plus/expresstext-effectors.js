@@ -5,7 +5,7 @@
 const { isLetterSelected, numberValue, vector3 } = require("./expresstext-select.js");
 const { compileFormula } = require("./expresstext-formula.js");
 const { fractalNoise3, hashLattice, shakeValue, shuffledStrata } = require("./expresstext-random.js");
-const { addScaled, applyFieldWeight, letterContext, mulScale, readProp, readVector } = require("./expresstext-eval.js");
+const { addScaled, applyFieldWeight, frameMemoValue, letterContext, mulScale, readProp, readVector } = require("./expresstext-eval.js");
 
 function evaluationRate(aux) {
   const rate = numberValue(aux?.rate, 30);
@@ -131,10 +131,6 @@ function evaluateRandom(props, frame, index, list, base, out, plainLists, aux) {
   // Minimum/Maximum rescale the internal [0,1] range (defaults identity).
   const minimum = numberValue(readProp(props, "randomMinimum", frame, 0), 0) / 100;
   const maximum = numberValue(readProp(props, "randomMaximum", frame, 100), 100) / 100;
-  const all = Array.isArray(list.order) && list.order.length
-    ? list.order.slice()
-    : Array.from({ length: Math.max(0, list.total || 0) }, (_, i) => i);
-  const selArray = ctx.selected === null ? all : all.filter((i) => ctx.selected.has(i));
   const opts = {
     seedInt: Math.round(numberValue(seed, 1) * 1000),
     sync: !!numberValue(readProp(props, "randomSynchronized", frame, 0), 0),
@@ -142,8 +138,8 @@ function evaluateRandom(props, frame, index, list, base, out, plainLists, aux) {
     space: Math.round(numberValue(readProp(props, "randomSpace", frame, 0), 0)),
     anim: Math.max(0, numberValue(readProp(props, "randomAnimationSpeed", frame, 0), 0)),
     noise: Math.max(0, numberValue(readProp(props, "randomNoiseScale", frame, 100), 100)),
-    rank: selArray.indexOf(index),
-    count: selArray.length,
+    rank: ctx.ranks ? ctx.ranks.get(index) ?? -1 : ctx.order.indexOf(index),
+    count: ctx.order.length,
   };
   const localFrame = frame - ctx.delay;
   const posMin = readVector(props, "randomPositionMin", localFrame, [-10, -10, -10]);
@@ -460,24 +456,26 @@ function evaluateOrbit(props, frame, index, list, base, out, plainLists, aux) {
   let center = own;
   const shared = aux && Array.isArray(aux.bases) ? aux.bases : null;
   if (shared) {
-    let cx = 0;
-    let cy = 0;
-    let cz = 0;
-    let n = 0;
-    for (let p = 0; p < order.length; p += 1) {
-      const gi = order[p];
-      if (!isLetterSelected(ctx.selected, gi)) continue;
-      const raw = shared[gi];
-      if (!Array.isArray(raw)) continue;
-      cx += raw[0];
-      cy += raw[1];
-      cz += raw[2];
-      n += 1;
-    }
-    if (n > 0) {
+    const sharedCenter = frameMemoValue(frame, [props, order, ctx.selected, shared, aux && aux.selfWorld], () => {
+      let cx = 0;
+      let cy = 0;
+      let cz = 0;
+      let n = 0;
+      for (let p = 0; p < order.length; p += 1) {
+        const gi = order[p];
+        if (!isLetterSelected(ctx.selected, gi)) continue;
+        const raw = shared[gi];
+        if (!Array.isArray(raw)) continue;
+        cx += raw[0];
+        cy += raw[1];
+        cz += raw[2];
+        n += 1;
+      }
+      if (!n) return null;
       const worldCenter = [cx / n, cy / n, cz / n];
-      center = aux && aux.selfWorld ? localBaseOf(worldCenter, aux.selfWorld) : worldCenter;
-    }
+      return aux && aux.selfWorld ? localBaseOf(worldCenter, aux.selfWorld) : worldCenter;
+    });
+    center = sharedCenter || own;
   }
   const dx = (own[0] - center[0]) * radius;
   const dy = (own[1] - center[1]) * radius;

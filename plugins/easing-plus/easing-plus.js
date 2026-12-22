@@ -116,10 +116,12 @@ const EasingPlus = (() => {
         window.PZ.tween.correctCurve = state.originalCorrectCurve;
       }
     });
-    state.originalCorrectCurve = window.PZ.tween.correctCurve;
+    const originalCorrectCurve = window.PZ.tween.correctCurve;
+    const shouldPreserve = curves.shouldPreserveCrossingX;
+    state.originalCorrectCurve = originalCorrectCurve;
     state.patchedCorrectCurve = function (start, end) {
-      if (curves.shouldPreserveCrossingX(start, end)) return 1;
-      return state.originalCorrectCurve(start, end);
+      if (shouldPreserve(start, end)) return 1;
+      return originalCorrectCurve(start, end);
     };
     window.PZ.tween.correctCurve = state.patchedCorrectCurve;
     later(() => {

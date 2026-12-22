@@ -27,6 +27,16 @@ var PZ = PZ || {};
     var AUDIO_MAX_DB = -30;
     var AUDIO_MEMO_LIMIT = 4096;
     var AUDIO_SOURCE_LIMIT = 8;
+    var AUDIO_HANN = new Float64Array(AUDIO_FFT_SIZE);
+    var AUDIO_WINDOW_SUM = 0;
+    for (var hi = 0; hi < AUDIO_FFT_SIZE; hi++) {
+        var hw = 0.5 - 0.5 * Math.cos((2 * Math.PI * hi) / AUDIO_FFT_SIZE);
+        AUDIO_HANN[hi] = hw;
+        AUDIO_WINDOW_SUM += hw;
+    }
+    var fftFrame = new Float32Array(AUDIO_FFT_SIZE);
+    var fftRe = new Float64Array(AUDIO_FFT_SIZE);
+    var fftIm = new Float64Array(AUDIO_FFT_SIZE);
     // Only the last eight records are held strongly here. Live consumers hold
     // their own records; the weak index keeps those sources available without
     // retaining unloaded owners or their PCM.
@@ -79,20 +89,21 @@ var PZ = PZ || {};
 
     function audioFrameLevel(samples) {
         var n = AUDIO_FFT_SIZE;
-        var re = new Float64Array(n);
-        var im = new Float64Array(n);
-        var windowSum = 0;
+        var re = fftRe;
+        var im = fftIm;
+        im.fill(0);
         for (var i = 0; i < n; i++) {
-            var w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n);
-            re[i] = samples[i] * w;
-            windowSum += w;
+            re[i] = samples[i] * AUDIO_HANN[i];
         }
         audioFft(re, im);
         var total = 0;
+        var invWindow = 2 / AUDIO_WINDOW_SUM;
+        var invRange = 1 / (AUDIO_MAX_DB - AUDIO_MIN_DB);
+        var dbScale = 20 / Math.LN10;
         for (var k = 0; k < n / 2; k++) {
-            var mag = (Math.sqrt(re[k] * re[k] + im[k] * im[k]) * 2) / windowSum;
-            var db = 20 * Math.log(mag + 1e-12) / Math.LN10;
-            total += T.clamp((db - AUDIO_MIN_DB) / (AUDIO_MAX_DB - AUDIO_MIN_DB), 0, 1);
+            var mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]) * invWindow;
+            var db = dbScale * Math.log(mag + 1e-12);
+            total += T.clamp((db - AUDIO_MIN_DB) * invRange, 0, 1);
         }
         return total / (n / 2);
     }
@@ -188,10 +199,9 @@ var PZ = PZ || {};
             if (!entry || !isFinite(seconds)) return entry ? 0 : null;
             var bucket = Math.round(seconds * 1000);
             if (entry.memo.has(bucket)) return entry.memo.get(bucket);
-            var frame = new Float32Array(AUDIO_FFT_SIZE);
             var centre = Math.round((bucket / 1000) * entry.buffer.sampleRate);
-            audioReadWindow(entry.buffer, centre, frame);
-            var level = audioFrameLevel(frame);
+            audioReadWindow(entry.buffer, centre, fftFrame);
+            var level = audioFrameLevel(fftFrame);
             if (entry.memo.size >= AUDIO_MEMO_LIMIT) entry.memo.clear();
             entry.memo.set(bucket, level);
             return level;

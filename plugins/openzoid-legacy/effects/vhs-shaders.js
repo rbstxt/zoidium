@@ -48,6 +48,7 @@ void main() {
 const VHS_SIGNAL_SHADER = `
 uniform sampler2D tDiffuse;
 uniform sampler2D tPrev;
+uniform vec2 prevScale;
 uniform vec2 resolution;
 uniform vec2 uvScale;
 uniform float time;
@@ -705,7 +706,7 @@ void main() {
     }
     // tPrev is the weighted average of sampled earlier source frames (or the
     // current source when hasHistory is 0), never this effect's output.
-    vec3 prev = texture2D(tPrev, clamp(vUv + vec2(0.0, 0.004 * roll), 0.0, 1.0) * uvScale).rgb;
+    vec3 prev = texture2D(tPrev, clamp(vUv + vec2(0.0, 0.004 * roll), 0.0, 1.0) * prevScale).rgb;
     float frameMix = clamp((0.25 + persistence) * interlace * hasHistory * amount, 0.0, 0.85);
     col = mix(col, prev, frameMix);
 
@@ -765,33 +766,21 @@ void main() {
 }
 `;
 
-const VHS_TUBE_SHADER = `
-uniform sampler2D tDiffuse;
-uniform vec2 uvScale;
-uniform float time;
-uniform float amount;
-varying vec2 vUv;
-void main() {
-    vec4 texel = texture2D(tDiffuse, vUv * uvScale);
-    gl_FragColor = texel;
-}
-`;
-
 const VHS_ACCUMULATE_SHADER = `
 uniform sampler2D tBase;
 uniform sampler2D tSample;
-uniform vec2 uvScale;
+uniform vec2 baseScale;
+uniform vec2 sampleScale;
 uniform float factor;
 varying vec2 vUv;
 void main() {
-    gl_FragColor = mix(texture2D(tBase, vUv * uvScale), texture2D(tSample, vUv * uvScale), factor);
+    gl_FragColor = mix(texture2D(tBase, vUv * baseScale), texture2D(tSample, vUv * sampleScale), factor);
 }
 `;
 
 module.exports = {
   VHS_VERTEX_SHADER,
   VHS_SIGNAL_SHADER,
-  VHS_TUBE_SHADER,
   VHS_ACCUMULATE_SHADER,
 };
 

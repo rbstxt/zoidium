@@ -1,5 +1,5 @@
 "use strict";
-const { ancestor, named } = require("./api.js");
+const { ancestor, ancestorOfType, named } = require("./api.js");
 const { createWorldIndex } = require("./world-index.js");
 const CAMERA_PLUS = "zoidium:camera-plus/camera";
 function projectPoint(THREE, point, camera, resolution) {
@@ -13,9 +13,10 @@ function unprojectPoint(THREE, point, camera, resolution) {
   return new THREE.Vector3(point[0] * 2 / resolution[0] - 1, 1 - point[1] * 2 / resolution[1], point[2] ?? 0).unproject(camera).toArray();
 }
 function createWorldProvider({ PZ, THREE, createConstraintEvaluator, patch }) {
-  const is = type => n => typeof type === "function" && n instanceof type;
-  const sceneOf = node => ancestor(node, is(PZ.layer.scene));
-  const clipOf = node => ancestor(node, is(PZ.clip));
+  const sceneOf = node => ancestorOfType(node, PZ.layer?.scene);
+  const clipOf = node => ancestorOfType(node, PZ.clip);
+  const objectOf = node => ancestorOfType(node, PZ.object3d);
+  const isTrack3d = n => n?.clips && typeof n.track3d === "boolean";
   const read = (p, frame, context, fallback) => p?.get ? context.read(p, frame) : fallback;
   const poseActive = new Set();
   const index = createWorldIndex({ PZ, patch });
@@ -105,7 +106,7 @@ function createWorldProvider({ PZ, THREE, createConstraintEvaluator, patch }) {
     return scene.type === 9 ? flat[0] : plus || native.find(n => n.threeObj === scene.pass?.camera) || native.at(-1);
   }
   function cameraFor(scene, context) {
-    const ownTrack = ancestor(scene, n => n?.clips && typeof n.track3d === "boolean");
+    const ownTrack = ancestor(scene, isTrack3d);
     if (!ownTrack?.track3d) return cameras(scene, context);
     const candidates = [];
     function walk(layer, track, index, depth, insideCard) {
@@ -122,46 +123,55 @@ function createWorldProvider({ PZ, THREE, createConstraintEvaluator, patch }) {
     candidates.sort((a, b) => { for (let i = 0; i < a.score.length; i++) if (a.score[i] !== b.score[i]) return a.score[i] - b.score[i]; return 0; });
     return candidates[0]?.camera || cameras(scene, context);
   }
+  function findScene(node, context) {
+    const own = sceneOf(node);
+    if (own) return own;
+    const Scene = PZ.layer?.scene;
+    if (typeof Scene !== "function") return null;
+    for (const track of context.sequence?.videoTracks || []) {
+      const obj = track.getCurrentClip?.(context.absolute)?.object;
+      if (obj instanceof Scene) return obj;
+    }
+    return null;
+  }
+  function matrixOf(node, context) {
+    const host = objectOf(node);
+    if (!host) return new THREE.Matrix4();
+    return graph(sceneOf(host), context, host).byHost.get(host).threeObj.matrixWorld;
+  }
+  function cameraOf(node, context) {
+    const owner = findScene(node, context);
+    if (!owner) throw new Error("Expression could not find a 3D scene");
+    const host = cameraFor(owner, context);
+    if (!host) throw new Error("Expression could not find a rendering camera");
+    return graph(sceneOf(host), context, host).byHost.get(host).threeObj;
+  }
+  function resolutionOf(context) {
+    return read(context.sequence?.properties?.resolution, context.absolute, context, [1920, 1080]);
+  }
+  function layerMatrixOf(node, context) {
+    const owner = findScene(node, context), local = context.absolute - (clipOf(owner)?.start || 0), p = owner?.properties;
+    const position = read(p?.position, local, context, [0, 0]), scale = read(p?.scale, local, context, [1, 1]), rotation = read(p?.rotation, local, context, 0);
+    return new THREE.Matrix4().compose(new THREE.Vector3(position[0], position[1], 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotation)), new THREE.Vector3(scale[0], scale[1], 1));
+  }
   return function worldMethods(node, context) {
-    function scene() {
-      return sceneOf(node) || Array.from(context.sequence?.videoTracks || []).map(t => t.getCurrentClip?.(context.absolute)?.object).find(is(PZ.layer.scene));
-    }
-    function object() { return ancestor(node, is(PZ.object3d)); }
-    function matrix() {
-      const host = object();
-      if (!host) return new THREE.Matrix4();
-      return graph(sceneOf(host), context, host).byHost.get(host).threeObj.matrixWorld;
-    }
-    function camera() {
-      const owner = scene();
-      if (!owner) throw new Error("Expression could not find a 3D scene");
-      const host = cameraFor(owner, context);
-      if (!host) throw new Error("Expression could not find a rendering camera");
-      return graph(sceneOf(host), context, host).byHost.get(host).threeObj;
-    }
-    function resolution() { return read(context.sequence?.properties?.resolution, context.absolute, context, [1920, 1080]); }
-    function layerMatrix() {
-      const owner = scene(), local = context.absolute - (clipOf(owner)?.start || 0), p = owner?.properties;
-      const position = read(p?.position, local, context, [0, 0]), scale = read(p?.scale, local, context, [1, 1]), rotation = read(p?.rotation, local, context, 0);
-      return new THREE.Matrix4().compose(new THREE.Vector3(position[0], position[1], 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotation)), new THREE.Vector3(scale[0], scale[1], 1));
-    }
     return {
-      toWorld(point = [0, 0, 0]) { return new THREE.Vector3(...point).applyMatrix4(matrix()).toArray(); },
-      fromWorld(point) { const m = matrix(); if (Math.abs(m.determinant()) < 1e-12) throw new Error("Expression cannot invert a zero-scale transform"); return new THREE.Vector3(...point).applyMatrix4(new THREE.Matrix4().getInverse(m)).toArray(); },
-      worldPosition() { return new THREE.Vector3().setFromMatrixPosition(matrix()).toArray(); },
-      worldRotation() { const q = new THREE.Quaternion(), position = new THREE.Vector3(), scale = new THREE.Vector3();matrix().decompose(position, q, scale); const e = new THREE.Euler().setFromQuaternion(q, "XYZ");return [e.x, e.y, e.z]; },
+      toWorld(point = [0, 0, 0]) { return new THREE.Vector3(...point).applyMatrix4(matrixOf(node, context)).toArray(); },
+      fromWorld(point) { const m = matrixOf(node, context); if (Math.abs(m.determinant()) < 1e-12) throw new Error("Expression cannot invert a zero-scale transform"); return new THREE.Vector3(...point).applyMatrix4(new THREE.Matrix4().getInverse(m)).toArray(); },
+      worldPosition() { const e = matrixOf(node, context).elements; return [e[12], e[13], e[14]]; },
+      worldRotation() { const q = new THREE.Quaternion(), position = new THREE.Vector3(), scale = new THREE.Vector3(); matrixOf(node, context).decompose(position, q, scale); const e = new THREE.Euler().setFromQuaternion(q, "XYZ"); return [e.x, e.y, e.z]; },
       toScreen(point = [0, 0, 0]) {
-        const world = new THREE.Vector3(...point).applyMatrix4(matrix()).toArray(), size = resolution();
-        const pixel = projectPoint(THREE, world, camera(), size);
-        const layer = new THREE.Vector3(pixel[0] - size[0] / 2, size[1] / 2 - pixel[1], 0).applyMatrix4(layerMatrix());
+        const world = new THREE.Vector3(...point).applyMatrix4(matrixOf(node, context)).toArray(), size = resolutionOf(context);
+        const pixel = projectPoint(THREE, world, cameraOf(node, context), size);
+        const layer = new THREE.Vector3(pixel[0] - size[0] / 2, size[1] / 2 - pixel[1], 0).applyMatrix4(layerMatrixOf(node, context));
         return [layer.x + size[0] / 2, size[1] / 2 - layer.y, pixel[2]];
       },
       fromScreen(point) {
-        const size = resolution(), lm = layerMatrix();
+        const size = resolutionOf(context), lm = layerMatrixOf(node, context);
         if (Math.abs(lm.determinant()) < 1e-12) throw new Error("Expression cannot invert a zero-scale layer");
         const layer = new THREE.Vector3(point[0] - size[0] / 2, size[1] / 2 - point[1], 0).applyMatrix4(new THREE.Matrix4().getInverse(lm));
-        const world = unprojectPoint(THREE, [layer.x + size[0] / 2, size[1] / 2 - layer.y, point[2] ?? 0], camera(), size);
-        const m = matrix();if (Math.abs(m.determinant()) < 1e-12) throw new Error("Expression cannot invert a zero-scale transform");
+        const world = unprojectPoint(THREE, [layer.x + size[0] / 2, size[1] / 2 - layer.y, point[2] ?? 0], cameraOf(node, context), size);
+        const m = matrixOf(node, context); if (Math.abs(m.determinant()) < 1e-12) throw new Error("Expression cannot invert a zero-scale transform");
         return new THREE.Vector3(...world).applyMatrix4(new THREE.Matrix4().getInverse(m)).toArray();
       },
     };

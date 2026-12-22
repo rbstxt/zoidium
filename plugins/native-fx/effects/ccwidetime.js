@@ -4,10 +4,9 @@
 
 const ccWideTimeEffect = this;
 const ccWideTimeVertexShader = [
-  "uniform vec2 uvScale;",
-  "varying vec2 vUvScaled;",
+  "varying vec2 vUv;",
   "void main() {",
-  "  vUvScaled = uv * uvScale;",
+  "  vUv = uv;",
   "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
   "}",
 ].join("\n");
@@ -63,16 +62,15 @@ function ccWideTimeTargetMatches(target, width, height) {
   return ZoidiumPluginApis.gl.sameSize(target, width, height);
 }
 
-function ccWideTimeEnsureTargets(effect, width, height) {
-  for (let index = 0; index < 2; index += 1) {
-    let target = effect._zoidiumWideTimeTargets[index];
-    if (!target) {
-      target = ccWideTimeTarget(width, height);
-      effect._zoidiumWideTimeTargets[index] = target;
-    } else if (!ccWideTimeTargetMatches(target, width, height)) {
-      target.setSize(width, height);
-    }
+function ccWideTimeTargetFor(effect, index, width, height) {
+  let target = effect._zoidiumWideTimeTargets[index];
+  if (!target) {
+    target = ccWideTimeTarget(width, height);
+    effect._zoidiumWideTimeTargets[index] = target;
+  } else if (!ccWideTimeTargetMatches(target, width, height)) {
+    target.setSize(width, height);
   }
+  return target;
 }
 
 async function ccWideTimeShaderText(fetchAsset) {
@@ -148,6 +146,8 @@ ZoidiumPluginApis.defineFrameSampler.call(ccWideTimeEffect, {
           tAcc: { type: "t", value: null },
           tFrame: { type: "t", value: null },
           uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          accScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          frameScale: { type: "v2", value: new THREE.Vector2(1, 1) },
           uWeight: { type: "f", value: 1 },
           uInit: { type: "i", value: 1 },
           uAccumulate: { type: "i", value: 0 },
@@ -161,22 +161,8 @@ ZoidiumPluginApis.defineFrameSampler.call(ccWideTimeEffect, {
         depthWrite: false,
       });
       const pass = new THREE.ShaderPass(material);
-      const copyMaterial = new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.clone(THREE.CopyShader.uniforms),
-        vertexShader: THREE.CopyShader.vertexShader,
-        fragmentShader: THREE.CopyShader.fragmentShader,
-        transparent: true,
-        premultipliedAlpha: true,
-        blending: THREE.NoBlending,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const copyPass = new THREE.ShaderPass(copyMaterial);
-
       ccWideTimeEffect._zoidiumWideTimeMaterial = material;
       ccWideTimeEffect._zoidiumWideTimePass = pass;
-      ccWideTimeEffect._zoidiumWideTimeCopyMaterial = copyMaterial;
-      ccWideTimeEffect._zoidiumWideTimeCopyPass = copyPass;
       ccWideTimeEffect._zoidiumWideTimeTargets = [];
       ccWideTimeEffect._zoidiumWideTimeAccumulate = 0;
       ccWideTimeEffect.pass = {
@@ -190,34 +176,31 @@ ZoidiumPluginApis.defineFrameSampler.call(ccWideTimeEffect, {
           const samples = temporal?.resolveFrameSamples?.(ccWideTimeEffect) || [];
           ccWideTimeEffect._zoidiumWideTimeLastSamples = samples.length;
           const uvScale = ccWideTimeEffect.pass.uniforms.uvScale.value;
-          const copy = ccWideTimeEffect._zoidiumWideTimeCopyPass;
-          const accumulate = ccWideTimeEffect._zoidiumWideTimeAccumulate !== 0;
           if (samples.length === 0 || !ccWideTimeEffect._zoidiumWideTimePass) {
-            copy.uniforms.uvScale.value.copy(uvScale);
-            copy.uniforms.uvOffset.value.set(0, 0);
-            copy.uniforms.opacity.value = 1;
-            copy.render(renderer, writeBuffer, readBuffer, true);
+            this.needsSwap = false;
             return;
           }
+          this.needsSwap = true;
 
-          ccWideTimeEnsureTargets(ccWideTimeEffect, readBuffer.width, readBuffer.height);
+          const width = Math.max(1, Math.round(readBuffer.width * uvScale.x));
+          const height = Math.max(1, Math.round(readBuffer.height * uvScale.y));
+          const accumulate = ccWideTimeEffect._zoidiumWideTimeAccumulate !== 0;
           const blend = ccWideTimeEffect._zoidiumWideTimePass;
           const weight = accumulate ? 1 : 1 / (samples.length + 1);
           blend.uniforms.uvScale.value.copy(uvScale);
+          blend.uniforms.frameScale.value.set(uvScale.x, uvScale.y);
           blend.uniforms.uWeight.value = weight;
           blend.uniforms.uAccumulate.value = accumulate ? 1 : 0;
           let accTexture = readBuffer.texture;
-          for (let index = -1; index < samples.length; index += 1) {
+          for (let index = 0; index < samples.length; index += 1) {
             const isLast = index === samples.length - 1;
             const target = isLast
               ? writeBuffer
-              : ccWideTimeEffect._zoidiumWideTimeTargets[
-                  (index + 1) % 2
-                ];
-            blend.uniforms.uInit.value = index === -1 ? 1 : 0;
+              : ccWideTimeTargetFor(ccWideTimeEffect, index % 2, width, height);
+            blend.uniforms.uInit.value = index === 0 ? 1 : 0;
             blend.uniforms.tAcc.value = accTexture;
-            blend.uniforms.tFrame.value =
-              index === -1 ? readBuffer.texture : samples[index].texture;
+            blend.uniforms.accScale.value.set(index === 0 ? uvScale.x : 1, index === 0 ? uvScale.y : 1);
+            blend.uniforms.tFrame.value = samples[index].texture;
             blend.render(renderer, target, null, true);
             accTexture = target.texture;
           }
@@ -243,14 +226,10 @@ ZoidiumPluginApis.defineFrameSampler.call(ccWideTimeEffect, {
         target?.dispose?.();
       }
       ccWideTimeEffect._zoidiumWideTimeMaterial?.dispose?.();
-      ccWideTimeEffect._zoidiumWideTimeCopyMaterial?.dispose?.();
       ccWideTimeEffect._zoidiumWideTimeTargets = [];
       ccWideTimeEffect._zoidiumWideTimeMaterial = null;
       ccWideTimeEffect._zoidiumWideTimePass?.quad?.geometry?.dispose?.();
-      ccWideTimeEffect._zoidiumWideTimeCopyPass?.quad?.geometry?.dispose?.();
       ccWideTimeEffect._zoidiumWideTimePass = null;
-      ccWideTimeEffect._zoidiumWideTimeCopyMaterial = null;
-      ccWideTimeEffect._zoidiumWideTimeCopyPass = null;
       ccWideTimeEffect.pass = null;
     },
   },

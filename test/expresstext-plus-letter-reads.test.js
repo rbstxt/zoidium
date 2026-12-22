@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { state } = require("../plugins/expresstext-plus/expresstext-constants.js");
 const { readProp, readVector, withLetterReads } = require("../plugins/expresstext-plus/expresstext-eval.js");
+const { plainListsAt } = require("../plugins/expresstext-plus/expresstext-delay.js");
 
 // CM3's rows: a group returns its own working array, overwritten by each read.
 class Static { constructor(value) { this.value = value; this.reads = 0; } get() { this.reads += 1; return this.value; } }
@@ -84,4 +85,21 @@ test("missing rows keep each caller's own default, and an error ends the update"
   assert.throws(() => withLetterReads(5, () => { readProp(props, "strength", 5, 0); throw new Error("stop"); }), /stop/);
   rows.strength.at = () => 1;
   assert.equal(readProp(props, "strength", 5, 0), 1);
+});
+
+
+test("selection lists are collected once per synchronous frame, never across frames", () => {
+  let reads = 0;
+  const row = { get() { reads += 1; return "1"; } };
+  const layers = [{ kind: "plain", props: { plainLetters: row } }];
+  withLetterReads(5, () => {
+    const first = plainListsAt(layers, 5);
+    assert.equal(plainListsAt(layers, 5), first);
+    assert.equal(reads, 1);
+    assert.notEqual(plainListsAt(layers, 4), first);
+    assert.equal(reads, 2);
+    assert.equal(plainListsAt(layers, 5), first);
+    assert.equal(reads, 2);
+  });
+  assert.notEqual(plainListsAt(layers, 5), plainListsAt(layers, 5));
 });

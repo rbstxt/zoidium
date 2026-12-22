@@ -72,8 +72,31 @@
     var color = ui.colorPicker.prototype, open = color.open, close = color.close;
     color.open = function () {
       var result = open.apply(this, arguments);
-      if (!foreign(this.el) || !this.picker) return result;
-      var panel = this.picker;
+      var picker = this, panel = picker.picker;
+      var field = panel.querySelector("input");
+      field.onblur = function () {
+        if (field.value !== picker.colorToStyle(picker.value)) {
+          var previous = field.style.color;
+          field.style.color = "";
+          field.style.color = field.value;
+          var computed = field.style.color && field.ownerDocument.defaultView.getComputedStyle(field).color;
+          field.style.color = previous;
+          if (/^rgba?\(/.test(computed)) {
+            var value = picker.styleToColor(computed);
+            if (picker.alpha && computed.startsWith("rgba(")) value[3] = parseFloat(computed.slice(computed.lastIndexOf(",") + 1));
+            picker.setValue(value);
+          }
+        }
+        panel.pz_update(picker.value);
+      };
+      field.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        field.onblur = null;
+        picker.close(true);
+      });
+      if (!foreign(this.el)) return result;
       panel.removeEventListener("focusout", panel.pz_focusout);
       this.el.ownerDocument.body.appendChild(panel);
       panel.addEventListener("focusout", panel.pz_focusout);

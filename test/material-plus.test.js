@@ -261,6 +261,31 @@ test("creates a MeshStandardMaterial with animatable PBR controls and map slots"
   PbrPlus.deactivate();
 });
 
+
+test("loading another PBR map does not reupload an unchanged texture", async () => {
+  const harness = createHarness();
+  PbrPlus.activate({ PZ: harness.PZ, window: { THREE: harness.THREE } });
+  const material = await createMaterial(harness);
+
+  material.properties.texture.set("base-texture");
+  const baseTexture = material.threeObj.map;
+  baseTexture.needsUpdate = false;
+  material.properties.roughnessMap.set("roughness-texture");
+
+  assert.equal(baseTexture.needsUpdate, false, "the base texture pixels are unchanged");
+  assert.equal(material.threeObj.roughnessMap.needsUpdate, true, "the new texture is uploaded");
+
+  // Swapping an existing map to another image updates the uniform without recompiling.
+  material.threeObj.needsUpdate = false;
+  material.properties.texture.set("base-texture-2");
+  assert.equal(material.threeObj.needsUpdate, false, "texture swap does not force shader recompile");
+  material.properties.texture.set(null);
+  assert.equal(material.threeObj.needsUpdate, true, "clearing a map recompiles shader");
+
+  material.unload();
+  PbrPlus.deactivate();
+});
+
 test("loads maps, applies shared UV settings, and balances environment references", async () => {
   const harness = createHarness();
   PbrPlus.activate({ PZ: harness.PZ, window: { THREE: harness.THREE } });

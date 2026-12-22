@@ -97,7 +97,27 @@ function install(context) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     drawn = false;
   }
-  let previousFrame, viewKey;
+  function sameProjection(a, b) {
+    if (a === b) return true;
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  const viewState = new Array(45);
+  let hasView = false;
+  function viewChanged(rect, dpr, sourceRect, camera) {
+    const mw = camera?.matrixWorld?.elements, pm = camera?.projectionMatrix?.elements;
+    let changed = !hasView;
+    const put = (i, v) => { if (viewState[i] !== v) { viewState[i] = v; changed = true; } };
+    put(0, rect.left); put(1, rect.top); put(2, rect.width); put(3, rect.height); put(4, dpr);
+    put(5, sourceRect.left); put(6, sourceRect.top); put(7, sourceRect.width); put(8, sourceRect.height);
+    put(9, viewport.renderMode); put(10, viewport.enabled); put(11, editor.enabled); put(12, viewport.__zoidiumPlayerPlusPaused);
+    for (let i = 0; i < 16; i++) put(13 + i, mw ? mw[i] : undefined);
+    for (let i = 0; i < 16; i++) put(29 + i, pm ? pm[i] : undefined);
+    hasView = true;
+    return changed;
+  }
+  let previousFrame;
   function frame() {
     request = 0;
     if (disposed) return;
@@ -108,24 +128,23 @@ function install(context) {
     // Editing-camera controls, zoom/pan, layout, quality, and host mode flags
     // can change without property signals. Comparing this small state never
     // evaluates an animated Position channel or an ancestor transform.
-    const key = JSON.stringify([rect.left, rect.top, rect.width, rect.height, dpr,
-      sourceRect.left, sourceRect.top, sourceRect.width, sourceRect.height,
-      viewport.renderMode, viewport.enabled, editor.enabled, viewport.__zoidiumPlayerPlusPaused,
-      camera?.matrixWorld?.elements, camera?.projectionMatrix?.elements]);
-    if (key !== viewKey) s.dirty = true;
+    if (viewChanged(rect, dpr, sourceRect, camera)) s.dirty = true;
     const moved = previousFrame !== currentFrame;
     let models = s.models;
     if (s.dirty || moved) {
       const rebuild = s.dirty;
       // Clear before evaluation so a signal emitted during collection is not lost.
       s.dirty = false;
+      s._sourceRect = sourceRect;
       try {
         const paths = visible && canvas.isConnected ? targets.collect(s) : [];
-        invalidation.sync(paths);
+        const samePathSet = !rebuild && paths.length === models.length &&
+          paths.every((path, index) => models[index]?.path?.id === path.id);
+        if (!samePathSet) invalidation.sync(paths);
         const cached = new Map(models.map(model => [model.path.id, model]));
         models = paths.map(path => {
           const model = cached.get(path.id), previous = model?.path;
-          if (!rebuild && previous && previous.projectionKey === path.projectionKey &&
+          if (!rebuild && previous && sameProjection(previous.projectionKey, path.projectionKey) &&
               previous.startFrame === path.startFrame && previous.endFrame === path.endFrame &&
               !path.dynamicGeometry && previous.axes?.every((axis, index) => axis === path.axes[index])) {
             // Sampled positions, frame ticks, keys and handle projections stay
@@ -140,12 +159,12 @@ function install(context) {
         if (!s.warned) { s.warned = true; console.warn("[Zoidium] motion-path: the path could not be evaluated", error); }
         models = [];
       }
+      s._sourceRect = null;
     } else {
       if (models.length) request = window.requestAnimationFrame(frame);
       return;
     }
     previousFrame = currentFrame;
-    viewKey = key;
     for (const id of s.selection.keys()) if (!models.some(m => m.path.id === id)) s.selection.delete(id);
     s.models = models;
     interaction.check(models);

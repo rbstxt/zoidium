@@ -4,6 +4,7 @@ const acorn = require("./vendor/acorn.txt");
 const astring = require("./vendor/astring.txt");
 const API_NAMES = new Set(("fps value thisProperty thisObject thisLayer thisClip thisSequence thisComp layer effect object prop controls control seedRandom wiggle easeIn easeOut degreesToRadians radiansToDegrees lookAt toWorld fromWorld worldPosition worldRotation toScreen fromScreen").split(" "));
 const PURE_NAMES = new Set("Array Number String Boolean parseFloat parseInt isNaN isFinite Infinity NaN undefined JSON Math".split(" "));
+const PURE_MATH_METHODS = new Set(Object.getOwnPropertyNames(Math).filter(name => typeof Math[name] === "function"));
 const DENIED = new Set("this globalThis window document self top parent parentWindow frames Function eval Date Reflect Proxy WebAssembly Atomics SharedArrayBuffer".split(" "));
 const FORBIDDEN = new Set("ThisExpression Super ClassDeclaration ClassExpression ImportDeclaration ExportNamedDeclaration ExportDefaultDeclaration ExportAllDeclaration ImportExpression AwaitExpression YieldExpression WithStatement DebuggerStatement MetaProperty".split(" "));
 const id = name => ({ type: "Identifier", name });
@@ -483,22 +484,31 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
   const root = new Set();
   hoist(tree, root);
   let extended = false;
-  const usedMethods = new Set();
-  let allMethods = false;
+  const usedMethods = new Set(), usedApi = new Set(), usedPropKeys = new Set();
+  let allMethods = false, usesTime = false, usesProperties = false, allPropKeys = false, hasDynamicCall = false;
   function reference(node, scopes) {
     const name = node.name;
     if (scopes.some(scope => scope.has(name))) return node;
     if (name.startsWith("__z") || DENIED.has(name) || name === "arguments") throw new ReferenceError(name + " is not defined");
     if (["frame", "time", "methods", "properties"].includes(name)) {
-      // Custom properties can return original helper functions too.
-      if (name === "methods" || name === "properties") allMethods = true;
+      if (name === "time") usesTime = true;
+      if (name === "properties") {
+        usesProperties = true;
+        if (!node.zoidiumPropMember) allPropKeys = true;
+      }
+      if (name === "methods") allMethods = true;
       return node;
     }
     // Keep existing CM3/Trapcode names and overloads ahead of the added API.
-    if (methods.has(name)) { usedMethods.add(name); return member(id("methods"), name); }
-    if (math.has(name)) return member(id("Math"), name);
-    if (API_NAMES.has(name)) { extended = true; return member(member(id("__z"), "api"), name); }
-    if (PURE_NAMES.has(name)) { extended = true; return member(member(id("__z"), "pure"), name); }
+    if (methods.has(name)) { usedMethods.add(name); const m = member(id("methods"), name); m.zoidiumDirectMethod = true; return m; }
+    if (math.has(name)) { const mathId = id("Math"); mathId.zoidiumPureMath = true; return member(mathId, name); }
+    if (API_NAMES.has(name)) { extended = true; usedApi.add(name); return member(member(id("__z"), "api"), name); }
+    if (PURE_NAMES.has(name)) {
+      extended = true;
+      const ref = member(member(id("__z"), "pure"), name);
+      if (name === "Math") ref.zoidiumPureMath = true;
+      return ref;
+    }
     throw new ReferenceError(name + " is not defined");
   }
   function pattern(node, scopes, assignment = false) {
@@ -529,6 +539,7 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
     }
     if (node.type === "ChainExpression") {
       extended = true;
+      hasDynamicCall = true;
       const steps = [];
       function flatten(n) {
         if (n.type === "MemberExpression") { const root = flatten(n.object); steps.push(n); return root; }
@@ -604,6 +615,11 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
     }
     if (node.type === "MemberExpression") {
       const risky = !node.zoidiumTarget && riskyKey(node);
+      if (node.object.type === "Identifier" && node.object.name === "properties" && !scopes.some(scope => scope.has("properties"))) {
+        const key = staticKey(node);
+        if (key !== null) { node.object.zoidiumPropMember = true; usedPropKeys.add(key); }
+        else allPropKeys = true;
+      }
       node.object = visit(node.object, scopes);
       if (node.computed) node.property = visit(node.property, scopes);
       else if (node.property.type === "Identifier" && !scopes.some(scope => scope.has(node.property.name)) && !methods.has(node.property.name) && !math.has(node.property.name) && !["frame", "time", "methods", "properties"].includes(node.property.name)) extended = true;
@@ -627,10 +643,17 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
       const key = node.type === "TaggedTemplateExpression" ? "tag" : "callee";
       markTarget(node[key]);
       let target = visit(node[key], scopes);
+      // Direct calls to own methods on the frozen pure Math object cannot
+      // invoke callbacks, recurse, mutate state or return host intrinsics.
+      const pureMathCall = node.type === "CallExpression" && target.type === "MemberExpression" && !target.computed &&
+        target.object.zoidiumPureMath && target.property.type === "Identifier" && PURE_MATH_METHODS.has(target.property.name);
+      if (!pureMathCall && !target.zoidiumDirectMethod) hasDynamicCall = true;
       // A proxy at the receiver preserves getters, evaluation order, method
       // `this` and optional-chain short circuiting without reading a member twice.
-      if (target.type === "MemberExpression") target.object = call(helper("receiver"), [target.object]);
-      else target = call(helper("guard"), [target]);
+      if (!pureMathCall) {
+        if (target.type === "MemberExpression") target.object = call(helper("receiver"), [target.object]);
+        else target = call(helper("guard"), [target]);
+      }
       node[key] = target;
       if (node.arguments) node.arguments = node.arguments.map(n => visit(n, scopes));
       if (node.quasi) node.quasi = visit(node.quasi, scopes);
@@ -651,7 +674,20 @@ function compile(source, methodNames = [], mathNames = Object.getOwnPropertyName
   visit(tree, [root]);
   const last = tree.body.at(-1);
   if (last?.type === "ExpressionStatement") tree.body[tree.body.length - 1] = { type: "ReturnStatement", argument: last.expression };
-  return { code: astring.generate(tree), extended, needs: { full: extended, methods: allMethods ? null : Array.from(usedMethods), sharedMutation } };
+  if (usesProperties && hasDynamicCall) allMethods = true;
+  return {
+    code: astring.generate(tree),
+    extended,
+    needs: {
+      full: extended,
+      methods: allMethods ? null : Array.from(usedMethods),
+      api: Array.from(usedApi),
+      time: usesTime,
+      properties: usesProperties,
+      propKeys: !usesProperties ? [] : allPropKeys ? null : Array.from(usedPropKeys),
+      sharedMutation,
+    },
+  };
 }
 
 // Runs inside each new sandbox realm once the expression is compiled. The

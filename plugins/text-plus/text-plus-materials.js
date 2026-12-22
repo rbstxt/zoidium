@@ -2,7 +2,7 @@
 
 const { normalizeObjectData, trackTextPlusInstance, untrackTextPlusInstance } = require("./text-plus-utils.js");
 const { createPropertyCategory } = require("./text-plus-properties.js");
-const { parseCharacterSelection, propertyValue } = require("./text-plus-controls.js");
+const { characterSelectionRank, propertyValue } = require("./text-plus-controls.js");
 const bevelFaces = require("./text-plus-bevel.js");
 
 const TYPE = "zoidium:text-plus/character-material";
@@ -101,7 +101,7 @@ function resolve(layers, frame, index, count) {
     const layer = layers[i];
     if (layer.zoidiumTextPlusMode !== "character-material") continue;
     const selection = String(propertyValue(layer.characterProperties?.characterNumbers, frame, ""));
-    if (selection.trim() && !parseCharacterSelection(selection, count).includes(index)) continue;
+    if (selection.trim() && characterSelectionRank(selection, index, count).rank < 0) continue;
     return layer;
   }
   return null;

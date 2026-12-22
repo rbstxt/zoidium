@@ -4,11 +4,28 @@
 const { kindOf, MAX_FEEDBACK } = require("./kinds.js");
 const GUARD = "#ifndef ZOIDIUM_SHADER_FEEDBACK\n#error Shader+ Feedback requires Shader+ v38 or newer\n#endif\n";
 const LIMIT = "Shader+ supports one Feedback property per effect";
-const feedbackOf = effect => Array.from(effect.customProperties || []).filter(p => kindOf(p) === "feedback");
+const feedbackOf = effect => {
+  const list = effect.customProperties;
+  if (!list || !list.length) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) if (kindOf(list[i]) === "feedback") out.push(list[i]);
+  return out;
+};
+function hasFeedback(effect) {
+  const list = effect.customProperties;
+  if (!list || !list.length) return false;
+  for (let i = 0; i < list.length; i++) if (kindOf(list[i]) === "feedback") return true;
+  return false;
+}
 function readFeedback(effect) {
-  const properties = feedbackOf(effect);
-  if (properties.length > MAX_FEEDBACK) throw new Error(LIMIT);
-  const [property] = properties;
+  const list = effect.customProperties;
+  if (!list || !list.length) return null;
+  let property = null;
+  for (let i = 0; i < list.length; i++) {
+    if (kindOf(list[i]) !== "feedback") continue;
+    if (property) throw new Error(LIMIT);
+    property = list[i];
+  }
   return property ? { property, name: effect.fixPropertyName(property.properties.name.get()), input: Number(property.get()) === 1 } : null;
 }
 // Part of the sampler request. Core reads the clip and the effects before this
@@ -39,4 +56,4 @@ function bindFeedback(effect, temporal, input) {
   if (uniform) uniform.value = history.texture || (feedback.input ? input.texture : history.empty);
   return history;
 }
-module.exports = { GUARD, LIMIT, feedbackOf, readFeedback, requestFeedback, imagesReady, bindFeedback };
+module.exports = { GUARD, LIMIT, feedbackOf, hasFeedback, readFeedback, requestFeedback, imagesReady, bindFeedback };

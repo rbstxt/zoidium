@@ -18,78 +18,11 @@ uniform float Dont_Shrink_Edges;   // 0/1
   #define Pass 1
 #endif
 
-// 0 = sample only along the rotated direction
-// 1 = sample along rotated direction AND its perpendicular, combined like H&V
-#define ROTATED_CROSS 0
-
 #define MAX_RADIUS 127
-
-int iabs(int x) { return (x < 0) ? -x : x; }
-
-vec2 pxSizeScaled() { return uvScale / resolution; }
 
 vec4 tex(vec2 uv)
 {
-  vec2 px = pxSizeScaled();
-  vec2 lo = vec2(0.0);
-  vec2 hi = uvScale - px * 0.5;
-  return texture2D(tDiffuse, clamp(uv, lo, hi));
-}
-
-float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-
-float keyForChannel(vec4 s, int ch)
-{
-  if (ch == 0) return luma(s.rgb);
-  if (ch == 1) return s.a;
-  if (ch == 2) return s.r;
-  if (ch == 3) return s.g;
-  if (ch == 4) return s.b;
-  return s.a;
-}
-
-// dirPix = direction in pixel space (already scaled by px size)
-void morphLinePickPix(
-  bool doMax,
-  int r,
-  int ch,
-  vec2 dirPix,
-  out vec4 bestS,
-  out float bestK
-){
-  bestS = tex(vUvScaled);
-  bestK = keyForChannel(bestS, ch);
-
-  for (int ii = 0; ii <= 2*MAX_RADIUS; ii++)
-  {
-    int i = ii - MAX_RADIUS;
-    if (iabs(i) > r) continue;
-
-    vec4 s = tex(vUvScaled + dirPix * float(i));
-    float k = keyForChannel(s, ch);
-
-    if (doMax) { if (k > bestK) { bestK = k; bestS = s; } }
-    else       { if (k < bestK) { bestK = k; bestS = s; } }
-  }
-}
-
-void combinePick(
-  bool doMax,
-  vec4 aS, float aK,
-  vec4 bS, float bK,
-  out vec4 outS,
-  out float outK
-){
-  if (doMax)
-  {
-    if (bK > aK) { outS = bS; outK = bK; }
-    else        { outS = aS; outK = aK; }
-  }
-  else
-  {
-    if (bK < aK) { outS = bS; outK = bK; }
-    else        { outS = aS; outK = aK; }
-  }
+  return texture2D(tDiffuse, clamp(uv, vec2(0.0), uvScale - uvScale / resolution * 0.5));
 }
 
 void main()
@@ -98,66 +31,54 @@ void main()
 
   int op  = int(floor(Operation + 0.5));
   int ch  = int(floor(Channel + 0.5));
-
-  int r = int(floor(Radius + 0.5));
-  r = int(clamp(float(r), 0.0, float(MAX_RADIUS)));
-
-  if (r == 0) { gl_FragColor = center; return; }
+  float r = clamp(floor(Radius + 0.5), 0.0, float(MAX_RADIUS));
 
   // ---- Two-pass stage selection ----
-  bool bypass = false;
-  bool stageIsMax = true;
-
+  bool bypass = r == 0.0;
 #if Pass == 1
-  stageIsMax = (op == 0 || op == 3);
-  if (op == 1 || op == 2) stageIsMax = false;
+  bool stageIsMax = (op == 0 || op == 3);
 #else
+  bool stageIsMax = (op == 2);
   if (op == 0 || op == 1) bypass = true;
-  else stageIsMax = (op == 2);
 #endif
 
   if (bypass) { gl_FragColor = center; return; }
 
-  // ---- Build rotated direction in pixel UV space ----
-  // Direction is degrees
+  // Weights that turn a sample into its sort key; negative keys turn the maximum into a minimum
+  vec4 key = vec4(0.0, 0.0, 0.0, 1.0);
+  if (ch == 0) key = vec4(0.299, 0.587, 0.114, 0.0);
+  else if (ch == 2) key = vec4(1.0, 0.0, 0.0, 0.0);
+  else if (ch == 3) key = vec4(0.0, 1.0, 0.0, 0.0);
+  else if (ch == 4) key = vec4(0.0, 0.0, 1.0, 0.0);
+  if (!stageIsMax) key = -key;
+
+  // ---- Sample along the rotated direction, one pixel apart ----
   float ang = radians(Direction);
-  vec2 u = vec2(cos(ang), sin(ang));          // unit direction
-  vec2 px = pxSizeScaled();
-  vec2 dirPix = vec2(u.x * px.x, u.y * px.y); // scale by pixel size
-
-  vec4 s1 = center; float k1 = keyForChannel(center, ch);
-  morphLinePickPix(stageIsMax, r, ch, dirPix, s1, k1);
-
-#if ROTATED_CROSS == 1
-  // also sample perpendicular axis and combine like H&V
-  vec2 v = vec2(-u.y, u.x);
-  vec2 dirPix2 = vec2(v.x * px.x, v.y * px.y);
-  vec4 s2 = center; float k2 = keyForChannel(center, ch);
-  morphLinePickPix(stageIsMax, r, ch, dirPix2, s2, k2);
-
-  vec4 pickedS; float pickedK;
-  combinePick(stageIsMax, s1, k1, s2, k2, pickedS, pickedK);
-#else
-  vec4 pickedS = s1;
-#endif
+  vec2 stepUv = vec2(cos(ang), sin(ang)) * uvScale / resolution;
+  vec4 picked = center;
+  float pickedKey = dot(center, key);
+  for (int i = 0; i <= 2 * MAX_RADIUS; i++)
+  {
+    float offset = float(i) - r;
+    if (offset > r) break;
+    vec4 s = tex(vUvScaled + stepUv * offset);
+    float k = dot(s, key);
+    if (k > pickedKey) { pickedKey = k; picked = s; }
+  }
 
   // ---- Channel output rules ----
   vec4 outc = center;
 
-  if (ch == 0) { outc.rgb = pickedS.rgb; outc.a = center.a; }
-  else if (ch == 1) { outc = pickedS; }
-  else if (ch == 2) { outc.r = pickedS.r; }
-  else if (ch == 3) { outc.g = pickedS.g; }
-  else if (ch == 4) { outc.b = pickedS.b; }
-  else              { outc.a = pickedS.a; }
+  if (ch == 0) outc.rgb = picked.rgb;
+  else if (ch == 1) outc = picked;
+  else if (ch == 2) outc.r = picked.r;
+  else if (ch == 3) outc.g = picked.g;
+  else if (ch == 4) outc.b = picked.b;
+  else outc.a = picked.a;
 
   // ---- Don't Shrink Edges ----
-  if (Dont_Shrink_Edges > 0.5)
-  {
-    bool alphaAffected = (ch == 1 || ch == 5);
-    if (alphaAffected && !stageIsMax)
-      outc.a = max(outc.a, center.a);
-  }
+  if (Dont_Shrink_Edges > 0.5 && !stageIsMax && (ch == 1 || ch == 5))
+    outc.a = max(outc.a, center.a);
 
   gl_FragColor = outc;
 }

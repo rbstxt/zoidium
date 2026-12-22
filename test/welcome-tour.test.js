@@ -51,16 +51,20 @@ function loadTour({ completed = false, zoidiumUi = true } = {}) {
   if (zoidiumUi) {
     context.ZoidiumUI = {
       openWindow(config) {
-        const footer = [];
         const win = {
           config,
           title: config.title,
           subtitle: "",
-          footer,
+          footer: { lastElementChild: null },
+          focused: null,
           closed: false,
           setTitle(value) { this.title = value; },
           setSubtitle(value) { this.subtitle = value; },
-          setFooter(buttons) { this.footer = buttons; },
+          setFooter(buttons) {
+            this.buttons = buttons;
+            const primary = buttons.at(-1);
+            this.footer.lastElementChild = { focus: () => { this.focused = primary; } };
+          },
           close() {
             if (this.closed) return;
             this.closed = true;
@@ -81,11 +85,11 @@ function loadTour({ completed = false, zoidiumUi = true } = {}) {
 
 // Array.from copies out of the vm realm so strict deep equality compares plain arrays.
 function titles(win) {
-  return Array.from(win.footer, (item) => item.title);
+  return Array.from(win.buttons, (item) => item.title);
 }
 
 function press(win, title) {
-  const button = win.footer.find((item) => item.title === title);
+  const button = win.buttons.find((item) => item.title === title);
   assert.ok(button, `footer has a ${title} button`);
   button.onClick();
 }
@@ -127,6 +131,17 @@ test("Done on the last step closes and persists the completion", () => {
   press(win, "Done");
   assert.equal(win.closed, true);
   assert.equal(tour.stored.get("zoidium.welcome-tour.completed"), "true");
+});
+
+test("focus follows the welcome tour's next action as the buttons are replaced", () => {
+  const { win } = loadTour().windows[0];
+  assert.equal(win.focused.title, "Next");
+  win.focused.onClick();
+  assert.equal(win.focused.title, "Next");
+  win.focused.onClick();
+  assert.equal(win.focused.title, "Done");
+  win.focused.onClick();
+  assert.equal(win.closed, true);
 });
 
 test("the notice logs and does nothing when the window API is unavailable", () => {

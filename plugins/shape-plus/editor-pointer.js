@@ -11,6 +11,7 @@ const { transform } = require("./compiler.js");
 const { startMarquee, applyMarquee, pointsInRect } = require("./path-selection.js");
 const { createPathGestures } = require("./path-gestures.js");
 const { requestCreation } = require("./path-hosts.js");
+const { shapeGesture } = require("./mask-shapes.js");
 function createPointer(s, canvas) {
   const api = s.canvasApi;
   const point = (event) => {
@@ -318,6 +319,7 @@ function createPointer(s, canvas) {
       const textGesture = s.textEdit.press(event, start);
       if (textGesture) return textGesture;
     }
+    if (s.drawShape) return shapeGesture(s, event, point);
     const control = controls.beginHandle(s, start, point);
     if (control) return control;
     const frame = s.localFrame();
@@ -635,7 +637,7 @@ function createPointer(s, canvas) {
   // for the handle, anchor or shape under the pointer.
   function updateHover(p) {
     const navigation = navigationCursor();
-    if (navigation) { canvas.style.cursor = navigation.css; return; }
+    if (navigation || s.drawShape) { canvas.style.cursor = navigation?.css || "crosshair"; return; }
     const target = api.hoverTarget(p);
     const controller = s.pathController;
     if (controller && !controller.disposed) controller.setHover(target);

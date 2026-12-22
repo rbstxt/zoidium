@@ -301,7 +301,7 @@ test("a material update reads its project once per lookup and uses its frame rat
     Object.defineProperty(m, "parentProject", { configurable: true, get() { reads += 1; return project; } });
     m._surfaceUpdate(30);
     assert.equal(m.pzTime, .5);
-    // One lookup for the graph bake and one for the surface parameters.
-    assert.equal(reads, 2);
+    // One lookup shared between the graph bake and the surface parameters.
+    assert.equal(reads, 1);
   } finally { m?.unload(); for (const dispose of h.dispose.reverse()) dispose(); }
 });

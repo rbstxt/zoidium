@@ -147,6 +147,15 @@ var PZ = PZ || {};
         var velocityRandom = num(E.velocityRandom, 20) / 100;
         var directionSpread = num(E.directionSpread, 20) / 360;
 
+        var vortex = fluidOn && !fluidBuoyant ? num(Y.vortexStrength, 100) : 0;
+        var vortexTilt = fluidOn ? num(Y.fluidVortexTilt, 0) * Math.PI / 180 : 0;
+        var vortexSpin = fluidOn ? num(Y.fluidVortexRotate, 0) * Math.PI / 180 : 0;
+        var disperse = num(D.disperse, 0);
+        var disperseLife = num(D.disperseStrengthOver, 0) === 1;
+        var disperseCurve = D.disperseStrengthCurve ? D.disperseStrengthCurve.get(frame) : null;
+        var twist = num(P.displace.twist, 0);
+        var twistStepAngle = twist !== 0 ? (twist * Math.PI * SIM.STEP) / 180 : 0;
+
         return {
             seed: Math.floor(num(E.randomSeed, 0)),
             spin: T.particularSpin.sample(system, sec, table.fps),
@@ -200,21 +209,28 @@ var PZ = PZ || {};
             // applying while fluid mode is on; fluid adds its own forces.
             fluidTime: fluidOn ? num(Y.fluidTimeScale, 100) / 100 : 1,
             viscosity: fluidOn ? Math.max(num(Y.fluidViscosity, 0), 0) : 0,
-            vortex: fluidOn && !fluidBuoyant ? num(Y.vortexStrength, 100) : 0,
+            vortex: vortex,
             // Core size 50 reproduces the legacy radius (the spherical field
             // radius); other values scale it.
             vortexCore: fluidOn ? Math.max(num(Y.vortexCoreSize, 50), 0) / 50 : 1,
-            vortexTilt: fluidOn ? num(Y.fluidVortexTilt, 0) * Math.PI / 180 : 0,
-            vortexSpin: fluidOn ? num(Y.fluidVortexRotate, 0) * Math.PI / 180 : 0,
+            vortexTilt: vortexTilt,
+            vortexSpin: vortexSpin,
+            vortexCosTilt: vortex !== 0 ? Math.cos(vortexTilt) : 1,
+            vortexSinTilt: vortex !== 0 ? Math.sin(vortexTilt) : 0,
+            vortexCosSpin: vortex !== 0 ? Math.cos(vortexSpin) : 1,
+            vortexSinSpin: vortex !== 0 ? Math.sin(vortexSpin) : 0,
             fluidCenter: [sphereC[0] + fluidOff[0], sphereC[1] + fluidOff[1], sphereC[2] + fluidOff[2]],
             swirl: swirlOn ? num(Y.fluidSwirlStrength, 100) : 0,
             swirlScale: Math.max(num(Y.fluidSwirlScale, 100), 0.0001),
             swirlSeed: num(Y.fluidSeed, 0),
-            disperse: num(D.disperse, 0),
-            disperseLife: num(D.disperseStrengthOver, 0) === 1,
-            disperseCurve: D.disperseStrengthCurve ? D.disperseStrengthCurve.get(frame) : null,
+            disperse: disperse,
+            disperseLife: disperseLife,
+            disperseCurve: disperseCurve,
+            disperseStops: disperse !== 0 && disperseLife ? T.parseCurveStops(disperseCurve) : null,
             drift: [num(D.driftX, 0), num(D.driftY, 0), num(D.driftZ, 0)],
-            twist: num(P.displace.twist, 0),
+            twist: twist,
+            twistCosStep: twist !== 0 ? Math.cos(twistStepAngle) : 1,
+            twistSinStep: twist !== 0 ? Math.sin(twistStepAngle) : 0,
             mirror: [num(K.mirrorX, 0) === 1, num(K.mirrorY, 0) === 1, num(K.mirrorZ, 0) === 1],
             kaleidoCenter: simVector(K.center, frame, [720, 540, 0]),
         };
@@ -236,6 +252,7 @@ var PZ = PZ || {};
             this.lifeMax = [];
             this.cycles = null;
             this.checkpoints = new Map();
+            this.events = new Map();
             var row0 = simSampleRow(this, 0);
             this.behavior = Math.min(Math.max(Math.round(simNumber(system.properties.emitter.emitterBehavior, 0, 0)), 0), 2);
             this.n0 = -Math.ceil(row0.lifeBound / this.h);
@@ -339,6 +356,11 @@ var PZ = PZ || {};
         // Event identity for a key. Continuous: k. Explode: particle index.
         // Burst: cycle * CYCLE_STRIDE + particle index.
         eventFor(key) {
+            var maxCache = SIM.CHECKPOINT_PARTICLES;
+            if (maxCache > 0) {
+                var cached = this.events.get(key);
+                if (cached !== undefined) return cached;
+            }
             var birth;
             if (this.behavior === 0) {
                 birth = this.birthOfIndex(key);
@@ -352,7 +374,14 @@ var PZ = PZ || {};
             }
             var row = this.rowAtTime(birth);
             var scale = 1 + (simHash(row.seed, key, 4) - 0.5) * row.lifeRandom;
-            return { key: key, birth: birth, life: clamp(row.life * scale, 0.0001, SIM.MAX_LIFE), row: row };
+            var ev = { key: key, birth: birth, life: clamp(row.life * scale, 0.0001, SIM.MAX_LIFE), row: row };
+            if (maxCache > 0) {
+                this.events.set(key, ev);
+                if (this.events.size > maxCache) {
+                    this.events.delete(this.events.keys().next().value);
+                }
+            }
+            return ev;
         }
 
         // Emitter velocity from the sampled emitter position (central difference).
@@ -431,34 +460,34 @@ var PZ = PZ || {};
         vx += (simHash(seed, key, 11) - 0.5) * spread;
         vy += (simHash(seed, key, 12) - 0.5) * spread;
         vz += (simHash(seed, key, 13) - 0.5) * spread;
-        if (row.spin) {
+        if (row.spin && (row.spin.rotation !== 0 || row.spin.rotationRandom !== 0 || row.spin.speed !== 0 || table.emitterRotationAt(ev.birth) !== 0)) {
             var angle = T.particularSpin.emitterAngle(row.spin, seed, key, table.emitterRotationAt(ev.birth));
             if (angle !== 0) {
-                var offset = T.particularSpin.rotateXY(ox, oy, angle);
-                ox = offset[0]; oy = offset[1];
+                var rc = Math.cos(angle), rs = Math.sin(angle);
+                var rox = ox * rc - oy * rs;
+                oy = ox * rs + oy * rc;
+                ox = rox;
                 // Parent velocity and emitter translation remain world-space
                 // contributions. Rotate only the local emission velocity.
                 var inheritedX = row.fromParent ? src.vx * row.inherit : 0;
                 var inheritedY = row.fromParent ? src.vy * row.inherit : 0;
                 var motionX = !row.fromParent && row.emitAmt ? motion[0] * row.emitAmt : 0;
                 var motionY = !row.fromParent && row.emitAmt ? motion[1] * row.emitAmt : 0;
-                var velocity = T.particularSpin.rotateXY(vx - inheritedX - motionX, vy - inheritedY - motionY, angle);
-                vx = velocity[0] + inheritedX + motionX;
-                vy = velocity[1] + inheritedY + motionY;
+                var lvx = vx - inheritedX - motionX;
+                var lvy = vy - inheritedY - motionY;
+                vx = lvx * rc - lvy * rs + inheritedX + motionX;
+                vy = lvx * rs + lvy * rc + inheritedY + motionY;
             }
         }
-        return {
-            x: px + ox,
-            y: py + oy,
-            z: pz + oz,
-            vx: vx,
-            vy: vy,
-            vz: vz,
-            massVar: (1 + (simHash(seed, key, 17) - 0.5) * 2 * row.massRandom) *
-                (1 + (simHash(seed, key, 19) - 0.5) * 2 * row.massSize),
-            dragVar: (1 + (simHash(seed, key, 23) - 0.5) * 2 * row.airRandom) *
-                (1 + (simHash(seed, key, 29) - 0.5) * 2 * row.airSize),
-        };
+        var massVar = (row.massRandom !== 0 || row.massSize !== 0)
+            ? (1 + (simHash(seed, key, 17) - 0.5) * 2 * row.massRandom) *
+              (1 + (simHash(seed, key, 19) - 0.5) * 2 * row.massSize)
+            : 1;
+        var dragVar = (row.airRandom !== 0 || row.airSize !== 0)
+            ? (1 + (simHash(seed, key, 23) - 0.5) * 2 * row.airRandom) *
+              (1 + (simHash(seed, key, 29) - 0.5) * 2 * row.airSize)
+            : 1;
+        return { x: px + ox, y: py + oy, z: pz + oz, vx: vx, vy: vy, vz: vz, massVar: massVar, dragVar: dragVar };
     }
 
     // Parent events that may be alive at time b, as a counted key range per
@@ -513,9 +542,8 @@ var PZ = PZ || {};
             }
             var pev = key >= 0 ? parent.eventFor(key) : null;
             if (!pev || !(pev.birth <= b && b < pev.birth + pev.life)) continue;
-            var pspawn = simSpawn(parent, pev);
-            if (!pspawn) continue;
-            return simIntegrate(parent, pev, pspawn, b);
+            var pst = simIntegrate(parent, pev, null, b, null, null);
+            if (pst) return pst;
         }
         return null;
     }
@@ -571,7 +599,7 @@ var PZ = PZ || {};
             var fdx = x - fc[0], fdy = y - fc[1], fdz = z - fc[2];
             // Vortex tilt rotates the swirl plane around X. At zero tilt this
             // is the legacy XZ swirl around the field center.
-            var cT = Math.cos(row.vortexTilt), sT = Math.sin(row.vortexTilt);
+            var cT = row.vortexCosTilt, sT = row.vortexSinTilt;
             var txx = fdx, tyy = fdy * cT - fdz * sT, tzz = fdy * sT + fdz * cT;
             var vdist = Math.sqrt(txx * txx + tzz * tzz) || 1;
             var vrad = Math.max(row.sphereRadius * row.vortexCore, 0.0001);
@@ -582,7 +610,7 @@ var PZ = PZ || {};
                 var tgvy = Math.sin(vdist * 0.01 + time) * swirl * 10;
                 // Vortex rotate biases the swirl direction toward radial
                 // inflow/outflow. At zero it is the legacy tangential swirl.
-                var cA = Math.cos(row.vortexSpin), sA = Math.sin(row.vortexSpin);
+                var cA = row.vortexCosSpin, sA = row.vortexSinSpin;
                 var fvx = tgvx * cA - tgvz * sA;
                 var fvz = tgvx * sA + tgvz * cA;
                 // Back through the inverse tilt.
@@ -619,14 +647,19 @@ var PZ = PZ || {};
         }
         if (row.disperse !== 0) {
             var amt = row.disperse * dt;
-            if (row.disperseLife) amt *= T.curveValue(row.disperseCurve, phase);
+            if (row.disperseLife) amt *= T.sampleParsedCurve(row.disperseStops, phase);
             x += Math.sin(kk * 12.9898 + time) * amt;
             y += Math.sin(kk * 78.233 + time) * amt;
             z += Math.sin(kk * 37.719 + time) * amt;
         }
         if (row.twist !== 0) {
-            var angle = (row.twist * Math.PI * dt) / 180;
-            var ca = Math.cos(angle), sa = Math.sin(angle);
+            var ca, sa;
+            if (dt === SIM.STEP) {
+                ca = row.twistCosStep; sa = row.twistSinStep;
+            } else {
+                var angle = (row.twist * Math.PI * dt) / 180;
+                ca = Math.cos(angle); sa = Math.sin(angle);
+            }
             var nx = x * ca - z * sa;
             z = x * sa + z * ca;
             x = nx;
@@ -650,53 +683,90 @@ var PZ = PZ || {};
         };
     }
 
+    var scratchState = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, massVar: 1, dragVar: 1 };
+
+    function copyInto(dst, src) {
+        dst.x = src.x; dst.y = src.y; dst.z = src.z;
+        dst.vx = src.vx; dst.vy = src.vy; dst.vz = src.vz;
+        dst.massVar = src.massVar; dst.dragVar = src.dragVar;
+        return dst;
+    }
+
     // Integrates one particle from birth on the original fixed sub-steps.
     // Keep the last full step of each visit, never a partial final step. Resume
     // only if that step would also be full in a birth-to-t replay. Both tc and
     // state retain the original floating-point operation sequence.
     // Eight prefixes for each of at most 40000 LRU events bound retained memory.
     // Missing/evicted prefixes always fall back to the complete replay.
-    function simIntegrate(table, ev, spawn, t) {
+    function simIntegrate(table, ev, spawn, t, outState, rowT) {
         var kk = ev.key % 100000;
-        var store = table.checkpoints.get(ev.key);
-        if (!store) store = [];
-        // Refresh insertion order for bounded LRU eviction, including parent probes.
-        table.checkpoints.delete(ev.key);
-        table.checkpoints.set(ev.key, store);
-        if (table.checkpoints.size > SIM.CHECKPOINT_PARTICLES) {
-            table.checkpoints.delete(table.checkpoints.keys().next().value);
+        var maxCache = SIM.CHECKPOINT_PARTICLES;
+        var store = null;
+        if (maxCache > 0) {
+            store = table.checkpoints.get(ev.key);
+            if (!store) {
+                store = [];
+                table.checkpoints.set(ev.key, store);
+                if (table.checkpoints.size > maxCache) {
+                    table.checkpoints.delete(table.checkpoints.keys().next().value);
+                }
+            } else if (table.checkpoints.size >= maxCache) {
+                table.checkpoints.delete(ev.key);
+                table.checkpoints.set(ev.key, store);
+            }
         }
         var st = null;
         var tc = ev.birth;
         var steps = 0;
-        for (var j = store.length - 1; j >= 0; j--) {
-            if (t - store[j].last >= SIM.STEP) {
-                st = simCopyState(store[j].st);
-                tc = store[j].tc;
-                steps = store[j].steps;
-                break;
+        if (store) {
+            for (var j = store.length - 1; j >= 0; j--) {
+                if (t - store[j].last >= SIM.STEP) {
+                    st = outState ? copyInto(outState, store[j].st) : simCopyState(store[j].st);
+                    tc = store[j].tc;
+                    steps = store[j].steps;
+                    break;
+                }
             }
         }
         if (!st) {
-            st = {
-                x: spawn.x, y: spawn.y, z: spawn.z,
-                vx: spawn.vx, vy: spawn.vy, vz: spawn.vz,
-                massVar: spawn.massVar, dragVar: spawn.dragVar,
-            };
+            if (!spawn) {
+                spawn = simSpawn(table, ev);
+                if (!spawn) return null;
+            }
+            st = outState ? copyInto(outState, spawn) : simCopyState(spawn);
         }
+        var step = SIM.STEP, h = table.h, n0 = table.n0, rows = table.rows;
+        table.index(t);
+        var rowCount = rows.length;
         while (t - tc > 1e-9) {
-            var dt = Math.min(SIM.STEP, t - tc);
+            var dt = Math.min(step, t - tc);
             var last = tc;
-            simAdvance(st, table.rowAtTime(tc), dt, tc, kk, clamp((tc - ev.birth) / ev.life, 0, 1));
+            var ri = Math.floor(tc / h) - n0;
+            simAdvance(st, rows[ri < 0 ? 0 : ri >= rowCount ? rowCount - 1 : ri], dt, tc, kk, clamp((tc - ev.birth) / ev.life, 0, 1));
             tc += dt;
-            if (dt === SIM.STEP) {
+            if (store && dt === step) {
                 steps++;
-                if (t - tc < SIM.STEP) {
-                    var index = 0;
-                    while (index < store.length && store[index].steps < steps) index++;
-                    if (!store[index] || store[index].steps !== steps) {
-                        store.splice(index, 0, { steps: steps, tc: tc, last: last, st: simCopyState(st) });
-                        if (store.length > SIM.CHECKPOINTS_PER_PARTICLE) store.shift();
+                if (t - tc < step) {
+                    var slen = store.length;
+                    if (slen === 0 || store[slen - 1].steps < steps) {
+                        if (slen >= SIM.CHECKPOINTS_PER_PARTICLE) {
+                            var reused = store[0];
+                            for (var si = 1; si < slen; si++) store[si - 1] = store[si];
+                            reused.steps = steps;
+                            reused.tc = tc;
+                            reused.last = last;
+                            copyInto(reused.st, st);
+                            store[slen - 1] = reused;
+                        } else {
+                            store.push({ steps: steps, tc: tc, last: last, st: simCopyState(st) });
+                        }
+                    } else {
+                        var index = 0;
+                        while (index < slen && store[index].steps < steps) index++;
+                        if (!store[index] || store[index].steps !== steps) {
+                            store.splice(index, 0, { steps: steps, tc: tc, last: last, st: simCopyState(st) });
+                            if (store.length > SIM.CHECKPOINTS_PER_PARTICLE) store.shift();
+                        }
                     }
                 }
             }
@@ -704,13 +774,10 @@ var PZ = PZ || {};
         // Keep the checkpoints on the underlying physical trajectory. Add the
         // age-based orbit once at the requested time, including parent probes
         // used by child emitters, so trails follow the displaced path.
-        var orbit = T.particularSpin.orbit(table.rowAtTime(t).spin, ev.row.seed, ev.key, t - ev.birth);
-        if (orbit) {
-            st.x += orbit.offset[0]; st.y += orbit.offset[1]; st.z += orbit.offset[2];
-            st.vx += orbit.velocity[0]; st.vy += orbit.velocity[1]; st.vz += orbit.velocity[2];
-        }
-        var drift = table.rowAtTime(t).drift;
+        if (!rowT) rowT = table.rowAtTime(t);
         var age = t - ev.birth;
+        T.particularSpin.orbitAdd(rowT.spin, ev.row.seed, ev.key, age, st);
+        var drift = rowT.drift;
         if (drift[0] || drift[1] || drift[2]) {
             st.x += drift[0] * age; st.y += drift[1] * age; st.z += drift[2] * age;
             st.vx += drift[0]; st.vy += drift[1]; st.vz += drift[2];
@@ -721,10 +788,17 @@ var PZ = PZ || {};
     // Events alive at time t, oldest first, limited to the newest MAX_ALIVE.
     function simEnumerate(table, t) {
         var out = [];
+        var checkpoints = table.checkpoints;
+        var hasCap = SIM.CHECKPOINT_PARTICLES > 0;
         var add = function (ev) {
             if (!ev || ev.birth > t || !(t < ev.birth + ev.life)) return;
-            var spawn = simSpawn(table, ev);
-            if (spawn) out.push({ ev: ev, spawn: spawn });
+            if (ev.row.fromParent && !(hasCap && checkpoints.has(ev.key))) {
+                var spawn = simSpawn(table, ev);
+                if (!spawn) return;
+                out.push({ ev: ev, spawn: spawn });
+            } else {
+                out.push(ev);
+            }
         };
         if (table.behavior === 0) {
             var lb = table.lifeBoundAt(t);
@@ -760,23 +834,21 @@ var PZ = PZ || {};
             phases: new Float32Array(count),
             pids: new Float32Array(count),
         };
+        var rowT = table.rowAtTime(t);
         var spin = T.particularSpin.sample(system, t, table.fps);
+        var hasOrient = !!(spin && spin.turbulence);
         if (spin) out.spinOffsets = new Float32Array(count * 3);
+        var positions = out.positions, velocities = out.velocities, phases = out.phases, pids = out.pids, spinOffsets = out.spinOffsets;
         for (var i = 0; i < count; i++) {
             var item = alive[i];
-            var st = simIntegrate(table, item.ev, item.spawn, t);
-            out.positions[i * 3] = st.x;
-            out.positions[i * 3 + 1] = st.y;
-            out.positions[i * 3 + 2] = st.z;
-            out.velocities[i * 3] = st.vx;
-            out.velocities[i * 3 + 1] = st.vy;
-            out.velocities[i * 3 + 2] = st.vz;
-            out.phases[i] = clamp((t - item.ev.birth) / item.ev.life, 0, 1);
-            out.pids[i] = item.ev.key;
-            if (spin) {
-                var rotation = T.particularSpin.orientation(spin, item.ev.row.seed, item.ev.key, t, [st.x, st.y, st.z]);
-                out.spinOffsets.set(rotation, i * 3);
-            }
+            var ev = item.ev || item;
+            var st = simIntegrate(table, ev, item.ev ? item.spawn : null, t, scratchState, rowT);
+            var i3 = i * 3;
+            positions[i3] = st.x; positions[i3 + 1] = st.y; positions[i3 + 2] = st.z;
+            velocities[i3] = st.vx; velocities[i3 + 1] = st.vy; velocities[i3 + 2] = st.vz;
+            phases[i] = clamp((t - ev.birth) / ev.life, 0, 1);
+            pids[i] = ev.key;
+            if (hasOrient) T.particularSpin.orientationInto(spin, ev.row.seed, ev.key, t, st.x, st.y, st.z, spinOffsets, i3);
         }
         return out;
     }

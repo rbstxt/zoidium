@@ -178,6 +178,7 @@ var PZ = PZ || {};
             this.colorAttribute = null;
             this._baseSig = null;
             this._stringKey = null;
+            this._deformKey = null;
             this._useVColor = false;
             this._time = undefined;
             this._renderedRevision = -1;
@@ -263,6 +264,7 @@ var PZ = PZ || {};
             this.redrawTexture();
             this._baseSig = null;
             this._stringKey = null;
+            this._deformKey = null;
         }
         toJSON() {
             return { type: this.type, properties: this.properties };

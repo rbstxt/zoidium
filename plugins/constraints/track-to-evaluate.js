@@ -199,6 +199,21 @@ function createEvaluator(options) {
     return math.influenceWeight(store.readInfluence(object, frame)) > 0;
   }
 
+  function applyConstraint(object, target, frame) {
+    if (!isActive(object, target, frame)) return false;
+    try {
+      if (store.classify(object) === "light") applyLight(object, target, frame);
+      else applyRotation(object, target, frame);
+      return true;
+    } catch (error) {
+      if (!reportedFailures.has(object)) {
+        reportedFailures.add(object);
+        report(`[Zoidium] Constraints: Track To on "${objectName(object)}" failed and was skipped.`, error);
+      }
+      return false;
+    }
+  }
+
   // Returns true when at least one constraint was applied.
   function applyScene(scene, frame) {
     const info = collect(scene);
@@ -210,6 +225,14 @@ function createEvaluator(options) {
     }
     if (active.size === 0) return false;
     const parentOf = (object) => info.parents.get(object) || null;
+    if (active.size === 1) {
+      const [object, target] = active.entries().next().value;
+      if (graph.isAncestor(object, target, parentOf)) {
+        reportCycle(object);
+        return false;
+      }
+      return applyConstraint(object, target, frame);
+    }
     const nodes = [];
     for (const [object, target] of active) {
       nodes.push({
@@ -221,17 +244,7 @@ function createEvaluator(options) {
     for (const object of cyclic) reportCycle(object);
     let applied = false;
     for (const object of order) {
-      const target = active.get(object);
-      try {
-        if (store.classify(object) === "light") applyLight(object, target, frame);
-        else applyRotation(object, target, frame);
-        applied = true;
-      } catch (error) {
-        if (!reportedFailures.has(object)) {
-          reportedFailures.add(object);
-          report(`[Zoidium] Constraints: Track To on "${objectName(object)}" failed and was skipped.`, error);
-        }
-      }
+      if (applyConstraint(object, active.get(object), frame)) applied = true;
     }
     return applied;
   }
@@ -241,7 +254,7 @@ function createEvaluator(options) {
     return Boolean(info && info.trackers.length > 0);
   }
 
-  return { applyScene, hasConstraints, resolveTarget, sceneOf, collect, invalidate };
+  return { applyScene, applyConstraint, hasConstraints, resolveTarget, sceneOf, collect, invalidate };
 }
 
 module.exports = { createEvaluator };

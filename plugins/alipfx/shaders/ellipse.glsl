@@ -75,10 +75,7 @@ void main()
         shapeA = maskRing(sd, halfT, featherRingPx);
 
         float u = clamp((sd + halfT) / max(t, 1e-6), 0.0, 1.0);
-
-        const float OUTLINE_BIAS = 3.0;
-        float ub = pow(u, OUTLINE_BIAS);
-
+        float ub = u * u * u;
         shapeRGB = mix(Inside_Color, Outside_Color, ub);
     }
     else
@@ -92,12 +89,12 @@ void main()
 
     if (Composite_On_Original >= 0.5)
     {
-        outRGB = mix(texel.rgb, shapeRGB, shapeA);
-        outA = max(texel.a, shapeA);
+        outRGB = shapeRGB * shapeA + texel.rgb * (1.0 - shapeA);
+        outA = shapeA + texel.a * (1.0 - shapeA);
     }
     else
     {
-        outRGB = shapeRGB;
+        outRGB = shapeRGB * shapeA;
         outA = shapeA;
     }
 

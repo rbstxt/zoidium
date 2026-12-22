@@ -33,12 +33,16 @@ function build(path, easings, selected) {
   const spaceAt = frame => path.spaceAt?.(frame) || path.space;
   const line = [], ticks = [];
   if (end > start) {
-    const steps = Math.min(MAX_SAMPLES, Math.max(1, Math.ceil(end - start)));
+    const span = end - start;
+    const steps = Math.min(MAX_SAMPLES, Math.max(1, Math.ceil(span)));
+    const integerAligned = span <= MAX_TICKS && Number.isInteger(start) && Number.isInteger(end);
     for (let i = 0; i <= steps; i++) {
-      const frame = start + (end - start) * i / steps;
-      line.push(spaceAt(frame).toClient(valueAt(path, frame)));
+      const frame = integerAligned ? start + i : start + span * i / steps;
+      const p = spaceAt(frame).toClient(valueAt(path, frame));
+      line.push(p);
+      if (integerAligned && p) ticks.push(p);
     }
-    if (end - start <= MAX_TICKS)
+    if (!integerAligned && span <= MAX_TICKS)
       for (let f = Math.ceil(start); f <= end; f++) {
         const p = spaceAt(f).toClient(valueAt(path, f));
         if (p) ticks.push(p);
@@ -91,6 +95,17 @@ function circle(ctx, p, r, ox, oy) {
   ctx.beginPath();
   ctx.arc(p[0] - ox, p[1] - oy, r, 0, Math.PI * 2);
 }
+function fillCircles(ctx, points, r, color, ox, oy) {
+  if (!points.length) return;
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i++) {
+    const x = points[i][0] - ox, y = points[i][1] - oy;
+    ctx.moveTo(x + r, y);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+}
 // origin: client position of the canvas' top-left corner.
 function draw(ctx, models, origin) {
   const ox = origin.left, oy = origin.top;
@@ -99,10 +114,8 @@ function draw(ctx, models, origin) {
     polyline(ctx, m.line, ox, oy);
     stroke(ctx, SIZE.outline, COLOR.outline);
     stroke(ctx, SIZE.line, COLOR.line);
-    for (const t of m.ticks) {
-      circle(ctx, t, SIZE.tick / 2 + 0.75, ox, oy); ctx.fillStyle = COLOR.outline; ctx.fill();
-      circle(ctx, t, SIZE.tick / 2, ox, oy); ctx.fillStyle = COLOR.line; ctx.fill();
-    }
+    fillCircles(ctx, m.ticks, SIZE.tick / 2 + 0.75, COLOR.outline, ox, oy);
+    fillCircles(ctx, m.ticks, SIZE.tick / 2, COLOR.line, ox, oy);
     for (const k of m.keys) for (const side of ["in", "out"]) {
       const h = k.handles[side];
       if (!h) continue;

@@ -614,6 +614,26 @@ test("idle capture gets one retry after a pending live copy fails", async t => {
   assert.equal(h.api.debug.entries, 1);
 });
 
+test("idle prefetch fills old holes nearest first before extending forward", async t => {
+  const h = harness({ prefetch: true });
+  t.after(() => h.api.dispose());
+  h.project.sequence.length = 30;
+  h.api.debug.prefetchDisabled = true;
+  async function draw(frame) {
+    h.viewport.editor.playback.currentFrame = frame;
+    const stores = h.api.debug.stores;
+    for (let i = 0; i < 6 && h.api.debug.stores === stores; i++) { h.viewport._render(); await flush(); }
+    assert.notEqual(h.api.debug.stores, stores, "frame " + frame + " is stored");
+  }
+  await draw(0); await draw(12);
+  h.viewport.editor.playback.currentFrame = 12;
+  h.viewport._render(); await flush();
+  h.api.debug.prefetchDisabled = false;
+  h.cool();
+  await h.idle(); await h.idle();
+  assert.deepEqual(h.counts.privateFrames.slice(0, 12), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 13]);
+});
+
 test("a slow first private render yields and prefetches the next frame", async t => {
   const h = harness({ prefetch: true });
   t.after(() => h.api.dispose());

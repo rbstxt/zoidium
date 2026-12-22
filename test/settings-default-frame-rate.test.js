@@ -49,7 +49,6 @@ function harness(stored) {
   const written = {};
   const applied = [];
   const events = [];
-  const listeners = {};
   let settingsReader = null;
   const legacy = {
     generateTitle: () => new FakeEl("div"),
@@ -85,11 +84,8 @@ function harness(stored) {
       getItem: () => stored,
       setItem: (key, value) => { written[key] = value; },
     },
-    setTimeout: (callback) => { callback(); return 1; },
-    clearTimeout() {},
     setInterval: () => 1,
-    clearInterval() {},
-    addEventListener: (name, callback) => { listeners[name] = callback; },
+    addEventListener() {},
     dispatchEvent: (event) => events.push(event),
     ZoidiumUIBuilder: {
       themeModel: require("../zoidium/theme-model.js"),
@@ -123,7 +119,6 @@ function harness(stored) {
     settings: () => settingsReader(),
     rowInput: (title) => rows[title].input.value,
     rowSet: (title, value) => rows[title].config.set(value),
-    close: () => listeners.pagehide(),
   };
 }
 
@@ -136,7 +131,6 @@ test("setDefaultFrameRate validates, persists, applies, and refreshes the row", 
   assert.equal(JSON.parse(h.written["zoidium.editor-settings"]).defaultFrameRate, 29.97);
   assert.deepEqual(h.applied, [29.97]);
   assert.equal(h.rowInput("Default frame rate"), "29.97");
-  h.close();
 });
 
 test("setDefaultFrameRate rejects invalid values without side effects", () => {
@@ -147,7 +141,6 @@ test("setDefaultFrameRate rejects invalid values without side effects", () => {
     assert.deepEqual(Object.keys(h.written), []);
     assert.deepEqual(h.applied, []);
     assert.equal(h.rowInput("Default frame rate"), "30");
-    h.close();
   }
 });
 
@@ -157,12 +150,10 @@ test("setDefaultFrameRate clamps out-of-range values into 1-240", () => {
   assert.equal(high.api.getDefaultFrameRate(), 240);
   assert.equal(JSON.parse(high.written["zoidium.editor-settings"]).defaultFrameRate, 240);
   assert.equal(high.rowInput("Default frame rate"), "240");
-  high.close();
   const low = harness(null);
   assert.equal(low.api.setDefaultFrameRate(0), true);
   assert.equal(low.api.getDefaultFrameRate(), 1);
   assert.equal(JSON.parse(low.written["zoidium.editor-settings"]).defaultFrameRate, 1);
-  low.close();
 });
 
 test("the Settings row edit path accepts the same values", () => {
@@ -172,7 +163,6 @@ test("the Settings row edit path accepts the same values", () => {
   assert.equal(JSON.parse(h.written["zoidium.editor-settings"]).defaultFrameRate, 59.94);
   h.rowSet("Default frame rate", "bogus");
   assert.equal(h.api.getDefaultFrameRate(), 59.94);
-  h.close();
 });
 
 test("clearing the hue or saturation field keeps the stored value", () => {
@@ -187,5 +177,16 @@ test("clearing the hue or saturation field keeps the stored value", () => {
   h.rowSet("Saturation", "８０，５");
   assert.equal(h.settings().hue, -15, "full-width digits are read like the frame rate field");
   assert.equal(h.settings().saturation, 80.5);
-  h.close();
+});
+
+test("preview cache preferences keep stored sizes, clamp bad ones, and default to 512 MiB", () => {
+  for (const value of [0, 1, 511, 512, 1024, 2048, 4096, 8193, 16384]) {
+    assert.equal(harness(JSON.stringify({ previewCacheMiB: value })).settings().previewCacheMiB, value);
+  }
+  for (const [value, expected] of [[-1, 0], [32768, 16384], ["bad", 512], ["4096", 4096], [4096.9, 4096]]) {
+    assert.equal(harness(JSON.stringify({ previewCacheMiB: value })).settings().previewCacheMiB, expected);
+  }
+  for (const value of [null, "{}", "{broken"]) {
+    assert.equal(harness(value).settings().previewCacheMiB, 512);
+  }
 });

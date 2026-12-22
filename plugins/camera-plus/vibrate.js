@@ -47,6 +47,8 @@ parts.vibrate = (function () {
     if (Number.isFinite(offset)) target[axis] += offset;
   }
 
+  const AXES = ["x", "y", "z"];
+
   // Writes the vibrate offsets onto the camera transform. `position` and
   // `rotation` are the base pose at time t (degrees are converted here).
   function applyVibrate(vibrate, t, camera, position, rotation) {
@@ -54,14 +56,13 @@ parts.vibrate = (function () {
     const seed = vibrate.seed.get();
     const stepped = Number(vibrate.regularPulse.get()) === 1;
     const relative = Number(vibrate.relative.get()) === 1;
-    const axes = ["x", "y", "z"];
     if (Number(vibrate.enablePosition.get()) === 1) {
       const amplitude = vibrate.positionAmplitude.get();
       const frequency = vibrate.positionFrequency.get();
       for (let h = 0; h < 3; h++) {
         let scale = amplitude[h] || 0;
         if (relative) scale = scale * 0.01 * Math.abs(position[h]);
-        addOffset(camera.position, axes[h], sampleNoise(t * frequency, seed + 17 * h, stepped) * scale);
+        addOffset(camera.position, AXES[h], sampleNoise(t * frequency, seed + 17 * h, stepped) * scale);
       }
     }
     if (Number(vibrate.enableRotation.get()) === 1) {
@@ -70,7 +71,7 @@ parts.vibrate = (function () {
       for (let f = 0; f < 3; f++) {
         let scale = amplitude[f] || 0;
         if (relative) scale = scale * 0.01 * Math.abs(rotation[f]);
-        addOffset(camera.rotation, axes[f], sampleNoise(t * frequency, seed + 101 + 17 * f, stepped) * scale * (Math.PI / 180));
+        addOffset(camera.rotation, AXES[f], sampleNoise(t * frequency, seed + 101 + 17 * f, stepped) * scale * (Math.PI / 180));
       }
     }
   }

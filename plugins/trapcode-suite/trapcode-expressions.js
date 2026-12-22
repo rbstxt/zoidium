@@ -74,8 +74,8 @@ var PZ = PZ || {};
             if (Array.isArray(o)) {
                 var b = new Array(o.length);
                 for (var x = 0; x < o.length; x++) {
-                    var v = [nx, ny, nz][x];
-                    var w = (v === undefined ? 0 : v) * o[x];
+                    var v = x === 0 ? nx : x === 1 ? ny : x === 2 ? nz : 0;
+                    var w = v * o[x];
                     var kk = Array.isArray(g) ? (g[x] === undefined ? 0 : g[x]) : g === undefined ? 0 : g;
                     b[x] = kk + w;
                 }
@@ -272,7 +272,6 @@ var PZ = PZ || {};
             wiring.evaluate = patchedEvaluate;
         }
         var getterProtos = [];
-        var baseProtos = [];
         try {
             if (PZ.property && PZ.property.dynamic && PZ.property.dynamic.prototype &&
                 typeof PZ.property.dynamic.prototype.get === "function") {

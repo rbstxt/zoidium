@@ -241,11 +241,15 @@
 
   function showProjectError(detail) {
     var panel = parts.panel;
+    var debugLog = global.ZOIDIUM_DEBUG_LOG;
     showToast({
       type: "error",
       message: detail.message || "The project operation failed.",
       retry: detail.retry,
       download: detail.download,
+      action: detail.error && debugLog?.download
+        ? { label: "Download debug log", run: debugLog.download }
+        : null,
       recover: detail.recoverable && panel
         ? function () {
           return panel.recoverFromLatestBackup();

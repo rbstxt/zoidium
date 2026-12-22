@@ -4,113 +4,61 @@ precision highp int;
 uniform sampler2D tDiffuse;
 varying vec2 vUvScaled;
 
-// --- Panzoid custom properties (Dynamic Numbers) ---
-uniform float Channel;     // 0=RGB, 1=R, 2=G, 3=B, 4=A
-uniform float Highlights;  // -1..1
-uniform float Midtones;    // -1..1
-uniform float Shadows;     // -1..1
+uniform float Channel;
+uniform float Highlights;
+uniform float Midtones;
+uniform float Shadows;
 
 float clamp01(float x) { return clamp(x, 0.0, 1.0); }
 
-// Cubic Hermite interpolation between yA and yB with slopes mA,mB (dy/dx).
-float hermite(float yA, float yB, float mA, float mB, float t, float dx)
-{
-  float t2 = t * t;
-  float t3 = t2 * t;
-
-  float h00 =  2.0*t3 - 3.0*t2 + 1.0;
-  float h10 =      t3 - 2.0*t2 + t;
-  float h01 = -2.0*t3 + 3.0*t2;
-  float h11 =      t3 -     t2;
-
-  return h00*yA + h10*dx*mA + h01*yB + h11*dx*mB;
+float hermite(float yA, float yB, float mA, float mB, float t) {
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return (2.0 * t3 - 3.0 * t2 + 1.0) * yA +
+           (t3 - 2.0 * t2 + t) * (0.25 * mA) +
+           (-2.0 * t3 + 3.0 * t2) * yB +
+           (t3 - t2) * (0.25 * mB);
 }
 
-// AE-like 3-point curve (Shadows/Midtones/Highlights) with fixed endpoints.
-float curvesAE3(float x, float sh, float mid, float hi)
-{
-  x = clamp01(x);
-
-  // Control point positions
-  const float x0 = 0.00;
-  const float x1 = 0.25;
-  const float x2 = 0.50;
-  const float x3 = 0.75;
-  const float x4 = 1.00;
-
-  // Scale user controls: -1..1 -> -0.25..0.25 vertical movement
-  // This keeps curve behavior stable and "AE-like" (pulling curve handle).
-  float s = 0.25;
-
-  // Control point values (y)
-  float y0 = 0.0;
-  float y1 = clamp01(x1 + s * sh);
-  float y2 = clamp01(x2 + s * mid);
-  float y3 = clamp01(x3 + s * hi);
-  float y4 = 1.0;
-
-  // Tangents (slopes dy/dx). Catmull-Rom style across uniform spacing.
-  // Endpoints use one-sided differences.
-  float m0 = (y1 - y0) / (x1 - x0);      // /0.25
-  float m1 = (y2 - y0) / (x2 - x0);      // /0.50
-  float m2 = (y3 - y1) / (x3 - x1);      // /0.50
-  float m3 = (y4 - y2) / (x4 - x2);      // /0.50
-  float m4 = (y4 - y3) / (x4 - x3);      // /0.25
-
-  // Evaluate correct segment
-  if (x < x1)
-  {
-    float t = (x - x0) / (x1 - x0);
-    return clamp01(hermite(y0, y1, m0, m1, t, (x1 - x0)));
-  }
-  else if (x < x2)
-  {
-    float t = (x - x1) / (x2 - x1);
-    return clamp01(hermite(y1, y2, m1, m2, t, (x2 - x1)));
-  }
-  else if (x < x3)
-  {
-    float t = (x - x2) / (x3 - x2);
-    return clamp01(hermite(y2, y3, m2, m3, t, (x3 - x2)));
-  }
-  else
-  {
-    float t = (x - x3) / (x4 - x3);
-    return clamp01(hermite(y3, y4, m3, m4, t, (x4 - x3)));
-  }
+float evalCurve(float x, float y1, float y2, float y3, float m0, float m1, float m2, float m3, float m4) {
+    x = clamp01(x);
+    if (x < 0.25) return clamp01(hermite(0.0, y1, m0, m1, x * 4.0));
+    if (x < 0.50) return clamp01(hermite(y1, y2, m1, m2, (x - 0.25) * 4.0));
+    if (x < 0.75) return clamp01(hermite(y2, y3, m2, m3, (x - 0.50) * 4.0));
+    return clamp01(hermite(y3, 1.0, m3, m4, (x - 0.75) * 4.0));
 }
 
-void main()
-{
-  vec4 texel = texture2D(tDiffuse, vUvScaled);
+void main() {
+    vec4 texel = texture2D(tDiffuse, vUvScaled);
+    if (Shadows == 0.0 && Midtones == 0.0 && Highlights == 0.0) {
+        gl_FragColor = texel;
+        return;
+    }
 
-  // Round to nearest int (Panzoid uses float uniforms)
-  int ch = int(floor(Channel + 0.5));
+    float y1 = clamp01(0.25 + 0.25 * Shadows);
+    float y2 = clamp01(0.50 + 0.25 * Midtones);
+    float y3 = clamp01(0.75 + 0.25 * Highlights);
 
-  // Apply curve depending on channel selection
-  if (ch == 0)
-  {
-    // RGB master: apply same curve to each color channel
-    texel.r = curvesAE3(texel.r, Shadows, Midtones, Highlights);
-    texel.g = curvesAE3(texel.g, Shadows, Midtones, Highlights);
-    texel.b = curvesAE3(texel.b, Shadows, Midtones, Highlights);
-  }
-  else if (ch == 1)
-  {
-    texel.r = curvesAE3(texel.r, Shadows, Midtones, Highlights);
-  }
-  else if (ch == 2)
-  {
-    texel.g = curvesAE3(texel.g, Shadows, Midtones, Highlights);
-  }
-  else if (ch == 3)
-  {
-    texel.b = curvesAE3(texel.b, Shadows, Midtones, Highlights);
-  }
-  else // ch == 4 (Alpha)
-  {
-    texel.a = curvesAE3(texel.a, Shadows, Midtones, Highlights);
-  }
+    float m0 = y1 * 4.0;
+    float m1 = y2 * 2.0;
+    float m2 = (y3 - y1) * 2.0;
+    float m3 = (1.0 - y2) * 2.0;
+    float m4 = (1.0 - y3) * 4.0;
 
-  gl_FragColor = texel;
+    int ch = int(floor(Channel + 0.5));
+    if (ch == 0) {
+        texel.r = evalCurve(texel.r, y1, y2, y3, m0, m1, m2, m3, m4);
+        texel.g = evalCurve(texel.g, y1, y2, y3, m0, m1, m2, m3, m4);
+        texel.b = evalCurve(texel.b, y1, y2, y3, m0, m1, m2, m3, m4);
+    } else if (ch == 1) {
+        texel.r = evalCurve(texel.r, y1, y2, y3, m0, m1, m2, m3, m4);
+    } else if (ch == 2) {
+        texel.g = evalCurve(texel.g, y1, y2, y3, m0, m1, m2, m3, m4);
+    } else if (ch == 3) {
+        texel.b = evalCurve(texel.b, y1, y2, y3, m0, m1, m2, m3, m4);
+    } else {
+        texel.a = evalCurve(texel.a, y1, y2, y3, m0, m1, m2, m3, m4);
+    }
+
+    gl_FragColor = texel;
 }

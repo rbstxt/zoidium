@@ -13,15 +13,73 @@ function copyMaterialState(original, clone) {
   }
 }
 
-function programKey(original) {
-  return JSON.stringify([original.defines, original.vertexShader, original.fragmentShader,
-    Object.keys(original.uniforms || {}).sort(), original.flatShading, original.transparent,
-    original.alphaTest, original.precision, original.skinning, original.morphTargets,
-    ["map", "normalMap", "envMap", "bumpMap", "alphaMap", "emissiveMap", "roughnessMap", "metalnessMap",
-      "lightMap", "aoMap", "specularMap", "displacementMap", "gradientMap"].map(key => {
-      const texture = original[key];
-      return texture ? [texture.mapping, texture.encoding, texture.format, texture.type] : null;
-    })]);
+const TEXTURE_SLOTS = ["map", "normalMap", "envMap", "bumpMap", "alphaMap", "emissiveMap",
+  "roughnessMap", "metalnessMap", "lightMap", "aoMap", "specularMap", "displacementMap", "gradientMap"];
+
+function sameShallowObject(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  let countA = 0, countB = 0;
+  for (const key in a) {
+    countA++;
+    if (!(key in b) || a[key] !== b[key]) return false;
+  }
+  for (const _ in b) countB++;
+  return countA === countB;
+}
+
+function sameUniformKeys(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return !a && !b;
+  let countA = 0, countB = 0;
+  for (const key in a) { countA++; if (!(key in b)) return false; }
+  for (const _ in b) countB++;
+  return countA === countB;
+}
+
+function sameProgram(previous, source) {
+  if (!previous) return false;
+  if (previous.vertexShader !== source.vertexShader || previous.fragmentShader !== source.fragmentShader ||
+    previous.flatShading !== source.flatShading || previous.transparent !== source.transparent ||
+    previous.alphaTest !== source.alphaTest || previous.precision !== source.precision ||
+    previous.skinning !== source.skinning || previous.morphTargets !== source.morphTargets ||
+    !sameShallowObject(previous.defines, source.defines) || !sameUniformKeys(previous.uniformKeys, source.uniforms)) {
+    return false;
+  }
+  const textures = previous.textures;
+  for (let i = 0; i < TEXTURE_SLOTS.length; i++) {
+    const texture = source[TEXTURE_SLOTS[i]], prev = textures[i];
+    if (!texture) { if (prev) return false; continue; }
+    if (!prev || prev.mapping !== texture.mapping || prev.encoding !== texture.encoding ||
+      prev.format !== texture.format || prev.type !== texture.type) return false;
+  }
+  return true;
+}
+
+function captureProgram(source) {
+  const textures = new Array(TEXTURE_SLOTS.length);
+  for (let i = 0; i < TEXTURE_SLOTS.length; i++) {
+    const texture = source[TEXTURE_SLOTS[i]];
+    textures[i] = texture
+      ? { mapping: texture.mapping, encoding: texture.encoding, format: texture.format, type: texture.type }
+      : null;
+  }
+  return {
+    vertexShader: source.vertexShader,
+    fragmentShader: source.fragmentShader,
+    defines: source.defines ? { ...source.defines } : source.defines,
+    uniformKeys: source.uniforms ? { ...source.uniforms } : null,
+    flatShading: source.flatShading,
+    transparent: source.transparent,
+    alphaTest: source.alphaTest,
+    precision: source.precision,
+    skinning: source.skinning,
+    morphTargets: source.morphTargets,
+    textures,
+    version: source.version,
+    hook: source.onBeforeCompile,
+    uniforms: source.uniforms,
+  };
 }
 
 function createFractureMaterials(THREE) {
@@ -66,12 +124,13 @@ function createFractureMaterials(THREE) {
       material.renderOrder.shown = mesh.renderOrder;
     }
     const hasCaps = mesh.geometry.groups.some(group => group.materialIndex === capIndex && group.count > 0);
-    material.shown.forEach((clone, index) => {
+    for (let index = 0; index < material.shown.length; index++) {
+      const clone = material.shown[index];
       const source = sources[index === capIndex ? 0 : index];
-      const key = programKey(source), previous = material.signatures[index];
+      const previous = material.signatures[index];
       const side = index === capIndex || !hasCaps ? THREE.DoubleSide : source.side;
       const colors = Boolean(vertexColors);
-      const recompile = !previous || previous.key !== key || previous.version !== source.version ||
+      const recompile = !sameProgram(previous, source) || previous.version !== source.version ||
         previous.hook !== source.onBeforeCompile || previous.uniforms !== source.uniforms ||
         clone.side !== side || clone.vertexColors !== colors;
       // r91 keeps its shader record when needsUpdate produces the same program
@@ -91,9 +150,11 @@ function createFractureMaterials(THREE) {
         clone.polygonOffsetFactor = 1;
         clone.polygonOffsetUnits = 1;
       }
-      if (recompile) clone.needsUpdate = true;
-      material.signatures[index] = { key, version: source.version, hook: source.onBeforeCompile, uniforms: source.uniforms };
-    });
+      if (recompile) {
+        clone.needsUpdate = true;
+        material.signatures[index] = captureProgram(source);
+      }
+    }
     mesh.material = material.shown;
   }
   return { releaseMaterial, syncMaterial };

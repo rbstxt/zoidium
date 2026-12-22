@@ -134,6 +134,40 @@ test("a dirty tool never activates an unchanged neighbour", async () => {
   assert.equal(effect.pass.uniforms.u_chain.value[0], 9);
 });
 
+test("spatial controls with a zero amount do not run an image pass", async () => {
+  const { fakeThis: effect, store } = loadEffect();
+  await effect.load({});
+  store.starEnable.v = 1;
+  store.starSize.v = 0.8;
+  effect.update(0);
+  assert.equal(effect._looksActiveTools["star-filter"], false);
+  assert.equal(effect.pass.uniforms.u_chainCount.value, 0);
+  store.starBoost.v = 1;
+  effect.update(0);
+  assert.equal(effect._looksActiveTools["star-filter"], true);
+  assert.equal(effect.pass.uniforms.u_chainCount.value, 1);
+});
+
+test("negative shutter and zero lens amounts are exact no-ops", async () => {
+  const { fakeThis: effect, store } = loadEffect();
+  await effect.load({});
+  store.shutEnable.v = 1;
+  store.shutFalloff.v = 0.5;
+  store.shutBoost.v = -1;
+  store.lensEnable.v = 1;
+  store.lensFlatten.v = 1;
+  effect.update(0);
+  assert.equal(effect._looksActiveTools["shutter-streak"], false);
+  assert.equal(effect._looksActiveTools["lens-distortion"], false);
+  assert.equal(effect.pass.uniforms.u_chainCount.value, 0);
+  store.shutBoost.v = 1;
+  store.lensDistortion.v = 0.2;
+  effect.update(0);
+  assert.equal(effect._looksActiveTools["shutter-streak"], true);
+  assert.equal(effect._looksActiveTools["lens-distortion"], true);
+  assert.equal(effect.pass.uniforms.u_chainCount.value, 2);
+});
+
 test("repeated updates and seeks restore identical shader inputs", async () => {
   const { fakeThis: effect, store } = loadEffect();
   await effect.load({});

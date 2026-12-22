@@ -120,31 +120,39 @@ function fieldEdge(d) {
 // deform-framework semantics: 0 infinite (everywhere), 1 linear ramp across
 // the field X extent, 2 box (inside only, feathered edge), 3 sphere
 // (inside the X radius, feathered edge).
+function vectorComponent(value, index, fallback) {
+  return Array.isArray(value) ? numberValue(value[index], fallback) : fallback;
+}
+
 function fieldWeight(kind, point, position, scale) {
   const type = Math.round(numberValue(kind, 0));
   if (type <= 0) return 1;
-  const p = vector3(point, [0, 0, 0]);
-  const c = vector3(position, [0, 0, 0]);
-  const s = vector3(scale, [100, 100, 100]).map((v) =>
-    Math.max(0.01, Math.abs(v))
-  );
+  const px = vectorComponent(point, 0, 0);
+  const py = vectorComponent(point, 1, 0);
+  const pz = vectorComponent(point, 2, 0);
+  const cx = vectorComponent(position, 0, 0);
+  const cy = vectorComponent(position, 1, 0);
+  const cz = vectorComponent(position, 2, 0);
+  const sx = Math.max(0.01, Math.abs(vectorComponent(scale, 0, 100)));
+  const sy = Math.max(0.01, Math.abs(vectorComponent(scale, 1, 100)));
+  const sz = Math.max(0.01, Math.abs(vectorComponent(scale, 2, 100)));
   if (type === 2) {
     return fieldEdge(
       Math.max(
-        Math.abs(p[0] - c[0]) / (s[0] / 2),
-        Math.abs(p[1] - c[1]) / (s[1] / 2),
-        Math.abs(p[2] - c[2]) / (s[2] / 2)
+        Math.abs(px - cx) / (sx / 2),
+        Math.abs(py - cy) / (sy / 2),
+        Math.abs(pz - cz) / (sz / 2)
       )
     );
   }
   if (type === 3) {
-    const dx = (p[0] - c[0]) / (s[0] / 2);
-    const dy = (p[1] - c[1]) / (s[1] / 2);
-    const dz = (p[2] - c[2]) / (s[2] / 2);
+    const dx = (px - cx) / (sx / 2);
+    const dy = (py - cy) / (sy / 2);
+    const dz = (pz - cz) / (sz / 2);
     return fieldEdge(Math.sqrt(dx * dx + dy * dy + dz * dz));
   }
-  const lo = c[0] - s[0] / 2;
-  const t = (p[0] - lo) / s[0];
+  const lo = cx - sx / 2;
+  const t = (px - lo) / sx;
   return Math.min(1, Math.max(0, t));
 }
 

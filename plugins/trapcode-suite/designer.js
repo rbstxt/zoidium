@@ -143,10 +143,16 @@ var PZ = PZ || {};
     }
 
     // Runs a config callback (presets, palettes) and records every property it
-    // changed as one undo step.
-    function recordChanges(target, fn) {
-        var leaves = collectLeaves(target.properties);
+    // changed, plus any targets it added, as one undo step.
+    function recordChanges(targets, fn, session) {
+        var list = Array.isArray(targets) ? targets : [targets];
+        var leaves = [];
+        list.forEach(function (item) {
+            if (item && item.properties) collectLeaves(item.properties, leaves);
+        });
         var before = leaves.map(snapshot);
+        var targetList = session && session.config.targets ? session.config.targets(session.root) : null;
+        var beforeItems = targetList ? Array.prototype.slice.call(targetList) : null;
         // Presets call set(value) without a frame. Native animated setters
         // require one, and their search can loop forever when it is absent.
         var restores = leaves.filter(function (p) { return p.keyframes; }).map(function (p) {
@@ -162,6 +168,11 @@ var PZ = PZ || {};
                 var now = snapshot(property);
                 if (!sameValue(before[index], now)) recordSetValue(property, now, before[index]);
             });
+            if (targetList && beforeItems) {
+                for (var i = 0; i < targetList.length; i++) {
+                    if (beforeItems.indexOf(targetList[i]) < 0) pushInsertUndo(session, targetList, targetList[i]);
+                }
+            }
         });
         return result;
     }
@@ -449,9 +460,11 @@ var PZ = PZ || {};
         (this.config.presets || []).forEach(function (preset) {
             presets.appendChild(el("div", "tc-preset", preset.name)).onclick = function () {
                 if (!self.valid() || !self.target || !self.config.applyPreset) return;
-                recordChanges(self.target, function () {
+                var targets = self.targetList();
+                if (targets.indexOf(self.target) < 0) targets.push(self.target);
+                recordChanges(targets, function () {
                     self.config.applyPreset(self.root, self.target, preset);
-                });
+                }, self);
                 self.refreshAll();
             };
         });

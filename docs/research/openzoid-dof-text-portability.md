@@ -304,8 +304,7 @@ The plugin bundle builder could technically carry the payload (no size guard;
 images and text are base64-embedded, and a 3.2 MB single-line bundle parses in
 ~2.5 ms with ~3.3 MiB resident), but that is a size and policy question, not a
 port. If offline resilience is ever a product goal, generate the embedded
-assets at build time inside the disposable stage only (`dist/web/`), the way
-`tools/build-afterclip-plugin.js` consumes an external pack.
+assets at build time inside the disposable stage only (`dist/web/`).
 
 ## Effort, order, and verification
 

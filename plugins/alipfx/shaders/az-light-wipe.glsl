@@ -64,11 +64,13 @@ float maxDistanceForShape(int shapeId, vec2 centerPx, vec2 dirUnit, vec2 orthoUn
 void main() {
   vec4 texel = texture2D(tDiffuse, vUvScaled);
 
-  // Normalize parameters
-  float c = clamp(Completion / 100.0, 0.0, 1.0);
-  float inten = clamp(Intensity / 100.0, 0.0, 1.0);
-  // Make intensity feel more AE-like (stronger at higher values)
-  float intenPow = pow(inten, 0.65);
+  float c = clamp(Completion * 0.01, 0.0, 1.0);
+  if (c <= 0.0 && Reverse_Transition < 0.5) {
+    gl_FragColor = texel;
+    return;
+  }
+  float inten = clamp(Intensity * 0.01, 0.0, 1.0);
+  float intenPow = inten > 0.0 ? pow(inten, 0.65) : 0.0;
 
   int shapeId = int(floor(Shape + 0.5)); // 0,1,2
 
@@ -165,8 +167,8 @@ void main() {
   float rayCount = 80.0;
   float id = floor(a01 * rayCount);
   float h = hash1(id * 19.73 + 3.1);
-  // Create sharp spikes
-  float spike = pow(h, 5.0);
+  float h2 = h * h;
+  float spike = h2 * h2 * h;
   // Add a little periodic structure for “Cycore-ish” look
   float wav = 0.5 + 0.5 * sin(a01 * rayCount * 6.2831853 + h * 6.0);
   float rayMask = clamp(mix(spike, wav, 0.35), 0.0, 1.0);

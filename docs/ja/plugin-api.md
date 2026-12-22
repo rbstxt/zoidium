@@ -43,7 +43,6 @@ node tools/new-plugin.js --kind=native-fx --template=temporal --id=my-time-fx
 - 単一エフェクトは effects[] を使います（1 つのシェーダーと 1 つのプリセット）。
   グループは groups[] を使います（1 つのプリセットと N 個のシェーダー）。
 - 純粋な宣言のみで、JavaScript は不要です。CCFX（plugins/ccfx/）がリファレンスです。
-- tools/build-afterclip-plugin.js のような一括インポーターがパックダンプを変換します。
 
 ### native-fx: フィルターとテンポラル
 

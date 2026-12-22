@@ -292,7 +292,7 @@ function createDeformationSupport(PZ, THREE, editor) {
 
     if (object.objects && typeof object.objects.length === "number") {
       for (const child of object.objects) {
-        const childRoot = nodes?.get(child?.threeObj) || null;
+        const childRoot = nodes ? (nodes.get(child?.threeObj) || null) : child?.threeObj;
         walkRenderedObject(child, nextChain, frame, childRoot, nodes);
       }
       return;
@@ -303,8 +303,7 @@ function createDeformationSupport(PZ, THREE, editor) {
   function walk(objects, chain, frame) {
     if (!objects || typeof objects.length !== "number") return;
     for (const object of objects) {
-      walkRenderedObject(object, chain, frame, object?.threeObj,
-        mapRenderNodes(object?.threeObj, object?.threeObj));
+      walkRenderedObject(object, chain, frame, object?.threeObj, null);
     }
   }
 
@@ -336,15 +335,39 @@ function createDeformationSupport(PZ, THREE, editor) {
           if (!relation) continue;
           let b = bounds.get(entry.node);
           if (!b) { b = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; bounds.set(entry.node, b); }
-          const m = relation.forward, p = stage.positions;
-          for (let i = 0; i < p.length; i += 3) {
-            const x = p[i], y = p[i + 1], z = p[i + 2];
-            const qx = m ? m[0] * x + m[4] * y + m[8] * z + m[12] : x;
-            const qy = m ? m[1] * x + m[5] * y + m[9] * z + m[13] : y;
-            const qz = m ? m[2] * x + m[6] * y + m[10] * z + m[14] : z;
-            b.min[0] = Math.min(b.min[0], qx); b.max[0] = Math.max(b.max[0], qx);
-            b.min[1] = Math.min(b.min[1], qy); b.max[1] = Math.max(b.max[1], qy);
-            b.min[2] = Math.min(b.min[2], qz); b.max[2] = Math.max(b.max[2], qz);
+          const m = relation.forward;
+          if (!m && stage.min && stage.max) {
+            if (stage.min[0] < b.min[0]) b.min[0] = stage.min[0];
+            if (stage.max[0] > b.max[0]) b.max[0] = stage.max[0];
+            if (stage.min[1] < b.min[1]) b.min[1] = stage.min[1];
+            if (stage.max[1] > b.max[1]) b.max[1] = stage.max[1];
+            if (stage.min[2] < b.min[2]) b.min[2] = stage.min[2];
+            if (stage.max[2] > b.max[2]) b.max[2] = stage.max[2];
+          } else if (m && stage.min && stage.max && m[1] === 0 && m[2] === 0 && m[4] === 0 && m[6] === 0 && m[8] === 0 && m[9] === 0) {
+            const x0 = m[0] * stage.min[0] + m[12], x1 = m[0] * stage.max[0] + m[12];
+            const y0 = m[5] * stage.min[1] + m[13], y1 = m[5] * stage.max[1] + m[13];
+            const z0 = m[10] * stage.min[2] + m[14], z1 = m[10] * stage.max[2] + m[14];
+            const lx = x0 < x1 ? x0 : x1, hx = x0 < x1 ? x1 : x0;
+            const ly = y0 < y1 ? y0 : y1, hy = y0 < y1 ? y1 : y0;
+            const lz = z0 < z1 ? z0 : z1, hz = z0 < z1 ? z1 : z0;
+            if (lx < b.min[0]) b.min[0] = lx; if (hx > b.max[0]) b.max[0] = hx;
+            if (ly < b.min[1]) b.min[1] = ly; if (hy > b.max[1]) b.max[1] = hy;
+            if (lz < b.min[2]) b.min[2] = lz; if (hz > b.max[2]) b.max[2] = hz;
+          } else {
+            const p = stage.positions;
+            let bmin0 = b.min[0], bmin1 = b.min[1], bmin2 = b.min[2];
+            let bmax0 = b.max[0], bmax1 = b.max[1], bmax2 = b.max[2];
+            for (let i = 0; i < p.length; i += 3) {
+              const x = p[i], y = p[i + 1], z = p[i + 2];
+              const qx = m ? m[0] * x + m[4] * y + m[8] * z + m[12] : x;
+              const qy = m ? m[1] * x + m[5] * y + m[9] * z + m[13] : y;
+              const qz = m ? m[2] * x + m[6] * y + m[10] * z + m[14] : z;
+              if (qx < bmin0) bmin0 = qx; if (qx > bmax0) bmax0 = qx;
+              if (qy < bmin1) bmin1 = qy; if (qy > bmax1) bmax1 = qy;
+              if (qz < bmin2) bmin2 = qz; if (qz > bmax2) bmax2 = qz;
+            }
+            b.min[0] = bmin0; b.min[1] = bmin1; b.min[2] = bmin2;
+            b.max[0] = bmax0; b.max[1] = bmax1; b.max[2] = bmax2;
           }
         }
       }
@@ -470,8 +493,7 @@ function createDeformationSupport(PZ, THREE, editor) {
     object.update(frame);
     layer.threeObj?.updateMatrixWorld?.(true);
     await settle(() => {
-      const meshes = evaluateTree(() => walkRenderedObject(object, [], frame, object.threeObj,
-        mapRenderNodes(object.threeObj, object.threeObj)));
+      const meshes = evaluateTree(() => walkRenderedObject(object, [], frame, object.threeObj, null));
       if (!meshes.size) return;
       // Object.prepare can finish before Scene.apply has ever run. These
       // working geometries also need restoration if the effector is removed.

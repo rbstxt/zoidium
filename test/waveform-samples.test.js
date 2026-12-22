@@ -173,3 +173,25 @@ test("an audio clip without media does not stop the waveforms of the other clips
   for (const media of [null, undefined, {}, { asset: "a" }]) prototype.renderClip({}, { pz_object: { media } });
   assert.deepEqual(drawn, ["a"]);
 });
+
+test("the waveform is drawn again only when its view, clips or samples change", () => {
+  const context = host(); vm.runInContext(patch, context);
+  let draws = 0, start = 0;
+  const canvas = { width: 100, height: 50, getContext: () => pen };
+  const pen = { fillStyle: "#000000", clearRect() { draws++; }, save() {}, restore() {}, translate() {}, scale() {}, fillRect() {} };
+  const asset = {}, clip = { length: 30, media: { asset }, properties: { time: { get: frame => start + frame / 30 } } };
+  const element = { style: { left: "0px", width: "80px" }, classList: { contains: () => false }, pz_object: clip };
+  const row = { style: { top: "0px", height: "50px" }, children: [element] };
+  const timeline = { scrollBar: { scrollLeft: 0 }, tracks: { audioContainer: { scrollTop: 0, children: [row] } } };
+  const waveform = new context.PZ.ui.waveform(timeline, canvas);
+  const samples = { pointsPerSec: 200, minBuf: new Int8Array(200), maxBuf: new Int8Array(200) };
+  waveform.bufferCache.set(asset, samples);
+  const redraws = change => { const before = draws; change?.(); waveform.render(); waveform.render(); return draws - before; };
+  assert.equal(redraws(), 1, "first drawing");
+  assert.equal(redraws(), 0, "nothing changed");
+  for (const [name, change] of Object.entries({
+    scroll() { timeline.scrollBar.scrollLeft = 5; }, zoom() { element.style.width = "90px"; }, trim() { start = 1; },
+    samples() { samples.maxBuf = new Int8Array(400); }, resize() { pen.fillStyle = "#000000"; },
+    height() { row.style.height = "60px"; }, remove() { row.children = []; },
+  })) assert.equal(redraws(change), 1, name);
+});
