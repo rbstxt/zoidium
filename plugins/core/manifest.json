@@ -416,6 +416,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "editor-add-picker",
+      "source": "./plugins/core/editor-add-picker.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "timeline-track-insert",
       "source": "./plugins/core/timeline-track-insert.js",
       "phase": "pre-init"

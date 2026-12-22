@@ -25,7 +25,7 @@ function setup() {
     },
   };
   class Effect {
-    constructor() { this.parent = null; }
+    constructor() { this.parent = null; this.properties = { name: { get: () => this.name } }; }
     get parentObject() { return null; }
     getAddress() { return [0]; }
     load() {}
@@ -35,12 +35,15 @@ function setup() {
   Effect.create = type => {
     const effect = new Effect();
     effect.type = type;
+    effect.name = "Test effect";
     return effect;
   };
   class Edit {
     generateListItem(parent, object) {
       const row = { pz_object: object, button: null };
       row.ownerDocument = document;
+      row.label = { innerText: String(object.properties.name.get()) };
+      row.firstElementChild = { querySelector: () => row.label };
       const native = parent?.native ? [{ native: true }] : [];
       row.children = [null, { style: {}, children: native, appendChild(button) { this.children.push(button); row.button = button; } }];
       row.querySelector = selector => (selector === ".zoidium-effect-bypass" ? row.button : null);
@@ -52,6 +55,16 @@ function setup() {
   window.document = document;
   return window;
 }
+
+test("the effect list labels an effect that is still loading", () => {
+  const w = setup(), edit = new w.PZ.ui.edit();
+  edit.options = {};
+  const effect = w.PZ.effect.create("test");
+  effect.name = undefined;
+  assert.equal(edit.generateListItem(null, effect).label.innerText, "Loading effect…");
+  effect.name = "Gradient Overlay";
+  assert.equal(edit.generateListItem(null, effect).label.innerText, "Gradient Overlay");
+});
 
 test("eye button uses a dimmed struck-through state", () => {
   const window = setup();

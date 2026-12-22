@@ -53,6 +53,29 @@
   display: none;
 }
 
+.zoidium-add-picker-status:not(:empty) {
+  align-self: start;
+  padding: 10px 6px;
+  color: var(--zui-text-muted);
+}
+
+.zoidium-add-picker-status:empty {
+  display: none;
+}
+
+/* Native text fields have a fixed width even in a narrow property column. */
+ul.tree:has(.editbox > input.pz-inputbox:not([type])) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+ul.tree .editbox:has(> input.pz-inputbox:not([type])) {
+  contain: inline-size;
+}
+
+ul.tree .editbox > input.pz-inputbox:not([type]) {
+  max-width: 100%;
+}
+
 .zoidium-project-name {
   display: flex;
   align-items: center;

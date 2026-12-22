@@ -86,6 +86,29 @@ test("gradient editor normalizes loaded values and malformed positions", () => {
   assert.equal(editor.get().stops[0].position, 1);
 });
 
+test("clearing a gradient percentage preserves its value without making a history edit", () => {
+  const stop = { position: .2, color: [1, 0, 0, .6], midpoint: .7 };
+  let edits = 0;
+  const { editor } = makeEditor({ value: { stops: [stop] }, options: { onStart() { edits++; } } });
+  const initial = editor.get();
+  for (const [label, expected] of [["Stop position", 20], ["Stop opacity", 60], ["Midpoint", 70]]) {
+    const input = editor.element.querySelectorAll(".pz-inputbox").find(el => el.title === label);
+    input.value = "";
+    input.valueAsNumber = NaN;
+    input.onchange();
+    assert.equal(input.value, expected);
+  }
+  assert.deepEqual(editor.get(), initial);
+  assert.equal(edits, 0);
+
+  const opacity = editor.element.querySelectorAll(".pz-inputbox").find(el => el.title === "Stop opacity");
+  opacity.value = "0";
+  opacity.valueAsNumber = 0;
+  opacity.onchange();
+  assert.equal(editor.get().stops[0].color[3], 0);
+  assert.equal(edits, 1);
+});
+
 test("stored gradient presets skip malformed entries and clamp valid ones", () => {
   const stored = JSON.stringify([
     null,
