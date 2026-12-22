@@ -66,12 +66,12 @@ void main() {
   float denom = max(min(resolution.x, resolution.y), 1.0);
   float rayLenUv = abs(Ray_Length) / denom;
 
-  const int MAX_SAMPLES = 96;
+  const int MAX_SAMPLES = 48;
 
   float lenPx = abs(Ray_Length);
 
   // sample count scales with length (smooth like AE)
-  float sCount = clamp(10.0 + sqrt(lenPx) * 6.0, 12.0, float(MAX_SAMPLES));
+  float sCount = clamp(6.0 + sqrt(lenPx) * 3.0, 8.0, float(MAX_SAMPLES));
   int samples = int(sCount);
 
   // ✅ avoid max(int,int) : make safeSamples as float
