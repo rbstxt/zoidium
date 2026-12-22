@@ -179,3 +179,17 @@ test("after a fallback the frame clock stays; reverse and stopped playback are u
   stopped.update(16);
   assert.equal(stopped.syncSchedule, paused, "stopped playback keeps its anchor");
 });
+
+test("playback never shows the frame after the last one", { skip: !ui }, () => {
+  try {
+    const PZ = nativePlayback(), shown = [];
+    install(PZ);
+    const playback = Object.create(PZ.ui.playback.prototype);
+    Object.defineProperty(playback, "currentFrame", { get() { return this._currentFrame; } });
+    Object.assign(playback, { frameRate: FPS, speed: .25, loop: true, totalFrames: 180, lastFrame: 0, _exactFrame: 179,
+      _sequence: { update: frame => shown.push(frame), audioSchedules: [], videoSchedules: [] } });
+    for (let tick = 1; tick <= 12; tick++) playback.update(tick * 1000 / 60);
+    assert.ok(playback._exactFrame < 1, "the loop wrapped");
+    assert.deepEqual([...new Set(shown)], [179, 0]);
+  } finally { delete global.requestAnimationFrame; delete global.Audio; }
+});

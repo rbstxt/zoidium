@@ -107,6 +107,7 @@
       "./plugins/core/output-frame-capture.js",
       "./plugins/core/output-frame-validation.js",
       "./plugins/core/output-frame-cache.js",
+      "./plugins/core/timeline-repaint.js",
       "./plugins/core/timeline-cache-bar.js",
       "./plugins/core/paused-video-seek.js",
       "./plugins/core/project-resources.js",
