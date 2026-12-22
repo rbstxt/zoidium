@@ -1,8 +1,14 @@
 "use strict";
 function nearestTarget(targets, x, y, radius) {
-  return targets.map(target => ({ target, distance: Math.hypot(target.x - x, target.y - y) }))
-    .filter(hit => hit.distance <= radius)
-    .sort((a, b) => (a.distance - (a.target.handle ? 4 : 0)) - (b.distance - (b.target.handle ? 4 : 0)))[0]?.target;
+  let best, bestScore = Infinity;
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    const distance = Math.hypot(target.x - x, target.y - y);
+    if (distance > radius) continue;
+    const score = distance - (target.handle ? 4 : 0);
+    if (score < bestScore) { bestScore = score; best = target; }
+  }
+  return best;
 }
 function visibleHandle(cp, zoomX, zoomY, scale, index) {
   let x = cp[0] / zoomX, y = -cp[1] * scale / zoomY;

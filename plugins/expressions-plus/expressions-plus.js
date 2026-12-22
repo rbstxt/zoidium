@@ -45,10 +45,18 @@ function activate(context) {
   const controlsUI = require("./controls-ui.js").installControlsUI({ context, store, patch });
   if (context.editor?.sequence) store.ensure(context.editor.sequence);
   const errorRows = new Set();
-  const errorTimer = win.setInterval(() => {
-    for (const row of errorRows) { if (!row.el.isConnected) errorRows.delete(row); else row.sync(); }
-  }, 250);
-  disposers.push(() => { win.clearInterval(errorTimer); errorRows.clear(); });
+  let errorTimer = null;
+  function stopErrorTimer() {
+    if (errorTimer !== null) { win.clearInterval(errorTimer); errorTimer = null; }
+  }
+  function startErrorTimer() {
+    if (errorTimer !== null) return;
+    errorTimer = win.setInterval(() => {
+      for (const row of errorRows) { if (!row.el.isConnected) errorRows.delete(row); else row.sync(); }
+      if (!errorRows.size) stopErrorTimer();
+    }, 250);
+  }
+  disposers.push(() => { stopErrorTimer(); errorRows.clear(); });
   patch(PZ.ui.controls, "createExpressionControls", original => function expressionControls(property) {
     const el = original.apply(this, arguments);
     const indicator = el.querySelector('button[title="show error"]'), text = el.querySelector("textarea");
@@ -62,6 +70,7 @@ function activate(context) {
     let last;
     const sync = () => { const error = engine.error(property); if (error !== last) { last = error; update(); } };
     errorRows.add({ el, sync });
+    startErrorTimer();
     update(); return el;
   });
   const api = { engine, controls: store, controlsUI, shaders, requires: source => engine.requiresSource(source) };

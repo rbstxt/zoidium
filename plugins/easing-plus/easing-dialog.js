@@ -36,23 +36,25 @@ module.exports = function createDialogApi(state, options) {
   }
 
   function overshootForPoints(points) {
-    const values = [];
-    for (const entry of points) {
-      values.push(entry.y, entry.y + entry.inY, entry.y + entry.outY);
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < points.length; i += 1) {
+      const e = points[i], y = e.y, iy = y + e.inY, oy = y + e.outY;
+      if (y < min) min = y; if (iy < min) min = iy; if (oy < min) min = oy;
+      if (y > max) max = y; if (iy > max) max = iy; if (oy > max) max = oy;
     }
     return {
-      bottom: Math.min(...values) < -curves.EPSILON,
-      top: Math.max(...values) > 1 + curves.EPSILON,
+      bottom: min < -curves.EPSILON,
+      top: max > 1 + curves.EPSILON,
     };
   }
 
   function graphBounds(points, overshoot = overshootForPoints(points)) {
-    const values = [0, 1];
-    for (const entry of points) {
-      values.push(entry.y, entry.y + entry.inY, entry.y + entry.outY);
+    let pointMin = 0, pointMax = 1;
+    for (let i = 0; i < points.length; i += 1) {
+      const e = points[i], y = e.y, iy = y + e.inY, oy = y + e.outY;
+      if (y < pointMin) pointMin = y; if (iy < pointMin) pointMin = iy; if (oy < pointMin) pointMin = oy;
+      if (y > pointMax) pointMax = y; if (iy > pointMax) pointMax = iy; if (oy > pointMax) pointMax = oy;
     }
-    const pointMin = Math.min(...values);
-    const pointMax = Math.max(...values);
     const min = overshoot.bottom ? Math.min(-0.55, pointMin - 0.12) : -0.12;
     const max = overshoot.top ? Math.max(1.55, pointMax + 0.12) : 1.12;
     return { min, max };
@@ -134,11 +136,11 @@ module.exports = function createDialogApi(state, options) {
     return data;
   }
 
-  function renderGraph(session) {
+  function renderGraph(session, knownRect) {
     const svg = session.graph;
     while (svg.firstChild) svg.firstChild.remove();
     const width = 520;
-    const rect = svg.getBoundingClientRect();
+    const rect = knownRect || svg.getBoundingClientRect();
     const height = rect.width > 0 && rect.height > 0 ? (width * rect.height) / rect.width : 420;
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     // Keep the plotting area optically centered inside the editor.  The old
@@ -482,7 +484,7 @@ module.exports = function createDialogApi(state, options) {
     }
     session.dirty = true;
     session.selectedPreset = -1;
-    renderGraph(session);
+    renderGraph(session, rect);
     updatePresetSelection(session);
   }
 
@@ -779,7 +781,8 @@ module.exports = function createDialogApi(state, options) {
   function finishDialog(session) {
     if (!session || state.dialog !== session) return;
     state.dialog = null;
-    const active = document.activeElement;
+    const ownerDoc = session.dialogWindow?.element?.ownerDocument || document;
+    const active = ownerDoc?.activeElement;
     if (active && session.dialogWindow.element.contains(active)) active.blur();
     if (!session.dirty) return;
     if (session.project !== undefined && session.editor?.project !== session.project) return;

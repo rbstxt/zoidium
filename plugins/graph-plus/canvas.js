@@ -132,6 +132,11 @@ PZ.ui.graph.prototype.create = function () {
   this.svg.addEventListener("auxclick", function (e) { if (e.button === 1) e.preventDefault(); });
   this.rulerEl.addEventListener("mousedown", function (e) { if (e.button === 1) e.preventDefault(); });
   this.svg.addEventListener("pointermove", function (e) { self.onSvgPointerMove(e); });
+  this.svg.addEventListener("pointerleave", function () {
+    if (self._hoverTarget) { self._hoverTarget.classList.remove("g2-hover"); self._hoverTarget = null; }
+    if (self.tipEl) self.tipEl.style.display = "none";
+    clearTimeout(self._tipTO);
+  });
   this.svg.addEventListener("dblclick", function (e) {
     var hit = self.pickTarget(e);
     if (hit?.handle) { e.stopPropagation(); hit.element._g2double(e); }
@@ -175,6 +180,8 @@ PZ.ui.graph.prototype.mouseWheel = function (e) {
 };
 PZ.ui.graph.prototype.onSvgPointerDown = function (e) {
   var self = this;
+  if (this.tipEl) this.tipEl.style.display = "none";
+  clearTimeout(this._tipTO);
   // BUGFIX tools disappeared: plain focus() scrolls the panel and pushes the
   // toolbar out of view — focus without scrolling, and swallow the default.
   try { if (e.button === 0 || e.button === 1) e.preventDefault(); } catch (err) { /* Synthetic host events may lack preventDefault. */ }
@@ -286,21 +293,37 @@ PZ.ui.graph.prototype.onSvgPointerDown = function (e) {
     self2.updateStatus();
   });
 };
-PZ.ui.graph.prototype.pickTarget = function (e) {
+PZ.ui.graph.prototype.pickTarget = function (e, bounds) {
   if (this._dragging) return;
   var targets = [];
-  var bounds = this.svg.getBoundingClientRect();
-  for (var group of this.propGroups()) {
-    if (group.style.display === "none") continue;
-    for (var key of group._keys.children) {
-      for (var element of [key, ...Array.from(key.pz_handles?.children || []).slice(0, 2)]) {
-        if (!element._g2down || element.style.display === "none" || (element !== key && key.pz_handles.style.display === "none")) continue;
-        var kf = key.pz_object, scale = group.pz_valueScale || 1;
-        var x = kf.frame + (group.pz_frameOffset || 0), y = -kf.value * scale;
-        if (element !== key) { x += Number(element.getAttribute("cx")); y += Number(element.getAttribute("cy")); }
-        targets.push({ element, handle: element !== key,
-          x: bounds.left + (x - this.viewX()) / this.viewW() * bounds.width,
-          y: bounds.top + (y - this.viewY()) / this.viewH() * bounds.height });
+  if (!bounds) bounds = this.svg.getBoundingClientRect();
+  var groups = this.propGroups();
+  if (groups.length) {
+    var vx = this.viewX(), vy = this.viewY(), vw = this.viewW(), vh = this.viewH();
+    var sx = bounds.width / vw, sy = bounds.height / vh;
+    for (var gi = 0; gi < groups.length; gi++) {
+      var group = groups[gi];
+      if (group.style.display === "none") continue;
+      var off = group.pz_frameOffset || 0, scale = group.pz_valueScale || 1;
+      var keys = group._keys.children;
+      for (var ki = 0; ki < keys.length; ki++) {
+        var key = keys[ki], kf = key.pz_object;
+        var kx = kf.frame + off, ky = -kf.value * scale;
+        if (key._g2down && key.style.display !== "none") {
+          targets.push({ element: key, handle: false,
+            x: bounds.left + (kx - vx) * sx, y: bounds.top + (ky - vy) * sy });
+        }
+        var handles = key.pz_handles;
+        if (handles && handles.style.display !== "none") {
+          var hKids = handles.children;
+          for (var hi = 0; hi < 2 && hi < hKids.length; hi++) {
+            var h = hKids[hi];
+            if (!h._g2down || h.style.display === "none") continue;
+            var hx = kx + Number(h.getAttribute("cx")), hy = ky + Number(h.getAttribute("cy"));
+            targets.push({ element: h, handle: true,
+              x: bounds.left + (hx - vx) * sx, y: bounds.top + (hy - vy) * sy });
+          }
+        }
       }
     }
   }
@@ -313,23 +336,23 @@ PZ.ui.graph.prototype.onSvgPointerMove = function (e) {
   if (this._dragging) return;
   var rect = this.svg.getBoundingClientRect();
   var px = e.clientX - rect.left, py = e.clientY - rect.top;
-  var g = this.screenToGraph(px, py);
+  var g = rect.width < 1 || rect.height < 1
+    ? { x: this.centerX, y: this.centerY }
+    : { x: this.viewX() + (px / rect.width) * this.viewW(), y: this.viewY() + (py / rect.height) * this.viewH() };
   // hover affordance: red playhead line gets a resize cursor
-  if (!this._dragging) {
-    var cfh = currentFrame(this.editor);
-    var nearPlayhead = Math.abs((g.x - cfh) / Math.max(this.zoomX, 1e-9)) <= 7;
-    try {
-      this.canvasEl.style.cursor = nearPlayhead ? "col-resize" : (this.tool === "sel" ? "crosshair" : "grab");
-    } catch (err) {}
-  }
+  var cfh = currentFrame(this.editor);
+  var nearPlayhead = Math.abs((g.x - cfh) / Math.max(this.zoomX, 1e-9)) <= 7;
+  try {
+    this.canvasEl.style.cursor = nearPlayhead ? "col-resize" : (this.tool === "sel" ? "crosshair" : "grab");
+  } catch (err) {}
   var html = "f " + Math.round(g.x) + " · y " + (Math.round(g.y * 10) / 10);
   // hover keyframe?
-  var hit = this._dragging ? null : this.pickTarget(e);
+  var hit = this.pickTarget(e, rect);
   if (this._hoverTarget) this._hoverTarget.classList.remove("g2-hover");
   this._hoverTarget = hit?.element;
   if (hit) { hit.element.classList.add("g2-hover"); this.canvasEl.style.cursor = "move"; }
   var t = hit?.element || e.target;
-  if (!hit && !this._dragging) for (var group of this.propGroups()) {
+  if (!hit) for (var group of this.propGroups()) {
     if (group.style.display === "none") continue;
     var value;
     try { value = evaluatedValue(group.pz_object, g.x - (group.pz_frameOffset || 0)); } catch (_error) { continue; }
@@ -342,7 +365,6 @@ PZ.ui.graph.prototype.onSvgPointerMove = function (e) {
     var kf = t.pz_object;
     var gel = t.parentElement.parentElement;
     var off = (gel && gel.pz_frameOffset) || 0;
-    var scale = (gel && gel.pz_valueScale) || 1;
     var nm = gel && gel.pz_object ? displayName(gel.pz_object) : "";
     html = escapeHtml(nm) + "<br>f " + (kf.frame + off) + " (rel " + kf.frame + ")<br>v " + kf.value +
       "<br>ease " + (kf.tween & 255) + (kf.tween >> 8 ? " · bez" : " · lin") +
@@ -365,7 +387,6 @@ PZ.ui.graph.prototype.onSvgPointerMove = function (e) {
     this._hoverInfo = html.replace(/<br>/g, " | ");
     this.updateStatus(this._hoverInfo);
   }
-  void scale;
 };
 PZ.ui.graph.prototype.onSvgDoubleClick = function (e) {
   if (e.button !== 0) return;

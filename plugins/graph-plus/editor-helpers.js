@@ -9,27 +9,6 @@ function curveColor(name) {
   if (h < 0) h += 360;
   return "hsl(" + h + ",70%,62%)";
 }
-/* ---- toolbar icons: themed strokes and key rings
-   NOTE: every shape carries inline style fill/stroke because CSS rules
-   (e.g. `.elevator svg{fill:...}`) override SVG presentation attributes. ---- */
-var G2_BLUE = "var(--zui-accent)", G2_LINE = "var(--zui-text-bright)", G2_DARK = "var(--zui-bg-input)";
-function g2key(x, y, r) {
-  return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + G2_DARK + '" stroke="' + G2_BLUE +
-    '" stroke-width="1.8" style="fill:' + G2_DARK + ';stroke:' + G2_BLUE + '"/>';
-}
-function g2wrap(inner, vb) {
-  return '<svg viewBox="' + (vb || "0 0 28 16") + '" width="28" height="16" style="display:block;fill:none;stroke:' + G2_LINE + '">' + inner + "</svg>";
-}
-/* interpolation icons matching the 5 user designs */
-function interpIcon(kind) {
-  var L = 'stroke="' + G2_LINE + '" stroke-width="2" stroke-linecap="round" fill="none" style="fill:none;stroke:' + G2_LINE + ';stroke-width:2;stroke-linecap:round"';
-  if (kind === "linear") return g2wrap('<line x1="6" y1="12" x2="22" y2="4" ' + L + "/>" + g2key(5, 13, 3) + g2key(23, 3, 3));
-  if (kind === "hold") return g2wrap('<line x1="7" y1="8" x2="21" y2="8" ' + L + "/>" + g2key(5, 8, 3) + g2key(14, 8, 3) + g2key(23, 8, 3));
-  if (kind === "out") return g2wrap('<polyline points="6,12 14,5 22,5" ' + L + ' stroke-linejoin="round"/>' + g2key(5, 13, 3) + g2key(14, 5, 3) + g2key(23, 5, 3));
-  if (kind === "in") return g2wrap('<path d="M6 13 C 13 13, 17 10, 22 4" ' + L + "/>" + g2key(5, 13, 3) + g2key(23, 3, 3));
-  if (kind === "step") return g2wrap('<polyline points="6,11 18,11 18,4 22,4" ' + L + ' stroke-linejoin="round"/>' + g2key(5, 11, 3) + g2key(23, 3, 3));
-  return "";
-}
 /* big toolbar tile artwork (user design): white curve + open circle ends on dark tile */
 function tileIcon(kind) {
   var L = 'stroke="var(--zui-text-bright)" stroke-width="2" fill="none" style="fill:none;stroke:var(--zui-text-bright);stroke-width:2;stroke-linecap:round;stroke-linejoin:round"';
@@ -126,5 +105,5 @@ function totalFrames(editor) {
   return 180;
 }
 
-return { clamp, curveColor, interpIcon, tileIcon, customEaseIcon, toolIcon, focusNoScroll, escapeHtml, displayName, scaleFactorOf, addrString, currentFrame, totalFrames };
+  return { clamp, curveColor, tileIcon, customEaseIcon, toolIcon, focusNoScroll, escapeHtml, displayName, scaleFactorOf, addrString, currentFrame, totalFrames };
 };

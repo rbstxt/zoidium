@@ -155,3 +155,35 @@ test("expression samples denser than the screen become one min-max stroke per pi
   const sparse = expressionPath([[0, 1], [1, 2], [2, NaN], [3, 4]], frame => frame * 4, value => value);
   assert.deepEqual(sparse, { d: " M 0 1 L 4 2 M 12 4", dense: false });
 });
+
+test("clearing an expression drops stale incomplete sample records on redraw", () => {
+  const { host } = require("./helpers/editor-identity-host.cjs");
+  const { PZ } = host();
+  const { makeDocument, FakeElement } = require("./fake-dom.js");
+  FakeElement.prototype.setAttributeNS = function (_ns, k, v) { this.setAttribute(k, v); };
+  const doc = makeDocument();
+  require("../plugins/graph-plus/editor.js")(PZ);
+  const prop = new PZ.property.dynamic.keyframes({ type: 0, name: "X", value: 0 });
+  prop.keyframes.push(new PZ.keyframe(0, 0, 1), new PZ.keyframe(10, 30, 1));
+  const gel = {
+    pz_object: prop, pz_valueScale: 1, pz_frameOffset: 0, pz_color: "#fff",
+    style: {}, _keys: doc.createElement("g"), _curves: doc.createElement("g"),
+    _handles: doc.createElement("g"), _label: doc.createElement("text"),
+    _samples: { complete: false }, _expression: doc.createElement("path"),
+  };
+  gel._keys.parentElement = gel; gel._curves.parentElement = gel; gel._handles.parentElement = gel;
+  let legendCalls = 0;
+  const graph = Object.assign(Object.create(PZ.ui.graph.prototype), {
+    _doc: () => doc,
+    options: { curveLineWidth: 2.5, keyframeSize: 11, handleSize: 9, showLabels: true, normalize: false },
+    width: 800, height: 400, centerX: 15, centerY: 0, zoomX: 1, zoomY: 1,
+    updateLegend() { legendCalls++; },
+    attachKeyframeHandlers() {},
+  });
+  graph.redrawAllKeyframes(gel);
+  assert.equal(gel._samples, null);
+  assert.equal(gel._expression, null);
+  assert.equal(legendCalls, 0);
+  assert.equal(gel._keys.children.length, 2);
+  assert.equal(gel._curves.children.length, 3);
+});
