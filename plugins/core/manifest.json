@@ -116,6 +116,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "graph-keyframe-paste",
+      "source": "./plugins/core/graph-keyframe-paste.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "video-seek-policy",
       "source": "./plugins/core/video-seek-policy.js",
       "phase": "pre-init"
