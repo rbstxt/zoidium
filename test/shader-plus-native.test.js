@@ -45,9 +45,9 @@ test("number kinds preserve native fractional values, linear keys and expression
   const dispose = install(PZ, THREE);
   try { effects.forEach((fx, i) => assert.deepEqual(capture(fx, cases[i]?.[3] || 0), native[i])); } finally { dispose(); }
 });
-test("all 200 AlipFX effects retain byte-identical fragments, defines and uniforms", { skip: !fs.existsSync(core) }, () => {
+test("all 198 declarative AlipFX effects retain byte-identical fragments, defines and uniforms", { skip: !fs.existsSync(core) }, () => {
   const { PZ, THREE } = host();
-  const manifest = require("../plugins/alipfx/manifest.json"); assert.equal(manifest.effects.length, 200);
+  const manifest = require("../plugins/alipfx/manifest.json"); assert.equal(manifest.effects.length, 198);
   const effects = manifest.effects.map(spec => {
     const preset = JSON.parse(fs.readFileSync(path.join(root, spec.preset.split("?")[0].replace(/^\.\//, "")), "utf8"));
     const source = fs.readFileSync(path.join(root, spec.shader.split("?")[0].replace(/^\.\//, "")), "utf8");
