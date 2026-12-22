@@ -145,3 +145,16 @@ test("node commits undo and redo the shader and parameters as one history step",
     assert.equal(win.ZoidiumNodeEffect, undefined, "plugin disposal removes the authoring API");
   } finally { dispose(); }
 });
+
+test("node position edits skip shader recompilation and property reinstallation", () => {
+  const { api, effect, dispose } = runtime();
+  try {
+    effect.fragmentShaderNeedsUpdate = false;
+    const originalProp = effect.customProperties[0];
+    const moved = api.graphOf(effect);
+    moved.nodes[0].x += 50;
+    api.commit(effect, compile(moved));
+    assert.equal(effect.fragmentShaderNeedsUpdate, false, "layout-only edit does not trigger shader recompile");
+    assert.equal(effect.customProperties[0], originalProp, "unchanged custom properties are not torn down");
+  } finally { dispose(); }
+});

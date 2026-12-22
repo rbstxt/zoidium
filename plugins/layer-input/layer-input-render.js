@@ -23,6 +23,7 @@ module.exports = function createRender(state, deps) {
         targetPool: new Map(),
         captures: [],
         copyPass: null,
+        clearColor: null,
       };
       Object.defineProperty(root, "__zoidiumLayerInputRuntime", {
         configurable: true,
@@ -182,7 +183,7 @@ module.exports = function createRender(state, deps) {
     }
 
     const previousClearColor = root.renderer.getClearColor
-      ? root.renderer.getClearColor(new THREE.Color())
+      ? root.renderer.getClearColor(runtime.clearColor || (runtime.clearColor = new THREE.Color()))
       : null;
     const previousClearAlpha = root.renderer.getClearAlpha
       ? root.renderer.getClearAlpha()

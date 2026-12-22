@@ -45,29 +45,38 @@ function uvReadNumber(property, frame, fallback) {
   }
 }
 
-function uvReadColor(property, frame, fallback) {
+function uvSetColor(property, frame, fallbackR, fallbackG, fallbackB, target) {
   try {
     const value = property?.get?.(frame);
     if (Array.isArray(value) && value.length >= 3) {
-      return [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0];
+      target.setRGB(Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0);
+      return;
     }
   } catch (_error) {
     // Use the supplied fallback below.
   }
-  return fallback.slice();
+  target.setRGB(fallbackR, fallbackG, fallbackB);
 }
 
-function uvReadVector2(property, frame, fallback) {
+function uvReadVector2Into(property, frame, fallbackX, fallbackY, out) {
   try {
     const value = property?.get?.(frame);
     if (Array.isArray(value) && value.length >= 2) {
-      return [Number(value[0]) || 0, Number(value[1]) || 0];
+      out[0] = Number(value[0]) || 0;
+      out[1] = Number(value[1]) || 0;
+      return out;
     }
   } catch (_error) {
     // Use the supplied fallback below.
   }
-  return fallback.slice();
+  out[0] = fallbackX;
+  out[1] = fallbackY;
+  return out;
 }
+
+const uvScratchRepeat = [1, 1];
+const uvScratchOffset = [0, 0];
+const uvScratchCenter = [0, 0];
 
 function uvOptionValue(property, fallback) {
   const value = Number(property?.value);
@@ -86,18 +95,24 @@ function uvProjectAssets(material) {
 }
 
 function uvApplyRenderSettings(material) {
-  if (!material.threeObj) return;
+  const threeObj = material.threeObj;
+  if (!threeObj) return;
+  const THREE = stateThree();
   const transparent = uvOptionValue(material.properties.transparent, 0) === 1;
   const blending = [
-    stateThree().NoBlending,
-    stateThree().NormalBlending,
-    stateThree().AdditiveBlending,
-    stateThree().SubtractiveBlending,
-    stateThree().MultiplyBlending,
-  ][uvOptionValue(material.properties.blending, 1)];
-  material.threeObj.transparent = transparent;
-  material.threeObj.blending = blending ?? stateThree().NormalBlending;
-  material.threeObj.needsUpdate = true;
+    THREE.NoBlending,
+    THREE.NormalBlending,
+    THREE.AdditiveBlending,
+    THREE.SubtractiveBlending,
+    THREE.MultiplyBlending,
+  ][uvOptionValue(material.properties.blending, 1)] ?? THREE.NormalBlending;
+  const sideIndex = uvOptionValue(material.properties.side, 0);
+  const side = [THREE.FrontSide ?? 0, THREE.BackSide ?? 1, THREE.DoubleSide ?? 2][sideIndex] ?? (THREE.FrontSide ?? 0);
+  const changed = threeObj.transparent !== transparent || threeObj.blending !== blending || threeObj.side !== side;
+  threeObj.transparent = transparent;
+  threeObj.blending = blending;
+  threeObj.side = side;
+  if (changed) threeObj.needsUpdate = true;
 }
 
 function stateThree() {
@@ -109,58 +124,73 @@ function uvWrapValues() {
   return [THREE.ClampToEdgeWrapping, THREE.RepeatWrapping, THREE.MirroredRepeatWrapping];
 }
 
-function uvDisposeTexture(material, key, property) {
+function uvDisposeTexture(material, key, property, skipRecompile) {
   const asset = material[key];
   material[key] = null;
   if (material.threeObj && material.threeObj[property]) {
     material.threeObj[property].dispose?.();
     material.threeObj[property] = null;
+    if (!skipRecompile) material.threeObj.needsUpdate = true;
   }
   if (asset) uvProjectAssets(material)?.unload?.(asset);
 }
 
 function uvLoadTexture(material, key, property, value) {
-  uvDisposeTexture(material, key, property);
+  const hadTexture = Boolean(material.threeObj?.[property]);
+  uvDisposeTexture(material, key, property, true);
   const assets = uvProjectAssets(material);
-  if (!value || !assets || !material.threeObj) return;
+  if (!value || !assets || !material.threeObj) {
+    if (hadTexture && material.threeObj) material.threeObj.needsUpdate = true;
+    return;
+  }
   material[key] = new uvCustomState.PZ.asset.image(assets.load(value));
   const texture = material[key].getTexture(true);
-  const wrap = uvOptionValue(material.properties.wrap, 1);
-  texture.wrapS = uvWrapValues()[wrap];
-  texture.wrapT = uvWrapValues()[wrap];
+  const wrap = uvWrapValues()[uvOptionValue(material.properties.wrap, 1)];
+  texture.wrapS = wrap;
+  texture.wrapT = wrap;
   material.threeObj[property] = texture;
-  material.threeObj.needsUpdate = true;
+  if (!hadTexture) material.threeObj.needsUpdate = true;
 }
 
 function uvApplyTextureSettings(material, frame) {
   const map = material.threeObj?.map;
   const normalMap = material.threeObj?.normalMap;
-  const repeat = uvReadVector2(material.properties.repeat, frame, [1, 1]);
-  const offset = uvReadVector2(material.properties.offset, frame, [0, 0]);
-  const center = uvReadVector2(material.properties.center, frame, [0, 0]);
+  if (!map && !normalMap) return;
+  const repeat = uvReadVector2Into(material.properties.repeat, frame, 1, 1, uvScratchRepeat);
+  const offset = uvReadVector2Into(material.properties.offset, frame, 0, 0, uvScratchOffset);
+  const center = uvReadVector2Into(material.properties.center, frame, 0, 0, uvScratchCenter);
   const rotation = uvReadNumber(material.properties.rotation, frame, 0);
-  for (const texture of [map, normalMap]) {
-    if (!texture) continue;
-    texture.repeat.set(repeat[0], repeat[1]);
-    texture.offset.set(offset[0], offset[1]);
-    texture.center.set(center[0], center[1]);
-    texture.rotation = rotation;
+  if (map) {
+    map.repeat.set(repeat[0], repeat[1]);
+    map.offset.set(offset[0], offset[1]);
+    map.center.set(center[0], center[1]);
+    map.rotation = rotation;
+  }
+  if (normalMap) {
+    normalMap.repeat.set(repeat[0], repeat[1]);
+    normalMap.offset.set(offset[0], offset[1]);
+    normalMap.center.set(center[0], center[1]);
+    normalMap.rotation = rotation;
   }
 }
 
 function uvSyncReflection(material) {
+  if (!material.threeObj) return;
   const enabled = uvOptionValue(material.properties.reflection, 0) === 1;
-  const envMap = material.parentLayer?.envMap;
-  if (!enabled || !envMap) {
-    if (material.threeObj?.envMap) {
-      envMap?.releaseTexture?.();
-      material.threeObj.envMap = null;
-      material.threeObj.needsUpdate = true;
-    }
+  const envMap = enabled ? material.parentLayer?.envMap || null : null;
+  if (material._zoidiumEnvironmentSource === envMap && (envMap ? material.threeObj.envMap : !material.threeObj.envMap)) {
     return;
   }
-  if (!material.threeObj?.envMap) {
+  if (material._zoidiumEnvironmentSource) {
+    material._zoidiumEnvironmentSource.releaseTexture?.();
+    material._zoidiumEnvironmentSource = null;
+  }
+  if (envMap) {
     material.threeObj.envMap = envMap.getTexture();
+    material._zoidiumEnvironmentSource = envMap;
+    material.threeObj.needsUpdate = true;
+  } else if (material.threeObj.envMap) {
+    material.threeObj.envMap = null;
     material.threeObj.needsUpdate = true;
   }
 }
@@ -271,7 +301,8 @@ function createMaterialFactory(plugin) {
       value: 0,
       changed: function () {
         const material = this.parentObject;
-        material.threeObj.side = Number(this.value);
+        if (material?._zoidiumLoading) return;
+        uvApplyRenderSettings(material);
       },
       items: "front;back;both",
     },
@@ -301,11 +332,17 @@ function createMaterialFactory(plugin) {
       value: 1,
       changed: function () {
         const material = this.parentObject;
-        for (const texture of [material.threeObj?.map, material.threeObj?.normalMap]) {
-          if (!texture) continue;
-          texture.wrapS = uvWrapValues()[this.value];
-          texture.wrapT = uvWrapValues()[this.value];
-          texture.needsUpdate = true;
+        if (material?._zoidiumLoading || !material?.threeObj) return;
+        const wrap = uvWrapValues()[uvOptionValue(this, 1)];
+        const map = material.threeObj.map;
+        const normalMap = material.threeObj.normalMap;
+        if (map && (map.wrapS !== wrap || map.wrapT !== wrap)) {
+          map.wrapS = map.wrapT = wrap;
+          map.needsUpdate = true;
+        }
+        if (normalMap && (normalMap.wrapS !== wrap || normalMap.wrapT !== wrap)) {
+          normalMap.wrapS = normalMap.wrapT = wrap;
+          normalMap.needsUpdate = true;
         }
       },
       items: "none;tile;reflect",
@@ -397,29 +434,17 @@ function createMaterialFactory(plugin) {
     };
 
     material.update = function (frame) {
-      if (!material.threeObj) return;
+      const threeObj = material.threeObj;
+      if (!threeObj) return;
 
-      const color = uvReadColor(material.properties.color, frame, [1, 1, 1]);
-      const emissive = uvReadColor(material.properties.emissive, frame, [0, 0, 0]);
-      material.threeObj.color.setRGB(color[0], color[1], color[2]);
-      material.threeObj.emissive.setRGB(emissive[0], emissive[1], emissive[2]);
-      material.threeObj.roughness = Math.max(
-        0,
-        uvReadNumber(material.properties.roughness, frame, 0.5)
-      );
-      material.threeObj.metalness = Math.max(
-        0,
-        uvReadNumber(material.properties.metalness, frame, 0.5)
-      );
-      const normalScale = Math.max(
-        0,
-        uvReadNumber(material.properties.normalScale, frame, 1)
-      );
-      material.threeObj.normalScale?.set?.(normalScale, normalScale);
-      material.threeObj.opacity = Math.max(
-        0,
-        Math.min(1, uvReadNumber(material.properties.opacity, frame, 1))
-      );
+      const props = material.properties;
+      uvSetColor(props.color, frame, 1, 1, 1, threeObj.color);
+      uvSetColor(props.emissive, frame, 0, 0, 0, threeObj.emissive);
+      threeObj.roughness = Math.max(0, uvReadNumber(props.roughness, frame, 0.5));
+      threeObj.metalness = Math.max(0, uvReadNumber(props.metalness, frame, 0.5));
+      const normalScale = Math.max(0, uvReadNumber(props.normalScale, frame, 1));
+      threeObj.normalScale?.set?.(normalScale, normalScale);
+      threeObj.opacity = Math.max(0, Math.min(1, uvReadNumber(props.opacity, frame, 1)));
 
       uvApplyTextureSettings(material, frame);
       uvCustomState.layout.ensureMaterial(material);
@@ -446,12 +471,13 @@ function createMaterialFactory(plugin) {
       uvCustomState.PZ.zoidium?.untrackPluginMaterial?.(material);
       activeMaterials.delete(material);
       uvCustomState.layout.releaseMaterial(material);
-      uvDisposeTexture(material, "texture", "map");
-      uvDisposeTexture(material, "normalMap", "normalMap");
-      if (material.threeObj?.envMap) {
-        material.parentLayer?.envMap?.releaseTexture?.();
-        material.threeObj.envMap = null;
+      uvDisposeTexture(material, "texture", "map", true);
+      uvDisposeTexture(material, "normalMap", "normalMap", true);
+      if (material._zoidiumEnvironmentSource) {
+        material._zoidiumEnvironmentSource.releaseTexture?.();
+        material._zoidiumEnvironmentSource = null;
       }
+      if (material.threeObj) material.threeObj.envMap = null;
       material.threeObj?.dispose?.();
       material.threeObj = null;
     };

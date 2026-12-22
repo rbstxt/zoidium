@@ -9,16 +9,30 @@ const state = shared.state;
 
 module.exports = function createHost(state, deps) {
   function getShaderSourceProperties(shader) {
-    return deps.getSourceProperties(shader).filter(
-      (property) => property?.definition?._zoidiumShaderLayerSource
-    );
+    const list = shader?.customProperties;
+    if (!list || !list.length) return [];
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i]?.definition?._zoidiumShaderLayerSource) out.push(list[i]);
+    }
+    return out;
   }
 
   function getShaderPropertyName(shader, property) {
-    const name = property?.properties?.name?.get?.() || property?.definition?.name || "";
-    return typeof shader?.fixPropertyName === "function"
-      ? shader.fixPropertyName(String(name))
-      : String(name).replace(/\s/g, "_");
+    const raw = property?.properties?.name?.get?.() || property?.definition?.name || "";
+    const text = String(raw);
+    if (property && property._zoidiumUniformRaw === text && property._zoidiumUniformShader === shader) {
+      return property._zoidiumUniformName;
+    }
+    const fixed = typeof shader?.fixPropertyName === "function"
+      ? shader.fixPropertyName(text)
+      : text.replace(/\s/g, "_");
+    if (property) {
+      property._zoidiumUniformRaw = text;
+      property._zoidiumUniformShader = shader;
+      property._zoidiumUniformName = fixed;
+    }
+    return fixed;
   }
 
   function getShaderEmptyTexture() {
@@ -64,9 +78,15 @@ module.exports = function createHost(state, deps) {
   }
 
   function updateShaderInputUniforms(shader, frame) {
-    if (!shader?.pass?.uniforms) return;
-    for (const property of getShaderSourceProperties(shader)) {
-      const uniform = shader.pass.uniforms[getShaderPropertyName(shader, property)];
+    const pass = shader?.pass;
+    if (!pass?.uniforms || pass.enabled === false) return;
+    if (state.PZ?.zoidium?.effectBypass?.bypassed(shader)) return;
+    const list = shader.customProperties;
+    if (!list || !list.length) return;
+    for (let i = 0; i < list.length; i++) {
+      const property = list[i];
+      if (!property?.definition?._zoidiumShaderLayerSource) continue;
+      const uniform = pass.uniforms[getShaderPropertyName(shader, property)];
       if (!uniform) continue;
       const source = deps.resolveShaderSource(shader, property, frame);
       uniform.value = source?.texture || getShaderEmptyTexture();
@@ -299,9 +319,11 @@ module.exports = function createHost(state, deps) {
         const opacity = deps.readNumericProperty(material.properties.opacity, frame, 1);
         const source = deps.resolveMaterial(material, frame) || null;
         const texture = source?.texture || null;
-        if (material.threeObj.map !== texture) {
+        const prevMap = material.threeObj.map;
+        if (prevMap !== texture) {
           material.threeObj.map = texture;
-          material.threeObj.needsUpdate = true;
+          // Swapping two live textures is uniform-only; only null<->texture changes USE_MAP.
+          if (Boolean(prevMap) !== Boolean(texture)) material.threeObj.needsUpdate = true;
         }
         material.threeObj.opacity = source ? opacity : 0;
       };
@@ -401,10 +423,12 @@ module.exports = function createHost(state, deps) {
 
     state.patchedRenderEffects = function (effects, width, height) {
       const mode = this.__zoidiumLayerInputMode;
-      if (!mode || deps.normalizeSourceMode(mode) === shared.DEFAULT_SOURCE_MODE) {
+      if (!mode) return originalRenderEffects.apply(this, arguments);
+      const normalized = deps.normalizeSourceMode(mode);
+      if (normalized === shared.DEFAULT_SOURCE_MODE) {
         return originalRenderEffects.apply(this, arguments);
       }
-      return deps.renderSelectedEffects(this, effects, width, height, deps.normalizeSourceMode(mode));
+      return deps.renderSelectedEffects(this, effects, width, height, normalized);
     };
     state.patchedRenderEffects = shared.guardPatch(prototype, "renderEffects", state.patchedRenderEffects, originalRenderEffects);
     prototype.renderEffects = state.patchedRenderEffects;

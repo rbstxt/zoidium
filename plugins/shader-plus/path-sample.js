@@ -13,11 +13,16 @@ const { kindOf, weakMap } = require("./kinds.js");
 const POINTS_COUNT = 256;
 
 function propertiesOf(effect) {
-  return Array.from(effect.customProperties || []).filter(p => kindOf(p) === "path");
+  const list = effect.customProperties;
+  if (!list || !list.length) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) if (kindOf(list[i]) === "path") out.push(list[i]);
+  return out;
 }
 
 function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, report }) {
   const entries = weakMap();
+  const floatCaps = new WeakMap();
   // Messages already shown, per Path property. Each effect shows its own
   // error, so one property's warning never silences another's.
   let warned = new WeakMap();
@@ -34,12 +39,19 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
   // Float point textures need OES_texture_float on this WebGL1 runtime;
   // without it the points fall back to 8-bit with a one-time warning.
   function floatSupported() {
+    const r = renderer();
+    if (!r) return false;
+    const cached = floatCaps.get(r);
+    if (cached !== undefined) return cached;
+    let supported = false;
     try {
-      const gl = renderer()?.extensions;
-      return !!(gl && gl.get && gl.get("OES_texture_float"));
+      const gl = r.extensions;
+      supported = !!(gl && gl.get && gl.get("OES_texture_float"));
     } catch (_error) {
-      return false;
+      supported = false;
     }
+    floatCaps.set(r, supported);
+    return supported;
   }
   function emptyCoverage() {
     const texture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -142,11 +154,19 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
       return entry;
     };
     if (!api) return fail("Path inputs need the Shape+ plugin enabled");
-    let ref = null;
-    try {
-      ref = api.parseReference(property.get());
-    } catch (_error) {
-      ref = null;
+    const rawRef = property.get();
+    let ref;
+    if (entry.rawRef === rawRef && entry.rawRefApi === api) {
+      ref = entry.parsedRef;
+    } else {
+      try {
+        ref = api.parseReference(rawRef);
+      } catch (_error) {
+        ref = null;
+      }
+      entry.rawRef = rawRef;
+      entry.rawRefApi = api;
+      entry.parsedRef = ref;
     }
     if (!ref) return fail("Choose a mask or Shape+ path for " + property.properties.name.get());
     const project = projectOf(effect);
@@ -165,16 +185,21 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
     // interpolation and sampling (sub-millisecond); the coverage rebuild
     // below runs only when the geometry signature changes.
     if (!useFloat && entry.useFloat !== false) warn(effect, property, "Float textures are unavailable; path points use 8-bit precision");
+    const activeRenderer = renderer();
     if (entry.key === evaluated.signature && entry.useFloat === useFloat &&
-        (api.isCoverageTextureCurrent?.(renderer(), evaluated, entry.coverage) ?? true)) return entry;
+        (api.isCoverageTextureCurrent?.(activeRenderer, evaluated, entry.coverage) ?? true)) return entry;
     releaseCoverage(entry);
     // The layer composite and the Path inputs share one cached GPU
     // coverage; the API falls back to a CPU upload for extreme feather
     // radii or when a probe forces the reference pixels.
-    entry.coverage = api.coverageTexture(renderer(), evaluated);
+    entry.coverage = api.coverageTexture(activeRenderer, evaluated);
     entry.releaseCoverage = api.releaseCoverageTexture?.bind(api) || null;
-    if (entry.points) entry.points.dispose();
-    entry.points = pointsTexture(useFloat);
+    // Reuse the points DataTexture in place when its type matches to avoid
+    // allocating and disposing a WebGL texture on every animated frame.
+    if (!entry.points || entry.useFloat !== useFloat) {
+      if (entry.points) entry.points.dispose();
+      entry.points = pointsTexture(useFloat);
+    }
     const uv = api.toUV(evaluated.points, evaluated.width, evaluated.height);
     const data = entry.points.image.data;
     for (let i = 0; i < POINTS_COUNT; i++) {
@@ -203,10 +228,14 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
   // so entries are re-created here when missing. This matches the
   // time-sample bindings, which likewise mutate stable entries.
   function bind(effect, property, entry) {
-    const name = effect.fixPropertyName(property.properties.name.get());
+    const rawName = property.properties.name.get();
+    if (entry.rawName !== rawName) {
+      entry.rawName = rawName;
+      entry.uniformName = effect.fixPropertyName(rawName);
+    }
+    const name = entry.uniformName;
     const uniforms = effect.pass.uniforms;
-    const created = !uniforms[name + "Coverage"] || !uniforms[name + "Points"] || !uniforms[name + "Length"] || !uniforms[name + "Count"];
-    if (created) {
+    if (!uniforms[name + "Coverage"] || !uniforms[name + "Points"] || !uniforms[name + "Length"] || !uniforms[name + "Count"]) {
       uniforms[name + "Coverage"] = { type: "t", value: null };
       uniforms[name + "Points"] = { type: "t", value: null };
       uniforms[name + "Length"] = { type: "f", value: 0 };
@@ -237,8 +266,11 @@ function installPathSampling({ PZ, THREE, patch, pipeline, onDispose, editor, re
       // Diagnostics compile without textures; per-frame updates own them.
     },
     beforeUpdate(frame) {
-      if (!propertiesOf(this).length) return;
-      for (const property of propertiesOf(this)) bind(this, property, refresh(this, property, frame ?? 0));
+      const list = this.customProperties;
+      if (!list || !list.length) return;
+      for (let i = 0; i < list.length; i++) {
+        if (kindOf(list[i]) === "path") bind(this, list[i], refresh(this, list[i], frame ?? 0));
+      }
     },
   }));
   const proto = PZ.effect.shader.prototype;

@@ -68,12 +68,12 @@ module.exports = function createPixelBuffers(document) {
         var frequencyY = Math.max(1, Math.round((params.scale || 4) * (params.ratio || 1)));
         var rand = random(params.seed || 1);
         if (!fractalScratch || fractalScratch.size !== size) fractalScratch = {
-            size, values: new Float32Array(size * size), layer: new Float32Array(size * size),
+            size, values: new Float32Array(size * size),
             x0: new Int32Array(size), x1: new Int32Array(size), sx: new Float64Array(size),
         };
-        var { values, layer, x0: xs0, x1: xs1, sx: xSmooth } = fractalScratch;
+        var { values, x0: xs0, x1: xs1, sx: xSmooth } = fractalScratch;
         values.fill(0);
-        const latticeKey = JSON.stringify([octaves, frequencyX, frequencyY, params.seed || 1]);
+        const latticeKey = octaves + ":" + frequencyX + ":" + frequencyY + ":" + (params.seed || 1);
         const cachedLattices = latticeCache?.key === latticeKey ? latticeCache.layers : null;
         const lattices = cachedLattices || [];
         var amplitude = 1;
@@ -103,10 +103,13 @@ module.exports = function createPixelBuffers(document) {
                 var rowSmooth = fyRow * fyRow * (3 - 2 * fyRow);
                 var row0 = ((floorY % cellsY) + cellsY) % cellsY;
                 var row1 = (row0 + 1) % cellsY;
+                var rowOffset = y * size;
+                var latRow0 = row0 * cellsX;
+                var latRow1 = row1 * cellsX;
                 for (x = 0; x < size; x++) {
-                    var index = (x + y * size) * 4;
                     var ix0, ix1, iy0, iy1, sx, sy;
                     if (uv) {
+                        var index = (x + rowOffset) * 4;
                         gx = uv[index] / 255 * cellsX + offsetX;
                         var gy = uv[index + 1] / 255 * cellsY + offsetY;
                         var x0 = Math.floor(gx), y0 = Math.floor(gy);
@@ -115,26 +118,23 @@ module.exports = function createPixelBuffers(document) {
                         sy = fy * fy * (3 - 2 * fy);
                         ix0 = ((x0 % cellsX) + cellsX) % cellsX;
                         ix1 = (ix0 + 1) % cellsX;
-                        iy0 = ((y0 % cellsY) + cellsY) % cellsY;
-                        iy1 = (iy0 + 1) % cellsY;
+                        iy0 = (((y0 % cellsY) + cellsY) % cellsY) * cellsX;
+                        iy1 = ((((y0 % cellsY) + cellsY) % cellsY + 1) % cellsY) * cellsX;
                     } else {
                         ix0 = xs0[x]; ix1 = xs1[x]; sx = xSmooth[x];
-                        iy0 = row0; iy1 = row1; sy = rowSmooth;
+                        iy0 = latRow0; iy1 = latRow1; sy = rowSmooth;
                     }
-                    var v00 = lattice[ix0 + iy0 * cellsX];
-                    var v10 = lattice[ix1 + iy0 * cellsX];
-                    var v01 = lattice[ix0 + iy1 * cellsX];
-                    var v11 = lattice[ix1 + iy1 * cellsX];
+                    var v00 = lattice[ix0 + iy0];
+                    var v10 = lattice[ix1 + iy0];
+                    var v01 = lattice[ix0 + iy1];
+                    var v11 = lattice[ix1 + iy1];
                     var top = v00 + (v10 - v00) * sx;
                     var bottom = v01 + (v11 - v01) * sx;
                     var value = top + (bottom - top) * sy;
                     if (transform === 1) value = 1 - Math.abs(2 * value - 1);
                     else if (transform === 2) value = Math.abs(2 * value - 1);
-                    layer[x + y * size] = value;
+                    values[x + rowOffset] += Math.fround(value) * amplitude;
                 }
-            }
-            for (var l = 0; l < size * size; l++) {
-                values[l] += layer[l] * amplitude;
             }
             total += amplitude;
             amplitude *= 0.5;
@@ -143,19 +143,27 @@ module.exports = function createPixelBuffers(document) {
         }
         latticeCache = { key: latticeKey, layers: lattices };
         var buffer = newBuffer(size);
-        for (var p = 0; p < size * size; p++) {
-            params._pixel = p * 4;
-            var contrast = params.contrast === undefined ? 1 : params.contrast;
-            var brightness = params.brightness === undefined ? 1 : params.brightness;
+        var hasFields = Boolean(params._fields && (params._fields.contrast || params._fields.brightness));
+        var staticContrast = params.contrast === undefined ? 1 : params.contrast;
+        var staticBrightness = params.brightness === undefined ? 1 : params.brightness;
+        var count = size * size;
+        for (var p = 0; p < count; p++) {
+            var pIdx = p * 4;
+            var contrast = staticContrast;
+            var brightness = staticBrightness;
+            if (hasFields) {
+                params._pixel = pIdx;
+                contrast = params.contrast === undefined ? 1 : params.contrast;
+                brightness = params.brightness === undefined ? 1 : params.brightness;
+            }
             var normalized = values[p] / total;
             normalized = (normalized - 0.5) * contrast + 0.5;
             normalized = clamp(normalized * brightness, 0, 1);
             var gray = Math.round(normalized * 255);
-            index = p * 4;
-            buffer[index] = gray;
-            buffer[index + 1] = gray;
-            buffer[index + 2] = gray;
-            buffer[index + 3] = 255;
+            buffer[pIdx] = gray;
+            buffer[pIdx + 1] = gray;
+            buffer[pIdx + 2] = gray;
+            buffer[pIdx + 3] = 255;
         }
         return buffer;
     }
@@ -365,30 +373,41 @@ module.exports = function createPixelBuffers(document) {
     function colorCorrectionBuffer(size, input, params) {
         var source = input || colorBuffer(size, [1, 1, 1]);
         var buffer = newBuffer(size);
-        for (var p = 0; p < size * size; p++) {
+        var hsvOut = new Float64Array(3), rgbOut = new Float64Array(3);
+        var hasFields = Boolean(params._fields && (params._fields.brightness || params._fields.contrast || params._fields.gamma || params._fields.hue || params._fields.saturation));
+        var brightness = params.brightness === undefined ? 1 : params.brightness;
+        var contrast = params.contrast === undefined ? 1 : params.contrast;
+        var gamma = params.gamma === undefined ? 1 : params.gamma;
+        var invGamma = 1 / gamma;
+        var hue = (params.hue || 0) / 360;
+        var saturation = params.saturation === undefined ? 1 : params.saturation;
+        var count = size * size;
+        for (var p = 0; p < count; p++) {
             var index = p * 4;
-            params._pixel = index;
-            var brightness = params.brightness === undefined ? 1 : params.brightness;
-            var contrast = params.contrast === undefined ? 1 : params.contrast;
-            var gamma = params.gamma === undefined ? 1 : params.gamma;
-            var hue = (params.hue || 0) / 360;
-            var saturation = params.saturation === undefined ? 1 : params.saturation;
-
+            if (hasFields) {
+                params._pixel = index;
+                brightness = params.brightness === undefined ? 1 : params.brightness;
+                contrast = params.contrast === undefined ? 1 : params.contrast;
+                gamma = params.gamma === undefined ? 1 : params.gamma;
+                invGamma = 1 / gamma;
+                hue = (params.hue || 0) / 360;
+                saturation = params.saturation === undefined ? 1 : params.saturation;
+            }
             for (var c = 0; c < 3; c++) {
                 var value = source[index + c] / 255;
                 value = (value - 0.5) * contrast + 0.5;
                 value = clamp(value, 0, 1);
-                if (gamma !== 1) value = Math.pow(value, 1 / gamma);
+                if (gamma !== 1) value = Math.pow(value, invGamma);
                 buffer[index + c] = clamp(value * brightness, 0, 1) * 255;
             }
             if (hue !== 0 || saturation !== 1) {
-                var hsv = rgbToHsv(buffer[index] / 255, buffer[index + 1] / 255, buffer[index + 2] / 255);
-                var shifted = (hsv[0] + hue) % 1;
+                extraBlend.hsv(buffer[index] / 255, buffer[index + 1] / 255, buffer[index + 2] / 255, hsvOut);
+                var shifted = (hsvOut[0] + hue) % 1;
                 if (shifted < 0) shifted += 1;
-                var rgb = hsvToRgb(shifted, clamp(hsv[1] * saturation, 0, 1), hsv[2]);
-                buffer[index] = rgb[0] * 255;
-                buffer[index + 1] = rgb[1] * 255;
-                buffer[index + 2] = rgb[2] * 255;
+                extraBlend.rgb(shifted, clamp(hsvOut[1] * saturation, 0, 1), hsvOut[2], rgbOut);
+                buffer[index] = rgbOut[0] * 255;
+                buffer[index + 1] = rgbOut[1] * 255;
+                buffer[index + 2] = rgbOut[2] * 255;
             }
             buffer[index + 3] = 255;
         }
@@ -496,17 +515,51 @@ module.exports = function createPixelBuffers(document) {
     function gradientBuffer(size, position, base, params) {
         var buffer = newBuffer(size);
         const hsvA = new Float64Array(3), hsvB = new Float64Array(3), rgb = new Float64Array(3);
+        const fields = params._fields;
+        const hasGeomFields = Boolean(fields && (fields.rotation || fields.offsetX || fields.offsetY || fields.scaleX || fields.scaleY));
+        const hasColorFields = Boolean(fields && (fields.color1 || fields.color2 || fields.midpoint || fields.opacity));
+        var angle = ((params.rotation || 0) * Math.PI) / 180;
+        var cos = Math.cos(-angle), sin = Math.sin(-angle);
+        var offsetX = params.offsetX || 0, offsetY = params.offsetY || 0;
+        var scaleX = params.scaleX || 1, scaleY = params.scaleY || 1;
+        var type = params.type;
+        var mode = params.blendMode || 0;
+        var c1 = params.color1, c2 = params.color2;
+        var midpoint = clamp(params.midpoint, 0.001, 0.999);
+        var opacity = clamp(params.opacity === undefined ? 1 : params.opacity, 0, 1);
         for (var y = 0; y < size; y++) {
+            var v = y / size;
             for (var x = 0; x < size; x++) {
                 var index = (x + y * size) * 4;
-                params._pixel = index;
-                var c1 = params.color1;
-                var c2 = params.color2;
-                var midpoint = clamp(params.midpoint, 0.001, 0.999);
-                var opacity = clamp(params.opacity === undefined ? 1 : params.opacity, 0, 1);
-                var mode = params.blendMode || 0;
-
-                var t = position ? luminanceAt(position, index) : gradientTypeT(params, x / size, y / size);
+                if (hasColorFields || (!position && hasGeomFields)) {
+                    params._pixel = index;
+                    if (hasColorFields) {
+                        c1 = params.color1;
+                        c2 = params.color2;
+                        midpoint = clamp(params.midpoint, 0.001, 0.999);
+                        opacity = clamp(params.opacity === undefined ? 1 : params.opacity, 0, 1);
+                    }
+                    if (!position && hasGeomFields) {
+                        angle = ((params.rotation || 0) * Math.PI) / 180;
+                        cos = Math.cos(-angle); sin = Math.sin(-angle);
+                        offsetX = params.offsetX || 0; offsetY = params.offsetY || 0;
+                        scaleX = params.scaleX || 1; scaleY = params.scaleY || 1;
+                    }
+                }
+                var t;
+                if (position) {
+                    t = luminanceAt(position, index);
+                } else {
+                    var cu = (x / size - 0.5 - offsetX) / scaleX;
+                    var cv = (v - 0.5 - offsetY) / scaleY;
+                    var ru = cu * cos - cv * sin;
+                    var rv = cu * sin + cv * cos;
+                    if (type === 1) t = Math.min(1, Math.sqrt(ru * ru + rv * rv) * 2);
+                    else if (type === 2) t = Math.atan2(rv, ru) / (Math.PI * 2) + 0.5;
+                    else if (type === 3) t = Math.min(1, (Math.abs(ru) + Math.abs(rv)) * 2);
+                    else t = ru + 0.5;
+                    t = clamp(t, 0, 1);
+                }
                 var ramp = t < midpoint ? 0.5 * (t / midpoint) : 0.5 + 0.5 * ((t - midpoint) / (1 - midpoint));
                 var cr = c1[0] + (c2[0] - c1[0]) * ramp;
                 var cg = c1[1] + (c2[1] - c1[1]) * ramp;
