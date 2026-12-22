@@ -380,16 +380,21 @@
     updateCacheUsage();
   }
 
+  // toLocaleString() loads the locale data, which costs 10 ms at start-up.
+  function grouped(value) {
+    return String(value).replace(/\B(?=(\d{3})+$)/g, ",");
+  }
+
   function updateCacheUsage() {
     if (!state.cacheUsage) return;
     var usage = global.ZoidiumFrameCache?.usage();
-    var text = "Using " + Math.round((usage?.bytes || 0) / 1048576).toLocaleString("en-US") + " MiB";
+    var text = "Using " + grouped(Math.round((usage?.bytes || 0) / 1048576)) + " MiB";
     if (usage?.width && usage?.height) {
       var frames = Math.floor(usage.bytes / (usage.width * usage.height * 4));
-      text += " · about " + frames.toLocaleString("en-US") + (frames === 1 ? " frame at " : " frames at ") + usage.width + "×" + usage.height;
+      text += " · about " + grouped(frames) + (frames === 1 ? " frame at " : " frames at ") + usage.width + "×" + usage.height;
     }
     if (usage && usage.limit < state.settings.previewCacheMiB * 1048576) {
-      text += " · session limit " + Math.floor(usage.limit / 1048576).toLocaleString("en-US") + " MiB";
+      text += " · session limit " + grouped(Math.floor(usage.limit / 1048576)) + " MiB";
     }
     if (usage?.reason) text += " · Not caching: " + usage.reason;
     state.cacheUsage.textContent = text;

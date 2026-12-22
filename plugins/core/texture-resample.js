@@ -119,7 +119,9 @@
 
   function createResampler(options = {}) {
     const createCanvas = options.createCanvas;
-    const maxTextureSize = floorDimension(options.maxTextureSize) || FALLBACK_MAX_TEXTURE_SIZE;
+    // Asking the GPU needs a WebGL context of its own, so wait for an image.
+    let knownMaximum = floorDimension(options.maxTextureSize);
+    const maximum = () => (knownMaximum ||= options.detectMaximum?.() || FALLBACK_MAX_TEXTURE_SIZE);
     const ImageConstructor = options.Image || null;
     const VideoConstructor = options.Video || null;
     const customIsCanvas = typeof options.isCanvas === "function" ? options.isCanvas : null;
@@ -153,7 +155,7 @@
     function cachedOrResample(image, sourceWidth, sourceHeight) {
       let canvas = cache.get(image) || null;
       if (!canvas) {
-        const [targetWidth, targetHeight] = targetSize(sourceWidth, sourceHeight, maxTextureSize);
+        const [targetWidth, targetHeight] = targetSize(sourceWidth, sourceHeight, maximum());
         if (targetWidth === sourceWidth && targetHeight === sourceHeight) return null;
         canvas = resampleImage(image, sourceWidth, sourceHeight, targetWidth, targetHeight, createCanvas);
         if (!canvas) return null;
@@ -276,7 +278,7 @@
       return true;
     }
 
-    return { adopt, targetSizeFor: (width, height) => targetSize(width, height, maxTextureSize) };
+    return { adopt, targetSizeFor: (width, height) => targetSize(width, height, maximum()) };
   }
 
   function install(PZ, host, options = {}) {
@@ -285,8 +287,6 @@
     if (host && host.ISNODE) return false;
     const document = options.document || (host && host.document);
     if (!document || typeof document.createElement !== "function") return false;
-    const maxTextureSize = floorDimension(options.maxTextureSize) ||
-      detectMaxTextureSize(document, options.fallbackMaxTextureSize);
     const resampler = createResampler({
       createCanvas(width, height) {
         const canvas = document.createElement("canvas");
@@ -294,7 +294,8 @@
         canvas.height = height;
         return canvas;
       },
-      maxTextureSize,
+      maxTextureSize: options.maxTextureSize,
+      detectMaximum: () => detectMaxTextureSize(document, options.fallbackMaxTextureSize),
       Image: options.Image || (host && host.Image) || null,
       Video: options.Video || (host && host.HTMLVideoElement) || null,
     });
