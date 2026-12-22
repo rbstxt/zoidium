@@ -100,6 +100,11 @@ uniform float Blend_Mode;              // 0=Normal, 1=Add, 2=Multiply
 float hash(float n) { return fract(sin(n) * 43758.5453123); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+float jitter(float seed, float amount) { return amount == 0.0 ? 0.0 : (hash(seed) - 0.5) * amount; }
+float scatter(float seed, float low, float range, float percent) {
+    return percent == 0.0 ? 1.0 : mix(1.0, low + hash(seed) * range, percent / 100.0);
+}
+
 // ============================================================
 // MAIN
 // ============================================================
@@ -186,18 +191,20 @@ void main() {
             // and evolutionary angle offsets are bounded by angleNoisePad.
             float testAngle = baseAngle;
             if (Evolution_Enable > 0.5) testAngle += evoVal * Evolution_Rotation * 0.01745329252;
-            float testDelta = abs(mod(testAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
-            float testLineAngle = min(testDelta, 3.14159265359 - testDelta) - shearPad - angleNoisePad;
-            if (centerDist * max(testLineAngle, 0.0) * 0.63661977237 > reach) continue;
+            if (Radial_Y_Scale >= 0.0) {
+                float testDelta = abs(mod(testAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+                float testLineAngle = min(testDelta, 3.14159265359 - testDelta) - shearPad - angleNoisePad;
+                if (centerDist * max(testLineAngle, 0.0) * 0.63661977237 > reach) continue;
+            }
 
             // Variation (simplified all-in-one)
-            if (varNorm != 0.0) baseAngle += (hash(lineSeed + 1.0) - 0.5) * varNorm * 1.0;
+            baseAngle += jitter(lineSeed + 1.0, varNorm);
 
             // Advanced Variation - Angle
-            if (Angle_Randomness != 0.0) baseAngle += (hash(lineSeed + 10.0) - 0.5) * (Angle_Randomness / 100.0) * 1.57079632679;
+            baseAngle += jitter(lineSeed + 10.0, Angle_Randomness / 100.0 * 1.57079632679);
 
             // Rotation Randomness
-            if (Rotation_Randomness != 0.0) baseAngle += (hash(lineSeed + 11.0) - 0.5) * (Rotation_Randomness / 100.0) * 1.57079632679;
+            baseAngle += jitter(lineSeed + 11.0, Rotation_Randomness / 100.0 * 1.57079632679);
 
             // Evolution - Angle (wave from center)
             if (Evolution_Enable > 0.5) {
@@ -206,8 +213,9 @@ void main() {
                 baseAngle += (hash(lineSeed + 100.0 + evoTime * 0.1) - 0.5) * (Evolution_Rotation_Randomness / 100.0) * 6.28318530718 * evoAmt;
             }
 
-            float angleDelta = abs(mod(baseAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
-            float lineAngle = min(angleDelta, 3.14159265359 - angleDelta) - shearPad;
+            float scaledAngle = abs(Radial_Y_Scale) < 0.0001 ? 0.0 : atan(sin(baseAngle) * Radial_Y_Scale, cos(baseAngle));
+            float angleDelta = abs(mod(scaledAngle - centerAngle + 3.14159265359, 6.28318530718) - 3.14159265359);
+            float lineAngle = min(angleDelta, 3.14159265359 - angleDelta);
             if (centerDist * max(lineAngle, 0.0) * 0.63661977237 > reach) continue;
 
             lineDir = vec2(cos(baseAngle), sin(baseAngle));
@@ -222,7 +230,7 @@ void main() {
             vec2 scaleVec = vec2(1.0, Radial_Y_Scale);
 
             // Length randomness
-            if (Length_Randomness != 0.0) outerR *= mix(1.0, 0.2 + hash(lineSeed + 20.0) * 1.8, Length_Randomness / 100.0);
+            outerR *= scatter(lineSeed + 20.0, 0.2, 1.8, Length_Randomness);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -233,7 +241,7 @@ void main() {
             p2 = Center + lineDir * outerR * scaleVec;
 
             // Start position randomness (along direction)
-            if (Start_Position_Randomness != 0.0) p1 += lineDir * (hash(lineSeed + 30.0) - 0.5) * Start_Position_Randomness * scaleVec;
+            p1 += lineDir * jitter(lineSeed + 30.0, Start_Position_Randomness) * scaleVec;
 
         } else {
             // ---- SPEED LINES ----
@@ -254,13 +262,13 @@ void main() {
             if (abs(testPerp - pixelSpeedPerp) > reach + perpPad) continue;
 
             // Speed position randomness
-            if (Speed_Position_Randomness != 0.0) perpPos += (hash(lineSeed + 2.0) - 0.5) * Speed_Position_Randomness;
+            perpPos += jitter(lineSeed + 2.0, Speed_Position_Randomness);
 
             // Speed spacing randomness
             if (Speed_Spacing_Randomness != 0.0) perpPos += hash(lineSeed + 3.0) * Speed_Spacing_Randomness;
 
             // General variation
-            if (varNorm != 0.0) perpPos += (hash(lineSeed + 4.0) - 0.5) * varNorm * 200.0;
+            perpPos += jitter(lineSeed + 4.0, varNorm * 200.0);
 
             if (abs(perpPos - pixelSpeedPerp) > reach) continue;
 
@@ -269,7 +277,7 @@ void main() {
             if (sLen < 1.0) sLen = max(resolution.x, resolution.y) * 1.5;
 
             // Length randomness
-            if (Length_Randomness != 0.0) sLen *= mix(1.0, 0.3 + hash(lineSeed + 20.0) * 1.4, Length_Randomness / 100.0);
+            sLen *= scatter(lineSeed + 20.0, 0.3, 1.4, Length_Randomness);
 
             // Evolution length
             if (Evolution_Enable > 0.5) {
@@ -419,7 +427,7 @@ void main() {
         }
 
         // Thickness randomness
-        if (Thickness_Randomness != 0.0) thick *= mix(1.0, 0.2 + hash(lineSeed + 400.0) * 1.8, Thickness_Randomness / 100.0);
+        thick *= scatter(lineSeed + 400.0, 0.2, 1.8, Thickness_Randomness);
 
         // Depth curve (tunnel effect for flow)
         if (Depth_Curve > 0.0 && Mode < 0.5) {
@@ -514,10 +522,10 @@ void main() {
         }
 
         // Opacity randomness
-        if (Opacity_Randomness != 0.0) alpha *= mix(1.0, hash(lineSeed + 500.0), Opacity_Randomness / 100.0);
+        alpha *= scatter(lineSeed + 500.0, 0.0, 1.0, Opacity_Randomness);
 
         // General variation opacity
-        if (varNorm != 0.0) alpha *= mix(1.0, 0.3 + hash(lineSeed + 501.0) * 1.4, varNorm * 0.5);
+        alpha *= scatter(lineSeed + 501.0, 0.3, 1.4, varNorm * 50.0);
 
         // Flow alpha modulation
         alpha *= flowAlpha;
