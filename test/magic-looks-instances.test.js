@@ -52,7 +52,7 @@ test("pass planning merges repeated pointwise tools and isolates every spatial i
     state = model.append(state, tool, tools);
   }
   assert.deepEqual(model.plan(state.order).map(pass => pass.instances.map(item => item.tool)),
-    [["curves", "curves"], ["lens-distortion"], ["contrast"], ["diffusion"], ["vignette"], ["lut"]]);
+    [["curves", "curves"], ["lens-distortion"], ["contrast"], ["diffusion"], ["vignette", "lut"]]);
   assert.deepEqual(model.plan(state.order, item => item.tool !== "lens-distortion")[0].instances.map(item => item.tool),
     ["curves", "curves", "contrast"]);
 });

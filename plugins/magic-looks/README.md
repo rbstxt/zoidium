@@ -42,10 +42,11 @@ own file, strength and gamma channels. Tables support sizes 2 through 128;
 
 ## Rendering and limits
 
-Every stage reads the preceding stage's output. Spatial tools each need an
-image pass. Consecutive pointwise color tools share a draw, including repeated
-instances with independent uniforms. Color groups split after eight tools or
-six LUT/curve samplers to stay within shader limits. A chain contains at most
+Every stage reads the preceding stage's output. Tools that resample their input
+each need an image pass. Consecutive pointwise tools share a draw, including
+repeated instances with independent uniforms. A tool whose animated values are
+an exact no-op, such as Star Filter with zero Boost, does not run. Color groups
+split after eight tools or six LUT/curve samplers to stay within shader limits. A chain contains at most
 64 instances.
 
 The effect allocates at most two layer-sized RGBA half-float targets for

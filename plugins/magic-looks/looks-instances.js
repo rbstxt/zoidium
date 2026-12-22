@@ -6,7 +6,6 @@ const MAX_INSTANCES = 64;
 const SPATIAL = new Set([
   "lens-distortion", "haze-flare", "pop", "diffusion", "star-filter",
   "anamorphic-flare", "shutter-streak", "edge-softness", "chromatic-aberration",
-  "vignette", "telecine-net",
 ]);
 const clone = value => JSON.parse(JSON.stringify(value));
 const key = (id, property) => "ml_" + id + "_" + property;
@@ -104,8 +103,8 @@ function definitions(instance, tools, PZ) {
   }
   return result;
 }
-// Every spatial stage has its own input image. Pointwise stages can share a
-// draw even when the same tool occurs repeatedly, with independent uniforms.
+// Every resampling stage has its own input image. Pointwise stages can share
+// a draw even when the same tool occurs repeatedly, with independent uniforms.
 function plan(order, active = () => true) {
   const passes = [];
   let colors = null;
