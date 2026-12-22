@@ -52,9 +52,8 @@ vec3 hsv2rgb(vec3 c) {
 vec3 getHighlight(vec2 uv, vec2 blurOff, vec3 threshold) {
     vec4 col = texture2D(tDiffuse, uv);
     if (Threshold_Blur > 0.0) {
-        col += texture2D(tDiffuse, uv + blurOff);
-        col += texture2D(tDiffuse, uv - blurOff);
-        col *= 0.3333333333;
+        vec2 halfBlur = blurOff * 0.6666666667;
+        col = 0.5 * (texture2D(tDiffuse, uv + halfBlur) + texture2D(tDiffuse, uv - halfBlur));
     }
     vec3 highlight = col.rgb;
     if (Glint_From_Alpha > 0.5) highlight = vec3(col.a);
