@@ -87,13 +87,13 @@ float patZigZag(vec2 uv, float sz) {
 // 2. Rhombuses - Faceted diamond pyramids
 float patRhombuses(vec2 uv, float sz) {
     vec2 p = uv * sz;
-    
+
     // Rotate grid 45 degrees to turn squares into diamonds
     vec2 r = vec2(p.x - p.y, p.x + p.y) * 0.70710678;
-    
+
     // Max generates pyramid blocks instead of soft gradients
     float d = max(abs(fract(r.x) - 0.5), abs(fract(r.y) - 0.5));
-    
+
     // Scale to a clean 0.0 to 1.0 range
     return d * 2.0;
 }
@@ -130,15 +130,19 @@ vec4 doBlur(sampler2D tex, vec2 uv, float amt, float samples) {
 
     vec4 c = vec4(0.0);
     float w = 0.0;
-    int n = int(clamp(samples, 2.0, 24.0));
+    int originalN = int(clamp(samples, 2.0, 24.0));
+    int n = int(clamp(samples * 0.625, 2.0, 24.0));
+    if (n / 2 * 2 == n) n += 1;
+    if (originalN <= 4) n = originalN;
 
     for (int i = 0; i < 24; i++) {
         if (i >= n) break;
+        float fi = (float(i) / float(n - 1) - 0.5) * 2.0;
+        float wi = exp(-fi * fi * 1.5);
         for (int j = 0; j < 24; j++) {
             if (j >= n) break;
-            float fi = (float(i) / float(n - 1) - 0.5) * 2.0;
             float fj = (float(j) / float(n - 1) - 0.5) * 2.0;
-            float gw = exp(-(fi * fi + fj * fj) * 1.5);
+            float gw = wi * exp(-fj * fj * 1.5);
             c += texture2D(tex, uv + vec2(fi, fj) * amt) * gw;
             w += gw;
         }
@@ -180,16 +184,16 @@ void main() {
         // Calculate frequency based on scale setting
         float frostFreq = 100.0 / max(Frost_Scale, 0.01);
         vec2 fuv = uv * frostFreq;
-        
+
         // Generate independent noise for X and Y for a multi-directional scatter
         float nx = frostNoise(fuv);
         float ny = frostNoise(fuv + vec2(12.9898, 78.233)); // Offset Y sample
-        
+
         // Map noise from [0, 1] to [-1, 1] bounds
         vec2 scatter = vec2(nx, ny) * 2.0 - 1.0;
-        
+
         // Apply Intensity (0.05 is the max scatter distance in UV space)
-        frostJitter = scatter * (Frostiness / 100.0) * 0.05; 
+        frostJitter = scatter * (Frostiness / 100.0) * 0.05;
     }
 
     // ---- Final UV ----

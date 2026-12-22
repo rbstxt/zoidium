@@ -17,8 +17,8 @@ uniform float Label_Interval;
 uniform vec3  Background;
 uniform float Background_Opacity;
 
-#define NW   192   // waveform vertical samples (quality/speed)
-#define NH   96    // histogram / vectorscope grid (quality/speed)
+#define NW   96    // waveform vertical samples (quality/speed)
+#define NH   64    // histogram / vectorscope grid (quality/speed)
 #define MAXL 40    // max graticule lines
 
 float luma709(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }

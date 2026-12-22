@@ -54,7 +54,6 @@ vec4 blendColors(vec4 baseColor, vec4 overlayColor) {
 
 void main()
 {
-vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
   vec2 offsetPixels = Offset / vec2(-1920.0, -1080.0);
   vec4 color = vec4(0.0);
   vec2 center = vec2(0.5);
@@ -62,7 +61,23 @@ vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
   vec2 offsetIncrement = offsetPixels / float(Repeat);
   float scaleIncrement = (RepeatScale - 1.0) / float(Repeat);
 
-  if (BlendOrder == 0) {
+  int count = int(min(ceil(max(Repeat, 0.0)), 1000.0));
+  bool opaqueTop = false;
+  vec4 topTexel = vec4(0.0);
+
+  if (count > 0) {
+    float topI = (BlendOrder == 0) ? float(count - 1) : 0.0;
+    vec2 topOffset = topI * offsetIncrement;
+    float topScale = 1.0 + topI * scaleIncrement;
+    vec2 topUv = scaleUV(vUvScaled + topOffset, topScale, center);
+    vec2 topRotatedUV = rotateAspect(topUv, -topI * angleIncrement, center);
+    topTexel = texture2D(tDiffuse, topRotatedUV);
+    opaqueTop = topTexel.a >= 1.0;
+  }
+
+  if (opaqueTop) {
+    color = topTexel;
+  } else if (BlendOrder == 0) {
     for (int i = 0; i < 1000; ++i) {
       if (float(i) >= Repeat) break;
       float angle = float(i) * angleIncrement;
@@ -74,8 +89,9 @@ vec4 sourceTexel = texture2D(tDiffuse, vUvScaled);
       color = blendColors(color, texel);
     }
   } else {
-    for (int i = 999; i >= 0; --i) {
-      if (float(i) >= Repeat) continue;
+    for (int ii = 999; ii >= 0; --ii) {
+      if (ii >= count) continue;
+      float i = float(ii);
       float angle = float(i) * angleIncrement;
       vec2 offset = float(i) * offsetIncrement;
       float scale = 1.0 + float(i) * scaleIncrement;

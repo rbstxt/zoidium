@@ -57,7 +57,7 @@ void main() {
     // Determines grid size to tightly pack bubbles relative to max radius
     float densityFactor = clamp(3000.0 / max(Density, 1.0), 0.1, 5.0);
     float cellSize = max(Maximum_Radius * 1.2 * densityFactor, Minimum_Radius * 1.1);
-    cellSize = max(cellSize, 2.0); 
+    cellSize = max(cellSize, 2.0);
 
     vec2 gridPos = px / cellSize;
     vec2 id = floor(gridPos);
@@ -65,6 +65,12 @@ void main() {
     vec4 resultColor = vec4(0.0);
     float bestZ = -1.0;
     bool hit = false;
+
+    float growthMax = max(Growth * 0.01, 0.0);
+    float edgeMax = max(1.0, abs(1.0 - Edge_Suppression * 0.01));
+    float gapMax = max(1.0, 1.0 + Gap_Fill * 0.005);
+    float maxRadius = max(Minimum_Radius, Maximum_Radius) * growthMax * edgeMax * gapMax;
+    float centerlineSlack = abs(Centerline_Bias * 0.01);
 
     // Search neighboring cells to evaluate overlapping bubbles
     for (int y = -2; y <= 2; y++) {
@@ -79,13 +85,19 @@ void main() {
             vec2 offset = (randPos - 0.5) * (Randomness * 0.01) * 2.0;
             vec2 centerPx = (cellId + 0.5 + offset) * cellSize;
             vec2 centerUv = centerPx / resolution;
-            
+
             if (centerUv.x < 0.0 || centerUv.x > 1.0 || centerUv.y < 0.0 || centerUv.y > 1.0) continue;
+
+            // Reject cells that cannot reach this pixel even at the largest possible radius.
+            float centerSlack = centerlineSlack * length(offset) * cellSize;
+            float reach = (maxRadius + centerSlack) * 1.0001 + 0.001;
+            vec2 initialDelta = px - centerPx;
+            if (dot(initialDelta, initialDelta) >= reach * reach) continue;
 
             // Evaluate original layer matte at the bubble's center
             vec2 mappedUv = centerUv * uvScale;
             vec4 centerTex = texture2D(tDiffuse, mappedUv);
-            
+
             // 17. Matte Mode
             float matte = Matte_Mode > 0.5 ? dot(centerTex.rgb, vec3(0.299, 0.587, 0.114)) : centerTex.a;
 
@@ -103,11 +115,11 @@ void main() {
 
             // 2. & 3. Radius computation
             float radHash = hash1(cellId, localSeed + 56.78);
-            
+
             // Size Bias logic (Curve the random distribution)
             float biasPower = mix(3.0, 0.33, Size_Bias * 0.01);
             radHash = pow(radHash, biasPower);
-            
+
             float rad = mix(Minimum_Radius, Maximum_Radius, radHash);
 
             // 6. Growth
@@ -122,28 +134,32 @@ void main() {
             // 12. Gap Fill
             rad *= 1.0 + (Gap_Fill * 0.01 * 0.5);
 
-            float dist = distance(px, centerPx);
+            vec2 bubbleDelta = px - centerPx;
+            float distSq = dot(bubbleDelta, bubbleDelta);
 
-            if (dist < rad) {
+            if (distSq < rad * rad + rad * 0.002 + 0.000001) {
+                float dist = distance(px, centerPx);
+                if (dist < rad) {
                 // Determine Z-Index to allow stable overlaps
                 float zIndex = hash1(cellId, localSeed + 34.56);
-                
+
                 if (zIndex > bestZ) {
                     hit = true;
                     // 8. Draw Mode
-                    if (Draw_Mode < 0.5) { 
+                    if (Draw_Mode < 0.5) {
                         // Stroke Mode
                         if (rad - dist <= Stroke_Width) {
                             resultColor = vec4(Stroke_Color, 1.0);
                         } else {
                             // Transparent interior, but occludes bubbles beneath it
-                            resultColor = vec4(0.0); 
+                            resultColor = vec4(0.0);
                         }
-                    } else { 
+                    } else {
                         // Fill Mode
                         resultColor = vec4(Fill_Color, 1.0);
                     }
                     bestZ = zIndex;
+                }
                 }
             }
         }

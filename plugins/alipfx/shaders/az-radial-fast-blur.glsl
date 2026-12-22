@@ -26,12 +26,13 @@ void main() {
     vec2 dir = uv - centerScaled;
 
     // Safety: clamp sample count; loop hard-limited to 100
-    int samples = int(clamp(ceil(Amount * 20.0), 1.0, 100.0));
+    int samples = int(clamp(ceil(Amount * 10.0), 1.0, 50.0));
 
     vec4 color = vec4(0.0);
     float weightSum = 0.0;
+    vec4 centerTexel = vec4(0.0);
 
-    for (int i = 0; i < 100; i++) {
+    for (int i = 0; i < 50; i++) {
         if (i >= samples) break;
 
         float t = float(i) / max(float(samples - 1), 1.0); // avoid division by zero
@@ -40,6 +41,7 @@ void main() {
         vec2 sampleUV = uv - dir * t * Amount * 0.02;
 
         vec4 texel = texture2D(tDiffuse, sampleUV);
+        if (i == 0) centerTexel = texel;
 
         // Linear fade for smoother trails
         float weight = 1.0 - t;
@@ -52,7 +54,7 @@ void main() {
 
     // Apply Blend Modes (Standard / Brightest / Darkest)
     int mode = int(floor(Zoom + 0.5));
-    vec3 original = texture2D(tDiffuse, uv).rgb;
+    vec3 original = centerTexel.rgb;
 
     if (mode == 1) {
         color.rgb = max(color.rgb, original);

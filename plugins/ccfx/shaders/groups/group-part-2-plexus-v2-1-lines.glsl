@@ -37,11 +37,11 @@ vec2 getParticlePos(vec2 id) {
     // Animate the point using sine waves (Lissajous-like movement)
     // We use uTime to drive the "Noise Effector"
     float t = uTime * 0.5;
-    
+
     // Create organic movement
     float x = sin(t * n.x + n.y * 6.28) * 0.4; // Keep inside cell mostly
     float y = cos(t * n.y + n.x * 6.28) * 0.4;
-    
+
     return vec2(x, y);
 }
 
@@ -58,67 +58,58 @@ float distToLine(vec2 p, vec2 a, vec2 b) {
 void main() {
     vec2 uv = vUvScaled;
     uv.x *= uResolution.x / uResolution.y;
-    
+
     vec2 st = uv * uGridScale;
     vec2 id = floor(st);
     vec2 localUv = fract(st) - 0.5;
-    
+
     vec3 linesColor = vec3(0.0);
-    
+
     // Arrays to store neighbor positions to avoid recalculating
     // GLSL 1.0/ES doesn't support dynamic array sizing well, so we hardcode logic
     // But to keep it "float" based and loopable, we will just re-calculate on fly
     // or use a double loop strategy which is O(9*9) = 81 iterations max per pixel (acceptable for fragment)
-    
+
     // Optimization: We only need to draw lines from the CURRENT cell's neighbors
     // to THEIR neighbors.
-    
-    float minDist = 100.0; // Track closest line for alpha blending
+
+    vec2 positions[9];
+    for (int py = 0; py < 3; py++) {
+        for (int px = 0; px < 3; px++) {
+            vec2 offset = vec2(float(px - 1), float(py - 1));
+            positions[py * 3 + px] = offset + getParticlePos(id + offset);
+        }
+    }
+
     float alphaAcc = 0.0;  // Accumulate line brightness
-    
-    // Loop 1: Find Neighbor A
-    for(float j = -1.0; j <= 1.0; j += 1.0) {
-        for(float i = -1.0; i <= 1.0; i += 1.0) {
-            vec2 offsetA = vec2(i, j);
-            vec2 posA = offsetA + getParticlePos(id + offsetA); // Position relative to current pixel
-            
-            // Loop 2: Find Neighbor B to connect to A
-            // We only check neighbors of A that are also generally visible
-            for(float l = -1.0; l <= 1.0; l += 1.0) {
-                for(float k = -1.0; k <= 1.0; k += 1.0) {
-                    vec2 offsetB = vec2(k, l);
-                    
-                    // Don't connect to self
-                    if(abs(i-k) < 0.1 && abs(j-l) < 0.1) continue;
-                    
-                    // Optimization: Only check unique pairs to save performance? 
-                    // In fragment shader, simple loops are often faster than complex logic.
-                    
-                    vec2 posB = offsetB + getParticlePos(id + offsetB);
-                    
-                    // Check physical distance between the two particles
-                    vec2 distVector = posA - posB;
-                    float particleDist = length(distVector);
-                    
-                    // If particles are close enough to connect
-                    if(particleDist < uConnectionDist) {
-                        // Calculate distance from PIXEL to the LINE SEGMENT
-                        float d = distToLine(localUv, posA, posB);
-                        
-                        // Create the line visual
-                        // Fade out based on particle distance (plexus behavior)
-                        float connectionFade = 1.0 - smoothstep(uConnectionDist * 0.5, uConnectionDist, particleDist);
-                        
-                        // Draw line with thickness
-                        float line = smoothstep(uLineThickness, uLineThickness * 0.5, d);
-                        
-                        alphaAcc += line * connectionFade;
-                    }
-                }
+
+    for (int a = 0; a < 9; a++) {
+        vec2 posA = positions[a];
+
+        for (int b = a + 1; b < 9; b++) {
+            vec2 posB = positions[b];
+
+            // Check physical distance between the two particles
+            vec2 distVector = posA - posB;
+            float particleDist = length(distVector);
+
+            // If particles are close enough to connect
+            if(particleDist < uConnectionDist) {
+                // Calculate distance from PIXEL to the LINE SEGMENT
+                float d = distToLine(localUv, posA, posB);
+
+                // Create the line visual
+                // Fade out based on particle distance (plexus behavior)
+                float connectionFade = 1.0 - smoothstep(uConnectionDist * 0.5, uConnectionDist, particleDist);
+
+                // Draw line with thickness
+                float line = smoothstep(uLineThickness, uLineThickness * 0.5, d);
+
+                alphaAcc += line * connectionFade * 2.0;
             }
         }
     }
-    
+
     // Clamp opacity
     alphaAcc = clamp(alphaAcc, 0.0, 1.0);
     linesColor = uColor * alphaAcc;

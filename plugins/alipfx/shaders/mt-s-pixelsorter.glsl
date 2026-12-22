@@ -11,10 +11,10 @@ uniform float Direction;        // 0=Left->Right, 1=Right->Left, 2=Top->Bottom, 
 uniform float Threshold;        // 0 - 255
 uniform float Conditional_Sort; // 0=Disabled (Displacement), 1=Enabled (True Sort)
 
-// PERFORMANCE TWEAK: Max search distance for sorting. 
-// 50 means it can stretch/sort streaks up to 101 pixels long. 
+// PERFORMANCE TWEAK: Max search distance for sorting.
+// 50 means it can stretch/sort streaks up to 101 pixels long.
 // Higher values = longer streaks but will drastically reduce frame rate.
-const int MAX_SEARCH = 50; 
+const int MAX_SEARCH = 50;
 
 // Evaluates the pixel based on the chosen Mode
 float getValue(vec3 color, float mode) {
@@ -64,21 +64,28 @@ void main() {
         return;
     }
 
-    // 1. Find the bounds of the current continuous sortable segment
+    // 1. Find the bounds of the current continuous sortable segment.
+    // Cache the values: ranking otherwise reads and converts the same texels O(N^2) times.
+    float values[101];
+    values[MAX_SEARCH] = myVal;
     int startIdx = 0;
     int endIdx = 0;
 
     for (int i = 1; i <= MAX_SEARCH; i++) {
         vec2 uv = vUvScaled - dirVec * float(i);
         if(uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-        if(getValue(texture2D(tDiffuse, uv).rgb, Mode) < thresh) break;
+        float v = getValue(texture2D(tDiffuse, uv).rgb, Mode);
+        if(v < thresh) break;
+        values[MAX_SEARCH - i] = v;
         startIdx = i;
     }
 
     for (int i = 1; i <= MAX_SEARCH; i++) {
         vec2 uv = vUvScaled + dirVec * float(i);
         if(uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-        if(getValue(texture2D(tDiffuse, uv).rgb, Mode) < thresh) break;
+        float v = getValue(texture2D(tDiffuse, uv).rgb, Mode);
+        if(v < thresh) break;
+        values[MAX_SEARCH + i] = v;
         endIdx = i;
     }
 
@@ -86,40 +93,38 @@ void main() {
 
     if (Conditional_Sort > 0.5) {
         // --- TRADITIONAL PIXEL SORT (O(N^2) Rank Sort) ---
-        // We evaluate every pixel in the streak. If its sorted rank matches 
+        // We evaluate every pixel in the streak. If its sorted rank matches
         // our current position (startIdx), that's the color we pull.
         for (int i = -MAX_SEARCH; i <= MAX_SEARCH; i++) {
             if (i < -startIdx || i > endIdx) continue;
 
-            vec2 pUv = vUvScaled + dirVec * float(i);
-            vec4 pCol = texture2D(tDiffuse, pUv);
-            float pVal = getValue(pCol.rgb, Mode);
+            float pVal = values[MAX_SEARCH + i];
 
             int pRank = 0;
             for (int j = -MAX_SEARCH; j <= MAX_SEARCH; j++) {
                 if (j < -startIdx || j > endIdx) continue;
-                vec2 oUv = vUvScaled + dirVec * float(j);
-                float oVal = getValue(texture2D(tDiffuse, oUv).rgb, Mode);
+                float oVal = values[MAX_SEARCH + j];
 
                 // Sort descending (higher values pool at the start of the vector)
                 if (oVal > pVal) pRank++;
                 else if (oVal == pVal && j < i) pRank++; // tie-breaker
+                if (pRank > startIdx) break;
             }
 
             if (pRank == startIdx) {
-                resultCol = pCol;
+                vec2 pUv = vUvScaled + dirVec * float(i);
+                resultCol = texture2D(tDiffuse, pUv);
                 break;
             }
         }
     } else {
         // --- MISTAKE MODE: DISPLACEMENT BY SORTING ---
-        // This calculates the rank of the current pixel, but instead of outputting 
+        // This calculates the rank of the current pixel, but instead of outputting
         // the color that belongs here, it accidentally uses the rank difference as an offset distance.
         int myRank = 0;
         for (int j = -MAX_SEARCH; j <= MAX_SEARCH; j++) {
             if (j < -startIdx || j > endIdx) continue;
-            vec2 oUv = vUvScaled + dirVec * float(j);
-            float oVal = getValue(texture2D(tDiffuse, oUv).rgb, Mode);
+            float oVal = values[MAX_SEARCH + j];
 
             if (oVal > myVal) myRank++;
             else if (oVal == myVal && j < 0) myRank++;

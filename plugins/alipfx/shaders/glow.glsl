@@ -343,8 +343,8 @@ vec4 buildGlow(vec2 uv) {
 
   if (dims < 0.5) {
     // 0 = Horizontal and Vertical (full 2D glow)
-    const int DIRS = 8;
-    const int STEPS = 6;
+    const int DIRS = 6;
+    const int STEPS = 4;
 
     for (int d = 0; d < DIRS; d++) {
       float ang = float(d) * (2.0 * PI / float(DIRS));
