@@ -67,8 +67,10 @@ for (const kind of ["shape", "mask"]) {
     h.editor.playback.currentFrame = 28;
     h.frame();
     assert.equal(diamond.getAttribute("data-key-state"), "armed");
-    if (shape) properties.querySelector(".editbox").pz_update(); // CM3 calls this on every frame.
-    assert.equal(button(properties, "Toggle path keyframe").getAttribute("data-key-state"), "armed");
+    // The edit replaced the path object, so CM3 shows a new row for it.
+    const current = shape ? h.editRow(h.layer.contents[0].properties.path) : properties;
+    if (shape) h.PZ.ui.controls.createControls(current, current.pz_object, false);
+    assert.equal(button(current, "Toggle path keyframe").getAttribute("data-key-state"), "armed");
     press(h, diamond);
     assert.deepEqual(frames(h.saved()), [0, 15, 23]);
     history(h, 2);
