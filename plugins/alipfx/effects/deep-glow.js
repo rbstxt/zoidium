@@ -172,8 +172,11 @@ install(this, {
     const uStreaks = Math.max(v.Streaks, 0), length = spread * 2.5;
     let streaks = result.glow, corners = result.glow;
     if (uStreaks > 0) {
+      // The level with pixels as wide as the step between two reads, so no stripes show.
+      const step = Math.max(1, length * stretch * sx / 16);
+      const level = Math.min(result.levels.length - 1, Math.max(0, Math.round(Math.log2(step)) - 1));
       streaks = kit.draw(renderer, streak, kit.target(renderer, "streak", result.size), {
-        uSource: result.bright.texture, uWeightK: 2 * length,
+        uSource: result.levels[level].texture, uWeightK: 2 * length,
         uStreakMax: [Math.cos(angle), Math.sin(angle)].map((v, i) => v * length * stretch * sx / size[i]),
       });
     }

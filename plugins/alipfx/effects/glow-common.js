@@ -110,7 +110,7 @@ function createGlow(kit) {
       });
       scale = [1, 1, 1];
     }
-    return { bright: levels[0], glow, size: sizes[0], scale };
+    return { levels, glow, size: sizes[0], scale };
   };
 }
 
