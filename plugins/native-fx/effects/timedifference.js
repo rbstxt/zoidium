@@ -32,18 +32,6 @@ function timeDifferenceRate(effect) {
   }
 }
 
-// Shared GL helpers (zoidium/shared/gl.js, loaded before any plugin code
-// runs). Pinned by test/shared-helpers.test.js.
-function timeDifferenceTarget(width, height) {
-  return ZoidiumPluginApis.gl.createRenderTarget(THREE, width, height, {
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    format: THREE.RGBAFormat,
-    depthBuffer: false,
-    stencilBuffer: false,
-  });
-}
-
 async function timeDifferenceShaderText(fetchAsset) {
   if (typeof fetchAsset === "function") {
     let bundled;
@@ -138,22 +126,8 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDifferenceEffect, {
         depthWrite: false,
       });
       const pass = new THREE.ShaderPass(material);
-      const copyMaterial = new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.clone(THREE.CopyShader.uniforms),
-        vertexShader: THREE.CopyShader.vertexShader,
-        fragmentShader: THREE.CopyShader.fragmentShader,
-        transparent: true,
-        premultipliedAlpha: true,
-        blending: THREE.NoBlending,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const copyPass = new THREE.ShaderPass(copyMaterial);
-
       timeDifferenceEffect._zoidiumTimeDifferenceMaterial = material;
       timeDifferenceEffect._zoidiumTimeDifferencePass = pass;
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyMaterial = copyMaterial;
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyPass = copyPass;
       timeDifferenceEffect._zoidiumTimeDifferenceGain = 1;
       timeDifferenceEffect._zoidiumTimeDifferenceAbs = 1;
       timeDifferenceEffect._zoidiumTimeDifferenceAlphaMode = 0;
@@ -168,14 +142,11 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDifferenceEffect, {
           const samples = temporal?.resolveFrameSamples?.(timeDifferenceEffect) || [];
           timeDifferenceEffect._zoidiumTimeDifferenceLastSamples = samples.length;
           const uvScale = timeDifferenceEffect.pass.uniforms.uvScale.value;
-          const copy = timeDifferenceEffect._zoidiumTimeDifferenceCopyPass;
           if (samples.length === 0 || !timeDifferenceEffect._zoidiumTimeDifferencePass) {
-            copy.uniforms.uvScale.value.copy(uvScale);
-            copy.uniforms.uvOffset.value.set(0, 0);
-            copy.uniforms.opacity.value = 1;
-            copy.render(renderer, writeBuffer, readBuffer, true);
+            this.needsSwap = false;
             return;
           }
+          this.needsSwap = true;
           const difference = timeDifferenceEffect._zoidiumTimeDifferencePass;
           difference.uniforms.uvScale.value.copy(uvScale);
           difference.uniforms.tBase.value = readBuffer.texture;
@@ -216,13 +187,9 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDifferenceEffect, {
     resize() {},
     unload() {
       timeDifferenceEffect._zoidiumTimeDifferenceMaterial?.dispose?.();
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyMaterial?.dispose?.();
       timeDifferenceEffect._zoidiumTimeDifferenceMaterial = null;
       timeDifferenceEffect._zoidiumTimeDifferencePass?.quad?.geometry?.dispose?.();
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyPass?.quad?.geometry?.dispose?.();
       timeDifferenceEffect._zoidiumTimeDifferencePass = null;
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyMaterial = null;
-      timeDifferenceEffect._zoidiumTimeDifferenceCopyPass = null;
       timeDifferenceEffect.pass = null;
     },
   },

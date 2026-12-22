@@ -213,6 +213,113 @@ test("Time Difference caches gain and alpha mode per frame", () => {
   assert.equal(effect._zoidiumTimeDifferenceAlphaMode, 8);
 });
 
+
+// Executes the real lifecycle GL loop with enough THREE plumbing to record
+// pass count, target size and texture coordinate scales.
+async function renderHarness(filename, propertyValues, samples) {
+  let definition = null;
+  const draws = [];
+  class Vector2 {
+    constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+    set(x, y) { this.x = x; this.y = y; return this; }
+    copy(other) { this.x = other.x; this.y = other.y; return this; }
+  }
+  class WebGLRenderTarget {
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+      this.texture = {};
+    }
+    setSize(width, height) { this.width = width; this.height = height; }
+  }
+  class ShaderMaterial {
+    constructor(options) { Object.assign(this, options); }
+  }
+  class ShaderPass {
+    constructor(material) {
+      this.material = material;
+      this.uniforms = material.uniforms;
+    }
+    render(renderer, target) {
+      const uniforms = this.uniforms;
+      const vec = (name) => uniforms[name] && [uniforms[name].value.x, uniforms[name].value.y];
+      draws.push({
+        target,
+        accScale: vec("accScale"),
+        frameScale: vec("frameScale"),
+        sliceScale: vec("sliceScale"),
+      });
+    }
+  }
+  const THREE = { Vector2, WebGLRenderTarget, ShaderMaterial, ShaderPass };
+  const apis = {
+    installFrameSamplerContext,
+    defineFrameSampler(spec) { definition = spec; },
+    gl: {
+      createRenderTarget: (_THREE, width, height) => new WebGLRenderTarget(width, height),
+      sameSize: (target, width, height) => target.width === width && target.height === height,
+    },
+  };
+  const pz = {
+    ...PZ,
+    zoidium: { temporal: { resolveFrameSamples: () => samples } },
+  };
+  const source = fs.readFileSync(path.join(projectRoot, "plugins/native-fx/effects", filename), "utf8");
+  const effect = { _zoidiumGetAsset: () => "void main() {}" };
+  new Function("PZ", "THREE", "ZoidiumPluginApis", source).call(effect, pz, THREE, apis);
+  effect.properties = { load() {} };
+  for (const key of Object.keys(propertyValues)) effect.properties[key] = property(propertyValues[key]);
+  await definition.lifecycle.load.call(effect, {});
+  const readBuffer = { width: 128, height: 96, texture: { id: "read" } };
+  const writeBuffer = { width: 128, height: 96, texture: { id: "write" } };
+  effect.pass.uniforms.uvScale.value.set(0.5, 0.5);
+  effect.pass.render({}, writeBuffer, readBuffer);
+  return { effect, draws, writeBuffer };
+}
+
+test("CC Wide Time fuses initialization and uses layer-sized scratch", async () => {
+  const samples = [{ texture: { id: "tap1" } }, { texture: { id: "tap2" } }];
+  const { draws, writeBuffer } = await renderHarness("ccwidetime.js", {
+    enabled: 1, forwardSteps: 1, backwardSteps: 1, nativeMotionBlur: 0,
+  }, samples);
+  assert.equal(draws.length, 2, "two taps take two passes, not an extra initialization pass");
+  assert.equal(draws[0].target.width, 64);
+  assert.equal(draws[0].target.height, 48);
+  assert.equal(draws[1].target, writeBuffer);
+  assert.deepEqual(draws[0].accScale, [0.5, 0.5]);
+  assert.deepEqual(draws[1].accScale, [1, 1]);
+  assert.deepEqual(draws.map(draw => draw.frameScale), [[0.5, 0.5], [0.5, 0.5]]);
+});
+
+test("Time Displacement uses layer-sized feedback without scaling it twice", async () => {
+  const samples = [
+    { texture: { id: "tap1" }, index: 1 },
+    { texture: { id: "tap2" }, index: 2 },
+  ];
+  const { draws, writeBuffer } = await renderHarness("timedisplacement.js", {
+    enabled: 1, maxTime: 1, resolution: 4, stretchMap: 1, source: "",
+  }, samples);
+  assert.equal(draws.length, 2);
+  assert.equal(draws[0].target.width, 64);
+  assert.equal(draws[0].target.height, 48);
+  assert.equal(draws[1].target, writeBuffer);
+  assert.deepEqual(draws[0].accScale, [0.5, 0.5]);
+  assert.deepEqual(draws[1].accScale, [1, 1]);
+  assert.deepEqual(draws.map(draw => draw.sliceScale), [[0.5, 0.5], [0.5, 0.5]]);
+});
+
+test("temporal effects skip the fallback copy when no samples are available", async () => {
+  for (const filename of ["ccwidetime.js", "timedisplacement.js", "timedifference.js"]) {
+    const { effect, draws } = await renderHarness(filename, {
+      enabled: 1, forwardSteps: 1, backwardSteps: 1, nativeMotionBlur: 0,
+      maxTime: 1, resolution: 4, stretchMap: 1, source: "",
+      offset: 1, contrast: 0, absoluteDifference: 1, alphaChannel: 0,
+    }, []);
+    assert.equal(draws.length, 0, filename);
+    assert.equal(effect.pass.needsSwap, false, filename);
+  }
+});
+
 test("Time effects restore the preparation context omitted by CM3's layer", async () => {
   for (const filename of ["timedisplacement.js", "ccwidetime.js", "timedifference.js"]) {
     const sequence = {};

@@ -5,8 +5,10 @@
 const timeDisplacementEffect = this;
 const timeDisplacementVertexShader = [
   "uniform vec2 uvScale;",
+  "varying vec2 vUv;",
   "varying vec2 vUvScaled;",
   "void main() {",
+  "  vUv = uv;",
   "  vUvScaled = uv * uvScale;",
   "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
   "}",
@@ -72,16 +74,15 @@ function timeDisplacementTargetMatches(target, width, height) {
   return ZoidiumPluginApis.gl.sameSize(target, width, height);
 }
 
-function timeDisplacementEnsureTargets(effect, width, height) {
-  for (let index = 0; index < 2; index += 1) {
-    let target = effect._zoidiumTimeDisplacementTargets[index];
-    if (!target) {
-      target = timeDisplacementTarget(width, height);
-      effect._zoidiumTimeDisplacementTargets[index] = target;
-    } else if (!timeDisplacementTargetMatches(target, width, height)) {
-      target.setSize(width, height);
-    }
+function timeDisplacementTargetFor(effect, index, width, height) {
+  let target = effect._zoidiumTimeDisplacementTargets[index];
+  if (!target) {
+    target = timeDisplacementTarget(width, height);
+    effect._zoidiumTimeDisplacementTargets[index] = target;
+  } else if (!timeDisplacementTargetMatches(target, width, height)) {
+    target.setSize(width, height);
   }
+  return target;
 }
 
 async function timeDisplacementShaderText(fetchAsset) {
@@ -238,6 +239,8 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
           tSlice: { type: "t", value: null },
           tMap: { type: "t", value: null },
           uvScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          accScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+          sliceScale: { type: "v2", value: new THREE.Vector2(1, 1) },
           uSlice: { type: "i", value: 0 },
           uSlices: { type: "i", value: 16 },
           uMapScale: { type: "v2", value: new THREE.Vector2(1, 1) },
@@ -252,22 +255,8 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
         depthWrite: false,
       });
       const pass = new THREE.ShaderPass(material);
-      const copyMaterial = new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.clone(THREE.CopyShader.uniforms),
-        vertexShader: THREE.CopyShader.vertexShader,
-        fragmentShader: THREE.CopyShader.fragmentShader,
-        transparent: true,
-        premultipliedAlpha: true,
-        blending: THREE.NoBlending,
-        depthTest: false,
-        depthWrite: false,
-      });
-      const copyPass = new THREE.ShaderPass(copyMaterial);
-
       timeDisplacementEffect._zoidiumTimeDisplacementMaterial = material;
       timeDisplacementEffect._zoidiumTimeDisplacementPass = pass;
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyMaterial = copyMaterial;
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyPass = copyPass;
       timeDisplacementEffect._zoidiumTimeDisplacementTargets = [];
       timeDisplacementEffect._zoidiumTimeDisplacementSlices = 16;
       timeDisplacementEffect._zoidiumTimeDisplacementStretch = 1;
@@ -282,16 +271,13 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
           const samples = temporal?.resolveFrameSamples?.(timeDisplacementEffect) || [];
           timeDisplacementEffect._zoidiumTimeDisplacementLastSamples = samples.length;
           const uvScale = timeDisplacementEffect.pass.uniforms.uvScale.value;
-          const copy = timeDisplacementEffect._zoidiumTimeDisplacementCopyPass;
           const gather = timeDisplacementEffect._zoidiumTimeDisplacementPass;
           const slices = timeDisplacementEffect._zoidiumTimeDisplacementSlices;
           if (samples.length === 0 || !gather) {
-            copy.uniforms.uvScale.value.copy(uvScale);
-            copy.uniforms.uvOffset.value.set(0, 0);
-            copy.uniforms.opacity.value = 1;
-            copy.render(renderer, writeBuffer, readBuffer, true);
+            this.needsSwap = false;
             return;
           }
+          this.needsSwap = true;
 
           // A direct image works without Layer Input. Track maps use that
           // plugin; an empty or unavailable map keeps the layer's own input.
@@ -324,12 +310,10 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
             mapScaleY = Math.min(1, bufferAspect / Math.max(1e-6, mapAspect));
           }
 
-          timeDisplacementEnsureTargets(
-            timeDisplacementEffect,
-            readBuffer.width,
-            readBuffer.height,
-          );
+          const targetWidth = Math.max(1, Math.round(readBuffer.width * uvScale.x));
+          const targetHeight = Math.max(1, Math.round(readBuffer.height * uvScale.y));
           gather.uniforms.uvScale.value.copy(uvScale);
+          gather.uniforms.sliceScale.value.set(uvScale.x, uvScale.y);
           gather.uniforms.tMap.value = mapTexture;
           gather.uniforms.uSlices.value = slices;
           gather.uniforms.uMapScale.value.set(mapScaleX, mapScaleY);
@@ -344,12 +328,10 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
               sample.index < slices,
           );
           if (valid.length === 0) {
-            copy.uniforms.uvScale.value.copy(uvScale);
-            copy.uniforms.uvOffset.value.set(0, 0);
-            copy.uniforms.opacity.value = 1;
-            copy.render(renderer, writeBuffer, readBuffer, true);
+            this.needsSwap = false;
             return;
           }
+          this.needsSwap = true;
           let accTexture = readBuffer.texture;
           for (let index = 0; index < valid.length; index += 1) {
             const sample = valid[index];
@@ -358,8 +340,9 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
             // target in one pass; the final pass lands in writeBuffer.
             const target = isLast
               ? writeBuffer
-              : timeDisplacementEffect._zoidiumTimeDisplacementTargets[index % 2];
+              : timeDisplacementTargetFor(timeDisplacementEffect, index % 2, targetWidth, targetHeight);
             gather.uniforms.tAcc.value = accTexture;
+            gather.uniforms.accScale.value.set(index === 0 ? uvScale.x : 1, index === 0 ? uvScale.y : 1);
             gather.uniforms.tSlice.value = sample.texture;
             gather.uniforms.uSlice.value = sample.index;
             gather.render(renderer, target, null, true);
@@ -420,14 +403,10 @@ ZoidiumPluginApis.defineFrameSampler.call(timeDisplacementEffect, {
         target?.dispose?.();
       }
       timeDisplacementEffect._zoidiumTimeDisplacementMaterial?.dispose?.();
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyMaterial?.dispose?.();
       timeDisplacementEffect._zoidiumTimeDisplacementTargets = [];
       timeDisplacementEffect._zoidiumTimeDisplacementMaterial = null;
       timeDisplacementEffect._zoidiumTimeDisplacementPass?.quad?.geometry?.dispose?.();
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyPass?.quad?.geometry?.dispose?.();
       timeDisplacementEffect._zoidiumTimeDisplacementPass = null;
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyMaterial = null;
-      timeDisplacementEffect._zoidiumTimeDisplacementCopyPass = null;
       timeDisplacementEffect.pass = null;
     },
   },
