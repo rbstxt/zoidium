@@ -4,14 +4,47 @@ function activate(context) {
  const require=context.apis.modules.createRequire(context.getAsset,{root:"./plugins/node-effect/"});
  const {compile}=require("./compiler.js"),model=require("./model.js"),params=require("./parameters.js");
  const {types}=require("./catalogue.js");
- const shaderCheck=require("./shader-check.js").createShaderCheck(doc);
+ const {createShaderCheck,shaderBody}=require("./shader-check.js");
+ const shaderCheck=createShaderCheck(doc);
  context.lifecycle.onDispose(()=>shaderCheck.dispose());
- const ids=new WeakMap();let nextId=0;
+ const ids=new WeakMap(),graphCache=new WeakMap();let nextId=0;
  function attached(effect) {try{return Boolean(effect&&effect.parent)&&effect.parentProject===CM.project&&typeof effect.properties?.fragShader?.get==="function"&&typeof effect.properties?.fragShader?.set==="function"&&Array.isArray(effect.customProperties);}catch{return false;}}
- function graphOf(effect) {try{return effect?.type===1?model.extract(effect.properties.fragShader.get()):null;}catch{return null;}}
+ function graphOf(effect) {
+  try{
+   if(effect?.type!==1)return null;
+   const shader=effect.properties.fragShader.get();
+   const cached=graphCache.get(effect);
+   if(cached&&cached.shader===shader)return cached.graph?model.clone(cached.graph):null;
+   const graph=model.extract(shader);
+   graphCache.set(effect,{shader,graph});
+   return graph?model.clone(graph):null;
+  }catch{return null;}
+ }
+ function hasGraph(effect) {
+  try{
+   if(effect?.type!==1)return false;
+   const shader=effect.properties.fragShader.get();
+   const cached=graphCache.get(effect);
+   if(cached&&cached.shader===shader)return Boolean(cached.graph);
+   const graph=model.extract(shader);
+   graphCache.set(effect,{shader,graph});
+   return Boolean(graph);
+  }catch{return false;}
+ }
  function snapshot(effect) {return {shader:effect.properties.fragShader.get(),custom:JSON.parse(JSON.stringify(effect.customProperties))};}
  function apply(effect,data) {
-  effect.properties.fragShader.set(data.shader);params.install(PZ,effect,data.custom);
+  const prevShader=effect.properties.fragShader.get();
+  const prevBody=shaderBody(prevShader),nextBody=shaderBody(data.shader);
+  const customChanged=JSON.stringify(effect.customProperties)!==JSON.stringify(data.custom);
+  const wasDirty=Boolean(effect.fragmentShaderNeedsUpdate);
+  effect.properties.fragShader.set(data.shader);
+  if(customChanged)params.install(PZ,effect,data.custom);
+  if(prevBody===nextBody&&!customChanged) {
+   // Pure layout edit (node coordinates only): keep saved graph metadata without
+   // triggering a GPU shader recompile or rebuilding the Effects panel.
+   effect.fragmentShaderNeedsUpdate=wasDirty;
+   return;
+  }
   CM.project.ui?.onChanged?.update();CM.mainViewport?.requestRender?.();
   context.ui.refreshEditors();
  }
@@ -68,8 +101,7 @@ function activate(context) {
   }});
  }
  context.ui.registerEditor({title:"Node Editor",match:effect=>{
-  if(!attached(effect))return false;
-  const graph=graphOf(effect);if(!graph)return false;
+  if(!attached(effect)||!hasGraph(effect))return false;
   for(const p of effect.customProperties)params.label(p);
   return true;
  },open});
