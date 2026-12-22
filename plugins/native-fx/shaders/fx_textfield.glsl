@@ -3,7 +3,7 @@
 // fill/stroke display options over the layer (or on transparency), plus an
 // optional solid box behind the text (Timecode). Coverage bytes are analytic
 // per-pixel values computed in JS, identical on every machine; rows are
-// uploaded flipped so sampling uses plain vUv.
+// uploaded flipped inside the cropped text rectangle.
 uniform sampler2D tDiffuse;
 uniform sampler2D uText;
 varying vec2 vUv;
@@ -17,6 +17,7 @@ uniform float uComposite; // 1 = over the layer, 0 = text on transparency
 uniform vec4 uBoxRect;  // x0, x1, y0, y1 in buffer px (y down), valid when uBoxOn > 0.5
 uniform vec4 uBoxColor; // straight rgb + alpha (opacity baked in)
 uniform float uBoxOn;
+uniform vec4 uTextRect; // x, y, width, height in buffer px (y down)
 
 vec4 over(vec4 dst, vec4 src) {
   return src + dst * (1.0 - src.a);
@@ -46,7 +47,15 @@ void main() {
       }
     }
   }
-  vec2 cov = texture2D(uText, vUv).rg;
+  vec2 cov = vec2(0.0);
+  if (uTextRect.z > 0.5 && uTextRect.w > 0.5) {
+    float tx = vUv.x * resolution.x;
+    float ty = (1.0 - vUv.y) * resolution.y;
+    vec2 local = vec2((tx - uTextRect.x) / uTextRect.z, (ty - uTextRect.y) / uTextRect.w);
+    if (local.x >= 0.0 && local.x <= 1.0 && local.y >= 0.0 && local.y <= 1.0) {
+      cov = texture2D(uText, vec2(local.x, 1.0 - local.y)).rg;
+    }
+  }
   vec4 fill = tint(uFill, cov.x);
   vec4 stroke = tint(uStroke, cov.y);
   int mode = int(uDisplay + 0.5);

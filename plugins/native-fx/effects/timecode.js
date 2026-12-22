@@ -98,6 +98,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
     uBoxRect: { type: "v4", value: new THREE.Vector4(0, 0, 0, 0) },
     uBoxColor: { type: "v4", value: new THREE.Vector4(0, 0, 0, 0) },
     uBoxOn: { type: "f", value: 0 },
+    uTextRect: { type: "v4", value: new THREE.Vector4(0, 0, 0, 0) },
   },
   properties: {
     enabled: { dynamic: true, name: "Enabled", type: PZ.property.type.OPTION, value: 1, items: "off;on" },
@@ -177,13 +178,19 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
     const wdt = M.lineWidth(text, sizePx, 0, false);
     if (this._fxgenLayer.key !== key) {
       const polys = M.layoutLine(text, pos[0] * res[0] - wdt * 0.5, pos[1] * res[1] + M.textUnit(sizePx) * 3, sizePx, 0, false);
-      const cov = M.textCoverage(res[0], res[1], polys, M.textWeight(sizePx), 0);
-      this._fxgenLayer.ensure(res[0], res[1], cov.fill, null, opacity);
+      const cov = M.textCoverageBounds(res[0], res[1], polys, M.textWeight(sizePx), 0);
+      if (cov.width > 0 && cov.height > 0) {
+        this._fxgenLayer.ensure(cov.width, cov.height, cov.fill, null);
+        uniforms.uTextRect.value.set(cov.x, cov.y, cov.width, cov.height);
+      } else {
+        this._fxgenLayer.ensure(1, 1, new Float32Array(1), null);
+        uniforms.uTextRect.value.set(0, 0, 0, 0);
+      }
       this._fxgenLayer.key = key;
     }
     const fill = timecodeColor(this.properties.textColor, frame, [1, 1, 1]);
     uniforms.uText.value = this._fxgenLayer.texture;
-    uniforms.uFill.value.set(fill[0], fill[1], fill[2], 1);
+    uniforms.uFill.value.set(fill[0], fill[1], fill[2], opacity);
     uniforms.uDisplay.value = 0;
     uniforms.uComposite.value = timecodeNumber(this.properties.renderOnOriginal, frame, 1) === 1 ? 1 : 0;
     if (showBox) {
