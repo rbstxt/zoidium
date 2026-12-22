@@ -314,14 +314,26 @@
     // fonts.css references the WOFF2 without a query, so the hint must not add one.
     hint(new URL("./fonts/source-code-pro-regular.woff2", doc.baseURI).href, "font", "anonymous");
     hint(versioned(runtime.registryUrl), "fetch", "anonymous");
-    // A build lists the plugin bundles (tools/bundle-startup.js). Same rule as
+    // A build lists the plugin bundles (tools/bundle-startup.js). The loader
+    // calls this after initTool(), so the large JSON downloads do not compete
+    // with the files that the first editor frame needs. Same enable rule as
     // shouldStartEnabled() in plugin-manager-persistence.js.
-    (runtime.pluginBundles || []).forEach(function (plugin) {
-      var choice = global.localStorage.getItem("zoidium.plugin.enabled." + plugin.id);
-      if (choice === "true" || (plugin.enabled && choice !== "false")) {
-        hint(new URL(plugin.bundle, doc.baseURI).href, "fetch", "anonymous", "low");
-      }
-    });
+    var pluginBundleHintsDone = false;
+    global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES = function () {
+      if (pluginBundleHintsDone) return;
+      pluginBundleHintsDone = true;
+      (runtime.pluginBundles || []).forEach(function (plugin) {
+        var choice = null;
+        try {
+          choice = global.localStorage.getItem("zoidium.plugin.enabled." + plugin.id);
+        } catch (_error) {
+          choice = null;
+        }
+        if (choice === "true" || (plugin.enabled && choice !== "false")) {
+          hint(new URL(plugin.bundle, doc.baseURI).href, "fetch", "anonymous", "low");
+        }
+      });
+    };
   }
 
   try {

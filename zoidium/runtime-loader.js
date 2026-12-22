@@ -308,6 +308,13 @@
       }
       await global.initTool();
 
+      // Let the first frame win every start-up file, then warm the enabled
+      // plugin bundles while the post-init scripts load and initialize.
+      if (typeof global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES === "function") {
+        var schedulePreload = global.requestAnimationFrame || global.setTimeout;
+        schedulePreload.call(global, global.ZOIDIUM_PRELOAD_PLUGIN_BUNDLES);
+      }
+
       var postInitScripts = config.postInitScripts || [];
       var isolated = [];
       for (var k = 0; k < postInitScripts.length; k += 1) {
