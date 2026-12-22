@@ -64,7 +64,7 @@ function loadToasts() {
   };
   const source = fs.readFileSync(path.join(__dirname, "../zoidium/project-restore-toasts.js"), "utf8");
   vm.runInNewContext(source, { window });
-  return { toasts: window.__zoidiumRestoreParts.toasts, body, created, delays };
+  return { toasts: window.__zoidiumRestoreParts.toasts, body, created, delays, window };
 }
 
 test("error toasts point to the rescue tool first and then to Discord bug reports", () => {
@@ -81,6 +81,25 @@ test("error toasts point to the rescue tool first and then to Discord bug report
 
   toasts.showToast({ title: "Saved." });
   assert.equal(help.hidden, true, "success toasts carry no help line");
+});
+
+test("project errors offer the debug log alongside retry", async () => {
+  const { toasts, body, window } = loadToasts();
+  let downloads = 0;
+  window.ZOIDIUM_DEBUG_LOG = { download() { downloads++; } };
+  toasts.showProjectError({
+    error: new Error("Invalid project"),
+    message: "The project could not be opened.",
+    retry() {},
+  });
+  const toast = body.children[0];
+  assert.equal(toast.querySelector('[data-toast-action="retry"]').hidden, false);
+  const download = toast.querySelector('[data-toast-action="custom"]');
+  assert.equal(download.textContent, "Download debug log");
+  assert.equal(download.hidden, false);
+  download.click();
+  await Promise.resolve();
+  assert.equal(downloads, 1);
 });
 
 test("multi-action toasts render one button per action in order", () => {
