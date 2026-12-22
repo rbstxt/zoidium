@@ -268,6 +268,9 @@ module.exports = function installOptflares(PZ, THREE) {
                 falloff: 0,
                 occlude: false,
                 resolution: DEFAULT_RESOLUTION,
+                elementCount: 0,
+                visible: false,
+                underVisible: false,
             };
         }
         load(e) {
@@ -641,15 +644,18 @@ module.exports = function installOptflares(PZ, THREE) {
             // path, which has no side effects, so the loop bound ends at the
             // last visible element. Order and values of the executed iterations
             // are unchanged.
-            u.uElementCount.value = lastVisible + 1;
+            frame.elementCount = lastVisible + 1;
+            u.uElementCount.value = frame.elementCount;
             // Zero brightness or zero flare scale makes every element
             // contribute exactly 0.0 (all shader paths are finite once the
             // NaN-capable elements above are excluded), so the screen-covering quad
             // and its occlusion under-quad are skipped for this frame.
             var zeroFlare = (frame.brightness === 0 || frame.scale === 0) && !nanRisk;
-            this.quad.visible = anyEnabled && !zeroFlare;
+            frame.visible = anyEnabled && !zeroFlare;
+            frame.underVisible = frame.visible && frame.occlude && frame.fade < 1;
+            this.quad.visible = frame.visible;
             // Decided here (not in the render hook) so it applies to this frame.
-            if (this.underQuad) this.underQuad.visible = anyEnabled && !zeroFlare && frame.occlude && frame.fade < 1;
+            if (this.underQuad) this.underQuad.visible = frame.underVisible;
         }
         // Phase 2, from the render hook of the quad: the camera drawing the
         // pass and the world transforms of this frame. Everything is recomputed
@@ -684,10 +690,18 @@ module.exports = function installOptflares(PZ, THREE) {
                 u.uDepth.value = state.depth != null ? Math.max(-1, Math.min(1, state.depth)) : 0;
                 u.uBrightness.value = frame.brightness * state.fade;
                 u.uScale.value = frame.scale * state.scale;
+                u.uElementCount.value = frame.elementCount;
             } else {
                 u.uBrightness.value = 0;
                 u.uScale.value = frame.scale;
+                u.uElementCount.value = 0;
             }
+            // A camera that cannot see the source otherwise still rasterizes
+            // the full-screen flare at zero brightness. The element count also
+            // goes to zero because visibility changes inside this render hook
+            // only take effect on the next scene traversal.
+            this.quad.visible = frame.visible && state !== null;
+            if (this.underQuad) this.underQuad.visible = frame.underVisible && state !== null;
             // Depth test only for 3D sources; the quad is at the source depth.
             var occluding = frame.occlude && state !== null && state.depth != null;
             this.material.depthTest = occluding;
