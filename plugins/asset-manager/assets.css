@@ -250,6 +250,10 @@
   background: rgb(var(--zui-accent-rgb) / .6);
 }
 
+.zam-row.selected .zam-col-details {
+  color: var(--zui-text-bright);
+}
+
 .zam-name {
   display: flex;
   align-items: center;
