@@ -149,8 +149,9 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = timecodeNumber(this.properties.enabled, frame, 1) === 1;
-    if (!this.pass.enabled) return;
+    const enabled = timecodeNumber(this.properties.enabled, frame, 1) === 1;
+    this.pass.enabled = enabled;
+    if (!enabled) return;
     const uniforms = this.pass.uniforms;
     uniforms.uBoxOn.value = 0;
     if (!FXGenTimecodeMath || !this._fxgenLayer) return;
@@ -192,7 +193,8 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
     uniforms.uText.value = this._fxgenLayer.texture;
     uniforms.uFill.value.set(fill[0], fill[1], fill[2], opacity);
     uniforms.uDisplay.value = 0;
-    uniforms.uComposite.value = timecodeNumber(this.properties.renderOnOriginal, frame, 1) === 1 ? 1 : 0;
+    const composite = timecodeNumber(this.properties.renderOnOriginal, frame, 1) === 1 ? 1 : 0;
+    uniforms.uComposite.value = composite;
     if (showBox) {
       const box = timecodeColor(this.properties.boxColor, frame, [0, 0, 0]);
       const pad = sizePx * 0.25;
@@ -200,5 +202,7 @@ ZoidiumPluginApis.defineFilter.call(fxgenTimecodeEffect, {
       uniforms.uBoxColor.value.set(box[0], box[1], box[2], opacity);
       uniforms.uBoxOn.value = 1;
     }
+    // Text and box fade together; none of them visible over the original is a pass-through.
+    this.pass.enabled = enabled && !(opacity <= 0 && composite === 1);
   },
 });

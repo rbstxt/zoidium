@@ -447,6 +447,12 @@ test("timecode opacity edits update the fill uniform without rebuilding coverage
   assert.equal(alpha, 0.5, "opacity reaches the shader immediately");
   assert.equal(effect._fxgenLayer.key, key, "glyph coverage is independent of opacity");
   assert.equal(uploads, 1, "an opacity-only edit does not upload the texture again");
+  effect.properties.opacity = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, false, "zero opacity over the original is a pass-through");
+  effect.properties.renderOnOriginal = stubProp(0);
+  spec.update.call(effect, 0);
+  assert.equal(effect.pass.enabled, true, "zero opacity on transparency still clears the layer");
   spec.onUnload.call(effect, effect);
 });
 
