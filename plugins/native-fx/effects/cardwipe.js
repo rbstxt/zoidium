@@ -257,7 +257,6 @@ ZoidiumPluginApis.defineFilter.call(this, {
   },
   update(frame) {
     if (!this.pass) return;
-    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1;
     var uniforms = this.pass.uniforms;
     var rows = cardWipeGrid(this.properties.rows.get(frame), 8);
     var columns = cardWipeGrid(this.properties.columns.get(frame), 8);
@@ -273,6 +272,7 @@ ZoidiumPluginApis.defineFilter.call(this, {
     uniforms.timingRandomness.value = Math.min(1, Math.max(0, jitter));
     var completion = cardWipeNumber(this.properties.completion.get(frame), 0);
     uniforms.completion.value = Math.min(1, Math.max(0, completion / 100));
+    this.pass.enabled = Number(this.properties.enabled.get(frame)) === 1 && uniforms.completion.value > 0;
     var width = cardWipeNumber(this.properties.transitionWidth.get(frame), 50);
     uniforms.transitionWidth.value = Math.min(1, Math.max(0.01, width / 100));
     uniforms.backMode.value = cardWipeNumber(this.properties.backLayer.get(frame), 1);

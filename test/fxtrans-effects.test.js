@@ -148,6 +148,19 @@ test("Card Wipe spec keeps transition names and defaults", () => {
   assert.equal(p.ambientLight.value, 0.25);
 });
 
+test("Card Wipe skips the pass while completion is zero", () => {
+  const { spec } = loadFilterEffect("cardwipe.js", { _zoidiumGetAsset: () => { throw new Error("unused"); } });
+  const properties = Object.fromEntries(Object.entries(spec.properties).map(([key, def]) =>
+    [key, { get: () => def.group ? def.objects.map(item => item.value) : def.value }]));
+  const uniforms = Object.fromEntries(Object.entries(spec.uniforms).map(([key]) => [key, { value: { set() {} } }]));
+  const bound = { properties, pass: { uniforms, material: { uniforms } } };
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, false, "completion 0 is the exact input");
+  properties.completion.get = () => 50;
+  spec.update.call(bound, 0);
+  assert.equal(bound.pass.enabled, true);
+});
+
 test("Card Wipe update() uploads the math-module random texture", () => {
   const three = makeThree();
   let spec = null;
@@ -170,7 +183,7 @@ test("Card Wipe update() uploads the math-module random texture", () => {
   const source = fs.readFileSync(path.join(projectRoot, "plugins/native-fx/effects/cardwipe.js"), "utf8");
   new vm.Script("(function __fxTransEffect(){\n" + source + "\n}).call(__effect);", { filename: "cardwipe.js" }).runInContext(sandbox);
   const values = {
-    enabled: 1, completion: 0, transitionWidth: 50, rows: 4, columns: 4,
+    enabled: 1, completion: 50, transitionWidth: 50, rows: 4, columns: 4,
     cardScale: 1, flipAxis: 0, flipDirection: 0, flipOrder: 0,
     timingRandomness: 0, randomSeed: 1, backLayer: 1, backColor: [0, 0, 0],
     cameraDistance: 2, lightIntensity: 1, ambientLight: 0.25,
@@ -191,7 +204,7 @@ test("Card Wipe update() uploads the math-module random texture", () => {
   assert.equal(bound.pass.enabled, false);
   assert.equal(uniforms.rows.value, 4);
   assert.equal(uniforms.columns.value, 4);
-  assert.equal(uniforms.completion.value, 0);
+  assert.equal(uniforms.completion.value, 0.5);
   assert.equal(uniforms.transitionWidth.value, 0.5);
   // The uploaded texture must equal the math module output (float32 rounding).
   const seed = math.foldSeed(1);
