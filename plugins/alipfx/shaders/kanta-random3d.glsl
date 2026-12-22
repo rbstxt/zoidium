@@ -23,25 +23,24 @@ uniform float Opacity_Min;
 uniform float Focal_Length;
 uniform float Evolution;
 
-// Pseudo-random hash function
-float hash2(vec2 p) {
-    vec3 p3  = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+// Four hashes of (x, y)
+vec4 hash4(vec4 x, float y) {
+    x = fract(x * 0.1031);
+    y = fract(y * 0.1031);
+    vec4 d = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+    return fract((x + y + 2.0 * d) * (x + d));
 }
 
-// Generates smooth continuous noise based on Evolution
-float getNoise(float seed, float index, float param, float evolution) {
-    float evo = evolution / 360.0;
-    float iEvo = floor(evo);
-    // Smoothstep ensures the transition between random states is completely seamless
-    float fEvo = smoothstep(0.0, 1.0, fract(evo));
-
-    // Generate two distinct states to blend between
-    vec2 p1 = vec2(seed + index * 12.345 + param * 76.543, iEvo * 13.579);
-    vec2 p2 = vec2(seed + index * 12.345 + param * 76.543, (iEvo + 1.0) * 13.579);
-
-    return mix(hash2(p1), hash2(p2), fEvo);
+// Four smooth noises for a card, based on Evolution
+vec4 getNoise(float index, vec4 params) {
+    float evo = Evolution / 360.0;
+    float state = floor(evo);
+    // Smoothstep makes the transition between random states seamless
+    float blend = smoothstep(0.0, 1.0, evo - state);
+    vec4 x = Random_Seed + index * 12.345 + params * 76.543;
+    vec4 noise = hash4(x, state * 13.579);
+    if (blend > 0.0) noise = mix(noise, hash4(x, (state + 1.0) * 13.579), blend);
+    return noise;
 }
 
 // 3D Rotation helper functions
@@ -84,36 +83,32 @@ void main() {
         if (float(i) >= Count) break;
         float fi = float(i);
 
-        // 1. Calculate Transforms using the Seed & Evolution
-        float px = (getNoise(Random_Seed, fi, 1.0, Evolution) * 2.0 - 1.0) * Spread_X;
-        float py = (getNoise(Random_Seed, fi, 2.0, Evolution) * 2.0 - 1.0) * Spread_Y;
-        float pz = (getNoise(Random_Seed, fi, 3.0, Evolution) * 2.0 - 1.0) * Spread_Z;
-        vec3 cardPos = vec3(px, py, pz);
+        // 1. Position and size, then skip cards whose bounding sphere the ray misses or that are hidden
+        vec4 noise = getNoise(fi, vec4(1.0, 2.0, 3.0, 4.0));
+        vec3 cardPos = (noise.xyz * 2.0 - 1.0) * vec3(Spread_X, Spread_Y, Spread_Z);
+        float currentScale = mix(Scale_Min, Scale_Max, noise.w) / 100.0;
+        vec2 halfSize = resolution * currentScale * 0.5;
 
-        float scaleRnd = getNoise(Random_Seed, fi, 4.0, Evolution);
-        float currentScale = mix(Scale_Min, Scale_Max, scaleRnd) / 100.0;
+        vec3 toCard = cardPos - ro;
+        float along = dot(toCard, rd);
+        float radius2 = dot(halfSize, halfSize);
+        float miss2 = dot(toCard, toCard) - along * along;
+        if (miss2 > radius2 * 1.001) continue;
+        float halfChord = sqrt(radius2 * 1.001 - miss2) + 1.0;
+        if (along + halfChord < 0.0 || along - halfChord > minDepth) continue;
 
-        // Multiply by 0.0174533 to convert degrees to radians
-        float rx = (getNoise(Random_Seed, fi, 5.0, Evolution) * 2.0 - 1.0) * Rotation_X * 0.0174533;
-        float ry = (getNoise(Random_Seed, fi, 6.0, Evolution) * 2.0 - 1.0) * Rotation_Y * 0.0174533;
-        float rz = (getNoise(Random_Seed, fi, 7.0, Evolution) * 2.0 - 1.0) * Rotation_Z * 0.0174533;
-        vec3 cardRot = vec3(rx, ry, rz);
+        // 2. Card orientation (0.0174533 converts degrees to radians)
+        noise = getNoise(fi, vec4(5.0, 6.0, 7.0, 8.0));
+        vec3 cardRot = (noise.xyz * 2.0 - 1.0) * vec3(Rotation_X, Rotation_Y, Rotation_Z) * 0.0174533;
 
-        float opRnd = getNoise(Random_Seed, fi, 8.0, Evolution);
-        float currentOpacity = mix(Opacity_Min, 100.0, opRnd) / 100.0;
-
-        // 2. Define Card Bounds and Spatial Vectors
-        float hw = (resolution.x * currentScale) * 0.5;
-        float hh = (resolution.y * currentScale) * 0.5;
-
-        vec3 right = rotateEuler(vec3(hw, 0.0, 0.0), cardRot);
-        vec3 up = rotateEuler(vec3(0.0, hh, 0.0), cardRot);
+        vec3 right = rotateEuler(vec3(halfSize.x, 0.0, 0.0), cardRot);
+        vec3 up = rotateEuler(vec3(0.0, halfSize.y, 0.0), cardRot);
         vec3 normal = normalize(cross(right, up));
 
         // 3. Ray-Plane Intersection (Calculating Camera perspective into 3D Space)
         float denom = dot(normal, rd);
         if (abs(denom) > 0.0001) {
-            float t = dot(normal, cardPos - ro) / denom;
+            float t = dot(normal, toCard) / denom;
 
             // 4. Hit testing and Z-Sorting
             if (t > 0.0 && t < minDepth) {
@@ -128,7 +123,7 @@ void main() {
                     
                     // Sample input layer applying uvScale to respect Panzoid buffer mapping
                     vec4 texColor = texture2D(tDiffuse, texUV * uvScale);
-                    texColor.a *= currentOpacity;
+                    texColor.a *= mix(Opacity_Min, 100.0, noise.w) / 100.0;
 
                     // Alpha cutout evaluation (This correctly Z-sorts transparent layers)
                     if (texColor.a > 0.01) {
