@@ -49,4 +49,26 @@
   }
   itemDragUpdate.__zoidiumTreeDropTarget = true;
   prototype.itemDragUpdate = itemDragUpdate;
+
+  // The native copy index ignores the original row, which stays in the list.
+  // Count every sibling row and let the native move filter keep excluding it.
+  if (typeof prototype.itemDragEnd === "function" && !prototype.itemDragEnd.__zoidiumTreeCopyIndex) {
+    const end = prototype.itemDragEnd;
+    function itemDragEnd(event) {
+      if (!event?.altKey || !this.target || this.operation !== 1 && this.operation !== 2 ||
+          !this.ctx?.createObject || !this.target.parentElement) {
+        return end.apply(this, arguments);
+      }
+      const view = this.ctx, createObject = view.createObject, drag = this;
+      view.createObject = function (command) {
+        const rows = Array.from(drag.target.parentElement.children).filter(row => row.tagName === "LI");
+        const newIdx = rows.indexOf(drag.target) + (drag.operation === 2 ? 1 : 0);
+        return createObject.call(this, { ...command, newIdx });
+      };
+      try { return end.apply(this, arguments); }
+      finally { view.createObject = createObject; }
+    }
+    itemDragEnd.__zoidiumTreeCopyIndex = true;
+    prototype.itemDragEnd = itemDragEnd;
+  }
 })();

@@ -111,6 +111,16 @@
       "phase": "pre-init"
     },
     {
+      "id": "property-control-fixes",
+      "source": "./plugins/core/property-control-fixes.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "graph-keyframe-paste",
+      "source": "./plugins/core/graph-keyframe-paste.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "video-seek-policy",
       "source": "./plugins/core/video-seek-policy.js",
       "phase": "pre-init"
@@ -568,6 +578,11 @@
     {
       "id": "media-lifecycle",
       "source": "./plugins/core/media-lifecycle.js",
+      "phase": "pre-init"
+    },
+    {
+      "id": "media-panel-fixes",
+      "source": "./plugins/core/media-panel-fixes.js",
       "phase": "pre-init"
     },
     {
