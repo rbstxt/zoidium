@@ -52,8 +52,15 @@ vec3 hsv2rgb(vec3 c) {
 vec3 getHighlight(vec2 uv, vec2 blurOff, vec3 threshold) {
     vec4 col = texture2D(tDiffuse, uv);
     if (Threshold_Blur > 0.0) {
-        vec2 halfBlur = blurOff * 0.6666666667;
-        col = 0.5 * (texture2D(tDiffuse, uv + halfBlur) + texture2D(tDiffuse, uv - halfBlur));
+        float centerPeak = max(max(col.r, col.g), col.b);
+        float nearestThreshold = min(threshold.r, min(threshold.g, threshold.b));
+        if (centerPeak >= nearestThreshold - 0.10) {
+            col += texture2D(tDiffuse, uv + vec2(blurOff.x, 0.0));
+            col += texture2D(tDiffuse, uv - vec2(blurOff.x, 0.0));
+            col += texture2D(tDiffuse, uv + vec2(0.0, blurOff.y));
+            col += texture2D(tDiffuse, uv - vec2(0.0, blurOff.y));
+            col *= 0.2;
+        }
     }
     vec3 highlight = col.rgb;
     if (Glint_From_Alpha > 0.5) highlight = vec3(col.a);
@@ -65,25 +72,24 @@ vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
     float baseSize = Size * szMul;
     if (baseSize <= 0.001 || brMul <= 0.001) return vec3(0.0);
 
-    const int STEPS = 15;
-    float fSteps = float(STEPS);
-    float invSteps = 1.0 / fSteps;
-    vec2 px = 1.0 / resolution;
+    const int MAX_STEPS = 64;
     float maxDist = baseSize * 1.5;
+    int steps = int(maxDist / 11.25) + 1;
+    if (steps < 8) steps = 8;
+    if (steps > MAX_STEPS) steps = MAX_STEPS;
+    float invSteps = 1.0 / float(steps);
+    vec2 px = 1.0 / resolution;
     vec2 side = vec2(-dir.y, dir.x);
-    vec2 blurOff = side * (Threshold_Blur / resolution) * uvScale * 1.5;
+    vec2 blurOff = (Threshold_Blur / resolution) * uvScale * 1.5;
     vec2 qStep = (dir * maxDist + side * (Blur_Glint * 4.0)) * px * uvScale * invSteps;
     vec3 threshold = Threshold + Threshold_Add_Color;
     vec3 invSize = vec3(1.0) / max(vec3(Size_Red, Size_Green, Size_Blue), vec3(0.001));
     vec3 acc = vec3(0.0);
-    // One random phase per small pixel block hides the sparse-sample ghosts
-    // without losing too much texture-cache locality.
-    vec2 cell = floor(gl_FragCoord.xy * 0.125);
-    float jitter = fract(sin(dot(cell + dir * 37.0, vec2(12.9898, 78.233))) * 43758.5453);
-    vec2 q = qStep * jitter;
-    float t = jitter * invSteps;
+    vec2 q = qStep;
+    float t = invSteps;
 
-    for(int i = 1; i <= STEPS; i++) {
+    for(int i = 1; i <= MAX_STEPS; i++) {
+        if (i > steps) break;
         vec3 h = getHighlight(uv + q, blurOff, threshold) + getHighlight(uv - q, blurOff, threshold);
         float falloff = 1.0 - t;
         falloff *= falloff;
