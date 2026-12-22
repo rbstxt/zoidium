@@ -40,15 +40,20 @@ PZ.ui.graph.prototype.update = function () {
   } catch (_ownerStyleError) {}
   try {
     var cf = currentFrame(this.editor);
-    if (this.cursor) {
-      this.cursor.setAttributeNS(null, "x1", cf);
-      this.cursor.setAttributeNS(null, "x2", cf);
-    }
     if (cf !== this._lastRulerFrame) {
       this._lastRulerFrame = cf;
+      if (this.cursor) {
+        this.cursor.setAttributeNS(null, "x1", cf);
+        this.cursor.setAttributeNS(null, "x2", cf);
+      }
       try { this.drawRuler(); } catch (e2) { gpWarnOnce("ruler", "ruler redraw failed", e2); }
     }
-    if (this.propGroups().some(g => g._samples && !g._samples.complete)) this.updateViewBox();
+    var children = this.curveLayer ? this.curveLayer.children : null;
+    if (children) {
+      for (var ci = 0; ci < children.length; ci++) {
+        if (children[ci]._samples && !children[ci]._samples.complete) { this.updateViewBox(); break; }
+      }
+    }
     if ((this._legendTick = (this._legendTick + 1) % 20) === 0) this.updateLegendValues();
   } catch (e) { /* Per-frame DOM refresh is best-effort; the next frame retries. */ }
 };
@@ -310,6 +315,8 @@ PZ.ui.graph.prototype.updateLegend = function () {
     return document.createElement(tag);
   }
   while (this.tracksEl.firstChild) this.tracksEl.firstChild.remove();
+  this._trackValRows = [];
+  this._trackRows = [];
   var groups = this.propGroups();
   if (this.emptyEl) this.emptyEl.style.display = groups.length ? "none" : "";
   var head = mk("div");
@@ -353,7 +360,8 @@ PZ.ui.graph.prototype.updateLegend = function () {
     var val = mk("span");
     val.className = "g2-track-val";
     val.textContent = "";
-    val._prop = prop; val._gel = gel;
+    val._prop = prop; val._gel = gel; val._lastText = "";
+    self._trackValRows.push(val);
     row.appendChild(val);
     var eye = mk("button");
     eye.className = "g2-eye" + (gel.style.display === "none" ? " off" : "");
@@ -374,6 +382,7 @@ PZ.ui.graph.prototype.updateLegend = function () {
     row.addEventListener("click", function (ev) {
       self.selectAxes([gel], ev.ctrlKey || ev.metaKey || ev.shiftKey);
     });
+    self._trackRows.push(row);
     self.tracksEl.appendChild(row);
   });
   this.updateLegendValues();
@@ -381,44 +390,57 @@ PZ.ui.graph.prototype.updateLegend = function () {
 PZ.ui.graph.prototype.updateLegendValues = function () {
   if (!this.tracksEl) return;
   var cf = currentFrame(this.editor);
-  var rows = this.tracksEl.querySelectorAll(".g2-track-val");
+  var rows = this._trackValRows || this.tracksEl.querySelectorAll(".g2-track-val");
   for (var i = 0; i < rows.length; i++) {
-    var prop = rows[i]._prop, gel = rows[i]._gel;
+    var row = rows[i], prop = row._prop, gel = row._gel, text = "";
     try {
       var off = (gel && gel.pz_frameOffset) || 0;
       var v = evaluatedValue(prop, cf - off);
-      rows[i].textContent = typeof v === "number" ? (Math.round(v * 100) / 100).toString() : "";
-    } catch (e) { /* An unreadable property value leaves its cell blank. */ rows[i].textContent = ""; }
+      text = typeof v === "number" ? (Math.round(v * 100) / 100).toString() : "";
+    } catch (e) { /* An unreadable property value leaves its cell blank. */ }
+    if (text !== row._lastText) { row._lastText = text; row.textContent = text; }
   }
 };
 PZ.ui.graph.prototype.updateStatus = function (extra) {
   if (!this.statusEl) return;
   var cf = currentFrame(this.editor);
   var sel = this.selectedKeys().length;
-  if (this.toolbarEl?.querySelectorAll) for (var button of this.toolbarEl.querySelectorAll('[data-needs-keys="true"]')) button.disabled = !sel;
+  var needsKeyBtns = this._needsKeyBtns || (this.toolbarEl?.querySelectorAll ? this.toolbarEl.querySelectorAll('[data-needs-keys="true"]') : null);
+  if (needsKeyBtns) for (var bi = 0; bi < needsKeyBtns.length; bi++) needsKeyBtns[bi].disabled = !sel;
   var n = this.propGroups().length;
-  this.statusEl.innerHTML = "";
-  var self = this;
-  var statusDoc = null;
-  try { statusDoc = this._doc(); } catch (eDoc) {}
-  if (!statusDoc || typeof statusDoc.createElement !== "function") statusDoc = g2doc(this.statusEl);
-  function pill(html, live) {
-    var s = (statusDoc && statusDoc.createElement ? statusDoc : document).createElement("span");
-    s.className = "g2-pill" + (live ? " live" : "");
-    s.innerHTML = html;
-    self.statusEl.appendChild(s);
+  var pills = this.statusEl._g2pills;
+  if (!pills || this.statusEl.children.length !== 6) {
+    this.statusEl.innerHTML = "";
+    var statusDoc = null;
+    try { statusDoc = this._doc(); } catch (eDoc) {}
+    if (!statusDoc || typeof statusDoc.createElement !== "function") statusDoc = g2doc(this.statusEl);
+    var doc = (statusDoc && statusDoc.createElement ? statusDoc : document);
+    pills = [];
+    for (var p = 0; p < 6; p++) {
+      var s = doc.createElement("span");
+      s.className = "g2-pill";
+      this.statusEl.appendChild(s);
+      pills.push(s);
+    }
+    this.statusEl._g2pills = pills;
   }
-  pill("frame <b>" + cf + "</b>");
-  pill("curves <b>" + n + "</b>");
-  pill("sel <b>" + sel + "</b>", sel > 0);
-  pill("zoom <b>" + Number(this.zoomX.toPrecision(4)) + " / " + Number(this.zoomY.toPrecision(4)) + "</b>");
-  pill((this.options.snap ? "snap ON" : "snap OFF") + " · " + (this.options.normalize ? "norm ON" : "norm OFF"), this.options.snap);
-  if (extra) pill(escapeHtml(extra));
-  else pill("LMB:select · Space/MMB:pan · click:deselect · RMB:scrub · dblclick:add · F:frame · \\:fit");
+  var texts = [
+    "frame <b>" + cf + "</b>",
+    "curves <b>" + n + "</b>",
+    "sel <b>" + sel + "</b>",
+    "zoom <b>" + Number(this.zoomX.toPrecision(4)) + " / " + Number(this.zoomY.toPrecision(4)) + "</b>",
+    (this.options.snap ? "snap ON" : "snap OFF") + " · " + (this.options.normalize ? "norm ON" : "norm OFF"),
+    extra ? escapeHtml(extra) : "LMB:select · Space/MMB:pan · click:deselect · RMB:scrub · dblclick:add · F:frame · \\:fit",
+  ];
+  for (var pi = 0; pi < 6; pi++) {
+    if (pills[pi]._lastHtml !== texts[pi]) { pills[pi]._lastHtml = texts[pi]; pills[pi].innerHTML = texts[pi]; }
+  }
+  pills[2].className = sel > 0 ? "g2-pill live" : "g2-pill";
+  pills[4].className = this.options.snap ? "g2-pill live" : "g2-pill";
   // sync track-row highlight with selection
   try {
     if (this.tracksEl) {
-      var rows = this.tracksEl.querySelectorAll(".g2-track-row");
+      var rows = this._trackRows || this.tracksEl.querySelectorAll(".g2-track-row");
       for (var i = 0; i < rows.length; i++) {
         var gel = rows[i]._gel;
         var any = false;
@@ -551,8 +573,9 @@ PZ.ui.graph.prototype.keydown = function (e) {
     this.pasteAtPlayhead();
   } else if (e.key === "a" && (e.ctrlKey || e.metaKey)) {
     e.stopPropagation(); e.preventDefault();
-    var groups = this.propGroups();
+    var groups = this.editableGroups ? this.editableGroups() : this.propGroups();
     for (var gi = 0; gi < groups.length; gi++) {
+      if (groups[gi].style.display === "none") continue;
       var keys = groups[gi]._keys.children;
       for (var k = 0; k < keys.length; k++) this.selectKeyframe(keys[k]);
     }
