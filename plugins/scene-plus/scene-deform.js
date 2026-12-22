@@ -186,6 +186,14 @@ function createDeformationSupport(PZ, THREE, editor) {
   const originalUpdate = prototype.update;
   const originalPrepare = prototype.prepare;
   const originalUnload = prototype.unload;
+  const objectListPrototype = PZ.objectList?.prototype;
+  const originalSplice = objectListPrototype?.splice;
+  let structureVersion = 0;
+  const versionedSplice = originalSplice && function () {
+    structureVersion += 1;
+    return originalSplice.apply(this, arguments);
+  };
+  if (versionedSplice) objectListPrototype.splice = versionedSplice;
   const meshDeformer = getMeshDeformer(THREE);
   const disposeFieldHelpers = installFieldHelpers(THREE);
   const disposeRepeaterPoints = installRepeaterPoints(THREE, editor);
@@ -369,6 +377,40 @@ function createDeformationSupport(PZ, THREE, editor) {
       hasActiveEffectors(object.objects, frame)));
   }
 
+  function collectEffectors(objects, effectors) {
+    if (!objects || typeof objects.length !== "number") return;
+    for (const object of objects) {
+      if (!object) continue;
+      if (typeof object.deformPositions === "function") effectors.push(object);
+      collectEffectors(object.objects, effectors);
+    }
+  }
+
+  const effectorsByLayer = new WeakMap();
+  function layerEffectors(layer) {
+    const objects = layer.objects;
+    if (!versionedSplice) {
+      const effectors = [];
+      collectEffectors(objects, effectors);
+      return effectors;
+    }
+    const cached = effectorsByLayer.get(layer);
+    if (cached && cached.version === structureVersion && cached.objects === objects &&
+      cached.length === objects.length) return cached.effectors;
+    const effectors = [];
+    collectEffectors(objects, effectors);
+    effectorsByLayer.set(layer, { version: structureVersion, objects, length: objects.length, effectors });
+    return effectors;
+  }
+
+  function hasActiveLayerEffectors(layer, frame) {
+    for (const effector of layerEffectors(layer)) {
+      if (!effector.properties?.enabled ||
+        optionPropertyValue(effector.properties.enabled, frame, 1) === 1) return true;
+    }
+    return false;
+  }
+
   function preparePreview(layer, frame) {
     clearTimeout(previewPrepares.get(layer)?.timer);
     const record = { frame, status: "pending" };
@@ -405,7 +447,7 @@ function createDeformationSupport(PZ, THREE, editor) {
     if (!layer?.objects) return;
     frame = Number.isFinite(frame) ? frame : 0;
     const previous = affectedMeshes.get(layer);
-    if (!hasActiveEffectors(layer.objects, frame)) {
+    if (!hasActiveLayerEffectors(layer, frame)) {
       clearTimeout(previewPrepares.get(layer)?.timer);
       previewPrepares.delete(layer);
       if (previous) for (const mesh of previous) meshDeformer.restoreMesh(mesh);
@@ -522,6 +564,9 @@ function createDeformationSupport(PZ, THREE, editor) {
     prepareObject,
     deactivate() {
       editor?.onProjectChanged?.unwatch(projectChanged);
+      if (versionedSplice && objectListPrototype.splice === versionedSplice) {
+        objectListPrototype.splice = originalSplice;
+      }
       releaseLayers();
       disposeFieldHelpers();
       disposeRepeaterPoints();

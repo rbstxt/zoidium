@@ -10,6 +10,9 @@ const core = require("../plugins/scene-plus/effector-core.js");
 function harness() {
   const THREE = {};
   class Scene { update() {} }
+  class ObjectList extends Array {
+    push() { return this.splice(this.length, 0, ...arguments), this.length; }
+  }
   const calls = [];
   const mesh = { isMesh: true, geometry: {}, traverse(visit) { visit(this); } };
   const source = { threeObj: mesh };
@@ -22,8 +25,8 @@ function harness() {
   state.library = { core };
   const watchers = new Set();
   const editor = { project: {}, onProjectChanged: { watch(fn) { watchers.add(fn); }, unwatch(fn) { watchers.delete(fn); } } };
-  const support = createDeformationSupport({ layer: { scene: Scene } }, THREE, editor);
-  return { calls, mesh, source, support, editor, watchers, cache, close() {
+  const support = createDeformationSupport({ layer: { scene: Scene }, objectList: ObjectList }, THREE, editor);
+  return { calls, mesh, source, support, editor, watchers, cache, ObjectList, close() {
     support.deactivate();
     state.meshDeformerCache = previous.cache;
     state.meshDeformerThree = previous.three;
@@ -41,6 +44,27 @@ test("scenes without effectors skip the render tree and matrix pass", () => {
     for (const frame of [8, 12, 0]) h.support.apply(scene, frame);
     assert.deepEqual(h.calls, []);
     assert.equal(matrixPasses, 0);
+  } finally { h.close(); }
+});
+
+test("the no-effector scene scan is cached until an object list changes", () => {
+  const h = harness();
+  try {
+    let objectReads = 0;
+    const plainObject = () => {
+      const object = {};
+      Object.defineProperty(object, "objects", { get() { objectReads += 1; } });
+      return object;
+    };
+    const objects = new h.ObjectList();
+    for (let index = 0; index < 420; index += 1) objects.push(plainObject());
+    const scene = { objects };
+    h.support.apply(scene, 0);
+    h.support.apply(scene, 1);
+    assert.equal(objectReads, 420);
+    objects.splice(0, 0, plainObject());
+    h.support.apply(scene, 2);
+    assert.equal(objectReads, 841);
   } finally { h.close(); }
 });
 
