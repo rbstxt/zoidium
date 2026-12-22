@@ -16,33 +16,27 @@ uniform vec2 resolution;
 
 void main() {
     vec4 texel = texture2D(tDiffuse, vUvScaled);
-
-    float angleOffset = radians(Rotation);
-    vec2 uv = vUvScaled;
-    vec2 center = Iris_Center;
-
-    vec2 diff = uv - center;
-    float dist = length(diff);
-    float angle = atan(diff.y, diff.x) + angleOffset;
-
-    float sides = max(Iris_Points, 3.0);
-
-    // Sharp star distortion using sine wave
-    float starFactor = 1.0;
-    if (Use_Inner_Radius == 1) {
-        starFactor = 1.0 - Inner_Radius * abs(sin(angle * sides));
+    if (Outer_Radius <= 0.0 && Feather <= 0.0) {
+        gl_FragColor = texel;
+        return;
     }
 
-    // Apply star factor to polygon radius
-    float polygonRadius = (cos(3.14159265359 / sides) /
-                          cos(mod(angle, 2.0 * 3.14159265359 / sides) - 3.14159265359 / sides)) * starFactor;
+    vec2 diff = vUvScaled - Iris_Center;
+    float dist = length(diff);
+    float angle = atan(diff.y, diff.x) + radians(Rotation);
 
-    float normalizedDist = dist / polygonRadius;
+    float sides = max(Iris_Points, 3.0);
+    float starFactor = Use_Inner_Radius == 1 ? (1.0 - Inner_Radius * abs(sin(angle * sides))) : 1.0;
 
-    float featherNorm = Feather / max(resolution.x, resolution.y);
+    float halfSeg = 3.14159265359 / sides;
+    float seg = 2.0 * halfSeg;
+    float polygonRadius = (cos(halfSeg) / cos(mod(angle, seg) - halfSeg)) * starFactor;
+    float normalizedDist = abs(polygonRadius) > 1e-5 ? (dist / polygonRadius) : 1e6;
 
-    // Inverse logic: fully visible at Outer_Radius = 0
-    float alpha = smoothstep(Outer_Radius, Outer_Radius + featherNorm, normalizedDist);
+    float featherNorm = Feather / max(max(resolution.x, resolution.y), 1.0);
+    float alpha = featherNorm > 0.0
+        ? smoothstep(Outer_Radius, Outer_Radius + featherNorm, normalizedDist)
+        : step(Outer_Radius, normalizedDist);
 
     gl_FragColor = texel * alpha;
 }

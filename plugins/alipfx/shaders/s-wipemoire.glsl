@@ -165,14 +165,14 @@ void main() {
         borderFinal = vec4(Border_Color, bMask);
     }
 
-    // 8. Final Composite
     vec4 texel = texture2D(tDiffuse, vUvScaled);
-    vec4 finalColor = texel;
-    finalColor.a *= alpha;
+    vec4 finalColor = texel * alpha;
 
-    // Mix Border on top
-    finalColor.rgb = mix(finalColor.rgb, borderFinal.rgb, borderFinal.a);
-    finalColor.a   = max(finalColor.a, borderFinal.a);
+    if (borderFinal.a > 0.0) {
+        float bA = clamp(borderFinal.a, 0.0, 1.0);
+        finalColor.rgb = borderFinal.rgb * bA + finalColor.rgb * (1.0 - bA);
+        finalColor.a = bA + finalColor.a * (1.0 - bA);
+    }
 
     gl_FragColor = finalColor;
 }

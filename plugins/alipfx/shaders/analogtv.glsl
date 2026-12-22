@@ -59,46 +59,38 @@ float hash(vec3 p) {
 }
 
 vec2 applyGeometry(vec2 uv) {
+    if (H_Keystone == 0.0 && V_Keystone == 0.0 && Barrel == 0.0 && Pincushion == 0.0) {
+        return uv;
+    }
     vec2 centered = uv - 0.5;
-    if (H_Keystone != 0.0) {
-        float hFactor = 1.0 + H_Keystone * 0.01 * centered.y;
-        centered.x *= hFactor;
-    }
-    if (V_Keystone != 0.0) {
-        float vFactor = 1.0 + V_Keystone * 0.01 * centered.x;
-        centered.y *= vFactor;
-    }
-    if (Barrel != 0.0) {
-        float r2 = dot(centered, centered);
-        float distortion = 1.0 + Barrel * 0.01 * r2;
-        centered *= distortion;
-    }
-    if (Pincushion != 0.0) {
-        float r2 = dot(centered, centered);
-        float distortion = 1.0 / (1.0 + Pincushion * 0.01 * r2);
-        centered *= distortion;
-    }
+    if (H_Keystone != 0.0) centered.x *= 1.0 + H_Keystone * 0.01 * centered.y;
+    if (V_Keystone != 0.0) centered.y *= 1.0 + V_Keystone * 0.01 * centered.x;
+    if (Barrel != 0.0) centered *= 1.0 + Barrel * 0.01 * dot(centered, centered);
+    if (Pincushion != 0.0) centered /= 1.0 + Pincushion * 0.01 * dot(centered, centered);
     return centered + 0.5;
 }
 
 float cornerMask(vec2 uv) {
     if (Corner_Size <= 0.0) return 1.0;
     vec2 centered = abs(uv - 0.5);
-    float corner = Corner_Size;
-    vec2 dist = max(centered + corner - 0.5, 0.0);
-    float d = length(dist);
-    return 1.0 - smoothstep(0.0, corner, d);
+    vec2 dist = max(centered + Corner_Size - 0.5, 0.0);
+    return 1.0 - smoothstep(0.0, Corner_Size, length(dist));
 }
 
 vec4 sampleChromatic(vec2 uv) {
-    vec2 redOff = vec2(Red_Offset_X, Red_Offset_Y) * 0.001;
-    vec2 greenOff = vec2(Green_Offset_X, Green_Offset_Y) * 0.001;
-    vec2 blueOff = vec2(Blue_Offset_X, Blue_Offset_Y) * 0.001;
-    float r = texture2D(tDiffuse, uv + redOff).r;
-    float g = texture2D(tDiffuse, uv + greenOff).g;
-    float b = texture2D(tDiffuse, uv + blueOff).b;
-    float a = texture2D(tDiffuse, uv).a;
-    return vec4(r, g, b, a);
+    if (Red_Offset_X == 0.0 && Red_Offset_Y == 0.0 &&
+        Green_Offset_X == 0.0 && Green_Offset_Y == 0.0 &&
+        Blue_Offset_X == 0.0 && Blue_Offset_Y == 0.0) {
+        return texture2D(tDiffuse, uv);
+    }
+    vec4 center = texture2D(tDiffuse, uv);
+    float r = (Red_Offset_X == 0.0 && Red_Offset_Y == 0.0)
+        ? center.r : texture2D(tDiffuse, uv + vec2(Red_Offset_X, Red_Offset_Y) * 0.001).r;
+    float g = (Green_Offset_X == 0.0 && Green_Offset_Y == 0.0)
+        ? center.g : texture2D(tDiffuse, uv + vec2(Green_Offset_X, Green_Offset_Y) * 0.001).g;
+    float b = (Blue_Offset_X == 0.0 && Blue_Offset_Y == 0.0)
+        ? center.b : texture2D(tDiffuse, uv + vec2(Blue_Offset_X, Blue_Offset_Y) * 0.001).b;
+    return vec4(r, g, b, center.a);
 }
 
 vec4 applyColorBleed(vec4 color, vec2 uv) {
@@ -112,167 +104,128 @@ vec4 applyColorBleed(vec4 color, vec2 uv) {
         blurred += texture2D(tDiffuse, uv + vec2(fi * bleed, 0.0)) * weight;
         total += weight;
     }
-    blurred /= total;
-    return mix(color, blurred, Color_Bleed * 0.01);
+    return mix(color, blurred / total, Color_Bleed * 0.01);
 }
 
 vec4 applyBloom(vec4 color, vec2 uv) {
     if (Bloom_Intensity <= 0.0) return color;
     float radius = Bloom_Radius * 0.002;
+    float thresh = Bloom_Threshold * 0.01;
     vec4 bloom = vec4(0.0);
-    float samples = 0.0;
+    const vec3 LUMA = vec3(0.299, 0.587, 0.114);
     for (int x = -3; x <= 3; x++) {
         for (int y = -3; y <= 3; y++) {
-            vec2 off = vec2(float(x), float(y)) * radius;
-            vec4 s = texture2D(tDiffuse, uv + off);
-            float bright = dot(s.rgb, vec3(0.299, 0.587, 0.114));
-            float thresh = Bloom_Threshold * 0.01;
+            vec4 s = texture2D(tDiffuse, uv + vec2(float(x), float(y)) * radius);
+            float bright = dot(s.rgb, LUMA);
             if (bright > thresh) {
                 bloom += s * (bright - thresh);
             }
-            samples += 1.0;
         }
     }
-    bloom /= samples;
-    return color + bloom * Bloom_Intensity * 0.05;
+    return color + bloom * (Bloom_Intensity * (0.05 / 49.0));
 }
 
 vec4 applyHalation(vec4 color, vec2 uv) {
     if (Halation <= 0.0) return color;
-    vec3 halationCol = vec3(0.0);
-    float totalWeight = 0.0;
+    float thresh = Halation_Threshold * 0.01;
+    const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+    bool hit = false;
     for (int x = -5; x <= 5; x++) {
         for (int y = -5; y <= 5; y++) {
-            vec2 off = vec2(float(x), float(y)) * 0.003;
-            vec4 s = texture2D(tDiffuse, uv + off);
-            float bright = dot(s.rgb, vec3(0.299, 0.587, 0.114));
-            float thresh = Halation_Threshold * 0.01;
-            if (bright > thresh) {
-                float w = bright - thresh;
-                halationCol += vec3(1.0, 0.35, 0.15) * w;
-                totalWeight += w;
+            vec4 s = texture2D(tDiffuse, uv + vec2(float(x), float(y)) * 0.003);
+            if (dot(s.rgb, LUMA) > thresh) {
+                hit = true;
+                break;
             }
         }
+        if (hit) break;
     }
-    if (totalWeight > 0.0) {
-        halationCol /= totalWeight;
-        color.rgb += halationCol * Halation * 0.015;
+    if (hit) {
+        color.rgb += vec3(1.0, 0.35, 0.15) * (Halation * 0.015);
     }
-    return color;
-}
-
-vec4 applyScanlines(vec4 color, vec2 uv) {
-    if (Scanline_Intensity <= 0.0) return color;
-    float freq = resolution.y / max(Scanline_Width, 0.1);
-    float scanline = sin(uv.y * freq * 3.14159);
-    float factor = 1.0 - (scanline * 0.5 + 0.5) * Scanline_Intensity * 0.01;
-    return vec4(color.rgb * factor, color.a);
-}
-
-vec4 applyDotMask(vec4 color, vec2 uv) {
-    if (Dot_Mask <= 0.0) return color;
-    float x = uv.x * resolution.x;
-    float strength = Dot_Mask * 0.01;
-    float triad = mod(x, 3.0);
-    vec3 mask;
-    if (triad < 1.0) {
-        mask = vec3(1.0, 0.5, 0.5);
-    } else if (triad < 2.0) {
-        mask = vec3(0.5, 1.0, 0.5);
-    } else {
-        mask = vec3(0.5, 0.5, 1.0);
-    }
-    color.rgb = mix(color.rgb, color.rgb * mask, strength);
-    return color;
-}
-
-vec4 applyNoise(vec4 color, vec2 uv) {
-    if (Noise <= 0.0) return color;
-    float n = hash(vec3(uv * resolution, fract(time * 30.0)));
-    n = n * 2.0 - 1.0;
-    color.rgb += n * Noise * 0.008;
     return color;
 }
 
 vec2 applyJitter(vec2 uv) {
     if (Jitter <= 0.0) return uv;
-    
-    float jitterAmount = Jitter * 0.001;
     float pixelY = uv.y * resolution.y;
     float frameTime = floor(time * 60.0);
-    
-    // 3 frequency layers for realistic analog instability
-    float fine   = hash(vec2(floor(pixelY),      frameTime))      * 2.0 - 1.0;
-    float medium = hash(vec2(floor(pixelY / 4.0), frameTime * 0.7)) * 2.0 - 1.0;
-    float coarse = hash(vec2(floor(pixelY / 16.0), frameTime * 1.3)) * 2.0 - 1.0;
-    
+    float fine   = hash(vec2(floor(pixelY), frameTime)) * 2.0 - 1.0;
+    float medium = hash(vec2(floor(pixelY * 0.25), frameTime * 0.7)) * 2.0 - 1.0;
+    float coarse = hash(vec2(floor(pixelY * 0.0625), frameTime * 1.3)) * 2.0 - 1.0;
     float displacement = fine * 0.5 + medium * 0.3 + coarse * 0.2;
-    
-    // Horizontal displacement only
-    return uv + vec2(displacement * jitterAmount, 0.0);
-}
-
-vec4 applyHumBars(vec4 color, vec2 uv) {
-    if (Hum_Bar_Strength <= 0.0) return color;
-    float speed = Hum_Bar_Speed;
-    float count = Hum_Bar_Count;
-    float strength = Hum_Bar_Strength * 0.01;
-    float barPhase = time * speed;
-    float barPattern = sin((uv.y + barPhase) * count * 3.14159 * 2.0);
-    barPattern = barPattern * 0.5 + 0.5;
-    float effect = 1.0 - barPattern * strength;
-    return vec4(color.rgb * effect, color.a);
-}
-
-vec4 applyVignette(vec4 color, vec2 uv) {
-    if (Vignette <= 0.0) return color;
-    vec2 centered = uv - 0.5;
-    float dist = length(centered) * 1.4142;
-    float vig = 1.0 - smoothstep(0.3, 0.85, dist);
-    vig = mix(1.0, vig, Vignette * 0.01);
-    return vec4(color.rgb * vig, color.a);
-}
-
-vec4 applyExposure(vec4 color) {
-    if (Exposure == 0.0) return color;
-    float factor = pow(2.0, Exposure * 0.1);
-    color.rgb *= factor;
-    return color;
-}
-
-vec4 applyGamma(vec4 color) {
-    if (CRT_Gamma > 0.0 && CRT_Gamma != 1.0) {
-        color.rgb = pow(max(color.rgb, 0.0), vec3(CRT_Gamma));
-    }
-    if (Monitor_Gamma > 0.0 && Monitor_Gamma != 1.0) {
-        color.rgb = pow(max(color.rgb, 0.0), vec3(1.0 / Monitor_Gamma));
-    }
-    return color;
+    return uv + vec2(displacement * (Jitter * 0.001), 0.0);
 }
 
 void main() {
-    vec2 uv = vUvScaled;
-    uv = applyJitter(uv);
+    float mixAmt = Mix * 0.01;
+    if (mixAmt <= 0.0) {
+        gl_FragColor = texture2D(tDiffuse, vUvScaled);
+        return;
+    }
+
+    vec2 uv = applyJitter(vUvScaled);
     vec2 distortedUV = applyGeometry(uv);
-    bool outOfBounds = distortedUV.x < 0.0 || distortedUV.x > 1.0 || 
+    bool outOfBounds = distortedUV.x < 0.0 || distortedUV.x > 1.0 ||
                        distortedUV.y < 0.0 || distortedUV.y > 1.0;
-    vec4 color = sampleChromatic(distortedUV);
-    color = applyColorBleed(color, distortedUV);
-    color = applyBloom(color, distortedUV);
-    color = applyHalation(color, distortedUV);
-    color = applyGamma(color);
-    color = applyScanlines(color, distortedUV);
-    color = applyDotMask(color, distortedUV);
-    color = applyNoise(color, distortedUV);
-    color = applyHumBars(color, distortedUV);
-    color = applyVignette(color, distortedUV);
-    color = applyExposure(color);
-    float corner = cornerMask(distortedUV);
-    color.rgb *= corner;
+
+    vec4 color;
     if (outOfBounds && Expand_Beyond_Layer < 0.5) {
         color = vec4(0.0);
+    } else {
+        color = sampleChromatic(distortedUV);
+        color = applyColorBleed(color, distortedUV);
+        color = applyBloom(color, distortedUV);
+        color = applyHalation(color, distortedUV);
+
+        if (CRT_Gamma > 0.0 && CRT_Gamma != 1.0) {
+            color.rgb = pow(max(color.rgb, 0.0), vec3(CRT_Gamma));
+        }
+        if (Monitor_Gamma > 0.0 && Monitor_Gamma != 1.0) {
+            color.rgb = pow(max(color.rgb, 0.0), vec3(1.0 / Monitor_Gamma));
+        }
+
+        if (Scanline_Intensity > 0.0) {
+            float freq = resolution.y / max(Scanline_Width, 0.1);
+            float scanline = sin(distortedUV.y * freq * 3.14159);
+            color.rgb *= 1.0 - (scanline * 0.5 + 0.5) * (Scanline_Intensity * 0.01);
+        }
+
+        if (Dot_Mask > 0.0) {
+            float triad = mod(distortedUV.x * resolution.x, 3.0);
+            vec3 mask = triad < 1.0 ? vec3(1.0, 0.5, 0.5)
+                      : triad < 2.0 ? vec3(0.5, 1.0, 0.5)
+                      : vec3(0.5, 0.5, 1.0);
+            color.rgb = mix(color.rgb, color.rgb * mask, Dot_Mask * 0.01);
+        }
+
+        if (Noise > 0.0) {
+            float n = hash(vec3(distortedUV * resolution, fract(time * 30.0))) * 2.0 - 1.0;
+            color.rgb += n * (Noise * 0.008);
+        }
+
+        if (Hum_Bar_Strength > 0.0) {
+            float barPattern = sin((distortedUV.y + time * Hum_Bar_Speed) * Hum_Bar_Count * 6.28318) * 0.5 + 0.5;
+            color.rgb *= 1.0 - barPattern * (Hum_Bar_Strength * 0.01);
+        }
+
+        if (Vignette > 0.0) {
+            float dist = length(distortedUV - 0.5) * 1.4142;
+            float vig = mix(1.0, 1.0 - smoothstep(0.3, 0.85, dist), Vignette * 0.01);
+            color.rgb *= vig;
+        }
+
+        if (Exposure != 0.0) {
+            color.rgb *= pow(2.0, Exposure * 0.1);
+        }
+
+        color.rgb *= cornerMask(distortedUV);
     }
-    vec4 original = texture2D(tDiffuse, vUvScaled);
-    color = mix(original, color, Mix * 0.01);
+
+    if (mixAmt != 1.0) {
+        vec4 original = texture2D(tDiffuse, vUvScaled);
+        color = mix(original, color, mixAmt);
+    }
+
     gl_FragColor = color;
 }

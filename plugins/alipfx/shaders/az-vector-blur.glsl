@@ -1,194 +1,159 @@
 precision highp float;
 precision highp int;
 
-// Built‑ins
 uniform sampler2D tDiffuse;
 uniform vec2 resolution;
 varying vec2 vUvScaled;
 
-// Custom properties
-uniform int Type;                 // 0:Natural, 1:Constant Length, 2:Perpendicular, 3:Direction Center, 4:Direction Fading
+uniform int Type;
 uniform float Amount;
 uniform float Angle_Offset;
 uniform float Ridge_Smoothness;
 uniform float Revolutions;
-uniform int Property;             // 0:Red,1:Green,2:Blue,3:Alpha,4:Luminance,5:Lightness,6:Hue,7:Saturation
+uniform int Property;
 uniform float Map_Softness;
 
-// ------------------------------------------------------------
-// Utility: convert RGB to HSV (hue in 0..1)
 vec3 rgb2hsv(vec3 c) {
-    vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0);
+    vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
     vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
     vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
     float d = q.x - min(q.w, q.y);
     float e = 1.0e-10;
-    return vec3(abs(q.z + (q.w - q.y)/(6.0*d + e)), d/(q.x + e), q.x);
+    return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
 }
 
-// ------------------------------------------------------------
-// Get scalar map value from the source texel according to Property
 float getMapValue(vec4 texel) {
-    if (Property == 0) return texel.r;                     // Red
-    if (Property == 1) return texel.g;                     // Green
-    if (Property == 2) return texel.b;                     // Blue
-    if (Property == 3) return texel.a;                     // Alpha
-    if (Property == 4) {                                    // Luminance (Rec.709)
-        return dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
-    }
-    if (Property == 5) {                                    // Lightness (HSL)
+    if (Property == 0) return texel.r;
+    if (Property == 1) return texel.g;
+    if (Property == 2) return texel.b;
+    if (Property == 3) return texel.a;
+    if (Property == 4) return dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
+    if (Property == 5) {
         float mx = max(texel.r, max(texel.g, texel.b));
         float mn = min(texel.r, min(texel.g, texel.b));
         return (mx + mn) * 0.5;
     }
-    if (Property == 6) {                                    // Hue
-        return rgb2hsv(texel.rgb).x;
-    }
-    if (Property == 7) {                                    // Saturation
-        return rgb2hsv(texel.rgb).y;
-    }
+    if (Property == 6) return rgb2hsv(texel.rgb).x;
+    if (Property == 7) return rgb2hsv(texel.rgb).y;
     return 0.0;
 }
 
-// ------------------------------------------------------------
-// 3x3 Gaussian blur with kernel radius = Map_Softness (pixels)
-// Also returns Sobel gradients (smoothed) for types 0–2.
-void sampleMapWithBlur(vec2 uv, out float smoothVal, out vec2 grad) {
-    vec2 px = 1.0 / resolution;
+void sampleMapWithBlur(vec2 uv, vec4 centerTexel, vec2 px, out float smoothVal, out vec2 grad) {
     float scale = max(0.0, Map_Softness);
+    float s4 = getMapValue(centerTexel);
+    if (scale <= 0.0) {
+        smoothVal = s4;
+        grad = vec2(0.0);
+        return;
+    }
+
     vec2 stepUV = px * scale;
+    float s0 = getMapValue(texture2D(tDiffuse, uv + vec2(-stepUV.x, -stepUV.y)));
+    float s1 = getMapValue(texture2D(tDiffuse, uv + vec2(0.0, -stepUV.y)));
+    float s2 = getMapValue(texture2D(tDiffuse, uv + vec2(stepUV.x, -stepUV.y)));
+    float s3 = getMapValue(texture2D(tDiffuse, uv + vec2(-stepUV.x, 0.0)));
+    float s5 = getMapValue(texture2D(tDiffuse, uv + vec2(stepUV.x, 0.0)));
+    float s6 = getMapValue(texture2D(tDiffuse, uv + vec2(-stepUV.x, stepUV.y)));
+    float s7 = getMapValue(texture2D(tDiffuse, uv + vec2(0.0, stepUV.y)));
+    float s8 = getMapValue(texture2D(tDiffuse, uv + vec2(stepUV.x, stepUV.y)));
 
-    vec2 off[9];
-    off[0] = vec2(-1.0, -1.0) * stepUV;
-    off[1] = vec2( 0.0, -1.0) * stepUV;
-    off[2] = vec2( 1.0, -1.0) * stepUV;
-    off[3] = vec2(-1.0,  0.0) * stepUV;
-    off[4] = vec2( 0.0,  0.0) * stepUV;
-    off[5] = vec2( 1.0,  0.0) * stepUV;
-    off[6] = vec2(-1.0,  1.0) * stepUV;
-    off[7] = vec2( 0.0,  1.0) * stepUV;
-    off[8] = vec2( 1.0,  1.0) * stepUV;
+    smoothVal = ((s0 + s2 + s6 + s8) + 2.0 * (s1 + s3 + s5 + s7) + 4.0 * s4) * 0.0625;
 
-    float s[9];
-    for (int i = 0; i < 9; i++) {
-        vec4 texel = texture2D(tDiffuse, uv + off[i]);
-        s[i] = getMapValue(texel);
-    }
-
-    float w[9];
-    w[0] = 1.0; w[1] = 2.0; w[2] = 1.0;
-    w[3] = 2.0; w[4] = 4.0; w[5] = 2.0;
-    w[6] = 1.0; w[7] = 2.0; w[8] = 1.0;
-    float sumW = 16.0;
-
-    smoothVal = 0.0;
-    for (int i = 0; i < 9; i++) {
-        smoothVal += w[i] * s[i];
-    }
-    smoothVal /= sumW;
-
-    float gx = 0.0, gy = 0.0;
-    gx += -1.0 * s[0] + 0.0 * s[1] + 1.0 * s[2];
-    gy += -1.0 * s[0] + -2.0 * s[1] + -1.0 * s[2];
-    gx += -2.0 * s[3] + 0.0 * s[4] + 2.0 * s[5];
-    gy +=  0.0 * s[3] + 0.0 * s[4] + 0.0 * s[5];
-    gx += -1.0 * s[6] + 0.0 * s[7] + 1.0 * s[8];
-    gy +=  1.0 * s[6] + 2.0 * s[7] + 1.0 * s[8];
-
-    grad = vec2(gx, gy) / 8.0;
+    float gx = (s2 - s0) + 2.0 * (s5 - s3) + (s8 - s6);
+    float gy = (s6 - s0) + 2.0 * (s7 - s1) + (s8 - s2);
+    grad = vec2(gx, gy) * 0.125;
     if (Ridge_Smoothness > 0.0) {
         grad *= Ridge_Smoothness;
     }
 }
 
-// ------------------------------------------------------------
-// Directional blur accumulation – 64 samples for ultra‑smooth fading
-vec4 directionalBlur(vec2 uv, vec2 dir, float lenPixels, bool symmetric, bool fading) {
-    if (lenPixels < 0.5) return texture2D(tDiffuse, uv);
-
-    vec2 px = 1.0 / resolution;
-    const int SAMPLES = 64;                     // increased for maximum smoothness
+vec4 directionalBlur(vec2 uv, vec2 dir, float lenPixels, vec2 px, bool symmetric, bool fading) {
+    vec2 maxOffset = dir * (lenPixels * px);
+    const int MAX_SAMPLES = 32;
+    int samples = int(clamp(ceil(lenPixels * 0.35), 8.0, float(MAX_SAMPLES)));
+    float invDenom = 1.0 / float(samples - 1);
     vec4 accum = vec4(0.0);
-    float totalWeight = 0.0;
 
     if (symmetric) {
-        for (int i = 0; i < SAMPLES; i++) {
-            float t = float(i) / float(SAMPLES - 1) * 2.0 - 1.0;  // -1..1
-            vec2 offset = dir * (t * lenPixels) * px;
-            vec2 sampleUV = uv + offset;
-            vec4 c = texture2D(tDiffuse, sampleUV);
-            float w = 1.0;
-            accum += c * w;
-            totalWeight += w;
+        vec2 startUv = uv - maxOffset;
+        vec2 stepUv = maxOffset * (2.0 * invDenom);
+        for (int i = 0; i < MAX_SAMPLES; i++) {
+            if (i >= samples) break;
+            accum += texture2D(tDiffuse, startUv + stepUv * float(i));
         }
+        return accum / float(samples);
     } else if (fading) {
-        for (int i = 0; i < SAMPLES; i++) {
-            float t = float(i) / float(SAMPLES - 1);              // 0..1
-            vec2 offset = dir * (t * lenPixels) * px;
-            vec2 sampleUV = uv + offset;
-            vec4 c = texture2D(tDiffuse, sampleUV);
-            // Smoothstep‑based weight: perfectly smooth fade‑out
-            float w = 1.0 - smoothstep(0.0, 1.0, t);
-            accum += c * w;
+        vec2 stepUv = maxOffset * invDenom;
+        float totalWeight = 0.0;
+        for (int i = 0; i < MAX_SAMPLES; i++) {
+            if (i >= samples) break;
+            float t = float(i) * invDenom;
+            float w = 1.0 - t * t * (3.0 - 2.0 * t);
+            accum += texture2D(tDiffuse, uv + stepUv * float(i)) * w;
             totalWeight += w;
         }
+        return totalWeight > 0.0 ? accum / totalWeight : texture2D(tDiffuse, uv);
     }
 
-    return accum / totalWeight;
+    return texture2D(tDiffuse, uv);
 }
 
-// ------------------------------------------------------------
 void main() {
+    vec4 result = texture2D(tDiffuse, vUvScaled);
+    if (Amount <= 0.5 && Type != 0 && Type != 2) {
+        gl_FragColor = result;
+        return;
+    }
+    if (Amount <= 0.0) {
+        gl_FragColor = result;
+        return;
+    }
+
+    vec2 px = 1.0 / max(resolution, vec2(1.0));
     float mapVal;
     vec2 grad;
-    sampleMapWithBlur(vUvScaled, mapVal, grad);
-
-    vec4 result = texture2D(tDiffuse, vUvScaled);
+    sampleMapWithBlur(vUvScaled, result, px, mapVal, grad);
 
     vec2 dir = vec2(0.0);
     float len = 0.0;
     bool symmetric = false;
     bool fading = false;
 
-    if (Type == 0) {        // Natural
+    if (Type == 0) {
         float gradLen = length(grad);
         if (gradLen > 0.0) {
-            dir = normalize(grad);
+            dir = grad / gradLen;
             len = Amount * gradLen;
         }
         symmetric = true;
-    }
-    else if (Type == 1) {   // Constant Length
+    } else if (Type == 1) {
         float gradLen = length(grad);
         if (gradLen > 0.0) {
-            dir = normalize(grad);
+            dir = grad / gradLen;
             len = Amount;
         }
         symmetric = true;
-    }
-    else if (Type == 2) {   // Perpendicular
+    } else if (Type == 2) {
         float gradLen = length(grad);
         if (gradLen > 0.0) {
-            dir = normalize(vec2(-grad.y, grad.x));
+            dir = vec2(-grad.y, grad.x) / gradLen;
             len = Amount * gradLen;
         }
         symmetric = true;
-    }
-    else if (Type == 3) {   // Direction Center
-        float angle = mapVal * 2.0 * 3.14159265 * Revolutions + radians(Angle_Offset);
+    } else if (Type == 3) {
+        float angle = mapVal * 6.2831853 * Revolutions + radians(Angle_Offset);
         dir = vec2(cos(angle), sin(angle));
         len = Amount;
         symmetric = true;
-    }
-    else if (Type == 4) {   // Direction Fading
-        float angle = mapVal * 2.0 * 3.14159265 * Revolutions + radians(Angle_Offset);
+    } else if (Type == 4) {
+        float angle = mapVal * 6.2831853 * Revolutions + radians(Angle_Offset);
         dir = vec2(cos(angle), sin(angle));
         len = Amount;
-        fading = true;      // one‑sided with ultra‑smooth fade
+        fading = true;
     }
 
     if (len > 0.5) {
-        result = directionalBlur(vUvScaled, dir, len, symmetric, fading);
+        result = directionalBlur(vUvScaled, dir, len, px, symmetric, fading);
     }
 
     gl_FragColor = result;

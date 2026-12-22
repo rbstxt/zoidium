@@ -161,22 +161,17 @@ vec3 applyFadedFilm(vec3 c, float amountPct) {
 // - Edge masked + halo limited
 // ---------------------------------------------------------------------
 vec3 applySharpen(vec2 uv, vec3 c, float amountPct) {
+    if (amountPct < 5.0) return c;
 
-    // Slider remap:
-    //  - 0..35  : very subtle
-    //  - 35..70 : softer ramp
-    //  - 70..100: stronger ramp
     float t = clamp((amountPct - 35.0) / 35.0, 0.0, 1.0);
     t = smoothstep(0.0, 1.0, t);
 
     float tSoft = pow(t, 1.65);
-    float amount = 0.08 + 0.65 * tSoft;     // softer 35–70
+    float amount = 0.08 + 0.65 * tSoft;
 
     float u = clamp((amountPct - 70.0) / 30.0, 0.0, 1.0);
     u = smoothstep(0.0, 1.0, u);
-    amount += 1.10 * pow(u, 0.80);          // stronger above 70
-
-    if (amountPct < 5.0) return c;
+    amount += 1.10 * pow(u, 0.80);
 
     // IMPORTANT: true pixel step in UV space
     vec2 texel = 1.0 / resolution;
@@ -667,57 +662,74 @@ void main() {
     vec3 col = clamp01(texel.rgb);
 
     // 1. BASIC
-    if (length(WB_Selector) > 0.001) col = applyWBSelector(col, WB_Selector);
+    if (length(WB_Selector) > 0.001 && (WB_Selector.r != WB_Selector.g || WB_Selector.g != WB_Selector.b)) {
+        col = applyWBSelector(col, WB_Selector);
+    }
 
-    col = applyTempTint(col, Temperature, Tint);
-    col = applyExposure(col, Exposure);
-    col = applyContrast01(col, Contrast);
-    col = applyBasicTonal(col, Highlights, Shadows, Whites, Blacks);
+    if (Temperature != 0.0 || Tint != 0.0) col = applyTempTint(col, Temperature, Tint);
+    if (Exposure != 0.0) col = applyExposure(col, Exposure);
+    if (Contrast != 0.0) col = applyContrast01(col, Contrast);
+    if (Highlights != 0.0 || Shadows != 0.0 || Whites != 0.0 || Blacks != 0.0) {
+        col = applyBasicTonal(col, Highlights, Shadows, Whites, Blacks);
+    }
 
-    float satBasicSigned = pctToSigned(Saturation_Basic);
-    col = applySaturationSigned(col, satBasicSigned);
+    if (Saturation_Basic != 100.0) {
+        col = applySaturationSigned(col, pctToSigned(Saturation_Basic));
+    }
 
     // 2. CREATIVE
-    col = applyFadedFilm(col, Faded_Film);
-    col = applySharpen(uv, col, Sharpen);
+    if (Faded_Film > 0.0) col = applyFadedFilm(col, Faded_Film);
+    if (Sharpen >= 5.0) col = applySharpen(uv, col, Sharpen);
 
-    float vibrSigned = clamp(Vibrance / 100.0, -1.0, 1.0);
-    col = applyVibrance(col, vibrSigned);
+    if (Vibrance != 0.0) {
+        col = applyVibrance(col, clamp(Vibrance / 100.0, -1.0, 1.0));
+    }
 
-    float satCreativeSigned = pctToSigned(Saturation_Creative);
-    col = applySaturationSigned(col, satCreativeSigned);
+    if (Saturation_Creative != 100.0) {
+        col = applySaturationSigned(col, pctToSigned(Saturation_Creative));
+    }
 
-    col = applySplitTone(col, Shadow_Tint, Highlight_Tint, Tint_Balance);
+    if (Shadow_Tint != vec3(1.0) || Highlight_Tint != vec3(1.0)) {
+        col = applySplitTone(col, Shadow_Tint, Highlight_Tint, Tint_Balance);
+    }
 
     // 3. CURVES
-    int mode = int(clamp(floor(RGBW_Modes + 0.5), 0.0, 3.0));
-    col = applyRGBWCurves(col, mode, Curve_Shadow, Curve_Highlight);
+    if (Curve_Shadow != 0.0 || Curve_Highlight != 0.0) {
+        int mode = int(clamp(floor(RGBW_Modes + 0.5), 0.0, 3.0));
+        col = applyRGBWCurves(col, mode, Curve_Shadow, Curve_Highlight);
+    }
 
-    float curveSatSigned = clamp(Curve_Sat / 100.0, -1.0, 1.0);
-    col = applyHueSatLumaCurves(col,
-                               Hue_Selector,
-                               Saturation_Selector,
-                               Luma_Selector,
-                               Curve_Hue,
-                               curveSatSigned,
-                               Curve_Luma);
+    if (Curve_Hue != 0.0 || Curve_Sat != 0.0 || Curve_Luma != 0.0) {
+        float curveSatSigned = clamp(Curve_Sat / 100.0, -1.0, 1.0);
+        col = applyHueSatLumaCurves(col,
+                                   Hue_Selector,
+                                   Saturation_Selector,
+                                   Luma_Selector,
+                                   Curve_Hue,
+                                   curveSatSigned,
+                                   Curve_Luma);
+    }
 
     // 4. WHEELS
-    col = applyColorWheels(col, CW_Shadows, CW_Midtones, CW_Highlights);
+    if (CW_Shadows != vec3(1.0) || CW_Midtones != vec3(1.0) || CW_Highlights != vec3(1.0)) {
+        col = applyColorWheels(col, CW_Shadows, CW_Midtones, CW_Highlights);
+    }
 
     // 5. HSL SECONDARY
-    vec3 secOut = applySecondary(uv, col, texel.rgb);
-
-    // IMPORTANT: if Show Mask is ON, output it directly (Lumetri behavior)
     int showMask = int(clamp(floor(Secondary_Show_Mask + 0.5), 0.0, 1.0));
-    if (showMask == 1) {
-        gl_FragColor = vec4(clamp01(secOut), texel.a);
-        return;
+    if (showMask == 1 || length(Secondary_Set_Color) > 0.001) {
+        vec3 secOut = applySecondary(uv, col, texel.rgb);
+        if (showMask == 1) {
+            gl_FragColor = vec4(clamp01(secOut), texel.a);
+            return;
+        }
+        col = secOut;
     }
-    col = secOut;
 
     // 6. VIGNETTE
-    col = applyVignette(vUv, col);
+    if (Vignette_Amount != 0.0) {
+        col = applyVignette(vUv, col);
+    }
 
     gl_FragColor = vec4(clamp01(col), texel.a);
 }

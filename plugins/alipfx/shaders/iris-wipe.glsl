@@ -4,46 +4,39 @@ precision highp int;
 uniform sampler2D tDiffuse;
 varying vec2 vUvScaled;
 
-// Properties
-uniform vec2 Iris_Center;       // Position (0.0 - 1.0)
-uniform float Iris_Points;      // Number of spikes/polygon sides
-uniform float Outer_Radius;     // Size of the iris opening
-uniform int Use_Inner_Radius;   // 0 = Disabled, 1 = Enabled
-uniform float Inner_Radius;     // Star depth (spike length)
-uniform float Rotation;         // Rotation in degrees
-uniform float Feather;          // Soft edge
+uniform vec2 Iris_Center;
+uniform float Iris_Points;
+uniform float Outer_Radius;
+uniform int Use_Inner_Radius;
+uniform float Inner_Radius;
+uniform float Rotation;
+uniform float Feather;
 
 uniform vec2 resolution;
 
 void main() {
     vec4 texel = texture2D(tDiffuse, vUvScaled);
-
-    float angleOffset = radians(Rotation);
-    vec2 uv = vUvScaled;
-    vec2 center = Iris_Center;
-
-    // Compute distance and angle
-    vec2 diff = uv - center;
-    float dist = length(diff);
-    float angle = atan(diff.y, diff.x) + angleOffset;
-
-    // Polygon/star effect
-    float sides = max(Iris_Points, 3.0);
-    float starFactor = 1.0;
-    if (Use_Inner_Radius == 1) {
-        starFactor += Inner_Radius * cos(angle * sides);
+    if (Outer_Radius <= 0.0 && Feather <= 0.0) {
+        gl_FragColor = texel;
+        return;
     }
 
-    float polygonRadius = (cos(3.14159265359 / sides) /
-                          cos(mod(angle, 2.0 * 3.14159265359 / sides) - 3.14159265359 / sides)) * starFactor;
+    vec2 diff = vUvScaled - Iris_Center;
+    float dist = length(diff);
+    float angle = atan(diff.y, diff.x) + radians(Rotation);
 
-    float normalizedDist = dist / polygonRadius;
+    float sides = max(Iris_Points, 3.0);
+    float starFactor = Use_Inner_Radius == 1 ? (1.0 + Inner_Radius * cos(angle * sides)) : 1.0;
 
-    // Feather normalization
-    float featherNorm = Feather / max(resolution.x, resolution.y);
+    float halfSeg = 3.14159265359 / sides;
+    float seg = 2.0 * halfSeg;
+    float polygonRadius = (cos(halfSeg) / cos(mod(angle, seg) - halfSeg)) * starFactor;
+    float normalizedDist = abs(polygonRadius) > 1e-5 ? (dist / polygonRadius) : 1e6;
 
-    // Inverse logic: fully visible when Outer_Radius = 0, hide outside as radius grows
-    float alpha = smoothstep(Outer_Radius, Outer_Radius + featherNorm, normalizedDist);
+    float featherNorm = Feather / max(max(resolution.x, resolution.y), 1.0);
+    float alpha = featherNorm > 0.0
+        ? smoothstep(Outer_Radius, Outer_Radius + featherNorm, normalizedDist)
+        : step(Outer_Radius, normalizedDist);
 
     gl_FragColor = texel * alpha;
 }
