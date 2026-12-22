@@ -53,6 +53,16 @@
   display: none;
 }
 
+.zoidium-add-picker-status:not(:empty) {
+  align-self: start;
+  padding: 10px 6px;
+  color: var(--zui-text-muted);
+}
+
+.zoidium-add-picker-status:empty {
+  display: none;
+}
+
 .zoidium-project-name {
   display: flex;
   align-items: center;
