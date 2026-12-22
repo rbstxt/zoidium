@@ -152,12 +152,15 @@ vec2 getAlphaAndDepth(vec2 uv, float size, vec2 offset, float sharp, float ls, f
     vec2 px = 1.0 / resolution;
     
     vec2 finalOffset = offset * ((invOff > 0.5) ? -1.0 : 1.0);
+    bool sweep = ls > 0.5 && finalOffset != vec2(0.0);
+    vec2 side = sweep ? vec2(-finalOffset.y, finalOffset.x) / length(finalOffset) : vec2(1.0, 0.0);
     
     for(int j = 0; j < 30; j++) {
-        if (ls < 0.5 && j > 0) break;
+        if (!sweep && j > 0) break;
+        // Nothing changes any more once the pixel is covered
+        if (finalAlpha >= 1.0 && (depth == 0.0 || !doDepthCalculation)) break;
         
-        float t = (ls > 0.5) ? float(j) / 29.0 : 0.0;
-        vec2 c = uv - finalOffset * px * t; 
+        vec2 c = uv - finalOffset * px * (float(j) / 29.0); 
         
         float cA = texture2D(tDiffuse, c).a;
         if (cA > 0.0) {
@@ -166,33 +169,25 @@ vec2 getAlphaAndDepth(vec2 uv, float size, vec2 offset, float sharp, float ls, f
         }
         
         if (size > 0.0) {
-            if (doDepthCalculation) {
-                for (int r = 1; r <= 5; r++) {
-                    float currentDepth = float(r) / 5.0;
-                    if (currentDepth >= depth) continue; 
-                    
-                    float currentRadius = currentDepth * size;
-                    float ringAlpha = 0.0;
-                    
-                    for (int i = 0; i < 10; i++) {
-                        float ang = float(i) * 0.62831853; 
-                        ringAlpha = max(ringAlpha, texture2D(tDiffuse, c + vec2(cos(ang), sin(ang)) * currentRadius * px).a);
+            // Both ends of a shadow need the whole circle, the steps between them only its two sides
+            float taps = sweep && j > 0 && j < 29 ? 2.0 : 12.0;
+            mat2 turn = taps == 2.0 ? mat2(-1.0, 0.0, 0.0, -1.0) : mat2(0.8660254, 0.5, -0.5, 0.8660254);
+            vec2 dir = side * size;
+            for (float i = 0.0; i < 12.0; i++) {
+                if (i >= taps) break;
+                if (doDepthCalculation) {
+                    for (float r = 0.2; r < 1.1; r += 0.2) {
+                        if (r >= depth) break;
+                        float a = texture2D(tDiffuse, c + dir * r * px).a;
+                        if (a > 0.0) {
+                            finalAlpha = max(finalAlpha, a);
+                            depth = r;
+                        }
                     }
-                    
-                    if (ringAlpha > 0.0) {
-                        finalAlpha = max(finalAlpha, ringAlpha);
-                        depth = min(depth, currentDepth); 
-                    }
+                } else {
+                    finalAlpha = max(finalAlpha, max(texture2D(tDiffuse, c + dir * px).a, texture2D(tDiffuse, c + dir * 0.5 * px).a));
                 }
-            } else {
-                for (int i = 0; i < 12; i++) {
-                    float ang = float(i) * 0.52359877; 
-                    finalAlpha = max(finalAlpha, texture2D(tDiffuse, c + vec2(cos(ang), sin(ang)) * size * px).a);
-                }
-                for (int i = 0; i < 6; i++) {
-                    float ang = float(i) * 1.04719755; 
-                    finalAlpha = max(finalAlpha, texture2D(tDiffuse, c + vec2(cos(ang), sin(ang)) * size * 0.5 * px).a);
-                }
+                dir = turn * dir;
             }
         }
     }
