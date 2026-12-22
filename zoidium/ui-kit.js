@@ -236,8 +236,6 @@
       done(null);
       return promise;
     }
-    var baseClamp = win._clamp.bind(win);
-    win._clamp = function () { baseClamp(); };
     return promise;
   }
 

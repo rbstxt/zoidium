@@ -53,19 +53,13 @@
   let contextLossNotified = false;
 
   const COPY = {
-    en: {
-      section: "Debug information",
-      description:
-        "Saves your OS, browser, enabled plugins, and recent crash evidence for a bug report. Crash data survives a reload. Project content is not included; review before sharing. Desktop users can use the Debug menu if this panel is unavailable.",
-      button: "Download debug log",
-      success: "Debug log downloaded",
-      failure: "Debug log download failed",
-    },
+    section: "Debug information",
+    description:
+      "Saves your OS, browser, enabled plugins, and recent crash evidence for a bug report. Crash data survives a reload. Project content is not included; review before sharing. Desktop users can use the Debug menu if this panel is unavailable.",
+    button: "Download debug log",
+    success: "Debug log downloaded",
+    failure: "Debug log download failed",
   };
-
-  function copy() {
-    return COPY.en;
-  }
 
   const SUPPORT_URL = "https://discord.gg/PWAmY9m5bu";
   let emergencyBanner = null;
@@ -252,16 +246,16 @@
         fallback.addEventListener("click", onClick);
         return fallback;
       }
-      const downloadButton = emergencyButton(copy().button, async () => {
+      const downloadButton = emergencyButton(COPY.button, async () => {
         downloadButton.disabled = true;
         downloadButton.textContent = "Preparing debug log...";
         try {
           await download();
-          downloadButton.textContent = copy().success;
+          downloadButton.textContent = COPY.success;
         } catch (downloadError) {
           recordException("debug log download", downloadError);
           downloadButton.disabled = false;
-          downloadButton.textContent = copy().failure;
+          downloadButton.textContent = COPY.failure;
         }
       });
       actions.appendChild(downloadButton);
@@ -360,7 +354,7 @@
     if (state) button.dataset.state = state;
     if (button.__zoidiumResetTimer) global.clearTimeout(button.__zoidiumResetTimer);
     button.__zoidiumResetTimer = global.setTimeout(() => {
-      const current = copy();
+      const current = COPY;
       label.textContent = current.button;
       button.dataset.state = "ready";
     }, 4000);
@@ -370,7 +364,7 @@
     if (!panel?.appendChild || panel.querySelector?.("[data-zoidium-debug-log]")) return false;
     const legacy = PZ.ui?.controls?.legacy;
     if (!legacy?.generateDescription || !legacy?.generateButton) return false;
-    const currentCopy = copy();
+    const currentCopy = COPY;
     const block = global.document.createElement("section");
     block.className = "zoidium-debug-log";
     block.dataset.zoidiumDebugLog = "true";
@@ -398,10 +392,10 @@
     button.onclick = async function () {
       try {
         await download();
-        setButtonLabel(button, copy().success, "success");
+        setButtonLabel(button, COPY.success, "success");
       } catch (error) {
         recordException("debug log download", error);
-        setButtonLabel(button, copy().failure, "failure");
+        setButtonLabel(button, COPY.failure, "failure");
       }
     };
 
