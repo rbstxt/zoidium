@@ -673,6 +673,7 @@
       const page = originalCreateOptionsPage.apply(this, arguments);
       if (!page || !this.params) return page;
 
+      page.classList.add("zoidium-device-export-page");
       Object.defineProperty(this.params, "__zoidiumDeviceRender", {
         configurable: true,
         enumerable: false,
