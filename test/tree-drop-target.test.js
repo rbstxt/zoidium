@@ -91,3 +91,32 @@ test("the native after indicator between the row and child list does not hide th
   prototype.itemDragUpdate.call(drag);
   assert.equal(drag.operation, 3);
 });
+
+test("Alt-copy counts the original row when placing a sibling copy", () => {
+  class Item {}
+  class List extends Array {}
+  const order = List.from(["A", "B", "C"], name => Object.assign(new Item(), { name }));
+  const parent = { pz_object: order, children: [], insertBefore() {} };
+  parent.children = order.map(item => ({ tagName: "LI", pz_object: item, parentElement: parent }));
+  let command = null;
+  const prototype = {
+    itemDrag() {},
+    itemDragUpdate() {},
+    itemDragEnd() {
+      const siblings = Array.prototype.filter.call(parent.children,
+        row => "LI" === row.tagName && row !== this.item);
+      const newIdx = siblings.indexOf(this.target) + (2 === this.operation ? 1 : 0);
+      this.ctx.createObject({ newIdx });
+    },
+  };
+  const PZ = { objectList: List, objectSingleton: class extends List {}, ui: { edit: { prototype } } };
+  vm.runInNewContext(source, { PZ });
+  const drag = {
+    item: parent.children[0],
+    target: parent.children[2],
+    operation: 2,
+    ctx: { createObject(params) { command = params; } },
+  };
+  prototype.itemDragEnd.call(drag, { altKey: true });
+  assert.equal(command.newIdx, 3, "the copy follows C after the original A");
+});
