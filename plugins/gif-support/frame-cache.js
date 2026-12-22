@@ -88,6 +88,8 @@ function createFrameCache({ limit = CACHE_BYTES, onReady = () => {} } = {}) {
   // `decode(index)` resolves to the canvas of one frame.
   function createSource({ count, first, decode }) {
     const source = { id: nextId++, count, decode, jobs: new Map(), failed: new Set() };
+    const room = Math.floor(limit / (first.width * first.height * 4) / 2);
+    const ahead = Math.min(AHEAD, room);
     let last = 0, shown = first;
     function cached(index) {
       const key = keyOf(source, index), entry = entries.get(key);
@@ -104,9 +106,8 @@ function createFrameCache({ limit = CACHE_BYTES, onReady = () => {} } = {}) {
         const canvas = cached(index);
         if (!canvas && !source.failed.has(index)) request(source, index, SHOWN);
         if (index > last && index - last <= AHEAD) {
-          const room = Math.floor(limit / (first.width * first.height * 4) / 2);
-          for (let next = index + 1; next < count && next <= index + Math.min(AHEAD, room); next++) {
-            if (!cached(next) && !source.failed.has(next)) request(source, next, PREFETCH);
+          for (let next = index + 1; next < count && next <= index + ahead; next++) {
+            if (!this.has(next) && !source.failed.has(next)) request(source, next, PREFETCH);
           }
         }
         last = index;
