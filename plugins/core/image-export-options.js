@@ -288,9 +288,7 @@
         this.renderCleanUp();
         // Native descriptions accept HTML. Keep renderer diagnostics as text,
         // as the video export adapter does, because clip names are user input.
-        const description = PZ.ui.controls.legacy.generateDescription({ content: "" });
-        description.textContent = "Image export failed. " + (error?.message || String(error));
-        page.appendChild(description);
+        page.lastElementChild.textContent = "Image export failed. " + (error?.message || String(error));
         recordExportEvent("recordExportError", error, {
           format: this.params && this.params.format,
           stage: "render",

@@ -146,6 +146,7 @@ function loadKit() {
     console,
     innerWidth: 1280,
     innerHeight: 800,
+    requestAnimationFrame(callback) { queueMicrotask(callback); },
     addEventListener() {},
     removeEventListener() {},
   };
@@ -239,6 +240,22 @@ test("Escape resolves false", async () => {
   win.fire("keydown", { key: "Escape", defaultPrevented: false, preventDefault() {}, stopPropagation() {} });
   assert.equal(await promise, false);
   assert.equal(win.removed, true);
+});
+
+test("Tab and Shift+Tab wrap inside an open confirmation", async () => {
+  const { api, document } = loadKit();
+  const answer = api.confirm({ message: "Delete all restore points?", danger: true });
+  const win = confirmWindow(document);
+  const buttons = win.querySelectorAll("button");
+  const [first, last] = [buttons[0], buttons.at(-1)];
+  for (const [target, shiftKey, next] of [[last, false, first], [first, true, last]]) {
+    let prevented = false;
+    win.fire("keydown", { key: "Tab", target, shiftKey, stopPropagation() {}, preventDefault() { prevented = true; } });
+    assert.equal(prevented, true);
+    assert.equal(next.focused, true);
+  }
+  win.fire("keydown", { key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(await answer, false);
 });
 
 test("composition keys do not resolve or close a confirm dialog", async () => {

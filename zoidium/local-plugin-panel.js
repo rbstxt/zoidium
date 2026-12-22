@@ -240,7 +240,10 @@
       const enabled = ui.toggle.checked;
       void run(async () => {
         const message = await controller.setDeveloperMode(enabled);
-        if (controller.developerMode()) ui.section.open = true;
+        if (controller.developerMode()) {
+          ui.section.open = true;
+          importButton.scrollIntoView({ block: "nearest" });
+        }
         return message;
       });
     });

@@ -446,7 +446,7 @@
       ...errorDetails(error),
       ...details,
     });
-    if (/^(?:extension bootstrap|project load|project operation|project plugin activation)$/i.test(normalizedSource)) {
+    if (/^(?:extension bootstrap|project load|project plugin activation)$/i.test(normalizedSource)) {
       try {
         var debugUi = (global.__zoidiumDebugParts || {}).ui;
         if (debugUi && typeof debugUi.mountEmergencyControls === "function") {

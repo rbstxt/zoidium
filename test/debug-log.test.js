@@ -149,6 +149,23 @@ function loadDebugLog(localValues, sessionValues, options = {}) {
   };
 }
 
+test("a project operation error is logged without opening emergency controls", () => {
+  const { api, context, windowEvents } = loadDebugLog(new Map(), new Map());
+  const emergency = [];
+  context.__zoidiumDebugParts.ui.mountEmergencyControls = source => emergency.push(source);
+
+  windowEvents.dispatch("zoidium:project-error", {
+    detail: { error: new Error("Invalid project"), type: "application/octet-stream" },
+  });
+  assert.ok(api.getSnapshot().exceptions.some(entry =>
+    entry.source === "project operation" && entry.message === "Invalid project" &&
+    entry.fileType === "application/octet-stream"));
+  assert.deepEqual(emergency, []);
+
+  windowEvents.dispatch("zoidium:extension-load-error", { detail: new Error("Initialization failed") });
+  assert.deepEqual(emergency, ["extension bootstrap"]);
+});
+
 test("an exception survives a crashed page session and appears after reload", () => {
   const localValues = new Map();
   const sessionValues = new Map();

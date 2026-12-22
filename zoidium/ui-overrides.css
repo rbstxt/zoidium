@@ -222,14 +222,17 @@ ul.tree .editbox > input.pz-inputbox:not([type]) {
   box-sizing: border-box;
 }
 
-.zoidium-backup-setting {
+.zoidium-backup-setting,
+.zoidium-save-reminder-setting {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
 }
 
-.zoidium-backup-setting > span {
+.zoidium-backup-setting > span,
+.zoidium-save-reminder-setting > span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   color: var(--zui-text);
@@ -238,33 +241,15 @@ ul.tree .editbox > input.pz-inputbox:not([type]) {
   white-space: nowrap;
 }
 
-.zoidium-backup-interval {
+.zoidium-backup-interval,
+.zoidium-save-reminder-threshold {
   flex: 0 0 116px;
   width: 116px !important;
   min-width: 0;
 }
 
 .zoidium-save-reminder-setting {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
   margin-top: 6px;
-}
-
-.zoidium-save-reminder-setting > span {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--zui-text);
-  font-size: var(--zui-font-size);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.zoidium-save-reminder-threshold {
-  flex: 0 0 116px;
-  width: 116px !important;
-  min-width: 0;
 }
 
 .zoidium-restore-warning {
@@ -751,6 +736,7 @@ body > .pz-dropdown li.zoidium-font-separator > span:not([style]),
 
 .zoidium-project-toast-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   margin-top: 8px;
 }

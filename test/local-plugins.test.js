@@ -56,6 +56,21 @@ test("the panel switch drives Developer Mode and returns to off when declined", 
   assert.equal(local(host).developerMode(), false);
 });
 
+test("enabling Developer Mode brings the import button into view", async () => {
+  const host = await createHost().mount();
+  const section = host.panel.children[0];
+  const toggle = section.children[0].children[1].children[0].children[0];
+  const importButton = section.querySelector(".zoidium-local-actions").children[0];
+  let scrolled = false;
+  importButton.scrollIntoView = () => { scrolled = section.open; };
+
+  toggle.checked = true;
+  toggle.dispatch("change");
+  await waitFor(() => host.confirms.length === 1 && !toggle.disabled);
+  assert.equal(scrolled, true);
+  assert.equal(importButton.disabled, false);
+});
+
 test("a bundle starts on import, survives a reload, and stops with Developer Mode", async () => {
   const host = await open();
   assert.match(await local(host).importFile(file("bundle.json", bundle())), /Loaded "My Plugin"/);

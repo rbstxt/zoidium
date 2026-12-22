@@ -16,7 +16,13 @@ function fixture() {
     createOptionsPage() {}
     render(value) { assert.equal(value, exporter); return render(); }
     renderCleanUp() { PZ.downloadBlob = null; editor.enabled = editor.playback.enabled = true; }
-    createErrorPage() { return { title: "Render error", children: [], appendChild(el) { this.children.push(el); } }; }
+    createErrorPage() {
+      const description = { innerHTML: "Your render could not be completed.", set textContent(text) {
+        this.text = text;
+        this.innerHTML = "";
+      } };
+      return { title: "Render error", children: [description], lastElementChild: description };
+    }
     // Model CM3's fulfillment-only caller. Observe the resulting rejection so
     // the regression can assert it without failing the whole Node test process.
     createProgressPage() {
@@ -85,7 +91,8 @@ for (const message of [
   await owner.pending.catch(() => {});
   assert.deepEqual(f.unhandled, [], "native caller has no unhandled render rejection");
   assert.equal(f.pages[0]?.title, "Render error");
-  assert.equal(f.pages[0].children.at(-1).textContent, "Image export failed. " + message);
+  assert.equal(f.pages[0].children.length, 1, "the diagnosis replaces the generic description");
+  assert.equal(f.pages[0].lastElementChild.text, "Image export failed. " + message);
   assert.equal(f.pages[0].children.at(-1).innerHTML, "", "diagnostic is text, never HTML");
   assert.equal(f.timers.size, 0);
   assert.equal(f.exporter.unloads, 1);
@@ -101,7 +108,7 @@ for (const message of [
   assert.equal(f.pages.at(-1).title, "Render complete");
   assert.equal(f.PZ.downloadBlob, blob);
   assert.equal(f.PZ.downloadFilename, "image.jpg");
-  assert.equal(owner.createErrorPage().children.length, 0);
+  assert.equal(owner.createErrorPage().lastElementChild.innerHTML, "Your render could not be completed.");
 });
 
 test("successful capture retains the Blob, filename, cleanup, and page flow", async () => {
