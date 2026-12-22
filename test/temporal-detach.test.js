@@ -14,6 +14,7 @@ const files = [
   "native-fx/effects/timedifference.js",
   "native-fx/effects/timedisplacement.js",
   "native-fx/effects/smartmotionblur.js",
+  "smart-motion-blur-lite/effect.js",
   "openzoid-legacy/effects/vhs.js",
   "openzoid-legacy/effects/echo-legacy.js",
   "openzoid-legacy/effects/datamosh.js",

@@ -1,12 +1,9 @@
 "use strict";
 
-// All distances in the public settings and stored fields are project pixels.
 const clamp = (value, minimum, maximum) =>
   Math.min(maximum, Math.max(minimum, value));
 const ID = "smartmotionblur";
 const DISPLAY_NAME = "Smart Motion Blur";
-const RANGE = 256;
-const QUANTIZATION = 32767 / RANGE;
 
 function properties(types) {
   const number = (name, value, min, max, step, decimals) => ({
@@ -67,105 +64,14 @@ function usesShutterSamples(settings, scene) {
   return !settings.view &&
     (settings.reconstruction === 2 || (!settings.reconstruction && scene));
 }
-function captureCount(quality) {
-  return quality ? 64 : 32;
-}
-function constraintStages(processing, project, limit) {
-  // A coarse row outside the search circle cannot change the field.
-  return Array.from({ length: 33 }, (_, stage) => stage).filter(stage =>
-    stage > 16 || Math.abs((stage - 8) * 32 * project[1] / processing[1]) <= limit,
-  );
-}
-function sampleCount(amount, speed, quality) {
-  return clamp(
-    Math.ceil((clamp(amount, 0, 1) * Math.max(0, speed)) / 2),
-    8,
-    quality ? 64 : 32,
-  );
+// A shorter shutter needs fewer subframes for the same distance between them.
+// Default 0.5 uses 32 (Balanced) / 64 (High); shorter shutters scale down in
+// powers of two so the reduction can average groups of eight.
+function captureCount(quality, amount = 1) {
+  const shift = Math.max(-2, Math.min(0, Math.ceil(Math.log2(Math.max(1e-6, amount) * 2))));
+  return (quality ? 64 : 32) * 2 ** shift;
 }
 function shutterTimes(amount, count) {
-  return Array.from(
-    { length: count },
-    (_, index) => ((index + 0.5) / count - 0.5) * clamp(amount, 0, 1),
-  );
+  return Array.from({ length: count }, (_, index) => ((index + 0.5) / count - 0.5) * amount);
 }
-function sampleBatches(count) {
-  return Array.from({ length: 4 }, (_, index) => {
-    const start = Math.floor((index * count) / 4);
-    const end = Math.floor(((index + 1) * count) / 4);
-    return { start, end, weight: (end - start) / count };
-  });
-}
-function neighbors(samples, current) {
-  let previous = null,
-    next = null;
-  for (const tap of samples) {
-    const delta = tap.frame - current;
-    // The sampler clamps to length - 1e-9. Treat that epsilon as a duplicate.
-    if (delta < -1e-7 && (!previous || tap.frame > previous.frame))
-      previous = tap;
-    if (delta > 1e-7 && (!next || tap.frame < next.frame)) next = tap;
-  }
-  return { previous, next };
-}
-function scale(processing, project) {
-  return processing.map((value, index) => value / Math.max(1, project[index]));
-}
-function toProcessing(vector, ratio) {
-  return vector.map((value, index) => value * ratio[index]);
-}
-function toProject(vector, ratio) {
-  return vector.map((value, index) => value / ratio[index]);
-}
-function packComponent(value) {
-  const code = clamp(
-    Math.round(clamp(value, -RANGE, RANGE) * QUANTIZATION) + 32768,
-    1,
-    65535,
-  );
-  return [Math.floor(code / 256), code % 256];
-}
-function unpackComponent(bytes) {
-  return (bytes[0] * 256 + bytes[1] - 32768) / QUANTIZATION;
-}
-function pack(vector) {
-  return [...packComponent(vector[0]), ...packComponent(vector[1])];
-}
-function unpack(bytes) {
-  return [
-    unpackComponent(bytes.slice(0, 2)),
-    unpackComponent(bytes.slice(2, 4)),
-  ];
-}
-function pyramidSizes(width, height) {
-  const levels = [];
-  for (let factor = 2; factor <= 64; factor *= 2) {
-    levels.push([
-      Math.max(1, Math.ceil(width / factor)),
-      Math.max(1, Math.ceil(height / factor)),
-    ]);
-    if (Math.min(...levels[levels.length - 1]) <= 8) break;
-  }
-  return levels;
-}
-module.exports = {
-  ID,
-  DISPLAY_NAME,
-  RANGE,
-  properties,
-  readSettings,
-  offsets,
-  usesShutterSamples,
-  captureCount,
-  constraintStages,
-  sampleCount,
-  shutterTimes,
-  sampleBatches,
-  neighbors,
-  scale,
-  toProcessing,
-  toProject,
-  pack,
-  unpack,
-  pyramidSizes,
-};
+module.exports = { ID, DISPLAY_NAME, properties, readSettings, offsets, usesShutterSamples, captureCount, shutterTimes };

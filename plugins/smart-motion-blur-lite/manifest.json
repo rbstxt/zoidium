@@ -8,39 +8,39 @@
   "description": "High-quality, lightweight optical flow & vector-based motion blur",
   "resources": [
     {
-      "id": "reconstruct-shader",
+      "id": "flow-gl-js",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/shaders/reconstruct.glsl?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/gl.js?v=56"
     },
     {
-      "id": "analysis-mode",
+      "id": "flow-flow-js",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/analysis-mode.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/flow.js?v=56"
     },
     {
-      "id": "analysis-retry",
+      "id": "flow-copy-glsl",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/analysis-retry.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/copy.glsl?v=56"
     },
     {
-      "id": "estimator",
+      "id": "flow-pair-glsl",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/estimator.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=56"
     },
     {
-      "id": "fast-filter",
+      "id": "flow-flow-glsl",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/fast-filter.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/flow.glsl?v=56"
     },
     {
-      "id": "fast-score",
+      "id": "flow-blur-vertex-glsl",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/fast-score.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/blur-vertex.glsl?v=56"
     },
     {
-      "id": "async-analysis",
+      "id": "flow-blur-glsl",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/async-analysis.js?v=56"
+      "source": "/plugins/native-fx/smart-motion-blur/blur.glsl?v=56"
     },
     {
       "id": "video-decoder",
@@ -75,7 +75,10 @@
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
       "source": "./plugins/smart-motion-blur-lite/effect.js?v=56",
       "requiresApis": [
-        "defineFrameSampler"
+        "defineFrameSampler",
+        "modules",
+        "gl",
+        "installFrameSamplerContext"
       ]
     }
   ]

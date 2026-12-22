@@ -589,7 +589,7 @@
     // Retain the interleaved playback window and a small scrub margin without
     // allocating new GPU targets on every frame until the byte cap is full.
     const frames = plan.map(item => item.frame);
-    const reducing = typeof request.reduceSamples === "function" && (plan.length === 32 || plan.length === 64);
+    const reducing = typeof request.reduceSamples === "function";
     const capacity = reducing ? 8 + Math.ceil(plan.length / 8) : plan.length === 1 ? 1 : Math.min(128, plan.length +
       Math.ceil(Math.max(...frames) - Math.min(...frames)) + 4);
     state.preparingEffects.add(effect);
@@ -824,7 +824,7 @@
     const prepared = runtime.prepared.get(effect);
     const scope = context?.frameSamplerScope;
     const revision = frameSamplerInputKey(sequence, root, stage, scope, request.preserveInputRGB);
-    const reducing = typeof request.reduceSamples === "function" && (plan.length === 32 || plan.length === 64);
+    const reducing = typeof request.reduceSamples === "function";
     const reductionKey = registry.capture.reductionKey(plan, depth, scope);
     if (reducing) {
       const reduced = registry.capture.cachedReduction(runtime, effect, revision, reductionKey, width, height,
