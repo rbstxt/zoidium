@@ -17,9 +17,37 @@ let letterReads = null;
 
 function withLetterReads(frame, update) {
   const previous = letterReads;
-  letterReads = { frame, readers: new Map(), selections: new WeakMap() };
+  letterReads = { frame, readers: new Map(), selections: new WeakMap(), memo: new WeakMap() };
   try { return update(); }
   finally { letterReads = previous; }
+}
+
+const NULL_MEMO_KEY = {};
+
+// Memoize one object for the synchronous output-frame evaluation. Every key
+// except null/undefined must be an object; primitive keys opt out rather than
+// risking a collision. The memo dies with withLetterReads, so later edits and
+// later frames always re-evaluate.
+function frameMemoValue(frame, keys, compute) {
+  if (!letterReads || frame !== letterReads.frame) return compute();
+  const objects = [];
+  for (const key of keys) {
+    if (key === null || key === undefined) objects.push(NULL_MEMO_KEY);
+    else if ((typeof key === "object" || typeof key === "function")) objects.push(key);
+    else return compute();
+  }
+  let node = letterReads.memo;
+  for (let index = 0; index < objects.length - 1; index += 1) {
+    let next = node.get(objects[index]);
+    if (!next) node.set(objects[index], next = new WeakMap());
+    node = next;
+  }
+  const last = objects[objects.length - 1];
+  const hit = node.get(last);
+  if (hit !== undefined) return hit;
+  const value = compute();
+  node.set(last, value);
+  return value;
 }
 
 // Expressions and replaced getters may count their calls, so they always run.
@@ -153,7 +181,7 @@ function letterContext(props, prefix, frame, index, list, plainLists) {
   );
   const delay = rank * numberValue(readProp(props, `${prefix}Delay`, frame, 0), 0);
   const strength = strengthWeight(readProp(props, `${prefix}Strength`, frame, 100));
-  return { selected, rank, slots, delay, strength };
+  return { selected, order, ranks, rank, slots, delay, strength };
 }
 
 function selectedListOrder(selected, list) {
@@ -196,4 +224,4 @@ function mulScale(target, vector, amount) {
 }
 
 
-module.exports = { addScaled, applyFieldWeight, blankControls, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps, withLetterReads };
+module.exports = { addScaled, applyFieldWeight, blankControls, frameMemoValue, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps, withLetterReads };
