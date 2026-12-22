@@ -254,17 +254,22 @@ void main() {
     
     if (Size > 0.0 && processEffect) {
         const int SAMPLES = 48; // Excellent balance of precision/performance for up to Size ~100
+        const float goldenAngle = 2.3999632;
+        float rotC = cos(goldenAngle);
+        float rotS = sin(goldenAngle);
+        vec2 dir = vec2(1.0, 0.0);
         for(int i = 0; i < SAMPLES; i++) {
             float fi = float(i);
             float r = sqrt(fi + 0.5) / sqrt(float(SAMPLES)) * Size;
-            float theta = fi * 2.3999632; // Golden Angle constant
             
-            vec2 sampUv = vUvScaled - offsetDir + vec2(cos(theta), sin(theta)) * (r / resolution * uvScale);
+            vec2 sampUv = vUvScaled - offsetDir + dir * (r / resolution * uvScale);
             vec4 sCol = texture2D(tDiffuse, sampUv);
+            dir = vec2(dir.x * rotC - dir.y * rotS, dir.x * rotS + dir.y * rotC);
             
             // Passed selectionsActive into the function here
             if (!isInsideMask(sCol, mId, texel, selectionsActive)) {
-                minOutsideDist = min(minOutsideDist, r);
+                minOutsideDist = r;
+                break;
             }
         }
     } else if (!processEffect) {

@@ -33,7 +33,7 @@ vec2 rot2(vec2 v, float deg) {
 
 // ---- Gaussian-ish 9-tap blur of luminance using sigma (Edge Smooth) ----
 // Uses center + 4 taps at 1px + 4 taps at 2px (fast, stable, good “Sapphire-ish” smoothing)
-float blurLuma(vec2 uv, float sigmaPx) {
+float blurLuma(vec2 uv, float sigmaPx, float w1, float w2) {
   vec2 px = 1.0 / resolution;
 
   vec3 cLin = toLinear(texture2D(tDiffuse, uv).rgb);
@@ -43,11 +43,7 @@ float blurLuma(vec2 uv, float sigmaPx) {
 
   float s = max(sigmaPx, 0.001);
 
-  // Gaussian weights for radius 1 and 2 pixels
   float w0 = 1.0;
-  float w1 = exp(-(1.0*1.0) / (2.0*s*s));
-  float w2 = exp(-(2.0*2.0) / (2.0*s*s));
-
   float sum = c * w0;
   float wsum = w0;
 
@@ -72,41 +68,43 @@ float blurLuma(vec2 uv, float sigmaPx) {
 
 // ---- signed derivatives of blurred luminance ----
 // step grows a little with sigma so Edge Smooth also “thickens” edges like Sapphire
-vec2 deriv(vec2 uv, float sigmaPx) {
+vec2 deriv(vec2 uv, float sigmaPx, float w1, float w2) {
   vec2 px = 1.0 / resolution;
 
   float stepPx = 1.0 + 0.35 * clamp(sigmaPx, 0.0, 50.0);
   vec2 st = px * stepPx;
 
-  float Lp = blurLuma(uv + vec2(st.x, 0.0), sigmaPx);
-  float Ln = blurLuma(uv - vec2(st.x, 0.0), sigmaPx);
-  float Up = blurLuma(uv + vec2(0.0, st.y), sigmaPx);
-  float Un = blurLuma(uv - vec2(0.0, st.y), sigmaPx);
+  float Lp = blurLuma(uv + vec2(st.x, 0.0), sigmaPx, w1, w2);
+  float Ln = blurLuma(uv - vec2(st.x, 0.0), sigmaPx, w1, w2);
+  float Up = blurLuma(uv + vec2(0.0, st.y), sigmaPx, w1, w2);
+  float Un = blurLuma(uv - vec2(0.0, st.y), sigmaPx, w1, w2);
 
   // central difference (signed)
   return vec2(Lp - Ln, Up - Un);
 }
 
 // ---- subpixel smoothing (reduces shimmer) ----
-vec2 derivSubpixel(vec2 uv, float sigmaPx, float enabled) {
-  if (enabled < 0.5 || sigmaPx <= 0.0) return deriv(uv, sigmaPx);
+vec2 derivSubpixel(vec2 uv, float sigmaPx, float enabled, float w1, float w2) {
+  if (enabled < 0.5 || sigmaPx <= 0.0) return deriv(uv, sigmaPx, w1, w2);
 
   vec2 px = 1.0 / resolution;
   vec2 j = px * 0.35;
 
-  vec2 d0 = deriv(uv + vec2(-j.x, -j.y), sigmaPx);
-  vec2 d1 = deriv(uv + vec2( j.x, -j.y), sigmaPx);
-  vec2 d2 = deriv(uv + vec2(-j.x,  j.y), sigmaPx);
-  vec2 d3 = deriv(uv + vec2( j.x,  j.y), sigmaPx);
+  vec2 d0 = deriv(uv + vec2(-j.x, -j.y), sigmaPx, w1, w2);
+  vec2 d3 = deriv(uv + vec2( j.x,  j.y), sigmaPx, w1, w2);
 
-  return 0.25 * (d0 + d1 + d2 + d3);
+  return 0.5 * (d0 + d3);
 }
 
 void main() {
   float sigma = clamp(Edge_Smooth, 0.0, 50.0);
 
+  float safeSigma = max(sigma, 0.001);
+  float w1 = exp(-1.0 / (2.0 * safeSigma * safeSigma));
+  float w2 = exp(-2.0 / (safeSigma * safeSigma));
+
   // blurred derivatives
-  vec2 d = derivSubpixel(vUvScaled, sigma, Subpixel_Smooth);
+  vec2 d = derivSubpixel(vUvScaled, sigma, Subpixel_Smooth, w1, w2);
 
   // rotate mapping (Rotate Colors)
   d = rot2(d, Rotate_Colors);

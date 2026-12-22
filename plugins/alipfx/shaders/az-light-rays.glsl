@@ -68,13 +68,30 @@ void main() {
     // Step size for the loop
     vec2 delta = dir / float(SAMPLES);
 
+    // The samples interpolate linearly toward the emitter, so their shape distance does too.
+    vec2 thisPx = uv * resolution;
+    float firstDist = getShapeDist(thisPx, Center, Shape, Direction);
+    float soft = clamp(Warp_Softness, 0.0, max(Radius, 0.0));
+    float startStep = (firstDist > 0.0 && Radius > 0.0)
+        ? floor(float(SAMPLES) * max(1.0 - Radius / firstDist, 0.0)) + 1.0
+        : 1.0;
+
     // Ray accumulation
     vec3 accColor = vec3(0.0);
     vec2 sampleUV = uv;
 
     // Loop to trace the light path
     for(int i = 0; i < SAMPLES; i++) {
+        float stepIndex = float(i + 1);
+        if (stepIndex < startStep) {
+            sampleUV += delta;
+            continue;
+        }
         sampleUV += delta;
+
+        float dist = firstDist * (1.0 - stepIndex / float(SAMPLES));
+        float mask = 1.0 - smoothstep(Radius - soft, Radius, dist);
+        if (mask <= 0.0) continue;
 
         vec4 sampleTex = texture2D(tDiffuse, sampleUV);
         vec3 sampleLight = sampleTex.rgb;
@@ -84,10 +101,6 @@ void main() {
             float luma = dot(sampleLight, vec3(0.299, 0.587, 0.114));
             sampleLight = Color * luma;
         }
-
-        // Mask in pixel space
-        vec2 samplePx = sampleUV * resolution;
-        float mask = getShapeMask(samplePx, Center, Radius, Warp_Softness, Shape, Direction);
 
         // Accumulate
         accColor += sampleLight * mask;
@@ -118,9 +131,7 @@ void main() {
     // Core = (Radius - WarpSoftness), matching your smoothstep feather model. [1](https://blog.csdn.net/qq_41176800/article/details/132644702)
     if (Allow_Brightening == 0 && Color_from_Source == 1 && Transfer_Mode != 0) {
 
-        vec2 thisPx = uv * resolution;
-
-        float d = getShapeDist(thisPx, Center, Shape, Direction);
+        float d = firstDist;
 
         float soft = clamp(Warp_Softness, 0.0, max(Radius, 0.0));
         float coreR = max(Radius - soft, 0.0);

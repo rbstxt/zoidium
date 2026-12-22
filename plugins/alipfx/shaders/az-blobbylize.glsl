@@ -27,38 +27,66 @@ float getChannel(vec4 c) {
 
 float srcField(vec2 uv) { return getChannel(texture2D(tDiffuse, uv)); }
 
-float fixedBlur(vec2 uv) {
+void blobFields(vec2 uv, out float centerField, out float xField, out float yField) {
     vec2 texel = 1.0 / resolution;
-    float sum = 0.0, wsum = 0.0;
-    for (int x = -2; x <= 2; ++x)
-    for (int y = -2; y <= 2; ++y) {
-        vec2 o = vec2(float(x), float(y));
-        float w = exp(-dot(o,o) * 0.35);
-        sum  += getChannel(texture2D(tDiffuse, uv + o * texel)) * w;
-        wsum += w;
+    if (Softness <= 0.0) {
+        centerField = srcField(uv);
+        xField = srcField(uv + vec2(texel.x, 0.0));
+        yField = srcField(uv + vec2(0.0, texel.y));
+        return;
     }
-    return sum / wsum;
-}
 
-float blobField(vec2 uv) {
-    if (Softness <= 0.0) return srcField(uv);
+    float centerValue = 0.0;
+    float xValue = 0.0;
+    float yValue = 0.0;
+    float centerSum = 0.0;
+    float xSum = 0.0;
+    float ySum = 0.0;
+    float wsum = 0.0;
+
+    for (int x = -2; x <= 3; ++x) {
+        float fx = float(x);
+        float wxCenter = (x <= 2) ? exp(-fx * fx * 0.35) : 0.0;
+        float fxShift = fx - 1.0;
+        float wxShift = (x >= -1) ? exp(-fxShift * fxShift * 0.35) : 0.0;
+
+        for (int y = -2; y <= 3; ++y) {
+            float fy = float(y);
+            float wyCenter = (y <= 2) ? exp(-fy * fy * 0.35) : 0.0;
+            float fyShift = fy - 1.0;
+            float wyShift = (y >= -1) ? exp(-fyShift * fyShift * 0.35) : 0.0;
+
+            vec2 o = vec2(fx, fy);
+            float v = getChannel(texture2D(tDiffuse, uv + o * texel));
+            if (x == 0 && y == 0) centerValue = v;
+            if (x == 1 && y == 0) xValue = v;
+            if (x == 0 && y == 1) yValue = v;
+
+            float wCenter = wxCenter * wyCenter;
+            float wX = wxShift * wyCenter;
+            float wY = wxCenter * wyShift;
+            centerSum += v * wCenter;
+            xSum += v * wX;
+            ySum += v * wY;
+            if (x <= 2 && y <= 2) wsum += wCenter;
+        }
+    }
+
     float s = clamp(Softness, 0.0, 100.0);
     float fuse = 1.0 - exp(-s * 0.06);
-    return mix(srcField(uv), fixedBlur(uv), fuse);
-}
-
-vec3 fieldNormal(vec2 uv, float h) {
-    vec2 texel = 1.0 / resolution;
-    float hx = blobField(uv + vec2(texel.x, 0.0)) - h;
-    float hy = blobField(uv + vec2(0.0, texel.y)) - h;
-    return normalize(vec3(-hx * 28.0, -hy * 28.0, 1.0));
+    centerField = mix(centerValue, centerSum / wsum, fuse);
+    xField = mix(xValue, xSum / wsum, fuse);
+    yField = mix(yValue, ySum / wsum, fuse);
 }
 
 float normalizeCut(float c) { return (c > 1.0) ? clamp(c * 0.01, 0.0, 1.0) : clamp(c, 0.0, 1.0); }
 
 void main() {
     vec2 uv = vUvScaled;
-    float h = blobField(uv);
+    float h;
+    float xField;
+    float yField;
+    blobFields(uv, h, xField, yField);
     float cut = normalizeCut(CutAway);
     float feather = 0.004;
 
@@ -72,7 +100,7 @@ void main() {
     float heightFactor = clamp(Softness * 0.05, 0.0, 5.0); // more aggressive scaling
 
     // Displacement for blob depth
-    vec3 N = fieldNormal(uv, h);
+    vec3 N = normalize(vec3(-(xField - h) * 28.0, -(yField - h) * 28.0, 1.0));
     vec2 displacedUV = uv + N.xy * heightFactor * 0.002;
     vec4 src = texture2D(tDiffuse, displacedUV);
 

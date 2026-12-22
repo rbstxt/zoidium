@@ -39,7 +39,7 @@ vec2 applyEdgeMode(vec2 uv, out float valid)
         {
             valid = 0.0;
         }
-        return clamp(uv, 0.0, 1.0); 
+        return clamp(uv, 0.0, 1.0);
     }
     else if (Edge_Mode < 1.5)
     {
@@ -57,6 +57,11 @@ vec2 applyEdgeMode(vec2 uv, out float valid)
 
 vec4 sampleSource(vec2 uv)
 {
+    if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0)
+    {
+        return texture2D(tDiffuse, uv * uvScale);
+    }
+
     float valid;
     vec2 eUv = applyEdgeMode(uv, valid);
 
@@ -86,9 +91,9 @@ float edgeCurveFromRadius(float radius01)
 // ------------------------------------------------------------
 // Replaces the old 'getChromaticOffsets' to handle both blur distance AND color separation
 void getVectors(
-    vec2 uv, 
-    out vec2 blurVec, 
-    out vec2 redVec, 
+    vec2 uv,
+    out vec2 blurVec,
+    out vec2 redVec,
     out vec2 blueVec
 ) {
     vec2 center = vec2(0.5, 0.5);
@@ -116,19 +121,19 @@ void getVectors(
     // Apply directional vectors
     if (mode < 0.5) // Inward
     {
-        blurVec = baseUv; 
+        blurVec = baseUv;
         redVec = sepUv * 0.5;
         blueVec = -sepUv * 0.5;
     }
     else if (mode < 1.5) // Outward
     {
-        blurVec = -baseUv; 
+        blurVec = -baseUv;
         redVec = -sepUv * 0.5;
         blueVec = sepUv * 0.5;
     }
     else // Both
     {
-        blurVec = baseUv; 
+        blurVec = baseUv;
         redVec = sepUv * 0.5;
         blueVec = -sepUv * 0.5;
     }
@@ -142,7 +147,7 @@ void main()
     vec2 uv = vUv;
     vec4 base = sampleSource(uv);
 
-    float sCount = clamp(floor(Samples + 0.5), 1.0, float(MAX_SAMPLES));
+    float sCount = clamp(ceil(Samples * 0.5), 1.0, float(MAX_SAMPLES));
 
     // If there is no effect to apply, return base pixel
     if (Strength <= 0.0 && Separation <= 0.0)
@@ -164,7 +169,7 @@ void main()
 
     float mode = floor(Direction + 0.5);
 
-    // THE FIX: Direct color channel sampling. 
+    // THE FIX: Direct color channel sampling.
     // The loop iterates exactly "Samples" times along the displacement vector.
     for (int i = 0; i < MAX_SAMPLES; i++)
     {
@@ -193,7 +198,7 @@ void main()
 
         // 2. Apply the specific color channel Separation relative to that point
         vec2 rPos = samplePos + redVec;
-        vec2 gPos = samplePos; 
+        vec2 gPos = samplePos;
         vec2 bPos = samplePos + blueVec;
 
         // 3. Sample the channels
