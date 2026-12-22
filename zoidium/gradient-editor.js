@@ -114,9 +114,21 @@
     const mid = node("input", "pz-inputbox", "Midpoint"); mid.type = "number"; mid.min = 0; mid.max = 100; mid.step = "any";
     function field(label, input) { const line = node("label"); line.append(doc.createTextNode(label), input); fields.append(line); }
     field("Position %", position); field("Opacity %", opacity); if (advanced) field("Midpoint %", mid);
-    position.onchange = () => run(() => { if (selected) { selected.position = M.clamp(Number(position.value)/100); sort(); } });
-    opacity.onchange = () => run(() => { if (selected) { const a = M.clamp(Number(opacity.value)/100); if (kind === "opacity") selected.alpha = a; else selected.color = [...M.color(selected.color).slice(0, 3), a]; } });
-    mid.onchange = () => run(() => { if (selected) selected.midpoint = M.clamp(Number(mid.value)/100); });
+    const percent = value => Math.round((value ?? 0) * 100000) / 1000;
+    const percentFields = [
+      [position, () => selected?.position, value => { selected.position = value; sort(); }],
+      [opacity, () => kind === "opacity" ? selected?.alpha : M.color(selected?.color)[3], value => {
+        if (kind === "opacity") selected.alpha = value;
+        else selected.color = [...M.color(selected.color).slice(0, 3), value];
+      }],
+      [mid, () => selected?.midpoint ?? .5, value => { selected.midpoint = value; }],
+    ];
+    for (const [input, read, write] of percentFields) {
+      input.onchange = () => {
+        if (selected && Number.isFinite(input.valueAsNumber)) run(() => write(M.clamp(input.valueAsNumber / 100)));
+        input.value = percent(read());
+      };
+    }
     button("Reverse", () => run(() => { value.stops = M.reverse(value.stops, !!value.cyclic); if (value.opacityStops) value.opacityStops = M.reverse(value.opacityStops, !!value.cyclic); selected = currentList()[0]; }));
     button("Distribute", () => run(() => { const list = currentList(); list.forEach((s, i) => { s.position = list.length > 1 ? i/(list.length-1) : 0; }); }));
     const del = button("Delete stop", remove);
@@ -241,7 +253,10 @@
       reconcile(markers, barNodes);
       if (advanced && !value.opacityStops) { bar.title = "Click above the bar to add opacity stops"; }
       if (!currentList().includes(selected)) selected = currentList()[0];
-      for (const [el, v] of [[position, selected?.position*100], [opacity, (kind === "opacity" ? selected?.alpha : M.color(selected?.color)[3])*100], [mid, (selected?.midpoint ?? .5)*100]]) { if (root.ownerDocument.activeElement !== el) el.value = Number.isFinite(v) ? Math.round(v*1000)/1000 : 0; el.disabled = readonly || !selected; }
+      for (const [input, read] of percentFields) {
+        if (doc.activeElement !== input) input.value = percent(read());
+        input.disabled = readonly || !selected;
+      }
       del.disabled = readonly || currentList().length <= 1;
       panel.element.hidden = kind !== "color"; if (selected && kind === "color") panel.update(M.color(selected.color));
       options.onPaint?.(value, { node, gesture, run, input, selectStop, selected, stopKey, add, marker, kind });
