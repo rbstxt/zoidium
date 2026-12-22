@@ -119,7 +119,7 @@ sidebar:
 
 - S_Glow を各グロー幅と品質で大幅に高速化し、**Atmosphere** の描画も軽くしました。プレビュー中はシーケンス全体をプロジェクト解像度に固定せず、現在のビューアー解像度に従います。**Expand Borders** の余白も GPU のテクスチャ上限に収まるよう制限し、極端な幅でもエラーにならないようにしました。**AE Match (3-box)** の方が速くなったため、**Blur Engine** の **Performance (legacy)** を **Compatibility (legacy)** に改称しました。**Compatibility (legacy)** は古いプロジェクトのぼかしを維持します。
 - ZSMB と Smart Motion Blur (**Optical Flow**) が、高速な共通の GPU オプティカルフローを使うようになりました。ZSMB の **Quality** (**Full**、**1/2**、**1/4**、**1/8**) はブラーの長さを保ったまま、プロジェクト幅の 1/4、1/8、1/16、1/32 で動きを解析します。Smart Motion Blur (**Shutter Samples**) は **Blur Amount** が短いときにサブフレーム数を減らし (既定の 0.5 シャッターでは **Balanced** 最大 32、**High** 最大 64 を維持)、**Optical Flow** はシーンカットをまたぐフレームをぼかさずそのまま通します。
-- Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、Impact Lines、A_Outline です。
+- Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は Gaussian Blur、S_Glint、Volumetric Cloud Shader、Impact Lines、AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、A_Outline です。
 - 既存プロジェクトの見た目の変更。AZ Snowfall、AZ Rainfall、AZ Bubbles は、密度と全体の見た目を保ったまま雪片・雨粒・泡の配置が変わります (AZ Snowfall はカメラ近くに大きめの雪片を少し残します)。また、AZ Snowfall から **Stochastic Wiggle** コントロールを削除しました。
 - AlipFX、AfterClip、CCFX の中〜軽量シェーダーを多数高速化しました。Atomico、AZ Blobbylize、AZ Burn Film、AZ Light Burst 2.5、AZ Light Rays、Box Roll Transition (Reverse)、Bubble Fill、ChromAbba、Glasswork、Glow、Mt's PixelSorter、QC Color Analyzer、S_EdgeColorize、Plexus V1、Plexus V2、Linear Repeat、Gradient Linear Repeat、Radial Repeat、Polygon Echo、Fractal Noise などが対象です。
 - 既存プロジェクトの見た目の変更。AlipFX (S_WipeCells、S_WipeMoire、proGradient、Pro Line Extract、Burn Transition、Ellipse、AZ Threads)、AfterClip のシェイプ・リピート・ワープ系、CCFX (MxsterFX Dot BG (By CCFX)、MxsterFX Square BG (By CCFX)、Sunburst V2、Hexagon Array) で半透明の色や柔らかい縁が正しく合成されるようになりました。AfterClip と CCFX のエフェクトは 16:9 固定ではなく、シーケンスの実際の縦横比に従います。
@@ -127,9 +127,13 @@ sidebar:
 - Geometry+ でプロシージャルメッシュとスプラインの更新・再生成を軽くし、丸みのある形状やスプラインのスムーズシェーディングに継ぎ目の線が出ないようにしました。Material+ は不要なシェーダーの再コンパイル、グラフ評価、テクスチャ転送を省きます。Effector、ExpressText+、Text+、Camera+ でもフレームごとの重複処理や無効な被写界深度処理を省きました。
 - Expressions+、Graph Editor 2、Easing+、Motion Paths、Shader+、Node Effect、Layer Input、Constraints、Precomp+ の再生と編集を軽くしました。Node Effect では、キャンバス上でノードを動かしただけではエフェクトを再コンパイルしません。
 - Magic Looks は初期値のままのツールを飛ばし、Optical Flares は画面外のフレアを描画しません。VHS、Echo (Legacy)、Datamosh、ASCII、Echo、CC Wide Time、Time Difference、Time Displacement でも不要なコピーを省き、小さいレイヤーでの GPU メモリー使用量を減らしました。
+- Drop Shadow、Timecode、Numbers、CC Pixel Polly、Key Cleaner のフレームごとの処理を軽くしました。Drop Shadow は出力全体ではなくレイヤーサイズで処理し、Timecode と Numbers は画面全体ではなく文字の範囲だけを転送します。CC Pixel Polly はフレーム間で破片の動きの計算を再利用し、Key Cleaner のぼかしも軽くしました。さらに Drop Shadow、Radial Shadow、Card Wipe、Time Remap、Color Curves、Radial Blur (Spin)、Radio Waves、Beam、Timecode、Color Difference Key、Linear Color Key、Advanced Spill Suppressor、Key Cleaner は、設定によって画像が変わらない間は処理を省きます。
+- 既存プロジェクトの見た目の変更。Card Wipe、CC Page Turn、Radial Shadow、CC Pixel Polly は上下の向きが逆になっていましたが、設定名のとおりの向きに直しました (Card Wipe の行とめくり順、CC Page Turn の折り位置と向き、Radial Shadow の **Light Source Y**、CC Pixel Polly の上下の動き)。これら 4 つのエフェクトを使っている既存プロジェクトは見た目が変わります。
+- MP4 書き出しでエンコード前の余分なフレームコピーを省き、音声トラックの確認も並列に行うようにしました。GIF のデコードとフレーム検索を大幅に高速化し、Player+ のツールバーの重複更新と待機中の FPS メーター処理を減らし、**Assets** の検索も速くしました。
 - **Preview cache** が再生中に描いたフレームをそのまま保持するようになりました。待機中は再生ヘッドに近い隙間から先に埋め、上限に達すると最も遠いフレームから解放します。クリップを編集したときはタイムライン全体ではなく変更した範囲だけを無効にします。ルーラー上の緑色のキャッシュバーもタイムラインのピクセルにそろえました。
 - 一時停止中や変化がない間は、タイムラインのルーラー、音声波形、無音の音量メーターを毎フレーム描き直さないようにしました。選択を変えたときのキーフレーム行の再構築も 1 回に抑えています。
 - **Masks** の各行を **Properties** のほかの項目と同じ操作部品、アイコン、明るい文字色にそろえました。また、狭いサイドバーでも値が読めるように、プロパティパネルのラベル列を既定で幅の半分にしました。**Plugins** で検索結果がないときはメッセージを表示し、**Developer Mode** をオンにするとファイル読み込みボタンまでスクロールします。**Restore** パネルの **Automatic backup interval** は途中で切れないよう **Backup interval** に短くしました。
+- ブラウザーの保存領域がいっぱいか使えないためテーマを保存できないとき、そのセッション限りになることを通知で知らせるようにしました。
 - シェーダーパックのエフェクトが、見えるシェーダーコードのコメントではなくエフェクトのデータ側にプラグイン識別子を保存するようになりました。コードを編集しても識別子が失われません (古いプロジェクトは開いたときに自動で移行します)。また、2 つの **Developer Mode** スクリプトが同じエフェクト種別を登録したときは、無言で上書きせず両方のスクリプト名を表示します。
 - PNG 連番の再生開始時に 2 枚目を先読みします。対応ブラウザーでは画像のコピーを 1 回省きます。
 - ExpressText+ で描画中に文字の選択結果を再利用し、長いテキストに複数のエフェクターを使うときの負荷を軽減しました。
@@ -188,9 +192,11 @@ sidebar:
 - **Time** にアニメーションがあるクリップの左端をトリムしたとき、新しい先頭のフレームが元の位置に保たれるようにしました (以前は古い最初のフレームへ戻っていました)。クリップの先頭フレームで C を押しても、長さ 0 のクリップが残らないようにしました。
 - クリップを動かしても選択範囲の青い下線とキーフレームの菱形が一緒に動くようにし (複数のアニメーション対象を選んでいるときに 2 重にずれる問題も修正)、オブジェクト名を変えるとキーフレーム行の見出しがすぐ更新されるようにしました。スクロールしたタイムラインの右端付近でズームしても、ポインターの下のフレームがずれません。
 - 分割や追加を Undo したときに、消えたクリップが選択状態に残らないようにしました。オブジェクトツリーで Alt を押しながらドラッグして複製するとき、狙った行の 1 つ上ではなく狙った位置に入るようにしました。
-- 同じ名前のプロパティ (たとえば **Position.X**) を持つ複数のオブジェクトを選んでキーフレームをコピー＆貼り付けしたとき、最初の行ではなく元の行それぞれに貼り付くようにしました。
+- 同じ名前のプロパティ (たとえば **Position.X**) を持つ複数のオブジェクトを選んでキーフレームをコピー＆貼り付けしたとき、通常のグラフエディターでも **Graph Editor 2** でも、最初の行ではなく元の行それぞれに貼り付くようにしました。
 - 書き出し後に **Back** で戻ってからシーケンスの長さを変えてもう一度書き出すと、古い長さではなく現在の長さで書き出すようにしました。低速再生やループ再生で最後のフレームの次に一瞬だけ空のフレームが出る問題も修正しました。
+- AAC をエンコードできてもデコードできないブラウザーで、代わりに Opus 音声を使うことで音声付き MP4 を書き出せるようにしました。H.264 の MP4 書き出しではハードウェアエンコーダーの違いをまたいで正しい色情報を保ち、短い映像パケットが壊れないようにしました。壊れた GIF ファイルが無限ループせず安全に止まるようにもしています。
 - **Project media** の検索欄で Delete や Ctrl+X を押しても選択中のメディアが消えないようにし、貼り付けたメディアの複製を 1 回の Undo で取り消せるようにしました。
+- **Assets** で折りたたんだフォルダーの中に新しいフォルダーを作ったとき、親フォルダーを開いて名前入力欄が見えるようにしました。すでに開いているプロジェクトでも見つからないアセットを通知し、項目を更新したあとのフォントプレビューも確実に更新します。
 - カラーピッカーで手入力した色が欄を離れたときに確実に反映され、Escape で変更を取り消して閉じられるようにしました。グラデーションエディターで **Position %**、**Opacity %**、**Midpoint %** を空にしたときも 0 にならず現在の値を保ちます。
 - 追加ピッカーを上下矢印キー、Enter、Escape で操作できるようにし、絞り込みに一致する項目がないときは **No matches** を表示し、閉じたときに開いた元のボタンへフォーカスを戻します。
 - 狭いプロパティパネルで標準のテキスト欄がはみ出さないようにし、読み込み中のエフェクトに空欄ではなく **Loading effect…** を表示するようにしました。確認ダイアログとウェルカムツアーでキーボードのフォーカスが外へ逃げないようにし、画像書き出しの失敗時は重複せず 1 つの説明を表示し、プロジェクト操作のエラーも **Download debug log** ボタン付きの 1 つの通知にまとめてデバッグログへ残します。
@@ -198,6 +204,7 @@ sidebar:
 - Geometry+ で閉じたスプラインをトリムしたときに端のキャップが残るようにし、**Points** を減らしても非表示になった点の値を編集中の間は保持するようにしました。
 - 1 つの Trapcode Plexus に複数のレンダラーを置いたときにそれぞれの **Color** と **Opacity** が保たれるようにし、システムを変更・追加する Trapcode Designer のプリセット適用を 1 回の Undo にまとめました。
 - Impact Lines の **Multiply** ブレンドが加算ではなく乗算で効くようにし、AfterClip の Duplicate (Extended) のモード 3 が描画されるようにしました。Twirl、Iris Wipe、Grid、KO_BandFill、Oscilloscope、Sword Slash Transition、Puddle、CCFX のワイプ系トランジションで、幅や柔らかさが 0 のときに崩れる問題も修正しました。
+- CC Pixel Polly で出力フレームより小さいレイヤーに適用したとき、角に小さく描画される問題を修正し、回転して裏返った破片が消えずに両面表示されるようにしました。
 - Camera+ の **Far Blur Level** を上げると文字の破片が透ける問題を修正しました。
 - Material+ の **Output** で **Normal strength** に接続した値やマスクが反映されるようになりました。
 - Shader+ で Escape を押しても未適用のコードや式が消えなくなりました。
