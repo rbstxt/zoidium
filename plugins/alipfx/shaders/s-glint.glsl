@@ -53,8 +53,9 @@ vec3 getHighlight(vec2 uv, vec2 blurOff, vec3 threshold) {
     vec4 col = texture2D(tDiffuse, uv);
     if (Threshold_Blur > 0.0) {
         float centerPeak = max(max(col.r, col.g), col.b);
+        if (Glint_From_Alpha > 0.5) centerPeak = col.a;
         float nearestThreshold = min(threshold.r, min(threshold.g, threshold.b));
-        if (centerPeak >= nearestThreshold - 0.10) {
+        if (centerPeak >= nearestThreshold + 0.02) {
             col += texture2D(tDiffuse, uv + vec2(blurOff.x, 0.0));
             col += texture2D(tDiffuse, uv - vec2(blurOff.x, 0.0));
             col += texture2D(tDiffuse, uv + vec2(0.0, blurOff.y));
@@ -72,10 +73,10 @@ vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
     float baseSize = Size * szMul;
     if (baseSize <= 0.001 || brMul <= 0.001) return vec3(0.0);
 
-    const int MAX_STEPS = 64;
+    const int MAX_STEPS = 96;
     float maxDist = baseSize * 1.5;
-    int steps = int(maxDist / 11.25) + 1;
-    if (steps < 8) steps = 8;
+    int steps = int(maxDist / 7.5) + 1;
+    if (steps < 48) steps = 48;
     if (steps > MAX_STEPS) steps = MAX_STEPS;
     float invSteps = 1.0 / float(steps);
     vec2 px = 1.0 / resolution;
@@ -90,6 +91,7 @@ vec3 gatherRays(vec2 uv, vec2 dir, float szMul, float brMul) {
 
     for(int i = 1; i <= MAX_STEPS; i++) {
         if (i > steps) break;
+        if (t > 0.70) break;
         vec3 h = getHighlight(uv + q, blurOff, threshold) + getHighlight(uv - q, blurOff, threshold);
         float falloff = 1.0 - t;
         falloff *= falloff;
