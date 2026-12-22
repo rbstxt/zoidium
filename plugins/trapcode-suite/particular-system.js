@@ -17,9 +17,61 @@ var PZ = PZ || {};
     var simVector = T.particularSim.simVector;
     var audioReactorLevel = T.particularSim.audioReactorLevel;
     var audioReactorsOn = T.particularSim.audioReactorsOn;
-    var signature = T.signature;
+    var stopsSignature = T.stopsSignature;
     var fillGradient = T.fillGradient;
     var fillCurve = T.fillCurve;
+
+    function appendValue(val) {
+        if (val === null || val === undefined) return "";
+        if (typeof val !== "object") return String(val);
+        if (Array.isArray(val)) {
+            var s = "[";
+            for (var i = 0; i < val.length; i++) s += (i ? "," : "") + appendValue(val[i]);
+            return s + "]";
+        }
+        if (val.position !== undefined && val.color !== undefined) return val.position + ":" + val.color;
+        return JSON.stringify(val);
+    }
+
+    function appendProperty(prop) {
+        if (!prop || typeof prop !== "object") return String(prop);
+        if (Object.prototype.hasOwnProperty.call(prop, "toJSON")) return JSON.stringify(prop.toJSON());
+        if (Array.isArray(prop.objects)) {
+            var g = prop.expression ? "GE:" + appendValue(prop.expression.text || prop.expression) + "(" : "G(";
+            for (var o = 0; o < prop.objects.length; o++) g += (o ? "," : "") + appendProperty(prop.objects[o]);
+            return g + ")";
+        }
+        if (Array.isArray(prop.keyframes)) {
+            var k = (prop.animated ? "A" : "S") + (prop.expression ? "E:" + appendValue(prop.expression.text || prop.expression) : "") + "(";
+            for (var i = 0; i < prop.keyframes.length; i++) {
+                var kf = prop.keyframes[i];
+                k += (i ? ";" : "") + kf.frame + ":" + appendValue(kf.value) + ":" + kf.tween;
+                if (kf.controlPoints) k += ":" + appendValue(kf.controlPoints);
+                if (kf.continuousTangent === false) k += ":0";
+            }
+            return k + ")";
+        }
+        if (Array.isArray(prop.keys)) return "K(" + appendValue(prop.keys) + ")";
+        return "value" in prop ? appendValue(prop.value) : JSON.stringify(prop);
+    }
+
+    function propertiesSignature(properties) {
+        var out = "";
+        var groups = Object.keys(properties);
+        for (var g = 0; g < groups.length; g++) {
+            var gKey = groups[g], group = properties[gKey];
+            if (!group || typeof group !== "object" || typeof group.get === "function") {
+                out += gKey + "=" + appendProperty(group) + ";";
+                continue;
+            }
+            out += gKey + "{";
+            var keys = Object.keys(group);
+            for (var i = 0; i < keys.length; i++) out += keys[i] + "=" + appendProperty(group[keys[i]]) + ";";
+            out += "}";
+        }
+        if (properties.zoidiumClockOffset) out += "co=" + properties.zoidiumClockOffset;
+        return out;
+    }
     // Guarded property reads for parameters added after earlier saves:
     // objects deserialized from old projects lack these controls, so every
     // new read falls back to the definition default instead of throwing.
@@ -33,10 +85,10 @@ var PZ = PZ || {};
         }
     }
 
-    PZ.object3d.particular.system.prototype.needsCPU = function () {
+    PZ.object3d.particular.system.prototype.needsCPU = function (spinActive) {
         var p = this.properties;
         var e = p.emitter;
-        if (T.particularSpin.active(this, PZ.trapcode.currentTime, this.sceneRate())) return true;
+        if (spinActive === undefined ? T.particularSpin.active(this, PZ.trapcode.currentTime, this.sceneRate()) : spinActive) return true;
         if (e.emitFromParent && e.emitFromParent.get(PZ.trapcode.currentTime) === 1) return true;
         var particular = this.parentParticular;
         if (particular && particular.systems && particular.systems.indexOf) {
@@ -96,7 +148,7 @@ var PZ = PZ || {};
         var fps = this.sceneRate();
         var parentSystem = depth < SIM.MAX_DEPTH ? this.parentSystem : null;
         var parentTable = parentSystem && parentSystem !== this ? parentSystem.simTable(depth + 1) : null;
-        var signature = JSON.stringify(this.properties) + "|" + fps + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
+        var signature = propertiesSignature(this.properties) + "|" + fps + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
             (T.particularSpin.enabled(this) ? 1 : 0) + "|" +
             (parentTable ? parentTable.signature : "");
         this._simTables = this._simTables || {};
@@ -113,54 +165,68 @@ var PZ = PZ || {};
         return simulateSystem(this, Math.min(seconds, SIM.MAX_TIME));
     };
     PZ.object3d.particular.system.prototype.writeCPU = function (state) {
-        var count = Math.max(state.count, 1);
+        var live = state.count || 0;
+        var needed = Math.max(live, 1);
         var geometry = this.threeObj.geometry;
-        if (this._mode !== "cpu" || this._cpuCount !== count || !geometry || !geometry.attributes || !geometry.attributes.life || !geometry.attributes.spinOffset) {
+        var needsAlloc = this._mode !== "cpu" || !geometry || !geometry.attributes ||
+            !geometry.attributes.life || !geometry.attributes.spinOffset ||
+            needed > (this._cpuCapacity || 0);
+        if (needsAlloc) {
             if (geometry) geometry.dispose();
-            var pid = new Float32Array(count);
+            var capacity = this._mode === "cpu" && this._cpuCapacity > 0
+                ? Math.max(needed, Math.ceil(this._cpuCapacity * 1.5))
+                : needed;
+            var lifeInit = new Float32Array(capacity);
+            lifeInit.fill(-1);
             var geo = new THREE.BufferGeometry();
-            geo.addAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-            geo.addAttribute("life", new THREE.BufferAttribute(new Float32Array(count), 1));
-            geo.addAttribute("pid", new THREE.BufferAttribute(pid, 1));
-            geo.addAttribute("velocity", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-            geo.addAttribute("spinOffset", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+            geo.addAttribute("position", new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
+            geo.addAttribute("life", new THREE.BufferAttribute(lifeInit, 1));
+            geo.addAttribute("pid", new THREE.BufferAttribute(new Float32Array(capacity), 1));
+            geo.addAttribute("velocity", new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
+            geo.addAttribute("spinOffset", new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
             this.threeObj.geometry = geo;
             geometry = geo;
             this._mode = "cpu";
-            this._cpuCount = count;
-            this._count = count;
+            this._cpuCapacity = capacity;
+            this._prevCpuCount = 0;
+            this._spinDirty = false;
         }
         var attrs = geometry.attributes;
-        var positions = attrs.position.array;
-        var lifeArr = attrs.life.array;
-        var pidArr = attrs.pid.array;
-        var velocities = attrs.velocity.array;
-        var spinOffsets = attrs.spinOffset.array;
-        for (var i = 0; i < count; i++) {
-            if (i < state.count) {
-                positions[i * 3] = state.positions[i * 3];
-                positions[i * 3 + 1] = state.positions[i * 3 + 1];
-                positions[i * 3 + 2] = state.positions[i * 3 + 2];
-                velocities[i * 3] = state.velocities[i * 3];
-                velocities[i * 3 + 1] = state.velocities[i * 3 + 1];
-                velocities[i * 3 + 2] = state.velocities[i * 3 + 2];
-                lifeArr[i] = state.phases[i];
-                pidArr[i] = state.pids[i];
-                for (var axis = 0; axis < 3; axis++) spinOffsets[i * 3 + axis] = state.spinOffsets?.[i * 3 + axis] || 0;
-            } else {
-                // Hidden slot: the shader discards life < 0.
-                positions[i * 3] = positions[i * 3 + 1] = positions[i * 3 + 2] = 0;
-                velocities[i * 3] = velocities[i * 3 + 1] = velocities[i * 3 + 2] = 0;
-                lifeArr[i] = -1;
-                pidArr[i] = 0;
-                spinOffsets[i * 3] = spinOffsets[i * 3 + 1] = spinOffsets[i * 3 + 2] = 0;
+        var prev = this._prevCpuCount || 0;
+        if (live > 0) {
+            attrs.position.array.set(state.positions, 0);
+            attrs.velocity.array.set(state.velocities, 0);
+            attrs.life.array.set(state.phases, 0);
+            attrs.pid.array.set(state.pids, 0);
+            if (state.spinOffsets) {
+                attrs.spinOffset.array.set(state.spinOffsets, 0);
+                this._spinDirty = true;
+                attrs.spinOffset.needsUpdate = true;
+            } else if (this._spinDirty) {
+                attrs.spinOffset.array.fill(0, 0, Math.max(live, prev) * 3);
+                this._spinDirty = false;
+                attrs.spinOffset.needsUpdate = true;
             }
         }
+        if (prev > live) {
+            attrs.life.array.fill(-1, live, prev);
+            attrs.position.array.fill(0, live * 3, prev * 3);
+            attrs.velocity.array.fill(0, live * 3, prev * 3);
+            attrs.pid.array.fill(0, live, prev);
+            if (this._spinDirty || state.spinOffsets) {
+                attrs.spinOffset.array.fill(0, live * 3, prev * 3);
+                attrs.spinOffset.needsUpdate = true;
+                if (live === 0) this._spinDirty = false;
+            }
+        }
+        if (geometry.setDrawRange) geometry.setDrawRange(0, live);
+        this._prevCpuCount = live;
+        this._cpuCount = needed;
+        this._count = needed;
         attrs.position.needsUpdate = true;
         attrs.life.needsUpdate = true;
         attrs.pid.needsUpdate = true;
         attrs.velocity.needsUpdate = true;
-        attrs.spinOffset.needsUpdate = true;
     };
     // Emitter world velocity by central difference of the sampled position (GPU uniform).
     PZ.object3d.particular.system.prototype.emitterMotionAt = function (seconds) {
@@ -178,7 +244,9 @@ var PZ = PZ || {};
     PZ.object3d.particular.system.prototype.update = function (e) {
         PZ.trapcode.setTime(e);
         if (!this.material) this.rebuildMaterial();
-        var useCPU = this.needsCPU();
+        var fps = this.sceneRate();
+        var spinActive = T.particularSpin.active(this, e, fps);
+        var useCPU = this.needsCPU(spinActive);
         var p = this.properties;
         var emitter = p.emitter;
         var burst = emitter.burstCount.get(PZ.trapcode.currentTime);
@@ -194,7 +262,7 @@ var PZ = PZ || {};
         this.updateLayerMaps();
         this.updateAudio();
         var u = this.material.uniforms;
-        var seconds = (e + T.clockOffset(this)) / this.sceneRate();
+        var seconds = (e + T.clockOffset(this)) / fps;
         u.time.value = seconds;
         var perSec = emitter.particlesPerSec.get(PZ.trapcode.currentTime);
         u.rate.value = burst > 0 && perSec <= 0 ? this._count : Math.max(perSec, 1);
@@ -242,11 +310,12 @@ var PZ = PZ || {};
         // Streak controls (guarded: absent on projects saved before them).
         var pp = p.particle;
         var D2R = Math.PI / 180;
-        u.emitterVelAmt.value = tnum(emitter, "velocityFromEmitterMotion", 0) / 100;
+        var emitVelAmt = tnum(emitter, "velocityFromEmitterMotion", 0) / 100;
+        u.emitterVelAmt.value = emitVelAmt;
         u.massDiv.value = Math.max(tnum(p.physics, "mass", 10), 0.01) / 10;
         u.orient.value = tnum(pp, "orientToMotion", 0) / 100;
         u.orientFade.value = Math.max(tnum(pp, "orientFadeIn", 20), 0);
-        u.sceneFps.value = this.sceneRate() || 30;
+        u.sceneFps.value = fps || 30;
         u.rotBase.value.set(
             tnum(pp, "rotateX", 0) * D2R,
             tnum(pp, "rotateY", 0) * D2R,
@@ -262,8 +331,12 @@ var PZ = PZ || {};
         u.spinDist.value = tnum(pp, "randomSpeedDistribution", 0.5);
         u.rotAir.value = Math.max(tnum(p.physics, "rotationalAirResistance", 0), 0);
         u.stretch.value = tnum(pp, "stretch", 0) / 100;
-        var evel = this.emitterMotionAt(seconds);
-        u.emitterVel.value.set(evel[0], evel[1], evel[2]);
+        if (!useCPU && emitVelAmt !== 0) {
+            var evel = this.emitterMotionAt(seconds);
+            u.emitterVel.value.set(evel[0], evel[1], evel[2]);
+        } else {
+            u.emitterVel.value.set(0, 0, 0);
+        }
         // The Transform group moves the finished particle cloud as one object.
         // The defaults give the identity matrix.
         var transform = p.transform;
@@ -276,29 +349,28 @@ var PZ = PZ || {};
             tnum(transform, "rotationZ", 0) * Math.PI / 180
         );
         // Per-particle lighting from the scene lights (Lighting group).
-        // CPU frames reuse the simulated bounds for the shadowlet axis;
-        // GPU frames approximate the cloud box from the emitter (a pure
-        // function of the properties, no history). While off the call
-        // only clears the define, so legacy frames are untouched.
+        // Compute the cloud box only while shading is on.
         var shadeBox = null;
-        if (cpuState) {
-            shadeBox = T.shading.boxFromPositions(cpuState.positions, cpuState.count);
-        } else {
-            var shadeLife = Math.max(p.particle.life.get(PZ.trapcode.currentTime), 0.0001);
-            var shadeR = Math.max(1, vectors.emitterSize +
-                Math.abs(vectors.speed) * shadeLife + Math.abs(vectors.spread) * 2);
-            var shadeC = vectors.position;
-            shadeBox = {
-                min: [shadeC[0] - shadeR, shadeC[1] - shadeR, shadeC[2] - shadeR],
-                max: [shadeC[0] + shadeR, shadeC[1] + shadeR, shadeC[2] + shadeR],
-                center: [shadeC[0], shadeC[1], shadeC[2]],
-            };
+        if (tnum(p.lighting, "enabled", 0) === 1) {
+            if (cpuState) {
+                shadeBox = T.shading.boxFromPositions(cpuState.positions, cpuState.count);
+            } else {
+                var shadeLife = Math.max(p.particle.life.get(PZ.trapcode.currentTime), 0.0001);
+                var shadeR = Math.max(1, vectors.emitterSize +
+                    Math.abs(vectors.speed) * shadeLife + Math.abs(vectors.spread) * 2);
+                var shadeC = vectors.position;
+                shadeBox = {
+                    min: [shadeC[0] - shadeR, shadeC[1] - shadeR, shadeC[2] - shadeR],
+                    max: [shadeC[0] + shadeR, shadeC[1] + shadeR, shadeC[2] + shadeR],
+                    center: [shadeC[0], shadeC[1], shadeC[2]],
+                };
+            }
         }
         T.shading.update(this.material, p.lighting, this.threeObj, shadeBox);
         T.setParticleBlendMode(this.material, p.particle.blending.get(PZ.trapcode.currentTime));
         if (useCPU) this.material.defines.USE_CPU = 1;
         else delete this.material.defines.USE_CPU;
-        if (useCPU && T.particularSpin.active(this, e, this.sceneRate())) this.material.defines.USE_PARTICULAR_SPIN = 1;
+        if (useCPU && spinActive) this.material.defines.USE_PARTICULAR_SPIN = 1;
         else delete this.material.defines.USE_PARTICULAR_SPIN;
         // Only a define change needs a material refresh; uniforms were just
         // written and apply on the next draw. Form guards its defines the
@@ -320,20 +392,23 @@ var PZ = PZ || {};
         }
         var particle = this.properties.particle;
         var colorGradient = particle.colorGradient.get(PZ.trapcode.currentTime);
-        if (this._colorSignature !== signature(colorGradient)) {
-            this._colorSignature = signature(colorGradient);
+        var colorSig = stopsSignature(colorGradient);
+        if (this._colorSignature !== colorSig) {
+            this._colorSignature = colorSig;
             fillGradient(palette.colorOverLife, colorGradient);
         }
         var sizeCurve = particle.sizeOverLife.get(PZ.trapcode.currentTime);
         var sizeEnabled = particle.sizeOverLifeEnabled.get(PZ.trapcode.currentTime);
-        if (this._sizeSignature !== sizeEnabled + "|" + signature(sizeCurve)) {
-            this._sizeSignature = sizeEnabled + "|" + signature(sizeCurve);
+        var sizeSig = sizeEnabled + "|" + (sizeEnabled ? stopsSignature(sizeCurve) : "");
+        if (this._sizeSignature !== sizeSig) {
+            this._sizeSignature = sizeSig;
             fillCurve(palette.sizeOverLife, sizeCurve, sizeEnabled);
         }
         var opacityCurve = particle.opacityOverLife.get(PZ.trapcode.currentTime);
         var opacityEnabled = particle.opacityOverLifeEnabled.get(PZ.trapcode.currentTime);
-        if (this._opacitySignature !== opacityEnabled + "|" + signature(opacityCurve)) {
-            this._opacitySignature = opacityEnabled + "|" + signature(opacityCurve);
+        var opacitySig = opacityEnabled + "|" + (opacityEnabled ? stopsSignature(opacityCurve) : "");
+        if (this._opacitySignature !== opacitySig) {
+            this._opacitySignature = opacitySig;
             fillCurve(palette.opacityOverLife, opacityCurve, opacityEnabled);
         }
     };

@@ -17,13 +17,6 @@ var PZ = PZ || {};
 (function () {
     var T = PZ.trapcode;
     var clamp = T.clamp;
-    var parseColor = T.parseColor;
-    var colorBrightness = T.colorBrightness;
-    var gradientColor = T.gradientColor;
-    var curveValue = T.curveValue;
-    var fillGradient = T.fillGradient;
-    var fillCurve = T.fillCurve;
-    var signature = T.signature;
     var createPalette = T.createPalette;
     var audioReactorLevel = T.particularSim.audioReactorLevel;
     var audioReactorsOn = T.particularSim.audioReactorsOn;
@@ -180,17 +173,22 @@ var PZ = PZ || {};
         "wTiltX = max(cos(rotBase.x + spinRate.x * wRateScale * wDamp + spinOffset.x), 0.2);",
         "wTiltY = max(cos(rotBase.y + spinRate.y * wRateScale * wDamp + spinOffset.y), 0.2);",
         "#endif",
-        "vec4 wMv = modelViewMatrix * vec4(worldPos, 1.0);",
-        "vec4 wCa = projectionMatrix * wMv;",
+        "vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);",
+        "vec4 clipPos = projectionMatrix * mvPosition;",
+        "float wMAng = 0.0;",
+        "float wElong = 1.0;",
+        "float wBlend = 0.0;",
+        "if (orient != 0.0 || stretch != 0.0) {",
         "vec4 wCb = projectionMatrix * (modelViewMatrix * vec4(worldPos + wVel * 0.016, 1.0));",
-        "vec2 wSv = (wCb.xy / max(wCb.w, 0.0001) - wCa.xy / max(wCa.w, 0.0001));",
+        "vec2 wSv = (wCb.xy / max(wCb.w, 0.0001) - clipPos.xy / max(clipPos.w, 0.0001));",
         "wSv.x *= resolution.x / max(resolution.y, 1.0);",
         "float wSl = length(wSv);",
         "float wSpd = wSl / 0.016;",
-        "float wMAng = wSl > 0.00001 ? atan(wSv.y, wSv.x) : 0.0;",
+        "wMAng = wSl > 0.00001 ? atan(wSv.y, wSv.x) : 0.0;",
         "float wFade = orientFade < 0.5 ? 1.0 : clamp(wAge * sceneFps / orientFade, 0.0, 1.0);",
-        "float wBlend = orient * wFade;",
-        "float wElong = 1.0 + stretch * min(wSpd * 0.9, 3.0) * wBlend;",
+        "wBlend = orient * wFade;",
+        "wElong = 1.0 + stretch * min(wSpd * 0.9, 3.0) * wBlend;",
+        "}",
         "vMotion = vec2(cos(wMAng), sin(wMAng));",
         "vElong = wElong;",
         "vRot = mix(wSpinZ, wMAng, wBlend);",
@@ -227,7 +225,6 @@ var PZ = PZ || {};
         "vColor.rgb *= audioColor;",
         "vColor.a *= audioOpacity;",
         "vGlow = glow;",
-        "vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);",
         "#ifdef USE_SHADING",
         "vec3 shadeSpecTmp;",
         "vColor.rgb = vColor.rgb * shadeSurface(worldPos, shadeSpecTmp) + shadeSpecTmp;",
@@ -241,7 +238,7 @@ var PZ = PZ || {};
         "pointSize *= max(audioLevel, 0.0001);",
         "pointSize *= mix(1.0, wElong, 0.85);",
         "gl_PointSize = max(pointSize * resolution.y * 0.5 * projectionMatrix[1][1] / max(-mvPosition.z, 1.0), 1.0);",
-        "gl_Position = projectionMatrix * mvPosition;",
+        "gl_Position = clipPos;",
         "}",
     ];
 
@@ -261,9 +258,8 @@ var PZ = PZ || {};
         "{",
         "vec2 pc = gl_PointCoord - 0.5;",
         "vec2 pt = vec2(pc.x / max(vTilt.x, 0.2), pc.y / max(vTilt.y, 0.2));",
-        "float mAng = atan(vMotion.y, vMotion.x);",
-        "float mc = cos(-mAng);",
-        "float ms = sin(-mAng);",
+        "float mc = vMotion.x;",
+        "float ms = -vMotion.y;",
         "vec2 mq = vec2(pt.x * mc - pt.y * ms, pt.x * ms + pt.y * mc);",
         "mq.x /= max(vElong, 1.0);",
         "float maskAmt = clamp(max(vElong - 1.0, (1.0 - min(vTilt.x, vTilt.y)) * 2.0), 0.0, 1.0);",
@@ -552,15 +548,19 @@ var PZ = PZ || {};
                 p.particle.colorGradient.set([{ position: 0, color: "rgba(255,255,255,1)" }]);
                 p.emitter.randomSeed.set(303);
             }
-            this.rebuildMaterial();
+            if (!this.material) this.rebuildMaterial();
             this.redrawTexture();
         }
         rebuildMaterial() {
+            var oldMaterial = this.material;
             var palette = this.palettes;
+            var prevImage = oldMaterial && oldMaterial.uniforms ? oldMaterial.uniforms.image.value : null;
+            var prevLayerColor = oldMaterial && oldMaterial.uniforms && oldMaterial.uniforms.layerColor ? oldMaterial.uniforms.layerColor.value : null;
+            var prevLayerSize = oldMaterial && oldMaterial.uniforms && oldMaterial.uniforms.layerSize ? oldMaterial.uniforms.layerSize.value : null;
             this.material = new THREE.ShaderMaterial({
                 uniforms: {
                     resolution: { type: "v2", value: new THREE.Vector2(1920, 1080) },
-                    image: { type: "t", value: this.material ? this.material.uniforms.image.value : null },
+                    image: { type: "t", value: prevImage },
                     colorOverLife: { type: "t", value: palette ? palette.colorOverLife : null },
                     sizeOverLife: { type: "t", value: palette ? palette.sizeOverLife : null },
                     opacityOverLife: { type: "t", value: palette ? palette.opacityOverLife : null },
@@ -611,8 +611,8 @@ var PZ = PZ || {};
                     audioColor: { type: "f", value: 1 },
                     layerColorMix: { type: "f", value: 1 },
                     layerSizeStrength: { type: "f", value: 1 },
-                    layerColor: { type: "t", value: this.layerColorTex || null },
-                    layerSize: { type: "t", value: this.layerSizeTex || null },
+                    layerColor: { type: "t", value: prevLayerColor },
+                    layerSize: { type: "t", value: prevLayerSize },
                 },
                 vertexShader: VERTEX_SHADER,
                 fragmentShader: FRAGMENT_SHADER,
@@ -628,6 +628,7 @@ var PZ = PZ || {};
             var shadeUniforms = T.shading.newUniforms();
             for (var shadeKey in shadeUniforms) this.material.uniforms[shadeKey] = shadeUniforms[shadeKey];
             this.threeObj.material = this.material;
+            if (oldMaterial && typeof oldMaterial.dispose === "function") oldMaterial.dispose();
         }
         redrawTexture() {
             if (!this.material) return;
@@ -675,15 +676,15 @@ var PZ = PZ || {};
             var sizeOn = maps.sizeEnabled.get(PZ.trapcode.currentTime) === 1;
             if (colorOn) this.loadLayerTexture(maps.colorAlphaLayer, "layerColorTex", "layerColor");
             if (sizeOn) this.loadLayerTexture(maps.sizeLayer, "layerSizeTex", "layerSize");
+            var hadColor = !!this.material.defines.USE_LAYER_COLOR;
+            var hadSize = !!this.material.defines.USE_LAYER_SIZE;
             if (colorOn) this.material.defines.USE_LAYER_COLOR = 1;
             else delete this.material.defines.USE_LAYER_COLOR;
             if (sizeOn) this.material.defines.USE_LAYER_SIZE = 1;
             else delete this.material.defines.USE_LAYER_SIZE;
             this.material.uniforms.layerColorMix.value = maps.colorAlphaMix.get(PZ.trapcode.currentTime) / 100;
             this.material.uniforms.layerSizeStrength.value = maps.sizeStrength.get(PZ.trapcode.currentTime) / 100;
-            var program = T.programSignature(this.material);
-            if (program !== this._layerProgramSignature) {
-                this._layerProgramSignature = program;
+            if (colorOn !== hadColor || sizeOn !== hadSize) {
                 this.material.needsUpdate = true;
             }
         }
@@ -755,6 +756,7 @@ var PZ = PZ || {};
             return { type: this.type, properties: this.properties };
         }
         unload() {
+            this._simTables = null;
             if (this._audioAssets) this._audioAssets.clear();
             if (this.threeObj && this.threeObj.parent) this.threeObj.parent.remove(this.threeObj);
             if (this.threeObj && this.threeObj.geometry) this.threeObj.geometry.dispose();
