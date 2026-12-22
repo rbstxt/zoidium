@@ -236,3 +236,30 @@ test("an object without a clock gets no offset", async () => {
   assert.equal(offsetOf(clips[1].object), undefined);
   assert.equal(JSON.parse(text(clips[1])).object.properties.zoidiumClockOffset, undefined);
 });
+
+test("splitClips skips clips at their start or end boundary individually", () => {
+  const { tracks } = clockFixture();
+  const received = [];
+  const base = Object.getPrototypeOf(tracks);
+  tracks.timeline.editor.playback = { currentFrame: 0 };
+  const clipA = { start: 0, length: 60 };
+  const clipB = { start: 30, length: 60 };
+  const elA = { pz_object: clipA };
+  const elB = { pz_object: clipB };
+  // Wrap the inner native splitClips via a fresh prototype install.
+  class SplitTracks {
+    createClip() {}
+    moveClip() {}
+    splitClips(elements) { received.push(Array.from(elements, el => el.pz_object)); }
+  }
+  const PZ = { clip: Object, ui: { timeline: { tracks: SplitTracks } } };
+  assert.equal(install(PZ), true);
+  const instance = new SplitTracks();
+  instance.timeline = { editor: { playback: { currentFrame: 0 } } };
+  instance.splitClips([elA]);
+  assert.deepEqual(received, [], "playhead at clip start skips split");
+  instance.timeline.editor.playback.currentFrame = 60;
+  instance.splitClips([elA, elB]);
+  assert.deepEqual(received, [[clipB]], "only the interior clip splits");
+  assert.ok(base);
+});

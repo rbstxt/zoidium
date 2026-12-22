@@ -126,16 +126,17 @@
   function trimBounds(clip, edge, rate, adjustTime) {
     let lower = -Infinity;
     let upper = Infinity;
+    const adjust = adjustTime && !clip.properties?.time?.animated;
     if (edge === "start") {
       lower = Math.max(lower, -clip.start);
-      if (adjustTime) {
+      if (adjust) {
         const value = trimKeyframeValue(clip, 0);
         if (value !== null) lower = Math.max(lower, -value * rate);
       }
       upper = Math.min(upper, clip.length - 1);
     } else {
       lower = Math.max(lower, 1 - clip.length);
-      if (adjustTime) {
+      if (adjust) {
         const value = trimKeyframeValue(clip, 1);
         const mediaLength = clip.mediaLength;
         if (value !== null && Number.isFinite(mediaLength)) {
@@ -195,20 +196,21 @@
     const timeline = dragCtx.ctx.timeline;
     for (const proxy of dragCtx.clip_proxies) {
       const clip = proxy.pz_object;
+      const adjust = dragCtx.adjustTime && !clip.properties?.time?.animated;
       proxy.pz_start = clip.start;
       proxy.pz_length = clip.length;
       if (proxy.leftHandle) {
         proxy.pz_start += delta;
         proxy.pz_length -= delta;
-        if (dragCtx.adjustTime) {
+        if (!dragCtx.rateStretch) proxy.pz_offset = -delta;
+        if (adjust) {
           const value = trimKeyframeValue(clip, 0);
-          proxy.pz_offset = -delta;
           proxy.pz_timeStart = (value === null ? 0 : value) + delta / dragCtx.rate;
         }
       }
       if (proxy.rightHandle) {
         proxy.pz_length += delta;
-        if (dragCtx.adjustTime) {
+        if (adjust) {
           const value = trimKeyframeValue(clip, 1);
           proxy.pz_timeEnd = (value === null ? 0 : value) + delta / dragCtx.rate;
         }
@@ -315,13 +317,28 @@
     };
 
     prototype.handleDragUpdate = function zoidiumTrimDragUpdate() {
-      if (!this[TRIM_STATE_KEY]) return originalUpdate.apply(this, arguments);
+      if (!this[TRIM_STATE_KEY]) {
+        const result = originalUpdate.apply(this, arguments);
+        // Keep left-trim keyframe/time offset active even when Time is animated.
+        if (this.moved && !this.rateStretch) {
+          for (const proxy of this.clip_proxies || []) {
+            if (proxy.leftHandle) proxy.pz_offset = proxy.pz_object.start - proxy.pz_start;
+          }
+        }
+        return result;
+      }
       return updateMultiTrim(this);
     };
 
     prototype.handleDragEnd = function zoidiumTrimDragEnd(event) {
       const state = this[TRIM_STATE_KEY];
       try {
+        if (event?.type?.startsWith("key") && event.key === "Escape") {
+          for (const proxy of this.clip_proxies || []) proxy.remove?.();
+          this.ctx?.selectClips?.();
+          this.ctx?.zoom?.();
+          return;
+        }
         return originalEnd.apply(this, arguments);
       } finally {
         releaseTrimState(this, state, true, event);
