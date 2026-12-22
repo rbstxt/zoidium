@@ -88,7 +88,8 @@ async function buildEchoPass(data, generation) {
       threshold: { type: "f", value: 0 },
       wsum: { type: "f", value: 1 },
       finalize: { type: "f", value: 0 },
-      useScaledBase: { type: "f", value: 0 },
+      baseScale: { type: "v2", value: new THREE.Vector2(1, 1) },
+      tapScale: { type: "v2", value: new THREE.Vector2(1, 1) },
     },
     vertexShader,
     fragmentShader: stepFragment,
@@ -135,40 +136,54 @@ async function buildEchoPass(data, generation) {
       const samples = (temporal && temporal.resolveFrameSamples
         ? temporal.resolveFrameSamples(echo)
         : null) || [];
-      const width = readBuffer.width;
-      const height = readBuffer.height;
-      for (let index = 0; index < 2; index += 1) {
-        const target = state.targets[index];
-        if (!target) {
-          state.targets[index] = createTarget(width, height);
-        } else {
-          ZoidiumPluginApis.gl.ensureSize(target, width, height);
-        }
+      if (!samples.length) {
+        this.needsSwap = false;
+        return;
       }
+      this.needsSwap = true;
+      const scale = this.uniforms.uvScale.value;
+      const width = Math.max(1, Math.round(readBuffer.width * scale.x));
+      const height = Math.max(1, Math.round(readBuffer.height * scale.y));
       const output = writeBuffer || readBuffer;
       let wsum = 1;
       for (const sample of samples) wsum += sample.opacity;
 
-      let previous = null;
       const su = state.stepMaterial.uniforms;
+      su.uvScale.value.set(scale.x, scale.y);
+      const directWet = state.strength >= 1;
+      let previous = null;
+      const targetFor = (index) => {
+        let target = state.targets[index];
+        if (!target) {
+          target = createTarget(width, height);
+          state.targets[index] = target;
+        } else {
+          ZoidiumPluginApis.gl.ensureSize(target, width, height);
+        }
+        return target;
+      };
       for (let index = 0; index < samples.length; index += 1) {
         const sample = samples[index];
+        const last = index === samples.length - 1;
         su.tBase.value = index === 0 ? readBuffer.texture : previous.texture;
-        su.useScaledBase.value = index === 0 ? 1 : 0;
+        su.baseScale.value.set(index === 0 ? scale.x : 1, index === 0 ? scale.y : 1);
+        su.tapScale.value.set(scale.x, scale.y);
         su.tTap.value = sample.texture;
         su.weight.value = sample.opacity;
         su.wsum.value = wsum;
-        su.finalize.value = index === samples.length - 1 ? 1 : 0;
+        su.finalize.value = last ? 1 : 0;
         state.quad.material = state.stepMaterial;
-        const target = state.targets[index % 2];
+        const target = last && directWet ? output : targetFor(index % 2);
         renderer.render(state.scene, state.camera, target, true);
         previous = target;
       }
+      if (directWet) return;
 
       const mu = state.mixMaterial.uniforms;
+      mu.uvScale.value.set(scale.x, scale.y);
       mu.tDry.value = readBuffer.texture;
-      mu.tWet.value = previous ? previous.texture : readBuffer.texture;
-      mu.strength.value = previous ? state.strength : 0;
+      mu.tWet.value = previous.texture;
+      mu.strength.value = state.strength;
       state.quad.material = state.mixMaterial;
       renderer.render(state.scene, state.camera, output, true);
     },

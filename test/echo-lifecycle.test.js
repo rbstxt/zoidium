@@ -145,7 +145,12 @@ function fakeTHREE() {
       }
     },
     Scene: class {
-      add() {}
+      constructor() {
+        this.children = [];
+      }
+      add(object) {
+        this.children.push(object);
+      }
     },
     OrthographicCamera: class {},
     LinearFilter: 1,
@@ -178,7 +183,7 @@ function makeEffect(type) {
 }
 
 function makePZ() {
-  return {
+  const pz = {
     property: { type: PZ_TYPES },
     asset: {
       type: { SHADER: 1 },
@@ -189,16 +194,26 @@ function makePZ() {
       },
     },
   };
+  pz.zoidium = {
+    temporal: {
+      resolveFrameSamples() {
+        return pz.__testSamples || [];
+      },
+    },
+  };
+  return pz;
 }
 
 // Emulates PZ.effect.load for a factory file: the factory runs against the
 // instance, then the instance's own load(data) is awaited.
 async function instantiate(apis, file, type, data) {
   const effect = makeEffect(type);
-  const sandbox = { PZ: makePZ(), THREE: fakeTHREE(), ZoidiumPluginApis: apis };
+  const pz = makePZ();
+  const sandbox = { PZ: pz, THREE: fakeTHREE(), ZoidiumPluginApis: apis };
   const factory = new vm.Script("(function () {" + read(file) + "\n})", { filename: file })
     .runInContext(vm.createContext(sandbox));
   factory.call(effect);
+  effect.__testPZ = pz;
   await effect.load(data);
   return effect;
 }
@@ -289,6 +304,57 @@ test("legacy echo: undo rebuilds the pass and restores the old values", async ()
   restored.update(40);
   assert.equal(restored.pass.enabled, true, "restored pass is enabled by the restored values");
   assert.equal(restored._zoidiumEcho.stepMaterial.defines.ECHO_MODE, 2, "restored mode is applied");
+});
+
+
+
+test("legacy echo: uses layer-sized scratch and skips the strength-one mix", async () => {
+  const apis = loadPluginApis();
+  const echo = await instantiate(apis, "plugins/openzoid-legacy/effects/echo-legacy.js", "echo-legacy");
+  await echo._zoidiumLoading;
+  const pz = echo.__testPZ;
+  const taps = [{ texture: { id: "tap1" } }, { texture: { id: "tap2" } }];
+  pz.__testSamples = [
+    { opacity: 0.5, texture: taps[0].texture },
+    { opacity: 0.25, texture: taps[1].texture },
+  ];
+  echo.pass.uniforms.uvScale.value.set(0.5, 0.5);
+  const readBuffer = { width: 128, height: 96, texture: { id: "read" } };
+  const writeBuffer = { width: 128, height: 96, texture: { id: "write" } };
+  const draws = [];
+  const renderer = {
+    render(scene, camera, target) {
+      const uniforms = scene.children[0].material.uniforms;
+      draws.push({
+        target,
+        baseScale: uniforms.baseScale && [uniforms.baseScale.value.x, uniforms.baseScale.value.y],
+        tapScale: uniforms.tapScale && [uniforms.tapScale.value.x, uniforms.tapScale.value.y],
+      });
+    },
+  };
+  echo.update(40);
+  echo.pass.render(renderer, writeBuffer, readBuffer);
+  assert.equal(draws.length, 2, "two echoes blend in two passes, with no identity mix");
+  assert.equal(draws[0].target.width, 64);
+  assert.equal(draws[0].target.height, 48);
+  assert.equal(draws[1].target, writeBuffer, "the final blend writes the output directly");
+  assert.deepEqual(draws[0].baseScale, [0.5, 0.5]);
+  assert.deepEqual(draws[1].baseScale, [1, 1]);
+  assert.deepEqual(draws.map(draw => draw.tapScale), [[0.5, 0.5], [0.5, 0.5]]);
+  assert.equal(echo.pass.needsSwap, true);
+
+  echo.properties.strength.set(0.5);
+  echo.update(40);
+  pz.__testSamples = pz.__testSamples.slice(0, 1);
+  draws.length = 0;
+  echo.pass.render(renderer, writeBuffer, readBuffer);
+  assert.equal(draws.length, 2, "partial strength keeps one echo step and the mix");
+
+  pz.__testSamples = [];
+  draws.length = 0;
+  echo.pass.render(renderer, writeBuffer, readBuffer);
+  assert.equal(draws.length, 0, "an unavailable sampler is identity without a copy pass");
+  assert.equal(echo.pass.needsSwap, false);
 });
 
 test("legacy echo: the restored instance does not share state with the unloaded one", async () => {
