@@ -23,6 +23,16 @@
       "source": "/plugins/native-fx/smart-motion-blur/copy.glsl?v=57"
     },
     {
+      "id": "flow-camera-vertex-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=57"
+    },
+    {
+      "id": "flow-camera-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/camera.glsl?v=57"
+    },
+    {
       "id": "flow-pair-glsl",
       "type": "text",
       "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=57"

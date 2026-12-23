@@ -79,7 +79,8 @@ Zoidium provides three motion-blur options depending on what is moving:
 ### ZSMB controls and limits
 
 - **Blur Amount:** Shutter angle divided by `360` (default `0.5`; `0` adds no blur).
-- **Motion Sensitivity:** `0` to `100` (default `70`; `0` bypasses blur). Raise if fast motion is missed.
+- **Motion Sensitivity:** `0` to `100` (default `70`; `0` bypasses blur). `70` follows motion up to about half of the frame height per frame, `100` up to the whole height. Raise if fast motion is missed.
+- **Fast camera moves and cuts:** Zooms, spins and whips of the whole picture keep their blur. The first frame after a cut stays sharp.
 - **Track Frame:** **Previous** (default) or **Next**. At frame `0`, **Previous** automatically uses the next frame.
 - **Enabled:** Toggle **off** to compare with the unblurred input.
 - Reduced quality analyzes less fine detail and can respond differently to **Motion Sensitivity**. Full analysis is not guaranteed to match external motion-blur plugins on every clip. Exports always decode video through the native decoder, while previews may use a faster per-source decoder when verified compatible.

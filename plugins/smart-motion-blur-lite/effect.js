@@ -52,7 +52,7 @@ ZoidiumPluginApis.defineFrameSampler.call(effect, {
           // The Quality levels divide the project width by 4, 8, 16 and 32.
           effect._zsmbFlow.render(renderer, output, input, PZ.zoidium.temporal.resolveFrameSamples(effect),
             frame + (effect.parentLayer.tryGetParentOfType(PZ.clip)?.start || 0), {
-              scale: [uv.x, uv.y], amount, smoothing: 1.25, limit: 0.45 * sensitivity * sensitivity,
+              scale: [uv.x, uv.y], amount, smoothing: 1.25, limit: sensitivity * sensitivity,
               detail: effect.parentProject.sequence.properties.resolution.get()[0] / (4 << quality),
             });
         },

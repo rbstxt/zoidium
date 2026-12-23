@@ -6,7 +6,10 @@ external extension layer around CM3. Its stable effect ID is
 
 The effect tracks one adjacent frame through the shared frame sampler, runs the
 shared GPU optical-flow pyramid solver, and blurs along the estimated motion
-field. Exports use native media decoding. Preview can use a bounded decoder
+field. The solver first looks for the zoom, turn and shift of the whole picture,
+and for a second one for what moves differently, so fast camera moves and whips
+keep their blur. When neither they nor the parts of the picture match the other
+frame, the frame counts as a cut and stays sharp. Exports use native media decoding. Preview can use a bounded decoder
 that is enabled only after a per-source pixel comparison with the native path.
 
 ## Properties
@@ -17,7 +20,7 @@ that is enabled only after a per-source pixel comparison with the native path.
 | Enabled | on | off, on | Off passes the current image through without changing source timing. |
 | Track Frame | Previous | Previous, Next | Adjacent frame used for tracking. Only at the original start of the clip, Previous uses the next frame. |
 | Blur Amount | 0.5 | 0 to 10 | Trail length. 0 adds no blur. 0.5 approximates a 180-degree shutter. |
-| Motion Sensitivity | 70 | 0 to 100 | Motion estimation limit. 0 bypasses the blur. |
+| Motion Sensitivity | 70 | 0 to 100 | Longest motion that is tracked. 70 follows about half of the frame height per frame, 100 the whole height. 0 bypasses the blur. |
 
 The Quality level sets the finest optical-flow pyramid level from the project
 resolution. The rendered frame caps that size, so a reduced Player+ preview

@@ -175,8 +175,9 @@ test("flow pyramid never reads its destination and bypasses allocation with no n
   const draws = [], targets = [], disposed = [];
   const gl = {
     pass: (name, vertex) => ({ name, vertex }),
-    target(width, height, type) {
-      const target = { width, height, type, texture: { width, height } };
+    points: (name, vertex, candidate) => ({ name, vertex, tries: candidate.length / 4 }),
+    target(width, height, type, depth) {
+      const target = { width, height, type, depth, texture: { width, height } };
       targets.push(target);
       return target;
     },
@@ -222,6 +223,10 @@ test("flow pyramid never reads its destination and bypasses allocation with no n
   });
   assert.ok(targets.length > 0);
   assert.ok(targets.every(t => t.type === "half"));
+  const cameraDraws = draws.filter(d => d.pass === "camera");
+  assert.deepEqual(cameraDraws.map(d => d.uniforms.uRound), [0, 0, 0, 0, 1, 1, 1, 1, 2, 0, 0, 0, 0, 1, 1, 1, 1, 2]);
+  assert.ok(cameraDraws.every(d => d.output.width === 1 && d.output.depth), "every try lands on one pixel with a depth test");
+  assert.notEqual(draws.at(-1).uniforms.uFitBefore, draws.at(-1).uniforms.uFitAfter);
   assert.equal(draws.at(-1).pass, "blur");
   assert.equal(draws.at(-1).output, output);
   assert.deepEqual(Array.from(draws.at(-1).uniforms.uReach), [0.25, 0.25]);

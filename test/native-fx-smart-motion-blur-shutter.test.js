@@ -146,17 +146,19 @@ test("streamed eight-tap means preserve equal weights and active UV scale for 8,
 test("a replaced project frees the passes and targets of Smart Motion Blur", () => {
   const { create } = require("../plugins/native-fx/smart-motion-blur/gl.js");
   const freed = [];
-  const THREE = { Vector2: class {}, ShaderMaterial: class {}, ShaderPass: class { constructor(material) { this.material = material; } } };
+  const THREE = { Vector2: class {}, ShaderMaterial: class {}, ShaderPass: class { constructor(material) { this.material = material; } },
+    Scene: class { add() {} }, Camera: class {}, BufferAttribute: class {}, BufferGeometry: class { addAttribute() {} },
+    Points: class { constructor(geometry, material) { Object.assign(this, { geometry, material }); } } };
   const gl = create(THREE, {
     createRenderTarget: () => ({ target: true }),
     disposeTarget: target => freed.push(target), disposePass: pass => freed.push(pass),
   }, () => "");
-  const pass = gl.pass("copy"), target = gl.target(8, 8);
+  const pass = gl.pass("copy"), points = gl.points("camera", "camera-vertex", new Float32Array(8)), target = gl.target(8, 8);
   assert.equal(gl.gpuOwner.isZoidiumGpuOwner, true);
   gl.gpuOwner.dispose();
-  assert.deepEqual(freed, [target, pass]);
+  assert.deepEqual(freed, [target, pass, points]);
   gl.dispose();
-  assert.deepEqual(freed, [target, pass, target, pass], "unload still knows its resources");
+  assert.deepEqual(freed, [target, pass, points, target, pass, points], "unload still knows its resources");
   for (const file of ["shutter", "flow"]) {
     const part = require("../plugins/native-fx/smart-motion-blur/" + file + ".js");
     assert.equal(part.create(THREE, {}, () => "").gpuOwner?.isZoidiumGpuOwner, true, file);

@@ -28,10 +28,12 @@ function makeTHREE(counter) {
     render() {}
   }
   if (!counter) return { Vector2, ShaderMaterial: Material, ShaderPass, NoBlending: 0, LinearFilter: 1, RGBAFormat: 2, HalfFloatType: 3 };
-  const Geometry = counter.track(class {}, "geometry");
+  const Geometry = counter.track(class { addAttribute() {} }, "geometry");
+  class Points { constructor(geometry, material) { Object.assign(this, { geometry, material }); } }
   const TrackedMaterial = counter.track(class { constructor(options) { Object.assign(this, options); } }, "material");
   class TrackedPass extends ShaderPass { constructor(material) { super(material); this.quad = { geometry: new Geometry() }; } }
-  return { Vector2, ShaderMaterial: TrackedMaterial, ShaderPass: TrackedPass, NoBlending: 0, LinearFilter: 1, RGBAFormat: 2, HalfFloatType: 3 };
+  return { Vector2, ShaderMaterial: TrackedMaterial, ShaderPass: TrackedPass, NoBlending: 0, LinearFilter: 1, RGBAFormat: 2, HalfFloatType: 3,
+    Scene: class { add() {} }, Camera: class {}, BufferAttribute: class {}, BufferGeometry: Geometry, Points };
 }
 
 function propertyCollection(initial = {}) {
@@ -176,6 +178,7 @@ test("the sampler request reuses current input only on adjustment layers and sca
       properties.values.quality = quality;
       sandbox.pass.render({}, {}, { width: 1920, height: 1080, texture: {} });
       assert.equal(flowCalls.at(-1)[5].detail, expectedDetail);
+      assert.ok(Math.abs(flowCalls.at(-1)[5].limit - 0.49) < 1e-9, "the default follows half a frame height of motion");
     }
     definition.lifecycle.unload.call(sandbox);
   }

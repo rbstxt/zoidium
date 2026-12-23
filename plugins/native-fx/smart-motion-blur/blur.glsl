@@ -12,7 +12,7 @@ void main() {
         return;
     }
     if (uView == 2) {
-        gl_FragColor = vec4(vec3(min(previous.z, next.z)), 1.0);
+        gl_FragColor = vec4(vec3(exp(-4.0 * max(previous.z, next.z))), 1.0);
         return;
     }
     vec4 sum = colorAt(vUv);

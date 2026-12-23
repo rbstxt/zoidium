@@ -13,17 +13,30 @@ function create(THREE, api, getAsset) {
     passes.push(result);
     return result;
   }
-  function target(width, height, type) {
+  // Draws one point per four numbers in `candidate`. The nearest one stays.
+  function points(name, vertex, candidate) {
+    const scene = new THREE.Scene(), viewer = new THREE.Camera(), geometry = new THREE.BufferGeometry();
+    geometry.addAttribute("position", new THREE.BufferAttribute(new Float32Array(candidate.length / 4 * 3), 3));
+    geometry.addAttribute("candidate", new THREE.BufferAttribute(candidate, 4));
+    const material = new THREE.ShaderMaterial({ uniforms: {}, vertexShader: text(vertex), fragmentShader: text(name), blending: THREE.NoBlending });
+    const cloud = new THREE.Points(geometry, material);
+    cloud.frustumCulled = false;
+    scene.add(cloud);
+    const result = { material, uniforms: material.uniforms, quad: cloud, render: (renderer, output) => renderer.render(scene, viewer, output, true) };
+    passes.push(result);
+    return result;
+  }
+  function target(width, height, type, depthBuffer = false) {
     const result = api.createRenderTarget(THREE, width, height, {
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type,
-      depthBuffer: false, stencilBuffer: false,
+      depthBuffer, stencilBuffer: false,
     });
     targets.push(result);
     return result;
   }
   function draw(renderer, renderPass, output, values) {
     for (const [key, value] of Object.entries(values)) {
-      const uniform = renderPass.uniforms[key] ||= { value: Array.isArray(value) ? new THREE.Vector2() : null };
+      const uniform = renderPass.uniforms[key] ||= { value: Array.isArray(value) ? value.length === 4 ? new THREE.Vector4() : new THREE.Vector2() : null };
       if (Array.isArray(value)) uniform.value.set(...value);
       else uniform.value = value;
     }
@@ -38,6 +51,6 @@ function create(THREE, api, getAsset) {
     for (const item of targets) api.disposeTarget(item);
     for (const item of passes) api.disposePass(item);
   }
-  return { pass, target, draw, clearTargets, dispose: free, gpuOwner: { isZoidiumGpuOwner: true, dispose: free } };
+  return { pass, points, target, draw, clearTargets, dispose: free, gpuOwner: { isZoidiumGpuOwner: true, dispose: free } };
 }
 module.exports = { create };
