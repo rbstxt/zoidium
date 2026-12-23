@@ -172,7 +172,7 @@
         },
       },
       zoidiumShadowResolution: {
-        name: "Shadow resolution",
+        name: "Shadow detail",
         type: PZ.property.type.OPTION,
         value: 1,
         items: light.isPointLight && !light.areaSamples ? "512;1024;2048" : "512;1024;2048;4096",

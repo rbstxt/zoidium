@@ -18,9 +18,9 @@ Note that **Single Color**, **Image+**, and **Matcap** materials are unlit and d
 
 | Picker name | Visible controls |
 | --- | --- |
-| **Spot light** | **Position**, **Target**, **Color**, **Intensity**, **Angle**, **Cast shadows**, **Shadow resolution** |
-| **Point light** | **Position**, **Color**, **Intensity**, **Cast shadows**, **Shadow resolution** |
-| **Directional light** | **Position**, **Target**, **Color**, **Intensity**, **Cast shadows**, **Shadow resolution** |
+| **Spot light** | **Position**, **Target**, **Color**, **Intensity**, **Angle**, **Cast shadows**, **Shadow detail** |
+| **Point light** | **Position**, **Color**, **Intensity**, **Cast shadows**, **Shadow detail** |
+| **Directional light** | **Position**, **Target**, **Color**, **Intensity**, **Cast shadows**, **Shadow detail** |
 | **Hemisphere light** | **Sky color**, **Ground color**, **Intensity** |
 
 Spot, Point, and Directional lights default **Position** to `[0, 100, 100]` and have **Cast shadows** turned **on** by default (static switch; turn it off on lights that do not need shadows). Hemisphere lights have no **Position** or **Target** rows.
@@ -46,7 +46,7 @@ Spot, Point, and Directional lights default **Position** to `[0, 100, 100]` and 
 
 - **IES profiles:** **Photometric IES Light** imports local LM-63 Type C `.ies` files with `TILT=NONE` to shape angular intensity. Unsupported files leave the previous profile unchanged.
 - **Area and Portal lights:** Use rectangular emitters; they do not provide path-traced indirect lighting.
-- **Shadow resolution:** `512`, `1024` (default), `2048`, or `4096`; Point lights stop at `2048`. Higher values give finer shadow edges and need more graphics memory. Raise it for the main light first.
+- **Shadow detail:** `512`, `1024` (default), `2048`, or `4096`; Point lights stop at `2048`. Higher values give finer shadow edges and need more graphics memory. Raise it for the main light first.
 - **Shadows:** **Cast shadows** defaults to **on** for Spot, Point, Infinite, and Sun lights, and **off** for Area, Portal, and IES lights. Area and Portal lights do not cast shadows, so their switch is disabled; add a Spot light where you need one. On a GPU without linear filtering for float textures they use sampled spot lights instead, and the switch works.
 
 ## Control reference

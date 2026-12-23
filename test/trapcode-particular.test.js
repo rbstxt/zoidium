@@ -85,7 +85,9 @@ function loadSystemModule() {
     }
   }
   PZ.object = StubObject;
-  PZ.object3d = class extends StubObject {};
+  PZ.object3d = class extends StubObject {
+    properties = { addAll(list) { Object.assign(this, list); } };
+  };
   PZ.objectList = class extends Array {
     constructor() {
       super();

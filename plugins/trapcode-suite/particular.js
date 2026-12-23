@@ -294,6 +294,10 @@ var PZ = PZ || {};
             this.systems = new PZ.objectList(this, PZ.object3d.particular.system);
             this.systems.name = "Systems";
             this.children.push(this.systems);
+            this.properties.addAll({ preRun: PZ.property.create({
+                name: "Pre-run (s)", type: PZ.property.type.NUMBER, value: 0, min: 0, max: 60, step: 0.1, decimals: 2,
+                description: "Starts the particles this long before the clip, so the first frame already shows them in motion.",
+            }) });
         }
         load(e) {
             // Picker data opts new objects into the working spin controls.
@@ -379,10 +383,6 @@ var PZ = PZ || {};
 
     PZ.object3d.particular.propertyDefinitions = {
         name: { visible: false, name: "Name", type: PZ.property.type.TEXT, value: "Particular" },
-        preRun: {
-            name: "Pre-run (seconds)", type: PZ.property.type.NUMBER, value: 0, min: 0, max: 60, step: 0.1, decimals: 2,
-            description: "Starts the particles this long before the clip, so the first frame already shows them in motion.",
-        },
     };
 
     /* ------------------------------------------------------------------ */
