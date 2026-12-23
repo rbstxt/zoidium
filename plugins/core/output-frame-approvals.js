@@ -3,10 +3,10 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "274e090342d1273695a2c91900f1b656f93ef4df59823a5087a4decaeaeb7794",
+  "fingerprint": "b1d8f509215e776ec43fe1369e45ae62fbb9bb4db5ed59e10b4e6603bffc3a7a",
   "plugins": {
     "native-fx": {
-      "version": "45",
+      "version": "46",
       "cases": [
         "radialblurspin",
         "colorcurves",
@@ -99,7 +99,7 @@
       ]
     },
     "trapcode-suite": {
-      "version": "58",
+      "version": "59",
       "cases": [
         "Particular",
         "Default burst",
@@ -130,7 +130,7 @@
       ]
     },
     "expresstext-plus": {
-      "version": "16",
+      "version": "17",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
@@ -152,7 +152,7 @@
       ]
     },
     "camera-plus": {
-      "version": "34",
+      "version": "35",
       "cases": [
         "scene-camera-animation",
         "shared-camera-animation",
@@ -223,7 +223,7 @@
       ]
     },
     "shape-plus": {
-      "version": "56",
+      "version": "57",
       "cases": [
         "render-vector-shape",
         "render-scene-mask",
@@ -232,7 +232,7 @@
       ]
     },
     "geometry-plus": {
-      "version": "13",
+      "version": "14",
       "cases": [
         "render-rounded-box",
         "render-polyhedron",
