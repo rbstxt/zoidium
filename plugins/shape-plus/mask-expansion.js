@@ -1,14 +1,13 @@
 "use strict";
-// Signed-distance mask expansion (P1.8).
+// Signed-distance mask expansion.
 //
 // Consumes evaluated layer-space mask geometry ({ vertices, closed }) and an
 // expansion in layer pixels, and outputs per-pixel coverage in the 0..1 range
-// BEFORE feather, opacity, invert and ordered combination run. P1.9 wires this
-// output into mask-raster.js (CPU) and mask-gpu.js (GPU); P1.7 wires the
-// persisted `expansion` field through mask-render.js, mask-api.js and the
-// property view. This module owns the distance convention both paths share.
+// BEFORE feather, opacity, invert and ordered combination run. mask-raster.js
+// uses it as the CPU reference and fallback; mask-gpu.js draws the same
+// distances on the GPU. This module owns the convention both paths share.
 //
-// Convention (see design.md "Mask data and coverage"):
+// Convention:
 // - Expansion is a signed distance in layer pixels: positive grows coverage,
 //   negative shrinks it. The value scales with coverage resolution, so callers
 //   pass the layer-space value and the coverage scale; this module converts.
@@ -26,17 +25,13 @@
 // Cost model: the zero fast path costs one scanline fill. A nonzero offset
 // recomputes only the band of pixels within |expansion| + 1 px of an edge
 // (everywhere else the fill result already equals the saturated ramp), so
-// cost scales with perimeter x |expansion|, not with the full target. See
-// report-P1.8.md for measurements against the 1024-pixel coverage budget.
+// cost scales with perimeter x |expansion|, not with the full target.
 const { flattenPath } = require("./path.js");
 const { fillPolygon, closeContour } = require("./mask-raster.js");
 
 // Supported expansion range in layer pixels. Old projects default to 0, so
-// this bound only gates values a user explicitly edits. Measured against a
-// 1024 x 1024 coverage target (the shader-side long-side cap): band cost
-// stays well under one fill for typical masks through +/-128 px; beyond that
-// a full-frame band on a 256-vertex path approaches seconds in JS, so larger
-// magnitudes stay rejected until a faster (GPU-side) path lands in P1.9.
+// this bound only gates values a user explicitly edits. It keeps the CPU
+// fallback usable: beyond it a full-frame band approaches seconds in JS.
 const MIN_EXPANSION = -128;
 const MAX_EXPANSION = 128;
 const DEFAULT_EXPANSION = 0;
@@ -218,7 +213,7 @@ function expandCoverage(entry, width, height, scale) {
 }
 
 // Stable cache-signature fragment for the expansion input. Callers building
-// a coverage signature (mask-gpu.js signatureOf in P1.9) append this so two
+// a coverage signature append this so two
 // masks that differ only in expansion never share a cached texture. Uses the
 // SCALED offset so a resolution change that rescales coverage invalidates
 // the entry even when the layer-space value is unchanged.

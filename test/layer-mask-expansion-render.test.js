@@ -1,27 +1,16 @@
 "use strict";
-// CPU and GPU expansion (P1.9): expansion-aware raster and GPU cache.
+// Expansion-aware raster and GPU cache.
 //
-// Covers: zero takes the exact old path on both CPU and GPU (byte-identical),
-// both expansion signs, feather after expansion, invert, ordered combine,
-// expansion in cache signatures and coverage scaling, CPU/GPU pixel agreement
-// within a stated tolerance via the existing renderer fakes, and GPU
-// fallback beyond the validated bound. No UI control: expansion stays a
-// data field until the P1.7 integration wires the property view.
+// Covers: zero takes the exact old path on both CPU and GPU, both expansion
+// signs, feather after expansion, invert, ordered combine, expansion in cache
+// signatures and coverage scaling, the GPU draws of an expanded mask, reuse of
+// cached targets and the CPU fallback without the blend extension.
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const { rasterizeCoverage, fillPolygon } = require("../plugins/shape-plus/mask-raster.js");
-const {
-  scaleEvaluated, signatureOf, gpuCoverageData, isGpuExpansionSupported,
-  createMaskGpu, MAX_GPU_EXPANSION, MAX_GPU_FEATHER,
-} = require("../plugins/shape-plus/mask-gpu.js");
+const { scaleEvaluated, signatureOf, createMaskGpu, MAX_CACHE_ENTRIES } = require("../plugins/shape-plus/mask-gpu.js");
 const { normalizeExpansion, MIN_EXPANSION, MAX_EXPANSION } = require("../plugins/shape-plus/mask-expansion.js");
 const { withinCpuBudget } = require("./cpu-budget.cjs");
-
-// Stated CPU/GPU agreement bound for expanded masks. The hybrid GPU upload
-// caches exact CPU bytes (same rasterizeCoverage the fallback uses), so the
-// bound is 0 today; a future pure-GL SDF shader is expected to match within
-// the feather-like couple of LSBs and gpuCoverageData is its oracle.
-const GPU_TOLERANCE = 0;
 
 const vertex = (x, y) => ({ point: [x, y], in: [0, 0], out: [0, 0] });
 const rect = (x0, y0, x1, y1) => [vertex(x0, y0), vertex(x1, y0), vertex(x1, y1), vertex(x0, y1)];
@@ -33,21 +22,8 @@ const mask = (vertices, overrides = {}) => ({
   vertices, closed: true, mode: "add", feather: 0, opacity: 1, invert: 0, enabled: true, ...overrides,
 });
 const at = (data, width, x, y) => data[y * width + x];
-function diffStats(a, b) {
-  let max = 0, sum = 0;
-  for (let i = 0; i < a.length; i++) {
-    const d = Math.abs(a[i] - b[i]);
-    if (d > max) max = d;
-    sum += d;
-  }
-  return { max, mean: sum / a.length };
-}
-
 // Minimal renderer fakes in the style of the existing shape-plus suites.
-// `withDataTexture` controls whether the hybrid expansion upload can
-// succeed: without it renderCoverage must fall back (null) for any nonzero
-// expansion, exactly like the production caller expects.
-function fakeHost({ withDataTexture = false } = {}) {
+function fakeHost() {
   const draws = [];
   class Resource { constructor() { this.disposals = 0; } dispose() { this.disposals++; } }
   class Geometry extends Resource {
@@ -61,15 +37,8 @@ function fakeHost({ withDataTexture = false } = {}) {
   class Target extends Resource {
     constructor(width, height) { super(); this.width = width; this.height = height; this.texture = { kind: "rt", width, height }; }
   }
-  class DataTexture extends Resource {
-    constructor(data, width, height) {
-      super();
-      this.image = { data };
-      this.width = width; this.height = height;
-    }
-  }
   class Camera extends Resource { constructor() { super(); this.left = 0; } updateProjectionMatrix() {} }
-  class Vector2 { constructor(x, y) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; } }
+  class Vector2 { constructor(x, y) { this.set(x, y); } set(x, y) { this.x = x; this.y = y; } }
   class Color {}
   const THREE = {
     Scene, Mesh, OrthographicCamera: Camera, ShaderMaterial: Material,
@@ -78,7 +47,6 @@ function fakeHost({ withDataTexture = false } = {}) {
     RGBAFormat: "rgba", UnsignedByteType: "ub", LinearFilter: "linear",
     ClampToEdgeWrapping: "clamp", DoubleSide: "double",
   };
-  if (withDataTexture) THREE.DataTexture = DataTexture;
   const renderer = {
     autoClear: false,
     getClearColor: () => ({ clone: () => ({}) }),
@@ -199,25 +167,6 @@ test("ordered combine respects per-mask expansion", () => {
   assert.ok(firstSubtract.every(v => v === 0), "a first subtract on empty stays empty");
 });
 
-test("CPU and GPU oracles agree within the stated tolerance", () => {
-  const cases = [
-    [mask(rect(10, 10, 20, 20), { expansion: 3 })],
-    [mask(rect(10, 10, 20, 20), { expansion: -3 })],
-    [mask(concave(), { expansion: 4, feather: 2 })],
-    [mask(concave(), { expansion: -2, feather: 2, invert: 1 })],
-    [mask(rect(0, 0, 32, 32)), mask(rect(12, 12, 20, 20), { mode: "subtract", expansion: 3 })],
-    [mask(rect(0, 0, 32, 32), { opacity: 0.5 }), mask(rect(4, 4, 28, 28), { mode: "intersect", expansion: -2 })],
-  ];
-  for (const masks of cases) {
-    const width = 32, height = 32;
-    const scaled = scaleEvaluated(masks, 1);
-    const cpu = rasterizeCoverage(scaled, width, height).data;
-    const gpu = gpuCoverageData(scaled, width, height).data;
-    const { max, mean } = diffStats(cpu, gpu);
-    assert.ok(max <= GPU_TOLERANCE, `CPU/GPU agree within ${GPU_TOLERANCE} LSB (max ${max}, mean ${mean})`);
-  }
-});
-
 test("expansion is part of the GPU cache signature and scale", () => {
   const base = scaleEvaluated([mask(rect(4, 4, 12, 12))], 1);
   const grown = scaleEvaluated([mask(rect(4, 4, 12, 12), { expansion: 3 })], 1);
@@ -228,51 +177,75 @@ test("expansion is part of the GPU cache signature and scale", () => {
   assert.equal(half[0].expansion, 2);
   assert.notEqual(signatureOf(half, 16, 16), signatureOf(grown, 16, 16));
   assert.equal(signatureOf(base, 16, 16), signatureOf(scaleEvaluated([mask(rect(4, 4, 12, 12))], 1), 16, 16));
-  assert.ok(isGpuExpansionSupported(0));
-  assert.ok(isGpuExpansionSupported(MAX_GPU_EXPANSION));
-  assert.ok(isGpuExpansionSupported(-MAX_GPU_EXPANSION));
-  assert.ok(!isGpuExpansionSupported(MAX_GPU_EXPANSION + 1));
   assert.throws(() => scaleEvaluated([mask(rect(0, 0, 4, 4), { expansion: 500 })], 1), /outside the supported range/);
-  assert.throws(() => gpuCoverageData(scaleEvaluated([mask(rect(0, 0, 4, 4), { expansion: 100 })], 1), 16, 16), /outside the GPU range/);
-  assert.ok(MAX_GPU_FEATHER >= MAX_GPU_EXPANSION, "expansion bound stays within the blur loop budget");
 });
 
-test("GPU falls back past its bound and without a DataTexture runtime", () => {
-  const noTexture = fakeHost();
-  const gpu = createMaskGpu(noTexture.THREE);
-  const big = scaleEvaluated([mask(rect(0, 0, 16, 16), { expansion: MAX_GPU_EXPANSION + 1 })], 1);
-  assert.equal(
-    gpu.coverageTexture(noTexture.renderer, big, 16, 16, signatureOf(big, 16, 16)), null,
-    "beyond the GPU bound the caller uses its CPU upload");
-  const small = scaleEvaluated([mask(rect(4, 4, 12, 12), { expansion: 3 })], 1);
-  assert.equal(
-    gpu.coverageTexture(noTexture.renderer, small, 16, 16, signatureOf(small, 16, 16)), null,
-    "without DataTexture the hybrid upload falls back to the caller CPU path (same pixels)");
-  gpu.disposeRenderer(noTexture.renderer);
-});
-
-test("GPU hybrid upload caches exact CPU bytes when DataTexture exists", () => {
-  const host = fakeHost({ withDataTexture: true });
-  const gpu = createMaskGpu(host.THREE);
-  const scaled = scaleEvaluated([mask(rect(4, 4, 12, 12), { expansion: 3 })], 1);
-  const sig = signatureOf(scaled, 16, 16);
-  const first = gpu.coverageTexture(host.renderer, scaled, 16, 16, sig);
-  assert.ok(first, "supported expansion uploads instead of triangulating");
-  assert.equal(first.image.data.length, 16 * 16 * 4);
-  const cpu = rasterizeCoverage(scaled, 16, 16).data;
-  for (let i = 0; i < cpu.length; i++) assert.equal(first.image.data[i * 4 + 3], cpu[i], `hybrid byte ${i} matches CPU`);
-  const second = gpu.coverageTexture(host.renderer, scaled, 16, 16, sig);
-  assert.equal(second, first, "hybrid result is cached by signature");
-  assert.equal(gpu.stats().hits, 1);
+test("an expanded mask draws one quad per segment and feathers after it", () => {
+  const host = fakeHost(), gpu = createMaskGpu(host.THREE), quads = [];
+  host.renderer.render = (scene, _camera, target) => {
+    const { geometry, material } = scene.children.at(-1);
+    host.draws.push({ target, blend: material.blendEquation, offset: material.uniforms?.uOffset?.value });
+    if (geometry.attributes.segment) quads.push(geometry.attributes);
+  };
+  host.THREE.MaxEquation = "max";
+  const scaled = scaleEvaluated([mask(rect(4, 4, 12, 12), { expansion: -3, feather: 2 })], 1);
+  assert.ok(gpu.coverageTexture(host.renderer, scaled, 16, 16, signatureOf(scaled, 16, 16)));
+  assert.equal(quads.length, 1);
+  assert.equal(quads[0].position.array.length % 18, 0);
+  assert.ok(quads[0].position.array.length >= 4 * 18, "every side of the rectangle has its quad");
+  assert.equal(quads[0].segment.array.length / 4, quads[0].position.array.length / 3);
+  assert.deepEqual(host.draws.filter(draw => draw.blend).map(draw => [draw.blend, draw.offset]), [["max", -3]]);
+  // Shape, band, expanded shape, six blur passes, combine.
+  assert.equal(host.draws.length, 10);
+  assert.equal(gpu.stats().cpuFallbacks, 0);
   gpu.disposeRenderer(host.renderer);
+});
+
+test("expansion needs the MAX blend, plain masks do not", () => {
+  const host = fakeHost(), gpu = createMaskGpu(host.THREE);
+  host.renderer.extensions = { get: () => null };
+  const draw = overrides => {
+    const scaled = scaleEvaluated([mask(rect(4, 4, 12, 12), overrides)], 1);
+    return gpu.coverageTexture(host.renderer, scaled, 16, 16, signatureOf(scaled, 16, 16));
+  };
+  assert.equal(draw({ expansion: 3 }), null);
+  assert.ok(draw({}));
+  assert.ok(draw({ expansion: 3, enabled: false }));
+  gpu.disposeRenderer(host.renderer);
+});
+
+test("an animated path takes over the oldest cached target", () => {
+  const host = fakeHost(), gpu = createMaskGpu(host.THREE), created = [];
+  const Target = host.THREE.WebGLRenderTarget;
+  host.THREE.WebGLRenderTarget = class extends Target {
+    constructor(...args) { super(...args); created.push(this); }
+  };
+  const frame = (x, size = 16) => {
+    const scaled = scaleEvaluated([mask(rect(x, 4, x + 4, 12))], 1), signature = signatureOf(scaled, size, size);
+    return { signature, texture: gpu.coverageTexture(host.renderer, scaled, size, size, signature) };
+  };
+  const first = frame(0);
+  for (let x = 1; x < MAX_CACHE_ENTRIES; x++) frame(x);
+  const allocated = created.length;
+  assert.equal(gpu.hasCoverage(host.renderer, first.signature, first.texture), true);
+  const next = frame(MAX_CACHE_ENTRIES);
+  assert.equal(next.texture, first.texture);
+  assert.equal(created.length, allocated);
+  assert.equal(gpu.hasCoverage(host.renderer, first.signature, first.texture), false);
+  assert.equal(gpu.hasCoverage(host.renderer, next.signature, next.texture), true);
+  // A different size cannot reuse the target and frees it.
+  const evicted = created.filter(target => !target.disposals).length;
+  frame(0, 8);
+  assert.ok(created.length > allocated && created.filter(target => target.disposals).length >= 1 && evicted > 0);
+  gpu.disposeRenderer(host.renderer);
+  assert.ok(created.every(target => target.disposals), "every target was freed");
 });
 
 test("invalid expansion rejects visibly on both paths", () => {
   assert.throws(() => normalizeExpansion(Number.NaN), /finite/);
   assert.throws(() => rasterizeCoverage([mask(rect(0, 0, 4, 4), { expansion: 500 })], 8, 8), /outside the supported range/);
   assert.throws(() => rasterizeCoverage([mask(rect(0, 0, 4, 4), { expansion: "4" })], 8, 8), /finite/);
-  assert.ok(MIN_EXPANSION === -128 && MAX_EXPANSION === 128, "CPU range stays +/-128 per P1.8");
-  assert.ok(MAX_GPU_EXPANSION === 64, "GPU bound stays +/-64 per this package");
+  assert.ok(MIN_EXPANSION === -128 && MAX_EXPANSION === 128);
 });
 
 function buildCpuMs(build) {
@@ -288,22 +261,12 @@ test("expansion build timings stay in the interactive-edit budget", () => {
     rect: rect(60, 60, 196, 196),
     concave: concave().map(v => ({ point: [v.point[0] * 8, v.point[1] * 8], in: [0, 0], out: [0, 0] })),
   };
-  const timings = {};
   for (const [name, vertices] of Object.entries(shapes)) {
     for (const expansion of [0, 8, 32, 64]) {
       const masks = [mask(vertices, { expansion })];
-      const key = `${name}/e${expansion}`;
-      const cpuMs = withinCpuBudget(
-        () => buildCpuMs(() => rasterizeCoverage(masks, width, height)),
-        2000, `${key} CPU build`);
-      const gpuMs = withinCpuBudget(
-        () => buildCpuMs(() => gpuCoverageData(scaleEvaluated(masks, 1), width, height)),
-        2000, `${key} GPU oracle build`);
-      timings[key] = { cpuMs, gpuMs };
+      withinCpuBudget(() => buildCpuMs(() => rasterizeCoverage(masks, width, height)), 2000, `${name}/e${expansion} CPU build`);
     }
   }
-  // eslint-disable-next-line no-console
-  console.log("P1.9 timings (ms, 256x256): " + JSON.stringify(timings));
 });
 
 test("a failed GPU pass frees its coverage target before the CPU fallback", () => {

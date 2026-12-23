@@ -14,9 +14,9 @@
 // frame samplers) the stashed frame is the local frame while the rendered
 // content follows the source frame, so evaluation prefers the temporal
 // sequence mapping when present. Coverage itself renders on the GPU
-// (mask-gpu.js: triangulated fill, exact box-feather, AE combine) and is
+// (mask-gpu.js: triangulated fill, expansion, feather, AE combine) and is
 // cached by signature; the CPU raster remains as the test reference and the
-// fallback for extreme feather radii.
+// fallback when the GPU cannot draw it.
 //
 // Orientation: mask row 0 (top) reaches texture v = 1 (the CPU upload sets
 // flipY, the GPU camera maps y = 0 to NDC +1), and displayed-top fragments
@@ -146,7 +146,7 @@ function installMaskRender({ PZ, THREE, Content, onDispose }) {
 
   // CPU fallback: the test reference raster, uploaded with mask row 0
   // (top) at v = 1, the same orientation the GPU camera renders. Used when
-  // the feather exceeds the GPU loop bound, when a probe forces the CPU,
+  // the GPU lacks the blend expansion needs, when a probe forces the CPU,
   // or when the GPU render throws. Cached by signature per layer.
   function cpuCoverageTexture(runtime, layer, scaled, size, signature) {
     let entry = runtime.layers.get(layer);

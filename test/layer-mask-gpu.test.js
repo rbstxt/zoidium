@@ -1,10 +1,10 @@
 "use strict";
-// GPU coverage helpers: cache keys, coverage-space scaling and blur taps.
+// GPU coverage helpers: cache keys, coverage-space scaling and the blur plan.
 // The WebGL render itself is browser-tested (tolerance probe against the
 // CPU reference); these pins keep the key and kernel logic exact in Node.
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { scaleEvaluated, signatureOf, blurTaps, MAX_GPU_FEATHER, MAX_TAPS, MAX_CACHE_ENTRIES } = require("../plugins/shape-plus/mask-gpu.js");
+const { scaleEvaluated, signatureOf, blurPlan, MAX_TAP } = require("../plugins/shape-plus/mask-gpu.js");
 
 function entry(extra = {}) {
   return { vertices: [{ point: [10, 20], in: [0, 0], out: [0, 0] }], closed: true, mode: "add", feather: 5, opacity: 1, invert: 0, enabled: true, ...extra };
@@ -36,18 +36,14 @@ test("signatures change with every pixel-affecting input", () => {
     signatureOf(scaleEvaluated([{ ...entry(), name: "a", id: "y" }], 1), 100, 80));
 });
 
-test("blur taps form an exact clamped box", () => {
-  assert.deepEqual(blurTaps(0), { radius: 0, count: 1, offsets: [0], weight: 1 });
-  const taps = blurTaps(3);
-  assert.deepEqual(taps.offsets, [-3, -2, -1, 0, 1, 2, 3]);
-  assert.equal(taps.count, 7);
-  assert.ok(Math.abs(taps.weight * taps.count - 1) < 1e-12);
-  // Symmetric offsets with a shared weight sum to exactly one box pass.
-  assert.equal(taps.offsets.reduce((a, b) => a + b, 0), 0);
-  // Beyond the loop bound the caller falls back to the CPU reference.
-  assert.equal(blurTaps(10000).radius, MAX_GPU_FEATHER);
-  assert.equal(blurTaps(10000).count, MAX_TAPS);
-  assert.equal(MAX_TAPS, 2 * MAX_GPU_FEATHER + 1);
-  assert.ok(MAX_CACHE_ENTRIES >= 2);
+test("a feather runs as an exact box or on a smaller copy", () => {
+  assert.deepEqual(blurPlan(0, 1920, 1080), { level: 0, half: 0.5 });
+  assert.deepEqual(blurPlan(3, 1920, 1080), { level: 0, half: 3.5 });
+  assert.deepEqual(blurPlan(8, 1920, 1080), { level: 0, half: 8.5 });
+  for (const radius of [9, 40, 200, 500, 5000]) {
+    const { level, half } = blurPlan(radius, 1920, 1080);
+    assert.ok(level > 0 && half <= MAX_TAP + 0.5, `${radius} px stays inside the loop`);
+    // The box keeps its width, clamped to the picture like the reference.
+    assert.equal(half * 2 ** level, Math.min(radius, 1920) + 0.5);
+  }
 });
-

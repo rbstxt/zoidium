@@ -2,57 +2,33 @@
 // GPU layer-mask coverage.
 //
 // The same coverage the CPU reference raster (mask-raster.js) computes, drawn
-// with the GPU instead: each mask's flattened path triangulates with earcut,
-// renders white into a scratch target, feathers through the exact box blur
-// the CPU applies (three horizontal/vertical passes of the same clamped
-// 2r+1 box, so pixels agree with the reference within a couple of LSBs),
-// and combines in order with the AE blend modes. Static masks cost ~0 per
-// frame: re-renders happen only when the signature (geometry + expansion +
-// feather + mode stack + resolution, see signatureOf) changes.
+// with the GPU: each mask's flattened path triangulates with earcut, renders
+// white into a scratch target, grows or shrinks by its expansion, feathers
+// through three box blurs and combines in order with the AE blend modes.
+// Static masks cost ~0 per frame: re-renders happen only when the signature
+// (geometry + expansion + feather + mode stack + resolution, see signatureOf)
+// changes. An animated path changes it on every frame, so every step here has
+// to be cheap.
 //
-// Expansion (P1.8 signed distance, P1.9): the distance convention is shared
-// with mask-expansion.js (`coverage = clamp(0.5 + s + offset)`, half-coverage
-// boundary). There is no SDF fragment shader yet, so nonzero expansion does
-// not triangulate: renderCoverage computes the final coverage on the CPU
-// (exact, same rasterizeCoverage the fallback uses) and caches it as a GPU
-// DataTexture when the runtime provides one, else it returns null and the
-// caller uses its own CPU upload (same pixels). At expansion 0 the old
-// triangulated fill/blur/combine path runs exactly, byte-identical to before.
-// Signatures and scaling include expansion, so P1.7 can wire the persisted
-// field without changing this module.
+// Expansion: the signed-distance convention is shared with mask-expansion.js
+// (`coverage = clamp(0.5 + s + offset)`, half-coverage boundary). One quad per
+// path segment covers the pixels near it, and a MAX blend keeps the nearest
+// segment. Without EXT_blend_minmax the caller uses its CPU upload.
+//
+// Feather: a wide box blurs a smaller copy, which keeps the cost independent of
+// the radius. The picture is smooth at that scale, so it stays close to the
+// reference (see blurPlan).
 //
 // Orientation: mask row 0 (mask-space top) renders to the top framebuffer
 // row, so texture v = 1 samples the top, exactly like the CPU DataTexture
-// with flipY = true and the toUV conversion (v = 1 at top). See the
-// orientation probes in the B40 task folder.
-//
-// Precision: scratch targets are 8-bit RGBA sampled nearest, so every blur
-// tap reads an exact texel value; only the final summation is float. The
-// blur loop bound is fixed (WebGL1 needs constant bounds); feather radii
-// above MAX_GPU_FEATHER fall back to the CPU reference, which the tests pin
-// pixel-for-pixel. Expanded masks upload exact CPU bytes today (tolerance 0
-// vs the CPU raster); a future pure-GL SDF shader sampling 8-bit scratch
-// targets is expected to match within the same couple of LSBs as feather,
-// and gpuCoverageData below is the conformance oracle for it (validated to
-// +/-MAX_GPU_EXPANSION in Node).
+// with flipY = true and the toUV conversion (v = 1 at top).
 const { flattenPath } = require("./path.js");
-const { closeContour, rasterizeCoverage } = require("./mask-raster.js");
-const { normalizeExpansion } = require("./mask-expansion.js");
 const earcut = require("./vendor/earcut.js");
+const { closeContour } = require("./mask-raster.js");
+const { normalizeExpansion, flattenForExpansion } = require("./mask-expansion.js");
 
-// Long-side caps live with the callers (2048 for layer masks, 1024 for
-// Shader+ inputs); this module renders whatever size it is given.
-const MAX_GPU_FEATHER = 64;
-// Validated expansion bound for the shared signed-distance convention, in
-// coverage pixels after scaleEvaluated. Mirrors the feather loop bound: the
-// band cost scales with perimeter x |expansion| and stays well under one
-// fill through +/-64 px (see report-P1.9.md timings); beyond this the GPU
-// entry falls back to the caller's CPU upload, exactly like extreme
-// feather. The CPU API bound stays +/-128 (mask-expansion.js); the GPU
-// cache simply does not hold larger magnitudes.
-const MAX_GPU_EXPANSION = 64;
-// Fixed WebGL1 loop bound: 2 * MAX_GPU_FEATHER + 1 nearest taps.
-const MAX_TAPS = 2 * MAX_GPU_FEATHER + 1;
+// Widest box half on each side of a pixel, in texels of the blurred copy.
+const MAX_TAP = 32;
 // Shared-cache budget: entries are small (coverage size), evicted oldest.
 const MAX_CACHE_ENTRIES = 8;
 
@@ -90,40 +66,14 @@ function signatureOf(scaled, width, height) {
   ])]);
 }
 
-// True when a scaled (coverage-pixel) expansion can live in the GPU cache.
-// Beyond this bound renderCoverage returns null and the caller falls back
-// to its own CPU upload (same pixels, same as extreme feather).
-function isGpuExpansionSupported(expansionScaled) {
-  return Number.isFinite(expansionScaled) && Math.abs(expansionScaled) <= MAX_GPU_EXPANSION;
-}
-
-// Pure CPU oracle for what the GPU path holds for expanded masks: the exact
-// final coverage bytes (expand -> feather -> opacity -> invert -> ordered
-// combine) the hybrid upload caches. In Node tests this is compared against
-// rasterizeCoverage directly (tolerance 0 today); it also pins the shared
-// `clamp(0.5 + s + offset)` convention a future SDF fragment shader must
-// reproduce within the feather-like couple of LSBs.
-function gpuCoverageData(scaled, width, height) {
-  if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1)
-    throw Error("Layer mask GPU coverage needs a positive integer size");
-  for (const entry of scaled) {
-    const expansion = entry && entry.expansion !== undefined ? entry.expansion : 0;
-    if (!Number.isFinite(expansion)) throw Error("Layer mask GPU expansion must be a finite number");
-    if (Math.abs(expansion) > MAX_GPU_EXPANSION)
-      throw Error("Layer mask GPU expansion " + expansion + " px is outside the GPU range -" +
-        MAX_GPU_EXPANSION + ".." + MAX_GPU_EXPANSION + " px");
-  }
-  return rasterizeCoverage(scaled, width, height);
-}
-
-// A clamped 2r+1 box blur: integer texel offsets with a shared weight.
-// Sampling stays nearest, so every tap reads an exact texel value and edge
-// pixels clamp exactly like the CPU reference.
-function blurTaps(radius) {
-  const clamped = Math.max(0, Math.min(MAX_GPU_FEATHER, Math.round(radius)));
-  const offsets = [];
-  for (let k = -clamped; k <= clamped; k++) offsets.push(k + 0);
-  return { radius: clamped, count: offsets.length, offsets, weight: 1 / offsets.length };
+// How a clamped 2r+1 box runs: `level` halvings of the picture first, then
+// boxes reaching `half` texels to each side of a pixel center. A smaller copy
+// has fewer pixels to blur, so it affords wider boxes and stays more exact.
+function blurPlan(radius, width, height) {
+  const clamped = Math.max(0, Math.min(Math.max(width, height), Math.round(radius)));
+  let level = 0;
+  while ((clamped + 0.5) / 2 ** level > Math.min(MAX_TAP, 8 * 2 ** Math.max(0, level - 1)) + 0.5) level++;
+  return { level, half: (clamped + 0.5) / 2 ** level };
 }
 
 function createMaskGpu(THREE) {
@@ -188,31 +138,73 @@ function createMaskGpu(THREE) {
       // backface-culled. Coverage wants the interior regardless of winding.
       side: THREE.DoubleSide,
     });
-    // Separable box blur: one axis per pass. The loop bound is a baked
-    // constant (WebGL1); taps past uCount contribute zero.
+    // Coverage of one segment for a path that grows (r) or shrinks (g).
+    const bandMaterial = new THREE.ShaderMaterial({
+      uniforms: { uOffset: { value: 0 } },
+      vertexShader: "attribute vec4 segment; varying vec4 vSegment; varying vec2 vPoint; void main() { vSegment = segment; vPoint = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: [
+        "uniform float uOffset;",
+        "varying vec4 vSegment;",
+        "varying vec2 vPoint;",
+        "void main() {",
+        "  vec2 along = vSegment.zw - vSegment.xy, from = vPoint - vSegment.xy;",
+        "  float d = length(from - along * clamp(dot(from, along) / max(dot(along, along), 1e-9), 0.0, 1.0));",
+        "  gl_FragColor = vec4(clamp(0.5 - d + uOffset, 0.0, 1.0), clamp(0.5 - d - uOffset, 0.0, 1.0), 0.0, 1.0);",
+        "}",
+      ].join("\n"),
+      depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
+      blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    });
+    const quadVertex = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+    const expandMaterial = new THREE.ShaderMaterial({
+      uniforms: { tShape: { type: "t", value: null }, tBand: { type: "t", value: null } },
+      vertexShader: quadVertex,
+      fragmentShader: [
+        "uniform sampler2D tShape, tBand;",
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vec2 band = texture2D(tBand, vUv).rg;",
+        "  gl_FragColor = vec4(texture2D(tShape, vUv).a > 0.5 ? 1.0 - band.g : band.r);",
+        "}",
+      ].join("\n"),
+      depthTest: false, depthWrite: false,
+    });
+    // Averages the four pixels under each pixel of the half-size copy.
+    const halveMaterial = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { type: "t", value: null }, uTexel: { value: new THREE.Vector2(1, 1) } },
+      vertexShader: quadVertex,
+      fragmentShader: [
+        "uniform sampler2D tSrc;",
+        "uniform vec2 uTexel;",
+        "varying vec2 vUv;",
+        "void main() {",
+        "  vec4 o = vec4(uTexel, -uTexel) * 0.25;",
+        "  gl_FragColor = 0.25 * (texture2D(tSrc, vUv + o.xy) + texture2D(tSrc, vUv + o.zy) + texture2D(tSrc, vUv + o.xw) + texture2D(tSrc, vUv + o.zw));",
+        "}",
+      ].join("\n"),
+      depthTest: false, depthWrite: false,
+    });
+    // Separable box blur: one axis per pass. The outermost tap may count in part.
     const blurMaterial = new THREE.ShaderMaterial({
       uniforms: {
         tSrc: { type: "t", value: null },
         uStep: { value: new THREE.Vector2(1, 0) },
-        uRadius: { value: 0 },
-        uCount: { value: 1 },
-        uWeight: { value: 1 },
+        uHalf: { value: 0.5 },
       },
-      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      vertexShader: quadVertex,
       fragmentShader: [
         "uniform sampler2D tSrc;",
         "uniform vec2 uStep;",
-        "uniform float uRadius;",
-        "uniform float uCount;",
-        "uniform float uWeight;",
+        "uniform float uHalf;",
         "varying vec2 vUv;",
         "void main() {",
-        "  vec4 sum = vec4(0.0);",
-        "  for (int i = 0; i < " + MAX_TAPS + "; i++) {",
-        "    float take = 1.0 - step(uCount, float(i));",
-        "    sum += texture2D(tSrc, vUv + uStep * (float(i) - uRadius)) * (uWeight * take);",
+        "  vec4 sum = texture2D(tSrc, vUv);",
+        "  for (int i = 1; i <= " + (MAX_TAP + 1) + "; i++) {",
+        "    float weight = min(uHalf + 0.5 - float(i), 1.0);",
+        "    if (weight <= 0.0) break;",
+        "    sum += weight * (texture2D(tSrc, vUv + uStep * float(i)) + texture2D(tSrc, vUv - uStep * float(i)));",
         "  }",
-        "  gl_FragColor = sum;",
+        "  gl_FragColor = sum / (2.0 * uHalf);",
         "}",
       ].join("\n"),
       depthTest: false, depthWrite: false,
@@ -229,7 +221,7 @@ function createMaskGpu(THREE) {
         uMode: { value: 0 },
         uFirst: { value: 1 },
       },
-      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      vertexShader: quadVertex,
       fragmentShader: [
         "uniform sampler2D tBase;",
         "uniform sampler2D tMask;",
@@ -265,7 +257,7 @@ function createMaskGpu(THREE) {
     const fillCamera = new THREE.OrthographicCamera(0, 1, 0, 1, -1, 1);
     state = {
       targets: null, width: 0, height: 0,
-      fillMaterial, blurMaterial, combineMaterial,
+      materials: { fill: fillMaterial, band: bandMaterial, expand: expandMaterial, halve: halveMaterial, blur: blurMaterial, combine: combineMaterial },
       quadScene, quadCamera, quad, fillScene, fillCamera,
       entries: new Map(),
     };
@@ -284,8 +276,7 @@ function createMaskGpu(THREE) {
     }
     state.targets = {
       shape: target(width, height, THREE.NearestFilter),
-      blurA: target(width, height, THREE.NearestFilter),
-      blurB: target(width, height, THREE.NearestFilter),
+      blur: target(width, height, THREE.NearestFilter),
       accA: target(width, height, THREE.NearestFilter),
       accB: target(width, height, THREE.NearestFilter),
     };
@@ -298,6 +289,34 @@ function createMaskGpu(THREE) {
     state.fillCamera.top = 0;
     state.fillCamera.bottom = height;
     state.fillCamera.updateProjectionMatrix();
+  }
+
+  // Scratch targets most masks never need are made on first use.
+  function scratch(state, name, width, height, filter) {
+    return state.targets[name] ||= target(width, height, filter);
+  }
+
+  function drawQuad(renderer, state, material, destination) {
+    state.quad.material = material;
+    withoutAutoClear(renderer, () => renderer.render(state.quadScene, state.quadCamera, destination, false));
+  }
+
+  function drawTriangles(renderer, state, attributes, material, destination) {
+    const geometry = new THREE.BufferGeometry();
+    // Three r91 predates setAttribute/setIndex: addAttribute with a plain
+    // BufferAttribute over the same layout, one triangle per three vertices.
+    for (const [name, array, size] of attributes) geometry.addAttribute(name, new THREE.BufferAttribute(array, size));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    state.fillScene.add(mesh);
+    try {
+      // No auto-clear: the caller cleared the target to transparent black, and
+      // the compositor's clear color is opaque.
+      withoutAutoClear(renderer, () => renderer.render(state.fillScene, state.fillCamera, destination, false));
+    } finally {
+      state.fillScene.remove(mesh);
+      geometry.dispose();
+    }
   }
 
   // Triangulate one mask into the shape target. Returns false for degenerate
@@ -328,74 +347,91 @@ function createMaskGpu(THREE) {
       }
     }
     if (!positions.length) return false;
-    const geometry = new THREE.BufferGeometry();
-    // Three r91 predates setAttribute/setIndex: addAttribute with a plain
-    // BufferAttribute over the same layout. Non-indexed: every triple is
-    // one earcut triangle.
-    geometry.addAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const mesh = new THREE.Mesh(geometry, state.fillMaterial);
-    mesh.frustumCulled = false;
-    state.fillScene.add(mesh);
-    try {
-      // No auto-clear: the caller cleared the shape target to transparent
-      // black, and the compositor's clear color is opaque.
-      withoutAutoClear(renderer, () => renderer.render(state.fillScene, state.fillCamera, state.targets.shape, false));
-    } finally {
-      state.fillScene.remove(mesh);
-      geometry.dispose();
-    }
+    drawTriangles(renderer, state, [["position", positions, 3]], state.materials.fill, state.targets.shape);
     return true;
   }
 
-  // Three horizontal/vertical passes of the clamped box, ping-ponging
-  // between the blur targets. Returns the target holding the result.
-  function blur(renderer, state, radius, width, height) {
-    const taps = blurTaps(radius);
-    const material = state.blurMaterial;
-    let read = state.targets.shape, write = state.targets.blurA;
-    for (let pass = 0; pass < 3; pass++) {
-      for (let axis = 0; axis < 2; axis++) {
-        material.uniforms.tSrc.value = read.texture;
-        material.uniforms.uStep.value.set(axis === 0 ? 1 / width : 0, axis === 1 ? 1 / height : 0);
-        material.uniforms.uRadius.value = taps.radius;
-        material.uniforms.uCount.value = taps.count;
-        material.uniforms.uWeight.value = taps.weight;
-        state.quad.material = material;
-        withoutAutoClear(renderer, () => renderer.render(state.quadScene, state.quadCamera, write, false));
-        const next = read;
-        read = write;
-        write = next === state.targets.shape ? state.targets.blurB : next;
+  // Grow or shrink the drawn shape. Returns the target holding the result.
+  function expand(renderer, state, entry, width, height) {
+    const points = flattenForExpansion(entry.vertices, entry.closed);
+    if (!points) return state.targets.shape;
+    const pad = Math.abs(entry.expansion) + 1, corners = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1];
+    const positions = new Float32Array(points.length * 18), segments = new Float32Array(points.length * 24);
+    points.forEach((a, index) => {
+      const b = points[(index + 1) % points.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const x = length ? (b[0] - a[0]) / length * pad : pad, y = length ? (b[1] - a[1]) / length * pad : 0;
+      for (let k = 0; k < 6; k++) {
+        const along = corners[k * 2], side = corners[k * 2 + 1], end = along < 0 ? a : b;
+        positions.set([end[0] + along * x - side * y, end[1] + along * y + side * x, 0], index * 18 + k * 3);
+        segments.set([a[0], a[1], b[0], b[1]], index * 24 + k * 4);
       }
+    });
+    const band = scratch(state, "band", width, height, THREE.NearestFilter), { materials } = state;
+    clearToTransparent(renderer, band);
+    materials.band.uniforms.uOffset.value = entry.expansion;
+    drawTriangles(renderer, state, [["position", positions, 3], ["segment", segments, 4]], materials.band, band);
+    materials.expand.uniforms.tShape.value = state.targets.shape.texture;
+    materials.expand.uniforms.tBand.value = band.texture;
+    drawQuad(renderer, state, materials.expand, state.targets.blur);
+    return state.targets.blur;
+  }
+
+  // Three horizontal/vertical passes of the clamped box. Six passes between
+  // two targets end in the first one, which is returned.
+  function blur(renderer, state, source, radius, width, height) {
+    const { level, half } = blurPlan(radius, width, height), { halve, blur: material } = state.materials;
+    let read = source, write = source === state.targets.shape ? state.targets.blur : state.targets.shape;
+    for (let step = 1; step <= level; step++) {
+      const w = Math.ceil(width / 2 ** step), h = Math.ceil(height / 2 ** step);
+      const smaller = scratch(state, "half" + step, w, h, THREE.LinearFilter);
+      halve.uniforms.tSrc.value = read.texture;
+      halve.uniforms.uTexel.value.set(1 / w, 1 / h);
+      drawQuad(renderer, state, halve, smaller);
+      read = smaller;
+      if (step === level) write = scratch(state, "swap" + step, w, h, THREE.LinearFilter);
+    }
+    for (let pass = 0; pass < 6; pass++) {
+      const vertical = pass % 2, size = vertical ? read.height : read.width;
+      material.uniforms.tSrc.value = read.texture;
+      material.uniforms.uStep.value.set(vertical ? 0 : 1 / size, vertical ? 1 / size : 0);
+      // A size rounded up holds slightly smaller texels.
+      material.uniforms.uHalf.value = half * size * 2 ** level / (vertical ? height : width);
+      drawQuad(renderer, state, material, write);
+      [read, write] = [write, read];
     }
     return read;
   }
 
   function combine(renderer, state, base, mask, entry, first, destination) {
-    const material = state.combineMaterial;
+    const material = state.materials.combine;
     material.uniforms.tBase.value = base.texture;
     material.uniforms.tMask.value = mask.texture;
     material.uniforms.uOpacity.value = entry.opacity === undefined ? 1 : entry.opacity;
     material.uniforms.uInvert.value = entry.invert ? 1 : 0;
     material.uniforms.uMode.value = entry.mode === "subtract" ? 1 : entry.mode === "intersect" ? 2 : 0;
     material.uniforms.uFirst.value = first ? 1 : 0;
-    state.quad.material = material;
-    withoutAutoClear(renderer, () => renderer.render(state.quadScene, state.quadCamera, destination, false));
+    drawQuad(renderer, state, material, destination);
+  }
+
+  // A target for a new entry. An animated path needs one on every frame, so
+  // take over the oldest entry's instead of allocating.
+  function entryTargetFor(state, width, height) {
+    let reused = null;
+    while (state.entries.size >= MAX_CACHE_ENTRIES) {
+      const [oldest, victim] = state.entries.entries().next().value;
+      state.entries.delete(oldest);
+      if (!reused && victim.width === width && victim.height === height) reused = victim;
+      else victim.dispose();
+    }
+    return reused || target(width, height, THREE.LinearFilter);
   }
 
   // Render (or fetch) the coverage texture for already-scaled entries.
-  // Returns null when the caller should use the CPU reference instead
-  // (feather beyond the GPU loop bound, expansion beyond the GPU bound,
-  // no DataTexture runtime for the hybrid upload, or a forced-CPU probe).
-  // At expansion 0 the triangulated fill/blur/combine path below runs
-  // exactly as before. Nonzero expansion within MAX_GPU_EXPANSION uploads
-  // exact CPU bytes (same rasterizeCoverage the fallback uses) into the GPU
-  // cache, so later frames cost ~0 and layer/shader consumers share one
-  // texture; beyond the bound the caller falls back, like extreme feather.
+  // Returns null when the caller should use the CPU reference instead.
   function renderCoverage(renderer, scaled, width, height, signature) {
     if (!renderer || forceCpu) return null;
-    if (Math.max(0, ...scaled.map(entry => Math.round(entry.feather || 0))) > MAX_GPU_FEATHER) return null;
-    const maxExpansion = Math.max(0, ...scaled.map(entry => Math.abs(entry.expansion || 0)));
-    if (maxExpansion > MAX_GPU_EXPANSION) return null;
+    const live = scaled.filter(entry => entry && entry.enabled !== false && entry.enabled !== 0);
+    if (live.some(entry => entry.expansion) && renderer.extensions && !renderer.extensions.get("EXT_blend_minmax")) return null;
     const state = stateFor(renderer);
     const hit = state.entries.get(signature);
     if (hit) {
@@ -405,53 +441,8 @@ function createMaskGpu(THREE) {
       return hit.texture;
     }
     const started = Date.now();
-    const hasExpansion = scaled.some(entry => entry && (entry.expansion || 0) !== 0);
-    if (hasExpansion) {
-      if (!THREE || !THREE.DataTexture) return null;
-      let data;
-      try {
-        data = rasterizeCoverage(scaled, width, height).data;
-      } catch (_error) {
-        stats.cpuFallbacks++;
-        return null;
-      }
-      const rgba = new Uint8Array(data.length * 4);
-      for (let i = 0; i < data.length; i++) {
-        rgba[i * 4] = 255;
-        rgba[i * 4 + 1] = 255;
-        rgba[i * 4 + 2] = 255;
-        rgba[i * 4 + 3] = data[i];
-      }
-      let texture = null;
-      try {
-        texture = new THREE.DataTexture(rgba, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
-        texture.minFilter = texture.magFilter = THREE.LinearFilter;
-        texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-        texture.generateMipmaps = false;
-        texture.flipY = true;
-        texture.needsUpdate = true;
-      } catch (_error) {
-        stats.cpuFallbacks++;
-        return null;
-      }
-      const stored = { target: texture, texture, width, height };
-      state.entries.set(signature, stored);
-      while (state.entries.size > MAX_CACHE_ENTRIES) {
-        const oldest = state.entries.keys().next().value;
-        if (oldest === signature) break;
-        const victim = state.entries.get(oldest);
-        state.entries.delete(oldest);
-        try {
-          victim.target.dispose();
-        } catch (_error) { /* Eviction is best effort. */ }
-      }
-      stats.misses++;
-      stats.lastBuildMs = Date.now() - started;
-      return stored.texture;
-    }
     ensureScratch(renderer, state, width, height);
-    const live = scaled.filter(entry => entry && entry.enabled !== false && entry.enabled !== 0);
-    const entryTarget = target(width, height, THREE.LinearFilter);
+    const entryTarget = entryTargetFor(state, width, height);
     // A failed pass (a lost context, a driver error) makes the caller fall
     // back to the CPU path; the target never reaches the cache, so free it.
     try {
@@ -461,7 +452,8 @@ function createMaskGpu(THREE) {
           clearToTransparent(renderer, state.targets.shape);
           const drawn = renderShape(renderer, state, entry);
           let mask = state.targets.shape;
-          if (drawn && Math.round(entry.feather || 0) > 0) mask = blur(renderer, state, entry.feather || 0, width, height);
+          if (drawn && entry.expansion) mask = expand(renderer, state, entry, width, height);
+          if (drawn && Math.round(entry.feather || 0) > 0) mask = blur(renderer, state, mask, entry.feather, width, height);
           combine(renderer, state, base, mask, entry, index === 0, index === live.length - 1 ? entryTarget : next);
           const swap = base;
           base = next;
@@ -476,20 +468,10 @@ function createMaskGpu(THREE) {
       } catch (_error) { /* The original error is what matters. */ }
       throw error;
     }
-    const stored = { target: entryTarget, texture: entryTarget.texture, width, height };
-    state.entries.set(signature, stored);
-    while (state.entries.size > MAX_CACHE_ENTRIES) {
-      const oldest = state.entries.keys().next().value;
-      if (oldest === signature) break;
-      const victim = state.entries.get(oldest);
-      state.entries.delete(oldest);
-      try {
-        victim.target.dispose();
-      } catch (_error) { /* Eviction is best effort. */ }
-    }
+    state.entries.set(signature, entryTarget);
     stats.misses++;
     stats.lastBuildMs = Date.now() - started;
-    return stored.texture;
+    return entryTarget.texture;
   }
 
   function disposeRenderer(renderer) {
@@ -499,14 +481,12 @@ function createMaskGpu(THREE) {
     if (state.targets) for (const key of Object.keys(state.targets)) state.targets[key].dispose();
     for (const entry of state.entries.values()) {
       try {
-        entry.target.dispose();
+        entry.dispose();
       } catch (_error) { /* ignore */ }
     }
     state.entries.clear();
     state.quad.geometry.dispose();
-    state.fillMaterial.dispose();
-    state.blurMaterial.dispose();
-    state.combineMaterial.dispose();
+    for (const material of Object.values(state.materials)) material.dispose();
     states.delete(renderer);
   }
 
@@ -538,5 +518,4 @@ function sharedGpu(THREE) {
   return shared;
 }
 
-module.exports = { createMaskGpu, sharedGpu, scaleEvaluated, signatureOf, blurTaps, gpuCoverageData,
-  isGpuExpansionSupported, MAX_GPU_FEATHER, MAX_GPU_EXPANSION, MAX_TAPS, MAX_CACHE_ENTRIES };
+module.exports = { createMaskGpu, sharedGpu, scaleEvaluated, signatureOf, blurPlan, MAX_TAP, MAX_CACHE_ENTRIES };
