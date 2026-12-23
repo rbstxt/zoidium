@@ -175,6 +175,7 @@ Path keyframe controls appear in three places: each mask row in **Properties**, 
 When you select a single **Scene**, **Adjustment**, or **Shape+** clip, the timeline keyframes panel shows logical path rows:
 
 - Masks appear as **Masks > `<mask name>` > Mask Path**.
+- To edit the curves of a mask, right-click **Path** in its mask row or **Mask Path** in the timeline and choose **Show in Graph Editor**.
 - Shape+ paths appear as **Shape+ > `<path name>` > Path** (native per-channel rows stay hidden).
 
 On a path timeline row:

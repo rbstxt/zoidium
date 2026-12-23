@@ -6,6 +6,8 @@
 // never writes, so opening the panel leaves saved data unchanged.
 const { createMaskSession, maskSessionFor } = require("./mask-host.js");
 const { renderMaskRow } = require("./mask-row-view.js");
+const { createGraphRows } = require("./mask-graph-rows.js");
+const { installMaskAddresses } = require("./mask-address.js");
 const { createPathKeyControls } = require("./editor-actions.js");
 const { nativeIcon } = require("./editor-icons.js");
 const metadata = require("./mask-metadata.js");
@@ -223,7 +225,7 @@ function renderMasksSection(document, container, view) {
   title.appendChild(label);
   title.appendChild(value);
   container.appendChild(title);
-  const callbacks = rowCallbacks(view);
+  const callbacks = rowCallbacks(view), items = session.host.contents();
   const rows = masks.map(mask => {
     const keys = createPathKeyControls(document, () => ({ state: s, id: mask.id }));
     const row = renderMaskRow(document, mask, {
@@ -232,6 +234,7 @@ function renderMasksSection(document, container, view) {
       expanded: isExpanded(mask.id, masks.length),
       renaming: renaming === mask.id,
       keys,
+      path: items.find(item => item.id === mask.id)?.properties.path,
     }, callbacks);
     container.appendChild(row);
     return { row, keys, id: mask.id };
@@ -281,7 +284,7 @@ function installMaskPanels(context, Content, { overlay, activate, transfer, path
   }
   // Live sections re-render their contents on project changes without
   // disturbing the surrounding native panel.
-  const live = new Set(), watched = new Map();
+  const live = new Set(), watched = new Map(), graphRows = new Map();
   let request = null;
   function updateKeys() {
     request = null;
@@ -292,6 +295,7 @@ function installMaskPanels(context, Content, { overlay, activate, transfer, path
     if (live.size) request = window.requestAnimationFrame(updateKeys);
   }
   function refreshLive() {
+    for (const [row, rows] of graphRows) if (row.isConnected) rows.update();
     if (editing?.isConnected) return;
     for (const entry of live) {
       if (!entry.container.isConnected) { entry.dispose(); continue; }
@@ -329,6 +333,12 @@ function installMaskPanels(context, Content, { overlay, activate, transfer, path
       if (isMaskable(PZ, object)) {
         cleanups.get(row)?.();
         const session = sessionFor(object);
+        if (this.options?.showPropertyControls === false) {
+          const rows = createGraphRows(this, row, session.host.contents);
+          graphRows.set(row, rows);
+          cleanups.set(row, () => { graphRows.delete(row); rows.dispose(); });
+          return row;
+        }
         let section = row.querySelector(":scope > .zoidium-masks");
         if (!section) {
           section = row.ownerDocument.createElement("div");
@@ -351,6 +361,7 @@ function installMaskPanels(context, Content, { overlay, activate, transfer, path
   }
   prototype.generateListItem = maskListItem;
   prototype.unloadListItem = maskUnloadListItem;
+  installMaskAddresses(PZ, layer => sessionFor(layer).host.contents(), context.lifecycle.onDispose);
   let changedEvent;
   const rewatch = () => {
     changedEvent?.unwatch(refreshLive);
@@ -371,6 +382,8 @@ function installMaskPanels(context, Content, { overlay, activate, transfer, path
   });
   context.lifecycle.onDispose(() => {
     for (const entry of [...live]) entry.dispose();
+    for (const rows of graphRows.values()) rows.dispose();
+    graphRows.clear();
     if (request !== null) window.cancelAnimationFrame(request);
     changedEvent?.unwatch(refreshLive);
     try { editor.onProjectChanged.unwatch(projectChanged); } catch (_error) { /* ignore */ }

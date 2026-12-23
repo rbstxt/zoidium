@@ -106,7 +106,7 @@ function installSharedMenu() {
         closest: selector => {
           if (selector === ".g2-editor") return null;
           if (selector === ".g2-property-label") return null;
-          if (selector === "li, .kftrack") return row;
+          if (selector === "li, .kftrack, .zoidium-property-row") return row;
           return null;
         },
       };

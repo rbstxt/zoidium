@@ -31,6 +31,11 @@ test("vector axes have stable identity and colours; operations target selected v
   groups[1].style.display = "none";
   assert.equal(g.editableGroups().length, 0);
 });
+test("a path channel is named by its point, not as a fifth axis", () => {
+  const { g, vector } = graph();
+  vector.objects[2].definition.zoidiumPathLabel = "Point 2 In - X";
+  assert.deepEqual([g.axisInfo(vector.objects[2]).axis, g.axisInfo(vector.objects[2]).color], ["2 In X", undefined]);
+});
 test("Link axes includes only same-frame siblings and excludes expression channels", () => {
   const { g, groups } = graph();
   const y = groups[1]._keys.children[1];
@@ -105,6 +110,22 @@ test("pinned pruning unloads detached curve DOM even when the selection array em
   assert.equal(g.propGroups().length, 1);
   assert.deepEqual(g.curveLayer.children, [live]);
   assert.ok(!g.propGroups().some(group => group.pz_object === property));
+});
+
+test("pruning replaces the curve of an object that was rebuilt under a stable address", () => {
+  const { g, vector } = graph();
+  const old = vector.objects[1], next = { definition: { name: "Y" } };
+  g.editor.project.addressLookup = address => address === "rebuilt" ? next : null;
+  old.getAddress = () => "rebuilt";
+  old.parent = { zoidiumStableAddress: true };
+  g.propGroups = () => [];
+  g.objects = [old];
+  g.pruneDetachedProperties();
+  assert.deepEqual(g.objects, [next]);
+  delete old.parent.zoidiumStableAddress;
+  g.objects = [old];
+  g.pruneDetachedProperties();
+  assert.deepEqual(g.objects, [], "another object at an ordinary address is not the same property");
 });
 
 for (const modifier of ["Ctrl", "Shift"]) test(`axis selection isolates, combines with ${modifier}, and restores parent axes`, () => {

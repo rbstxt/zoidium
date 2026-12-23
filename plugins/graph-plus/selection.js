@@ -32,6 +32,31 @@ function animatedCurves(PZ, objects) {
   for (const object of objects || []) visit(object);
   return result;
 }
+// The property that is in the project now, or null. An object with a stable
+// address, such as a layer mask, can be rebuilt; its new property replaces the
+// old one. Any other address can belong to a different object by now.
+function liveProperty(project, property) {
+  let current = null;
+  try { current = project.addressLookup(property.getAddress()); } catch (_error) { /* Deleted properties have no live address. */ }
+  if (!current || current === property) return current;
+  for (let owner = property; owner; owner = owner.parent) if (owner.zoidiumStableAddress) return current;
+  return null;
+}
+// A layer mask keeps its own copy of the path. Tell it about an edit that sends
+// no event, so the preview follows a drag.
+function notifyEdited(groups) {
+  for (const { pz_object } of new Set(groups)) {
+    for (let owner = pz_object; owner; owner = owner.parent) {
+      if (owner.zoidiumPropertyEdited) { owner.zoidiumPropertyEdited(pz_object); break; }
+    }
+  }
+}
+// The native picker only marks rows on pointer gestures.
+function markRows(panel, curves) {
+  for (const row of panel?._left?.list?.querySelectorAll("li") || []) {
+    row.classList.toggle("selected", curves.includes(row.pz_object));
+  }
+}
 function sameSet(a, b) {
   return a.length === b.length && a.every(item => b.includes(item));
 }
@@ -91,11 +116,7 @@ class Selection {
     selection.splice(0, selection.length, ...this.curves);
     if (panel._right.width > 1 && panel._right.height > 1) panel._right.fitAll(false);
     else panel._right._selectionFitPending = true;
-    // The native picker only marks rows on pointer gestures. Reflect this
-    // programmatic selection too, including hidden component rows.
-    for (const row of panel._left.list?.querySelectorAll("li") || []) {
-      row.classList.toggle("selected", this.curves.includes(row.pz_object));
-    }
+    markRows(panel, this.curves);
     return true;
   }
   sync() { if (this.follow) for (const panel of this.panels) this.apply(panel); }
@@ -105,6 +126,11 @@ class Selection {
     this.curves = curvesFor(this.PZ, property);
     this.apply(panel);
   }
+  refresh(project) {
+    const current = property => liveProperty(project, property) || property;
+    this.properties = this.properties.map(current);
+    this.curves = this.curves.map(current);
+  }
   dispose() { this.panels.clear(); this.properties = []; this.objectSelection = []; this.curves = []; }
 }
-module.exports = { controllers, Selection, curvesFor, animatedCurves, sameSet, readFollow, FOLLOW_KEY };
+module.exports = { controllers, Selection, liveProperty, notifyEdited, markRows, curvesFor, animatedCurves, sameSet, readFollow, FOLLOW_KEY };

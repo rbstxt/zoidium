@@ -37,6 +37,7 @@ Each multi-component property has a parent row and colored axis rows.
 - Click the eye button to hide a curve, or **S** to solo an axis. Visibility stays local and is not saved in the project.
 - Turn on **Link axes** to keep sibling keys at the same frame moving together horizontally while value drags stay per axis.
 - Easing, tangent, value, delete, copy, and paste apply to selected axes. **+Key** uses selected axes (or visible axes when none are selected). Copy and paste preserve axis names. To paste a single copied axis onto another axis, select only the destination axis.
+- The path of a mask or a **Shape+** path has six tracks per point: position, incoming handle, and outgoing handle. **1 In X** is the horizontal incoming handle of point 1.
 
 ### Inspect expression curves
 

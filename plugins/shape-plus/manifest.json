@@ -466,6 +466,16 @@
       "source": "./plugins/shape-plus/mask-raster.js?v=56"
     },
     {
+      "id": "mask-address",
+      "type": "text",
+      "source": "./plugins/shape-plus/mask-address.js?v=56"
+    },
+    {
+      "id": "mask-graph-rows",
+      "type": "text",
+      "source": "./plugins/shape-plus/mask-graph-rows.js?v=56"
+    },
+    {
       "id": "mask-host",
       "type": "text",
       "source": "./plugins/shape-plus/mask-host.js?v=56"

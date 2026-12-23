@@ -75,11 +75,12 @@ module.exports = function installSelection({ PZ, editor, document: doc, open, st
     if (!target?.closest || target.closest(".g2-editor")) return null;
     const label = target.closest(".g2-property-label");
     if (label && labels.has(label)) return label;
-    const row = target.closest("li, .kftrack");
+    const row = target.closest("li, .kftrack, .zoidium-property-row");
     if (!propertyRow(row)) return null;
     if (row.classList.contains("kftrack")) return row;
     const panel = editPanel(row);
-    return panel instanceof PZ.ui.edit && panel.editor === editor && panel.options.showPropertyControls ? row : null;
+    if (panel?.editor !== editor) return null;
+    return panel instanceof PZ.ui.edit ? panel.options.showPropertyControls && row : row;
   }
   function targetProperty(row) { return labels.get(row) || row.pz_object; }
   // CM3 starts its inline rename editor from a row's own contextmenu handler

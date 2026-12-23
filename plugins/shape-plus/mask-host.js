@@ -19,6 +19,7 @@ const { clone, validate } = require("./model.js");
 const { FIELD, validateMasks, ensureNames, coercePath } = require("./mask-model.js");
 const { createEditorModel } = require("./editor-model.js");
 const { createMultiMaskSelection } = require("./path-multi-mask.js");
+const { createMaskOwner } = require("./mask-address.js");
 // Identity 2D matrix in the compiler convention ([a,b,c,d,e,f]).
 const IDENTITY_2D = [1, 0, 0, 1, 0, 0];
 
@@ -36,6 +37,7 @@ function createMaskHost({ nativeLayer, Content, editor, project }) {
     nativeAddress = null;
   }
   const state = { source: undefined, items: [], baseline: new Map() };
+  const attach = createMaskOwner(nativeLayer, markEdited), edited = new Set();
   let warned = false;
   function warn(error) {
     if (warned) return;
@@ -66,6 +68,7 @@ function createMaskHost({ nativeLayer, Content, editor, project }) {
         items = data.map(itemData => {
           const item = new Content(itemData.kind, itemData);
           item.load(itemData);
+          attach(item, itemData);
           return item;
         });
       } catch (error) {
@@ -92,6 +95,34 @@ function createMaskHost({ nativeLayer, Content, editor, project }) {
     merge(data, baseline, fields);
     merge(data.properties, baseline.properties, properties);
     return data;
+  }
+  // The Graph Editor and its undo steps change the live path without a write.
+  // Store the change and keep the live items, which the open graph shows.
+  function markEdited(item) {
+    if (!edited.size) queueMicrotask(storeEdited);
+    edited.add(item);
+  }
+  function storeEdited() {
+    const items = new Map(state.items.filter(item => edited.has(item)).map(item => [item.id, item]));
+    edited.clear();
+    if (!items.size || readField(nativeLayer) !== state.source) return;
+    const data = state.source.map(saved => {
+      const item = items.get(saved.id);
+      if (!item) return saved;
+      const mask = editedItem(item, saved), { path } = mask.properties;
+      // Keys that are being dragged are not sorted yet.
+      for (const channel of path.objects || []) channel.keyframes.sort((a, b) => a.frame - b.frame);
+      mask.properties.path = coercePath(path);
+      return mask;
+    });
+    try {
+      validateMasks(data);
+    } catch (_error) {
+      return; // A dragged key is on top of another one. The drop stores the path.
+    }
+    nativeLayer[FIELD] = state.source = data;
+    for (const [id, item] of items) state.baseline.set(id, clone(item));
+    globalThis.ZoidiumFrameCache?.touch?.("shape-plus-mask-channels");
   }
   function readLive() {
     const items = sync(), stored = new Map(readField(nativeLayer).map(item => [item.id, item]));

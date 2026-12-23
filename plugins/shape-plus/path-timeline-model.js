@@ -63,7 +63,7 @@ function create(initial, onRefresh = () => {}) {
         localFrame: frame, frame: projectFrame(frame, context.clip), selected: selected.has(frame),
       }));
       group.children.push({ id: entry.id, label: entry.name, children: [{
-        id: entry.id, label: entry.kind === "mask" ? "Mask Path" : "Path", diamonds,
+        id: entry.id, label: entry.kind === "mask" ? "Mask Path" : "Path", diamonds, property: entry.property,
       }] });
     }
     return groups;

@@ -55,17 +55,28 @@ function coverageSize(resolution) {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), scale };
 }
 
-// Evaluated mask geometries at a clip-local frame. Throwaway Content items
-// read straight from the persisted JSON, so rendering never depends on editor
-// selection or gesture state; failed data disables the masks with a warning.
+// Loaded Content items by mask JSON. An edit always stores new JSON objects, so
+// playback loads each mask once.
+const loaded = new WeakMap();
+function contentFor(Content, data) {
+  let item = loaded.get(data);
+  if (!(item instanceof Content)) {
+    item = new Content(data.kind, data);
+    item.load(data);
+    loaded.set(data, item);
+  }
+  return item;
+}
+
+// Evaluated mask geometries at a clip-local frame. The items read straight from
+// the persisted JSON, so rendering never depends on editor selection or gesture
+// state; failed data disables the masks with a warning.
 function evaluateMasks(Content, masks, frame) {
   const evaluated = [];
   for (const data of masks) {
     let geometry;
     try {
-      const item = new Content(data.kind, data);
-      item.load(data);
-      geometry = evaluateMask(item, frame);
+      geometry = evaluateMask(contentFor(Content, data), frame);
     } catch (error) {
       throw Error("Layer mask item: " + error.message);
     }

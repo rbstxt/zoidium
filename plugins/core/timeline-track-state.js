@@ -31,7 +31,7 @@
 
   function isLocked(object) {
     for (let owner = object; owner; owner = owner.parent) {
-      if (owner instanceof PZ.track && owner.zoidiumLocked === true) return true;
+      if (owner.zoidiumLocked === true) return true;
     }
     return false;
   }

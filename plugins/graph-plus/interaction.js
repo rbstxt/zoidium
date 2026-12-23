@@ -1,5 +1,6 @@
 "use strict";
 const { constrainHandle } = require("./targets.js");
+const { notifyEdited } = require("./selection.js");
 
 // Warn-once reporter for failure sites that run per layer on drop:
 // the first failure is logged, repeats stay silent so the console stays readable.
@@ -111,6 +112,7 @@ PZ.ui.graph.prototype.attachKeyframeHandlers = function (el) {
         if (s.el.pz_handles) self.updateHandles(s.el.pz_handles);
         self.refreshAdjacentCurves(s.el);
       }
+      notifyEdited(snap.map(function (s) { return s.gel; }));
       globalThis.ZoidiumFrameCache?.touch?.("graph-plus-keyframe-drag");
       self.updateStatus("Key · frame " + el.pz_object.frame + " · value " + el.pz_object.value);
     };
@@ -257,6 +259,7 @@ PZ.ui.graph.prototype.attachHandleHandlers = function (el, cpIdx, kfEl) {
         self.updateHandles(sn.el.pz_handles);
         self.refreshAdjacentCurves(sn.el);
       }
+      notifyEdited(snaps.map(function (sn) { return sn.gel; }));
       globalThis.ZoidiumFrameCache?.touch?.("graph-plus-handle-drag");
       self.updateStatus("Handle · frame " + kf.frame + " · " + kf.controlPoints[cpIdx].map(v => Math.round(v * 100) / 100).join(", "));
     };

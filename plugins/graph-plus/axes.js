@@ -1,5 +1,6 @@
 "use strict";
 const { expressionOf } = require("./property-state.js");
+const { controllers, liveProperty, markRows } = require("./selection.js");
 const COLORS = { X: "#ed6a68", Y: "#81c784", Z: "#64b5f6", W: "#c792ea",
   R: "#ed6a68", G: "#81c784", B: "#64b5f6", A: "#c792ea" };
 function axisInfo(PZ, prop) {
@@ -8,7 +9,8 @@ function axisInfo(PZ, prop) {
   const index = parent.objects.indexOf(prop);
   const suffix = String(prop.definition.name || "").split(".").pop().toUpperCase();
   const names = parent.definition.type === PZ.property.type?.COLOR ? ["R", "G", "B", "A"] : ["X", "Y", "Z", "W"];
-  const axis = COLORS[suffix] ? suffix : names[index];
+  // A path has six channels per point: "Point 1 In - X" is "1 In X" here.
+  const axis = prop.definition.zoidiumPathLabel?.replace(/Point | -/g, "") || (COLORS[suffix] ? suffix : names[index] || prop.definition.name);
   return { parent, index, axis, color: COLORS[axis] };
 }
 module.exports = function ({ PZ, addrString }) {
@@ -17,11 +19,13 @@ module.exports = function ({ PZ, addrString }) {
   proto.pruneDetachedProperties = function () {
     const project = this.editor.project;
     if (!project?.addressLookup || !this.objects?.splice) return;
+    controllers.get(this.editor)?.refresh(project);
+    let replaced = false;
     for (const property of Array.from(this.objects)) {
-      let live = false;
-      try { live = project.addressLookup(property.getAddress()) === property; } catch (_error) { /* Deleted properties have no live address. */ }
-      if (!live) {
-        this.objects.splice(this.objects.indexOf(property), 1);
+      const live = liveProperty(project, property);
+      if (live !== property) {
+        const index = this.objects.indexOf(property);
+        this.objects.splice(index, 1);
         // Plain UI arrays do not emit objectRemoved. Release surviving groups
         // explicitly, including components of a removed vector property.
         for (const gel of this.propGroups()) {
@@ -29,8 +33,10 @@ module.exports = function ({ PZ, addrString }) {
           this.unloadProperty(gel);
           gel.remove();
         }
+        if (live) { this.objects.splice(index, 0, live); replaced = true; }
       }
     }
+    if (replaced) markRows(this._selectionPanel, this.objects);
   };
   proto.editableGroups = function () {
     return this.propGroups().filter(g => !globalThis.ZoidiumTrackSwitches?.isLocked(g.pz_object) && !expressionOf(g.pz_object) && g.style.display !== "none" &&

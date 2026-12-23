@@ -80,6 +80,8 @@ function displayName(prop) {
     if (prop.properties && prop.properties.name) return prop.properties.name.get();
   } catch (e) {}
   try {
+    if (prop.definition && prop.definition.zoidiumControl === "shape-plus/path")
+      return prop.parentObject.properties.name.get() + " path";
     if (prop.definition && prop.definition.zoidiumPathLabel) return prop.definition.zoidiumPathLabel;
     if (prop.definition && prop.definition.name) return prop.definition.name;
   } catch (e) {}

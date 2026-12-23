@@ -108,8 +108,8 @@ function nameControl(document, id, name, state, callbacks) {
   return button;
 }
 
-// state: { active, selected, expanded, renaming, keys }. `keys` are the path
-// keyframe controls of this mask (createPathKeyControls).
+// state: { active, selected, expanded, renaming, keys, path }. `keys` are the path
+// keyframe controls of this mask (createPathKeyControls), `path` its live property.
 function renderMaskRow(document, mask, state, callbacks) {
   const { id } = mask, name = mask.properties.name || "Mask";
   const locked = !!(mask.locked || mask.properties.locked), enabled = Number(mask.properties.enabled ?? 1) !== 0;
@@ -156,6 +156,9 @@ function renderMaskRow(document, mask, state, callbacks) {
 
   const path = line(document, "mask-property", state.keys.animation, make(document, "span", "", "Path"));
   state.keys.element.classList.add("zoidium-path-keys-row");
+  // Graph Editor treats this row like a native property row.
+  path.row.classList.add("zoidium-property-row");
+  path.row.pz_object = state.path;
   path.value.appendChild(state.keys.element);
   path.value.appendChild(make(document, "span", "mask-unit", mask.vertexIds.length + " vertices"));
   root.appendChild(path.row);

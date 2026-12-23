@@ -63,7 +63,7 @@ function fixture() {
     const element = new FakeElement("li");
     element.pz_object = property;
     element.isConnected = true;
-    element.closest = selector => selector === ".editorpanel" ? { pz_panel: edit } : selector === "li, .kftrack" ? element : null;
+    element.closest = selector => selector === ".editorpanel" ? { pz_panel: edit } : selector === "li, .kftrack, .zoidium-property-row" ? element : null;
     element.focus = () => { focused = element; };
     rows.push(element);
     return element;

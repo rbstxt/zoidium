@@ -295,7 +295,8 @@ function installPathTimeline(PZ, editor, sessionFor, overlayFor, notify, onDispo
                 }
                 seek(frame);
               };
-              rows.push({ id: item.id, kind, name: item.properties.name.get(), locked: state.pathLocked(item.id), host });
+              rows.push({ id: item.id, kind, name: item.properties.name.get(), locked: state.pathLocked(item.id), host,
+                property: item.properties.path });
             }
             else if (item.contents) visit(item.contents);
           }
