@@ -627,13 +627,11 @@ function prepareExpressRun(container, textObject, frame, ownEntries) {
   };
 }
 
-function splinePathMayUseObject(props, frame) {
-  const current = Math.round(numberValue(readProp(props, "splinePath", frame, 0), 0));
-  if (current === 3) return true;
-  const row = typeof props?.get === "function" ? props.get("splinePath") : props?.splinePath;
-  if (row?.expression) return true;
-  const keys = row?.keyframes;
-  return Array.isArray(keys) && keys.some((key) => Math.round(numberValue(key?.value, 0)) === 3);
+// Whether any key of the path choice, or an expression, can pick an object.
+function followsSplineObject({ kind, props }) {
+  if (kind !== "spline") return false;
+  const path = typeof props?.get === "function" ? props.get("splinePath") : props?.splinePath;
+  return !!path?.expression || path?.keyframes?.some(key => Number(key.value) === 3) || false;
 }
 
 function createLetterEvaluator(textObject, stack, container, run, center, frame, selectionLayers = stack) {
@@ -657,11 +655,6 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
   let sequence;
   try { sequence = textObject.getParentOfType?.(state.PZ?.sequence); } catch (_detached) {}
   if (!sequence) { try { sequence = textObject.parentProject?.sequence || null; } catch (_detached) {} }
-  const splineObjects = stack.some((layer) =>
-    layer?.kind === "spline" && splinePathMayUseObject(layer.props, frame)
-  )
-    ? createSplineObjectResolver(textObject, container)
-    : null;
   const aux = {
     rate: propertyValue(sequence?.properties?.rate, frame, 30),
     clock: container.properties?.zoidiumClockOffset || 0,
@@ -672,10 +665,7 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     // each text keeps its own letter capacity (dev's per-text behaviour).
     text: textObject,
   };
-  if (splineObjects) {
-    aux.splineObjectAt = (at, name) => splineObjects.at(at, String(name ?? ""));
-    aux.splineObjectDependencies = () => splineObjects.dependencies();
-  }
+  if (stack.some(followsSplineObject)) aux.splineObjects = createSplineObjectResolver(textObject);
   if (run.fieldAcrossTexts) {
     const fields = stack.filter(mayUseSharedField);
     if (fields.length) {

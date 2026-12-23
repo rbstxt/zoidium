@@ -125,26 +125,30 @@ function placementChainOf(text) {
 }
 
 // Use Three's local matrix composition for both current and historical
-// placement. Premultiplication follows the hierarchy from the text outward.
+// placement. Premultiplication follows the hierarchy from the object outward.
+function chainMatrixAt(chain, frame) {
+  const matrix = new state.THREE.Matrix4(), scratch = new state.THREE.Object3D();
+  for (const object of chain) {
+    const { position, rotation, eulerOrder, scale } = ownTransformOf(object, frame);
+    scratch.position.set(...position);
+    scratch.rotation.set(...rotation, eulerOrder);
+    scratch.scale.set(...scale);
+    scratch.updateMatrix();
+    matrix.premultiply(scratch.matrix);
+  }
+  return matrix;
+}
+
 function createFieldSampler(text, frame) {
   const THREE = state.THREE;
   const chain = placementChainOf(text);
   const trackKey = placementTrackKey(chain);
-  const scratch = new THREE.Object3D();
   const point = new THREE.Vector3();
   const matrices = new Map();
   function matrixAt(when) {
     const previous = matrices.get(when);
     if (previous) return previous;
-    const matrix = new THREE.Matrix4();
-    for (const object of chain) {
-      const { position, rotation, eulerOrder, scale } = ownTransformOf(object, when);
-      scratch.position.set(...position);
-      scratch.rotation.set(...rotation, eulerOrder);
-      scratch.scale.set(...scale);
-      scratch.updateMatrix();
-      matrix.premultiply(scratch.matrix);
-    }
+    const matrix = chainMatrixAt(chain, when);
     if (trackKey !== null && matrices.size < 256) matrices.set(when, matrix);
     return matrix;
   }
@@ -300,224 +304,76 @@ function runForText(layout, text, perText, frame) {
   };
 }
 
-
 /* ------------------------------------------------- Geometry+ spline paths */
 
-function sceneRootOf(object) {
-  try {
-    const layerType = state.PZ?.layer?.scene || state.PZ?.layer;
-    const scene = layerType && typeof object?.tryGetParentOfType === "function"
-      ? object.tryGetParentOfType(layerType)
-      : null;
-    if (scene && typeof scene.forEachItemOfType === "function") return scene;
-  } catch (_scene) {}
-  let root = null;
-  let current = object;
-  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
-    root = current;
-    current = getAncestorObject(current);
-  }
-  return root && typeof root.forEachItemOfType === "function" ? root : null;
-}
+const PATH_STEPS = 256;
 
-function collectSceneObjects(root) {
-  const out = [];
-  const seen = new Set();
-  const add = (object) => {
-    if (!object || seen.has(object)) return;
-    seen.add(object);
-    out.push(object);
-  };
-  try {
-    const type = state.PZ?.object3d;
-    if (root && typeof root.forEachItemOfType === "function" && typeof type === "function") {
-      root.forEachItemOfType(type, add);
-      return out;
-    }
-  } catch (_items) {}
-  const walk = (node, depth) => {
-    if (!node || depth > MAX_ANCESTOR_DEPTH) return;
-    let children = [];
-    try { children = rawArray(node.objects); } catch (_children) { return; }
-    for (const child of children) {
-      add(child);
-      walk(child, depth + 1);
-    }
-  };
-  walk(root, 0);
-  return out;
-}
-
-function transformChainOf(object) {
+// The object and its parents below the scene layer, inside out.
+function objectChainOf(object) {
   const chain = [];
-  const type = state.PZ?.object3d;
-  let current = object;
-  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
-    if (typeof type === "function" && !(current instanceof type)) break;
-    chain.push(current);
-    current = getAncestorObject(current);
-  }
+  for (let current = object; current instanceof state.PZ.object3d; current = getAncestorObject(current)) chain.push(current);
   return chain;
 }
 
-// Compose the object chain from properties at the requested frame. The
-// chain stops below the scene layer: layer placement is compositing state,
-// not part of the 3D object's local space.
-function sceneMatrixAt(object, frame) {
-  const THREE = state.THREE;
-  const matrix = new THREE.Matrix4();
-  const scratch = new THREE.Object3D();
-  for (const item of transformChainOf(object)) {
-    const placement = ownTransformOf(item, frame);
-    scratch.position.set(...placement.position);
-    scratch.rotation.set(...placement.rotation, placement.eulerOrder);
-    scratch.scale.set(...placement.scale);
-    scratch.updateMatrix();
-    matrix.premultiply(scratch.matrix);
+// Letters spread by distance along the curve, as on the built-in paths, so
+// uneven control points do not crowd them. `matrix` leads to the text's space.
+function createPathSampler(curve, matrix) {
+  const { Vector3 } = state.THREE;
+  const at = u => new Vector3(...curve(Math.min(1, Math.max(0, u)))).applyMatrix4(matrix);
+  const lengths = [0];
+  for (let i = 1, previous = at(0); i <= PATH_STEPS; i++) {
+    const point = at(i / PATH_STEPS);
+    lengths.push(lengths[i - 1] + point.distanceTo(previous));
+    previous = point;
   }
-  return matrix;
-}
-
-function transformPoint(matrix, point) {
-  const e = matrix.elements;
-  const x = point[0];
-  const y = point[1];
-  const z = point[2];
-  return [
-    e[0] * x + e[4] * y + e[8] * z + e[12],
-    e[1] * x + e[5] * y + e[9] * z + e[13],
-    e[2] * x + e[6] * y + e[10] * z + e[14],
-  ];
-}
-
-function transformVector(matrix, vector) {
-  const e = matrix.elements;
-  const x = vector[0];
-  const y = vector[1];
-  const z = vector[2];
-  return [
-    e[0] * x + e[4] * y + e[8] * z,
-    e[1] * x + e[5] * y + e[9] * z,
-    e[2] * x + e[6] * y + e[10] * z,
-  ];
-}
-
-function normalizeVector(vector, fallback) {
-  const length = Math.hypot(vector[0], vector[1], vector[2]);
-  if (!(length > 1e-9) || !Number.isFinite(length)) return fallback.slice();
-  return [vector[0] / length, vector[1] / length, vector[2] / length];
-}
-
-function perpendicularOf(tangent) {
-  const reference = Math.abs(tangent[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
-  const cross = [
-    reference[1] * tangent[2] - reference[2] * tangent[1],
-    reference[2] * tangent[0] - reference[0] * tangent[2],
-    reference[0] * tangent[1] - reference[1] * tangent[0],
-  ];
-  return normalizeVector(cross, [0, 0, 1]);
-}
-
-// The object sampler returns raw path ingredients in the text's layout
-// space. sampleSplinePath applies Tilt and turns tangent/normal into the
-// same letter euler shape as the built-in paths.
-function convertedSplineSampler(sampler, matrix) {
-  return (amount) => {
-    const u = Math.min(1, Math.max(0, numberValue(amount, 0)));
-    const local = sampler(u);
-    const step = 1e-4;
-    const lo = Math.max(0, u - step);
-    const hi = Math.min(1, u + step);
-    const before = sampler(lo);
-    const after = sampler(hi);
-    const span = Math.max(1e-9, hi - lo);
-    const localTangent = [
-      (after[0] - before[0]) / span,
-      (after[1] - before[1]) / span,
-      (after[2] - before[2]) / span,
-    ];
-    const tangent = normalizeVector(transformVector(matrix, localTangent), [1, 0, 0]);
-    let normal = normalizeVector(transformVector(matrix, [0, 0, 1]), [0, 0, 1]);
-    const along = normal[0] * tangent[0] + normal[1] * tangent[1] + normal[2] * tangent[2];
-    normal = [
-      normal[0] - tangent[0] * along,
-      normal[1] - tangent[1] * along,
-      normal[2] - tangent[2] * along,
-    ];
-    normal = normalizeVector(normal, perpendicularOf(tangent));
-    return {
-      position: transformPoint(matrix, local),
-      tangent,
-      normal,
-    };
+  const facing = new Vector3(0, 0, 1).transformDirection(matrix);
+  return amount => {
+    const target = Math.min(1, Math.max(0, amount)) * lengths[PATH_STEPS];
+    let low = 0, high = PATH_STEPS;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (lengths[middle] <= target) low = middle; else high = middle;
+    }
+    const span = lengths[high] - lengths[low];
+    const u = (low + (span > 0 ? (target - lengths[low]) / span : 0)) / PATH_STEPS;
+    const tangent = at(u + 1e-4).sub(at(u - 1e-4)).normalize();
+    if (!tangent.lengthSq()) tangent.set(1, 0, 0);
+    const normal = facing.clone().addScaledVector(tangent, -facing.dot(tangent));
+    if (normal.lengthSq() < 1e-9) normal.set(0, 1, 0).addScaledVector(tangent, -tangent.y);
+    return { position: at(u).toArray(), tangent: tangent.toArray(), normal: normal.normalize().toArray() };
   };
 }
 
-function splineNameOf(object) {
-  try {
-    return String(object?.properties?.name?.get?.() ?? "");
-  } catch (_name) {
-    return "";
-  }
-}
-
-function createSplineObjectResolver(textObject, container) {
-  const root = sceneRootOf(container || textObject);
-  const frames = new Map();
-  let objects = null;
-  const sceneObjects = () => {
-    if (!objects) objects = collectSceneObjects(root);
-    return objects;
-  };
-  const splines = () => sceneObjects().filter((object) => typeof object.zoidiumSplineAt === "function");
-  const entryAt = (frame, name) => {
-    let byName = frames.get(frame);
-    if (!byName) {
-      if (frames.size >= 8192) frames.clear();
-      frames.set(frame, byName = new Map());
-    }
-    if (byName.has(name)) return byName.get(name);
-    const candidates = splines();
-    const target = name === ""
-      ? candidates[0]
-      : candidates.find((object) => splineNameOf(object) === name);
-    let entry = null;
-    const sampler = target && target.zoidiumSplineAt(frame);
-    if (sampler) {
-      const inverse = new state.THREE.Matrix4().getInverse(sceneMatrixAt(textObject, frame));
-      inverse.multiply(sceneMatrixAt(target, frame));
-      entry = convertedSplineSampler(sampler, inverse);
-    }
-    byName.set(name, entry);
-    return entry;
-  };
-  const addDependency = (entries, object, keys) => {
-    if (!object) return;
-    let entry = entries.find((item) => item.object === object);
-    if (!entry) {
-      entry = { object, parent: getAncestorObject(object), keys: [] };
-      entries.push(entry);
-    }
-    for (const key of keys) {
-      if (!entry.keys.includes(key)) entry.keys.push(key);
-    }
-  };
+// Finds Geometry+ Spline objects in the text's scene for one update.
+function createSplineObjectResolver(textObject) {
+  const chain = objectChainOf(textObject), splines = [], samplers = new Map();
+  let dependencies = null;
+  getAncestorObject(chain[chain.length - 1])?.forEachItemOfType(state.PZ.object3d, object => {
+    if (typeof object.zoidiumSplineAt === "function") splines.push(object);
+  });
   return {
-    at: entryAt,
+    at(frame, name) {
+      const key = frame + "|" + name;
+      if (samplers.has(key)) return samplers.get(key);
+      const spline = name ? splines.find(object => object.properties.name.get() === name) : splines[0];
+      const curve = spline?.zoidiumSplineAt(frame);
+      const sampler = curve ? createPathSampler(curve, new state.THREE.Matrix4()
+        .getInverse(chainMatrixAt(chain, frame)).multiply(chainMatrixAt(objectChainOf(spline), frame))) : null;
+      samplers.set(key, sampler);
+      return sampler;
+    },
+    // Everything `at` can read, for the Delay cache.
     dependencies() {
-      const entries = [];
-      const transformKeys = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
-      for (const spline of splines()) {
-        const pointCount = typeof spline.activePointCount === "function"
-          ? spline.activePointCount()
-          : 0;
-        const keys = ["name", "points", "interpolation", "closed", "tension"];
-        for (let index = 1; index <= pointCount; index += 1) keys.push("point" + index);
-        addDependency(entries, spline, keys);
-        for (const item of transformChainOf(spline)) addDependency(entries, item, transformKeys);
+      if (dependencies) return dependencies;
+      const transform = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
+      dependencies = chain.map(object => ({ object, keys: transform }));
+      for (const spline of splines) {
+        const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
+        dependencies.push({ object: spline, name: spline.properties.name.get(),
+          keys: ["interpolation", "closed", "tension", ...points] });
+        for (const object of objectChainOf(spline)) dependencies.push({ object, keys: transform });
       }
-      for (const item of transformChainOf(textObject)) addDependency(entries, item, transformKeys);
-      return entries;
+      return dependencies;
     },
   };
 }

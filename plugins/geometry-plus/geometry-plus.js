@@ -348,9 +348,8 @@ module.exports = {
         );
       }
 
-      // One sampler serves the tube and other objects in the scene. The
-      // memo key carries every curve input, so keyframed points rebuild it
-      // only when their value at the requested frame differs.
+      // The curve at a frame as u (0-1) => point, or null. The tube and other
+      // objects in the scene, such as letters on a path, share it.
       zoidiumSplineAt(frame) {
         const count = this.activePointCount();
         const points = [];

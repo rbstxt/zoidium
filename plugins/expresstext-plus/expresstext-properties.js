@@ -524,7 +524,7 @@ function createSplinePropertyDefinitions(PZ) {
       },
       object: {
         dynamic: true,
-        name: "Spline object",
+        name: "Object",
         type: PZ.property.type.TEXT,
         value: "",
       },

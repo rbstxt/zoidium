@@ -269,11 +269,7 @@ function sampleSplinePath(path, P, u) {
   let tangent;
   let normal;
   if (path === 3) {
-    const custom = typeof P.objectSample === "function" ? P.objectSample(uu) : null;
-    if (!custom) return null;
-    point = custom.position;
-    tangent = custom.tangent;
-    normal = custom.normal;
+    ({ position: point, tangent, normal } = P.sampleObject(uu));
   } else if (path === 2) {
     const turns = numberValue(P.turns, 1);
     const r0 = Math.max(0, numberValue(P.radius, 50));
@@ -358,7 +354,6 @@ function evaluateSpline(props, frame, index, list, base, out, plainLists, aux) {
     height: Math.max(0, numberValue(readProp(props, "splineHeight", localFrame, 100), 100)),
     turns: numberValue(readProp(props, "splineTurns", localFrame, 1), 1),
     plane: Math.round(numberValue(readProp(props, "splinePlane", localFrame, 0), 0)),
-    object: String(readProp(props, "splineObject", frame, "") ?? ""),
     reverse: !!numberValue(readProp(props, "splineReverse", localFrame, 0), 0),
     offset: numberValue(readProp(props, "splineOffset", localFrame, 0), 0) / 100,
     start: numberValue(readProp(props, "splineStart", localFrame, 0), 0) / 100,
@@ -366,13 +361,10 @@ function evaluateSpline(props, frame, index, list, base, out, plainLists, aux) {
     clamp: !!numberValue(readProp(props, "splineClamp", localFrame, 1), 1),
     tilt: readVector(props, "splineTilt", localFrame, [0, 0, 0]),
   };
-  const path = P.path === 1 ? 1 : P.path === 2 ? 2 : P.path === 3 ? 3 : 0;
+  const path = [1, 2, 3].includes(P.path) ? P.path : 0;
   if (path === 3) {
-    const objectSample = typeof aux?.splineObjectAt === "function"
-      ? aux.splineObjectAt(localFrame, P.object)
-      : null;
-    if (!objectSample) return;
-    P.objectSample = objectSample;
+    P.sampleObject = aux?.splineObjects?.at(localFrame, String(readProp(props, "splineObject", frame, "") || "").trim());
+    if (!P.sampleObject) return;
   }
   const order = Array.isArray(list.order) && list.order.length ? list.order : [index];
   const slots = Math.max(1, order.length);

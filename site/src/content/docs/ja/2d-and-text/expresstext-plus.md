@@ -146,7 +146,7 @@ Min / Max の範囲で文字ごとの値を生成し、**Minimum** と **Maximum
 | **Mode** | 選択肢 | **Step**, **Falloff**, **Relative** | **Step** | パス上の文字間隔モード。 |
 | **Transform** | 選択肢 | **Absolute**, **Relative** | **Absolute** | ワールド座標または文字基準座標。 |
 | **Path** | 選択肢 | **Line**, **Circle**, **Helix**, **Geometry+ Spline** | **Line** | パス形状。 |
-| **Spline object** | テキスト | — | 空欄 | 使用する Geometry+ Spline オブジェクト名。空欄ではシーン内の最初のオブジェクトを使います。 |
+| **Object** | テキスト | — | 空欄 | 使用する Geometry+ Spline オブジェクト名。空欄ではシーン内の最初のオブジェクトを使います。 |
 | **Length** | 数値 | ≥ 0 | `100` | Line の長さ。 |
 | **Radius**, **End radius** | 数値 | ≥ 0 | `50`, `50` | Circle / Helix 始端半径と Helix 終端半径。 |
 | **Height**, **Turns** | 数値 | Height ≥ 0 / Turns — | `100`, `1` | Helix の高さと周回数。 |

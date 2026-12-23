@@ -43,10 +43,10 @@ function entries(h, text) {
   return h.T.getSplitState(text).entries;
 }
 
-function assertPoint(actual, expected, label) {
+function assertPoint(actual, expected, label, tolerance = 1e-6) {
   for (let axis = 0; axis < 3; axis++) {
     assert.ok(
-      Math.abs(actual[axis] - expected[axis]) < 1e-6,
+      Math.abs(actual[axis] - expected[axis]) < tolerance,
       `${label}: axis ${axis} expected ${expected[axis]}, got ${actual[axis]}`
     );
   }
@@ -69,20 +69,25 @@ function defaultSampler() {
   );
 }
 
-test("Geometry+ spline path places letters on the sampled curve", () => {
+// Expected places: equal steps of distance along a finely sampled curve.
+function evenPoints(count, place = (point) => point, sampler = defaultSampler()) {
+  const fine = Array.from({ length: 20001 }, (_, i) => place(sampler(i / 20000)));
+  const lengths = [0];
+  for (let i = 1; i < fine.length; i++) lengths.push(lengths[i - 1] + Math.hypot(...fine[i].map((v, axis) => v - fine[i - 1][axis])));
+  return Array.from({ length: count }, (_, i) => fine[lengths.findIndex((length) => length >= lengths.at(-1) * i / (count - 1) - 1e-9)]);
+}
+
+test("Geometry+ spline path spreads letters evenly along the curve", () => {
   withScene(({ h, spline }) => {
-    spline();
-    const text = h.text(h.container, "AAAA");
+    const object = spline();
+    object.properties.point2.set([-15, 5, 0], 0);
+    const text = h.text(h.container, "AAAAA");
     h.section("Spline", { splinePath: 3 });
     h.container.update(0);
 
-    const sampler = defaultSampler();
-    const list = entries(h, text);
-    assert.equal(list.length, 4);
-    list.forEach((entry, index) => {
-      const u = index / (list.length - 1);
-      assertPoint(anchorPoint(entry), sampler(u), `letter ${index + 1}`);
-    });
+    const sampler = geometryPlus._test.createSplineSampler([[-20, 0, 0], [-15, 5, 0], [20, 0, 0]], "Cubic", false, 1);
+    const expected = evenPoints(5, undefined, sampler);
+    entries(h, text).forEach((entry, index) => assertPoint(anchorPoint(entry), expected[index], `letter ${index + 1}`, 0.02));
   });
 });
 
@@ -96,16 +101,8 @@ test("Spline object position rotation and scale transform the path", () => {
     h.section("Spline", { splinePath: 3 });
     h.container.update(0);
 
-    const sampler = defaultSampler();
-    entries(h, text).forEach((entry, index, list) => {
-      const local = sampler(index / (list.length - 1));
-      const expected = [
-        10 - 3 * local[1],
-        20 + 2 * local[0],
-        30 + 4 * local[2],
-      ];
-      assertPoint(anchorPoint(entry), expected, `transformed letter ${index + 1}`);
-    });
+    const expected = evenPoints(4, ([x, y, z]) => [10 - 3 * y, 20 + 2 * x, 30 + 4 * z]);
+    entries(h, text).forEach((entry, index) => assertPoint(anchorPoint(entry), expected[index], `letter ${index + 1}`, 0.02));
   });
 });
 
@@ -194,7 +191,7 @@ test("Animated control points evaluate equally forward backward and direct", () 
 test("Editing an animated control point invalidates the Delay cache", () => {
   withScene(({ h, spline }) => {
     const object = spline();
-    const x = object.properties.point2.objects[0];
+    const x = object.properties.point3.objects[0];
     x.keyframes[0].value = 0;
     x.keyframes.push(new h.PZ.keyframe(40, 10, 1));
     const text = h.text(h.container, "AAA");
@@ -203,18 +200,18 @@ test("Editing an animated control point invalidates the Delay cache", () => {
     clearDelayCache();
     const layers = h.T.collectExpressObjects(text);
 
-    const readMiddleX = () => {
+    const readLastX = () => {
       h.T.updateExpressRendering(text, h.T.getSplitState(text), layers, 5);
-      return entries(h, text)[1].anchor.position.x;
+      return entries(h, text)[2].anchor.position.x;
     };
-    assert.ok(Math.abs(readMiddleX() - 20) < 1e-6, "first evaluation reaches the animated curve");
+    assert.ok(Math.abs(readLastX() - 20) < 1e-6, "first evaluation reaches the animated curve");
     const firstStats = cacheStats();
     assert.ok(firstStats.targetMisses > 0, "the Delay cache stores the curve targets");
-    assert.ok(Math.abs(readMiddleX() - 20) < 1e-6, "same-frame evaluation can use the cache");
+    assert.ok(Math.abs(readLastX() - 20) < 1e-6, "same-frame evaluation can use the cache");
     assert.deepEqual(cacheStats(), firstStats, "an unchanged frame reuses the cached chase");
 
     x.keyframes[1].value = 80;
-    assert.ok(Math.abs(readMiddleX() - 40) < 1e-6, "edited keyframe replaces the cached curve");
+    assert.ok(Math.abs(readLastX() - 40) < 1e-6, "edited keyframe replaces the cached curve");
     assert.ok(cacheStats().targetMisses > firstStats.targetMisses, "the edit rebuilds the cache generation");
   });
 });
