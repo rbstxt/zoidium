@@ -13,6 +13,8 @@ See [Trapcode Suite](/docs/3d/trapcode-suite/) to choose between [Trapcode Parti
 
 To hide a 3D object and skip its update and preparation, set **Enabled** to **off** (animatable with keyframes). When re-enabled, Particular evaluates the requested frame. Cameras do not have **Enabled** yet; switch to a different camera or use Camera+ **Active Camera** instead.
 
+**Pre-run (seconds)** on the Particular object itself starts all of its systems up to 60 seconds before the clip (default `0`). Use it when the first frame should already show an explosion, a burst, or a moving stream. Animated settings use their first value during that time.
+
 A dash (`—`) in the tables below means no declared minimum or maximum.
 
 ## Emitter

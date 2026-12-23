@@ -82,6 +82,23 @@
     light.castShadow = !!on;
   }
 
+  // Shadow resolution: the width of the shadow map of one light. A point light
+  // draws six faces into one texture four times as wide, so it stops at 2048.
+  // The suite's own shadow setup reads `resolution` when it runs again.
+  function applyShadowResolution(object, choice) {
+    const light = object && object.threeObj;
+    if (!light) return;
+    const size = 512 << Math.min(Math.max(Math.round(Number(choice)) || 0, 0), light.isPointLight && !light.areaSamples ? 2 : 3);
+    for (const { shadow } of [light, ...(light.areaSamples || [])]) {
+      if (!shadow || !shadow.mapSize) continue;
+      shadow.resolution = size;
+      if (shadow.mapSize.width === size) continue;
+      shadow.mapSize.width = shadow.mapSize.height = size;
+      if (shadow.map) shadow.map.dispose();
+      shadow.map = null;
+    }
+  }
+
   function createCastShadowsRow(property, context) {
     const doc = context && context.document;
     if (!doc) return null;
@@ -141,6 +158,7 @@
     if (!properties || properties[CAST_SHADOWS]) return;
     const fallback = shadowDefault(object);
     if (fallback === null) return;
+    const light = object.threeObj || {};
     ensureCastShadowsControl();
     addAll.call(properties, {
       [CAST_SHADOWS]: {
@@ -152,6 +170,15 @@
         changed: function () {
           applyCastShadows(this.parentObject, Number(this.get()) === 1);
         },
+      },
+      zoidiumShadowResolution: {
+        name: "Shadow resolution",
+        type: PZ.property.type.OPTION,
+        value: 1,
+        items: light.isPointLight && !light.areaSamples ? "512;1024;2048" : "512;1024;2048;4096",
+        visible: !light.isRectAreaLight,
+        description: "Higher values give finer shadow edges and need more graphics memory.",
+        changed: function () { applyShadowResolution(this.parentObject, this.get()); },
       },
     });
   }

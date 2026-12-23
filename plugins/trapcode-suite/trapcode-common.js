@@ -84,6 +84,11 @@ var PZ = PZ || {};
     T.clockOffset = function (object) {
         return object?.properties?.zoidiumClockOffset || 0;
     };
+    // The same for a Particular system, which can also run before the clip starts.
+    T.particularClock = function (system) {
+        var preRun = (system.particular || system.parentParticular)?.properties?.preRun?.get() || 0;
+        return T.clockOffset(system) + Math.max(preRun, 0) * system.sceneRate();
+    };
     // Walk raw parents, including detached object lists, without host getters.
     T.findParent = function (object, Type) {
         var current = object && object.parent;

@@ -156,6 +156,24 @@ test("a disabled light keeps its castShadow setting", () => {
   assert.equal(light.threeObj.castShadow, true);
 });
 
+test("Shadow resolution sets the size of the shadow map and drops the old map", () => {
+  const { PZ } = native();
+  for (const [objectType, largest] of [[1, 4096], [2, 2048], [3, 4096]]) {
+    const light = newLight(PZ, { objectType }), row = light.properties.zoidiumShadowResolution, { shadow } = light.threeObj;
+    assert.equal(row.get(), 1);
+    assert.equal(shadow.mapSize.width, 1024, "projects without the row keep their size");
+    assert.equal(row.definition.items.split(";").at(-1), String(largest));
+    let disposed = 0;
+    shadow.map = { dispose() { disposed++; } };
+    row.set(1);
+    assert.equal(disposed, 0, "the same size keeps the map");
+    row.set(3);
+    assert.deepEqual([shadow.mapSize.width, shadow.mapSize.height, shadow.map, disposed], [largest, largest, null, 1]);
+    const copy = newLight(PZ, { objectType, properties: saved(light) });
+    assert.equal(copy.threeObj.shadow.mapSize.width, largest, "the choice is saved");
+  }
+});
+
 // ---- Trapcode suite lights -------------------------------------------------
 
 function suiteHost() {
@@ -271,6 +289,25 @@ test("suite lights that cast today default on; Area, IES and Portal default off"
       assert.ok(row, `type ${type} has the row`);
       assert.equal(row.get(), 0, `type ${type} renders without shadows today`);
       assert.equal(Boolean(light.threeObj.castShadow), false);
+    }
+  } finally {
+    host.PZ.trapcode.lights.uninstall();
+  }
+});
+
+test("suite lights keep their Shadow resolution when shadows turn on later", () => {
+  const host = suiteHost();
+  try {
+    for (const type of [1, 4, 6, 7]) {
+      const light = suiteLight(host, type);
+      // three.js gives every light a shadow, the stand-ins get one from the setup.
+      for (const node of [light.threeObj, ...light.threeObj.areaSamples || []]) node.shadow = node.shadow || { mapSize: {} };
+      light.properties.zoidiumShadowResolution.set(2);
+      light.properties[KEY].set(0);
+      light.update(0);
+      light.properties[KEY].set(1);
+      light.update(0);
+      assert.deepEqual(casters(light.threeObj).map(caster => caster.shadow.mapSize.width), [2048], `type ${type}`);
     }
   } finally {
     host.PZ.trapcode.lights.uninstall();

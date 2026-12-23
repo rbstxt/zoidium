@@ -97,7 +97,7 @@ var PZ = PZ || {};
         var fps = this.sceneRate();
         var parentSystem = depth < SIM.MAX_DEPTH ? this.parentSystem : null;
         var parentTable = parentSystem && parentSystem !== this ? parentSystem.simTable(depth + 1) : null;
-        var signature = JSON.stringify(this.properties) + "|" + fps + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
+        var signature = JSON.stringify(this.properties) + "|" + fps + "|" + T.particularClock(this) + "|" + depth + "|" + SIM.STEP + "|" + this.secondaryCountMultiplier() + "|" +
             (T.particularSpin.enabled(this) ? 1 : 0) + "|" +
             (parentTable ? parentTable.signature : "");
         this._simTables = this._simTables || {};
@@ -109,7 +109,7 @@ var PZ = PZ || {};
     };
     // Pure function of (properties, seed, project frame e).
     PZ.object3d.particular.system.prototype.simulateFrame = function (e) {
-        var seconds = (e + T.clockOffset(this)) / this.sceneRate();
+        var seconds = (e + T.particularClock(this)) / this.sceneRate();
         if (!isFinite(seconds) || seconds < 0) seconds = 0;
         return simulateSystem(this, Math.min(seconds, SIM.MAX_TIME));
     };
@@ -179,7 +179,7 @@ var PZ = PZ || {};
     };
     // Emitter world velocity by central difference of the sampled position (GPU uniform).
     PZ.object3d.particular.system.prototype.emitterMotionAt = function (seconds) {
-        var fps = this.sceneRate(), offset = T.clockOffset(this);
+        var fps = this.sceneRate(), offset = T.particularClock(this);
         var h = SIM.STEP;
         var E = this.properties.emitter;
         var a = Math.max(seconds - h, 0);
@@ -211,7 +211,7 @@ var PZ = PZ || {};
         this.updateLayerMaps();
         this.updateAudio();
         var u = this.material.uniforms;
-        var seconds = (e + T.clockOffset(this)) / fps;
+        var seconds = (e + T.particularClock(this)) / fps;
         u.time.value = seconds;
         var perSec = emitter.particlesPerSec.get(PZ.trapcode.currentTime);
         u.rate.value = burst > 0 && perSec <= 0 ? this._count : Math.max(perSec, 1);

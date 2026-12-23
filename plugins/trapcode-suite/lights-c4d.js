@@ -135,8 +135,7 @@
             threeObj.castShadow = true;
             threeObj.shadow = threeObj.shadow || {};
             threeObj.shadow.mapSize = threeObj.shadow.mapSize || {};
-            threeObj.shadow.mapSize.height = 1024;
-            threeObj.shadow.mapSize.width = 1024;
+            threeObj.shadow.mapSize.width = threeObj.shadow.mapSize.height = threeObj.shadow.resolution || 1024;
             if (threeObj.shadow.camera) {
                 threeObj.shadow.camera.near = 5;
                 threeObj.shadow.camera.far = 1500;

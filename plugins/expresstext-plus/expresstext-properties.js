@@ -92,6 +92,20 @@ function fieldDefinitions(PZ) {
       step: 1,
       decimals: 2,
     }),
+    fieldFalloff: dynamicNumberDefinition(PZ, "Field falloff", 25, {
+      min: 0,
+      max: 100,
+      step: 1,
+      decimals: 1,
+      description: "How much of a Box or Sphere field fades out towards its edge. 0 stops sharply at the edge, 100 fades from the center.",
+    }),
+    fieldCurve: dynamicNumberDefinition(PZ, "Field curve", 0, {
+      min: -100,
+      max: 100,
+      step: 1,
+      decimals: 1,
+      description: "Bends the fade. Higher values keep the effect strong for longer, lower values let it drop sooner.",
+    }),
   };
 }
 
@@ -799,33 +813,10 @@ function createDelayPropertyDefinitions(PZ) {
       ...enableDefinition(PZ, "Delay Rotation"),
       effectorKey: "delayRotation",
     },
-    delayField: {
-      dynamic: true,
-      name: "Delay Field",
-      type: PZ.property.type.OPTION,
-      items: FIELD_LABELS.join(";"),
-      value: 0,
-      effectorKey: "delayField",
-    },
-    delayFieldPosition: {
-      ...vectorDefinition(PZ, {
-        name: "Delay Field position",
-        value: [0, 0, 0],
-        step: 1,
-        decimals: 2,
-      }),
-      effectorKey: "delayFieldPosition",
-    },
-    delayFieldScale: {
-      ...vectorDefinition(PZ, {
-        name: "Delay Field scale",
-        value: [100, 100, 100],
-        min: 0.01,
-        step: 1,
-        decimals: 2,
-      }),
-      effectorKey: "delayFieldScale",
-    },
+    ...Object.fromEntries(Object.entries(fieldDefinitions(PZ)).map(([key, definition]) => {
+      const effectorKey = "delay" + key[0].toUpperCase() + key.slice(1);
+      return [effectorKey, { ...definition, name: "Delay " + definition.name, effectorKey }];
+    })),
   };
 }
 

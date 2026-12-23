@@ -379,6 +379,10 @@ var PZ = PZ || {};
 
     PZ.object3d.particular.propertyDefinitions = {
         name: { visible: false, name: "Name", type: PZ.property.type.TEXT, value: "Particular" },
+        preRun: {
+            name: "Pre-run (seconds)", type: PZ.property.type.NUMBER, value: 0, min: 0, max: 60, step: 0.1, decimals: 2,
+            description: "Starts the particles this long before the clip, so the first frame already shows them in motion.",
+        },
     };
 
     /* ------------------------------------------------------------------ */

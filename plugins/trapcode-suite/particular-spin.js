@@ -13,7 +13,7 @@ var PZ = PZ || {};
     function sample(system, seconds, fps) {
         if (!enabled(system)) return null;
         var p = system.properties, e = p.emitter, d = p.displace, v = p.environment;
-        var frame = seconds * fps - T.clockOffset(system);
+        var frame = seconds * fps - T.particularClock(system);
         return {
             rotation: read(e.rotation, frame, 0),
             rotationRandom: read(e.rotationRandom, frame, 0) / 100,
@@ -30,7 +30,7 @@ var PZ = PZ || {};
         };
     }
     function active(system, frame, fps) {
-        var settings = sample(system, (frame + T.clockOffset(system)) / fps, fps);
+        var settings = sample(system, (frame + T.particularClock(system)) / fps, fps);
         return !!(settings && (settings.rotation !== 0 || settings.rotationRandom !== 0 || settings.speed !== 0 ||
             settings.amplitude !== 0 || settings.turbulence !== 0 || system.properties.emitter.rotationSpeed?.animated));
     }

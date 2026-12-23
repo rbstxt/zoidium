@@ -40,6 +40,11 @@ test("fields gate letters by position", () => {
   assert.equal(T.fieldWeight(2, [60, 0, 0], [0, 0, 0], [100, 100, 100]), 0, "box outside");
   assert.equal(T.fieldWeight(3, [0, 0, 0], [0, 0, 0], [100, 100, 100]), 1, "sphere inside");
   assert.equal(T.fieldWeight(3, [60, 0, 0], [0, 0, 0], [100, 100, 100]), 0, "sphere outside");
+  const at = (x, falloff) => T.fieldWeight(3, [x, 0, 0], [0, 0, 0], [100, 100, 100], falloff);
+  assert.equal(at(37.5), 1, "saved text keeps the outer quarter as its fade");
+  assert.equal(at(43.75), 0.5);
+  assert.deepEqual([at(49, 0), at(50, 0)], [1, 0], "no falloff stops sharply");
+  assert.equal(at(25, 1), 0.5, "a full falloff fades from the center");
 });
 
 test("random and stagger are deterministic", () => {

@@ -20,16 +20,20 @@ parts.vibrate = (function () {
 
   function createDefinitions(PZ) {
     const T = PZ.property.type;
+    const amplitude = (name, decimals) => ({
+      dynamic: true, group: true, name, type: T.VECTOR3,
+      objects: ["X", "Y", "Z"].map(axis => ({ dynamic: true, name: name + "." + axis, type: T.NUMBER, value: 0, min: 0, step: 1, decimals })),
+    });
     return {
       enabled: { name: "Enabled", type: T.OPTION, value: 1, items: "off;on" },
       regularPulse: { name: "Regular Pulse", type: T.OPTION, value: 0, items: "off;on" },
       relative: { name: "Relative", type: T.OPTION, value: 0, items: "off;on" },
       seed: { name: "Seed", type: T.NUMBER, value: 0, min: 0, max: 100000, step: 1, decimals: 0 },
       enablePosition: { name: "Enable Position", type: T.OPTION, value: 0, items: "off;on" },
-      positionAmplitude: { name: "Position Amplitude", type: T.VECTOR3, value: [0, 0, 0], min: 0, step: 1, decimals: 2 },
+      positionAmplitude: amplitude("Position Amplitude", 2),
       positionFrequency: { name: "Position Frequency", type: T.NUMBER, value: 2, min: 0, step: 0.01, decimals: 2 },
       enableRotation: { name: "Enable Rotation", type: T.OPTION, value: 0, items: "off;on" },
-      rotationAmplitude: { name: "Rotation Amplitude", type: T.VECTOR3, value: [0, 0, 0], min: 0, step: 1, decimals: 1 },
+      rotationAmplitude: amplitude("Rotation Amplitude", 1),
       rotationFrequency: { name: "Rotation Frequency", type: T.NUMBER, value: 2, min: 0, step: 0.01, decimals: 2 },
     };
   }
@@ -37,6 +41,14 @@ parts.vibrate = (function () {
   function createProperties(PZ) {
     const list = new PZ.propertyList(createDefinitions(PZ));
     Object.defineProperty(list, "displayName", { value: "Vibrate", writable: true });
+    // Projects saved before the amplitudes had keyframes hold plain [x, y, z].
+    Object.defineProperty(list, "load", { value(data) {
+      const upgraded = { ...data };
+      for (const key of ["positionAmplitude", "rotationAmplitude"]) {
+        if (Array.isArray(upgraded[key])) upgraded[key] = { animated: false, keyframes: [{ frame: 0, value: upgraded[key], tween: 1 }] };
+      }
+      PZ.propertyList.prototype.load.call(list, upgraded);
+    } });
     return list;
   }
 
@@ -50,14 +62,15 @@ parts.vibrate = (function () {
   const AXES = ["x", "y", "z"];
 
   // Writes the vibrate offsets onto the camera transform. `position` and
-  // `rotation` are the base pose at time t (degrees are converted here).
-  function applyVibrate(vibrate, t, camera, position, rotation) {
+  // `rotation` are the base pose at time t (degrees are converted here), and
+  // `frame` is where the keyframes of the amplitudes are read.
+  function applyVibrate(vibrate, t, camera, position, rotation, frame) {
     if (Number(vibrate.enabled.get()) !== 1) return;
     const seed = vibrate.seed.get();
     const stepped = Number(vibrate.regularPulse.get()) === 1;
     const relative = Number(vibrate.relative.get()) === 1;
     if (Number(vibrate.enablePosition.get()) === 1) {
-      const amplitude = vibrate.positionAmplitude.get();
+      const amplitude = vibrate.positionAmplitude.get(frame);
       const frequency = vibrate.positionFrequency.get();
       for (let h = 0; h < 3; h++) {
         let scale = amplitude[h] || 0;
@@ -66,7 +79,7 @@ parts.vibrate = (function () {
       }
     }
     if (Number(vibrate.enableRotation.get()) === 1) {
-      const amplitude = vibrate.rotationAmplitude.get();
+      const amplitude = vibrate.rotationAmplitude.get(frame);
       const frequency = vibrate.rotationFrequency.get();
       for (let f = 0; f < 3; f++) {
         let scale = amplitude[f] || 0;

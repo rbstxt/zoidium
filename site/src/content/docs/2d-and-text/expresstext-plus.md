@@ -60,6 +60,8 @@ Every effector section shares these controls (except **Delay**, which replaces t
 | **Field** | Choice | **Infinite**, **Linear**, **Box**, **Sphere** | **Infinite** | Gates letter weights by position. |
 | **Field position** | 3D vector | — | `[0, 0, 0]` | Center of the field volume. |
 | **Field scale** | 3D vector | — | `[100, 100, 100]` | Size of the field volume. |
+| **Field falloff** | Number | `0` to `100` | `25` | Part of a **Box** or **Sphere** field that fades towards its edge. `0` stops sharply at the edge, `100` fades from the center. |
+| **Field curve** | Number | `-100` to `100` | `0` | Bends the fade. Higher values stay strong for longer, lower values drop sooner. |
 
 - **Live values:** **Letters** and Formula **Expression** show their current evaluated text even between keyframes.
 - **When Delay appears:** Per-letter **Delay** shifts evaluation time. Static **Plain** transforms and static **Random** ranges produce the same pose at every time; animate their transforms (or set **Animation speed** > `0` in **Random Noise** / **Turbulence**) to see the stagger.

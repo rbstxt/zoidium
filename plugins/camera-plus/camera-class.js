@@ -347,7 +347,7 @@ parts.camera = (function () {
         const rotation = this.properties.rotation.get(time);
         this.threeObj.position.set(position[0], position[1], position[2]);
         this.threeObj.rotation.set(rotation[0], rotation[1], rotation[2]);
-        vibrate.applyVibrate(this.vibrateProperties, time + (this.properties.zoidiumClockOffset || 0), this.threeObj, position, rotation);
+        vibrate.applyVibrate(this.vibrateProperties, time + (this.properties.zoidiumClockOffset || 0), this.threeObj, position, rotation, time);
       }
 
       readMotionBlur(time) {

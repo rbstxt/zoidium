@@ -196,15 +196,16 @@ function applyFieldWeight(weight, props, prefix, frame, base, aux) {
   // Inline finite fields can share container space. Legacy layers always
   // measure in the text's own space, even when they reach the same letter.
   const point = kind > 0 && !isLocalField(props) ? aux?.fieldPlacement?.pointAt(base, frame) : base;
-  return (
-    weight *
-    fieldWeight(
-      kind,
-      Number.isFinite(point?.[0]) ? point : base,
-      readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]),
-      readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100])
-    )
+  const falloff = Math.min(100, Math.max(0, numberValue(readProp(props, `${prefix}FieldFalloff`, frame, 25), 25)));
+  const curve = numberValue(readProp(props, `${prefix}FieldCurve`, frame, 0), 0);
+  const inside = fieldWeight(
+    kind,
+    Number.isFinite(point?.[0]) ? point : base,
+    readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]),
+    readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100]),
+    falloff / 100
   );
+  return weight * (curve === 0 ? inside : inside ** (2 ** (-curve / 50)));
 }
 
 function blankControls() {

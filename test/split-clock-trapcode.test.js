@@ -95,3 +95,25 @@ test("Particular and Form save the cut", () => {
     assert.equal(JSON.parse(JSON.stringify(object.properties)).zoidiumClockOffset, CUT);
   }
 });
+
+test("Pre-run shows the first frame as if the particles had run before", () => {
+  for (const behavior of [0, 1, 2]) {
+    const make = preRun => {
+      const PZ = particular(), root = new PZ.object3d.particular();
+      root.load({ spinMode: 1, properties: preRun === undefined ? {} : { preRun } });
+      const system = root.systems[0], p = system.properties;
+      system.sceneRate = () => 30;
+      p.emitter.emitterBehavior.set(behavior);
+      p.emitter.burstCount.set(12);
+      p.physics.enabled.set(1);
+      return { root, state: frame => { const s = system.simulateFrame(frame); return [s.count, ...round(s.positions), ...round(s.phases)]; } };
+    };
+    const saved = make(), ahead = make(1.5);
+    assert.equal(saved.root.properties.preRun.get(), 0, "saved projects start at the clip start");
+    assert.notDeepEqual(saved.state(45), saved.state(0));
+    for (const frame of [0, 10]) assert.deepEqual(ahead.state(frame), saved.state(frame + 45));
+    const before = ahead.state(0);
+    ahead.root.properties.preRun.set(0.5);
+    assert.notDeepEqual(ahead.state(0), before, "a change does not reuse the old simulation");
+  }
+});

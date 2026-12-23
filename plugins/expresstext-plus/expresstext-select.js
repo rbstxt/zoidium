@@ -108,11 +108,12 @@ function strengthWeight(value) {
 // Smooth falloff edge shared by the finite fields (box/sphere), like a
 // field volume in C4D: full strength through most of the volume, then a
 // smooth ramp to zero at the boundary so sweeping letters glide in
-// instead of popping. d is 0 at the center, 1 at the boundary.
-function fieldEdge(d) {
-  if (d <= 0.75) return 1;
+// instead of popping. d is 0 at the center, 1 at the boundary, and
+// falloff is the part of the way that fades.
+function fieldEdge(d, falloff = 0.25) {
   if (d >= 1) return 0;
-  const u = (d - 0.75) / 0.25;
+  if (d <= 1 - falloff) return 1;
+  const u = (d - (1 - falloff)) / falloff;
   return 1 - u * u * (3 - 2 * u);
 }
 
@@ -124,7 +125,7 @@ function vectorComponent(value, index, fallback) {
   return Array.isArray(value) ? numberValue(value[index], fallback) : fallback;
 }
 
-function fieldWeight(kind, point, position, scale) {
+function fieldWeight(kind, point, position, scale, falloff) {
   const type = Math.round(numberValue(kind, 0));
   if (type <= 0) return 1;
   const px = vectorComponent(point, 0, 0);
@@ -142,14 +143,15 @@ function fieldWeight(kind, point, position, scale) {
         Math.abs(px - cx) / (sx / 2),
         Math.abs(py - cy) / (sy / 2),
         Math.abs(pz - cz) / (sz / 2)
-      )
+      ),
+      falloff
     );
   }
   if (type === 3) {
     const dx = (px - cx) / (sx / 2);
     const dy = (py - cy) / (sy / 2);
     const dz = (pz - cz) / (sz / 2);
-    return fieldEdge(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    return fieldEdge(Math.sqrt(dx * dx + dy * dy + dz * dz), falloff);
   }
   const lo = cx - sx / 2;
   const t = (px - lo) / sx;

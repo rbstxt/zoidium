@@ -54,6 +54,27 @@ test("vibrate is a pure function of time: repeated and reversed evaluation agree
   assert.notDeepEqual(first.position, [10, 0, 80], "shake is visible at this time");
 });
 
+test("vibrate amplitudes follow keyframes and load the plain values of old projects", () => {
+  const ctx = require("./expressions-plus-harness").nativeHost();
+  const vibrate = loadVibrate(ctx.PZ, ctx.THREE);
+  const list = vibrate.createProperties(ctx.PZ);
+  list.load({ enablePosition: 1, positionAmplitude: [5, 3, 0], rotationAmplitude: [4, 0, 2] });
+  assert.deepEqual(Array.from(list.positionAmplitude.get(0)), [5, 3, 0]);
+  assert.deepEqual(Array.from(list.rotationAmplitude.get(90)), [4, 0, 2]);
+  const again = vibrate.createProperties(ctx.PZ);
+  again.load(JSON.parse(JSON.stringify(list)));
+  assert.deepEqual(Array.from(again.positionAmplitude.get(0)), [5, 3, 0]);
+
+  list.load({ enablePosition: 1, positionAmplitude: { animated: true, keyframes: [{ frame: 0, value: [0, 0, 0], tween: 1 }, { frame: 60, value: [8, 0, 0], tween: 1 }] } });
+  const shift = frame => {
+    const camera = new ctx.THREE.Object3D();
+    vibrate.applyVibrate(list, 7.3, camera, [0, 0, 0], [0, 0, 0], frame);
+    return camera.position.x;
+  };
+  assert.equal(Math.abs(shift(0)), 0);
+  assert.ok(Math.abs(shift(60)) > Math.abs(shift(20)) && shift(20) !== 0);
+});
+
 test("vibrate depends on seed and pulse mode but never on call history", () => {
   const ctx = harness.createContext();
   const vibrate = loadVibrate(ctx.PZ, ctx.THREE);
