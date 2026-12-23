@@ -77,14 +77,14 @@ Shake is deterministic: returning to the same frame always produces the same sha
 
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
-| **Enabled** | Choice | **off**, **on** | **on** | Master shake switch (position and rotation also require their own switches). |
-| **Regular Pulse** | Choice | **off**, **on** | **off** | Uses stepped noise instead of smooth noise. |
-| **Relative** | Choice | **off**, **on** | **off** | Scales amplitude by the base value (zero where base is zero). |
-| **Seed** | Number | `0` to `100000` | `0` | Seed for repeatable random values. |
-| **Enable Position** | Choice | **off**, **on** | **off** | Enables positional shake. |
+| **Vibrate** | Choice | **off**, **on** | **on** | Master shake switch (position and rotation also require their own switches). |
+| **Vibrate Regular Pulse** | Choice | **off**, **on** | **off** | Uses stepped noise instead of smooth noise. |
+| **Vibrate Relative** | Choice | **off**, **on** | **off** | Scales amplitude by the base value (zero where base is zero). |
+| **Vibrate Seed** | Number | `0` to `100000` | `0` | Seed for repeatable random values. |
+| **Vibrate Position** | Choice | **off**, **on** | **off** | Enables positional shake. |
 | **Position Amplitude** | 3D vector | ≥ 0 | `[0, 0, 0]` | Maximum displacement per axis. Can be keyframed. |
 | **Position Frequency** | Number | ≥ 0 | `2` | Position noise frequency per local frame. |
-| **Enable Rotation** | Choice | **off**, **on** | **off** | Enables rotational shake. |
+| **Vibrate Rotation** | Choice | **off**, **on** | **off** | Enables rotational shake. |
 | **Rotation Amplitude** | 3D vector | ≥ 0 | `[0, 0, 0]` | Maximum shake angle per axis in degrees. Can be keyframed. |
 | **Rotation Frequency** | Number | ≥ 0 | `2` | Rotation noise frequency per local frame. |
 

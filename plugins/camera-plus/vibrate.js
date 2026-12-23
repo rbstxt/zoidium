@@ -24,15 +24,16 @@ parts.vibrate = (function () {
       dynamic: true, group: true, name, type: T.VECTOR3,
       objects: ["X", "Y", "Z"].map(axis => ({ dynamic: true, name: name + "." + axis, type: T.NUMBER, value: 0, min: 0, step: 1, decimals })),
     });
+    // The panel shows these rows between other camera settings, without a heading.
     return {
-      enabled: { name: "Enabled", type: T.OPTION, value: 1, items: "off;on" },
-      regularPulse: { name: "Regular Pulse", type: T.OPTION, value: 0, items: "off;on" },
-      relative: { name: "Relative", type: T.OPTION, value: 0, items: "off;on" },
-      seed: { name: "Seed", type: T.NUMBER, value: 0, min: 0, max: 100000, step: 1, decimals: 0 },
-      enablePosition: { name: "Enable Position", type: T.OPTION, value: 0, items: "off;on" },
+      enabled: { name: "Vibrate", type: T.OPTION, value: 1, items: "off;on" },
+      regularPulse: { name: "Vibrate Regular Pulse", type: T.OPTION, value: 0, items: "off;on" },
+      relative: { name: "Vibrate Relative", type: T.OPTION, value: 0, items: "off;on" },
+      seed: { name: "Vibrate Seed", type: T.NUMBER, value: 0, min: 0, max: 100000, step: 1, decimals: 0 },
+      enablePosition: { name: "Vibrate Position", type: T.OPTION, value: 0, items: "off;on" },
       positionAmplitude: amplitude("Position Amplitude", 2),
       positionFrequency: { name: "Position Frequency", type: T.NUMBER, value: 2, min: 0, step: 0.01, decimals: 2 },
-      enableRotation: { name: "Enable Rotation", type: T.OPTION, value: 0, items: "off;on" },
+      enableRotation: { name: "Vibrate Rotation", type: T.OPTION, value: 0, items: "off;on" },
       rotationAmplitude: amplitude("Rotation Amplitude", 1),
       rotationFrequency: { name: "Rotation Frequency", type: T.NUMBER, value: 2, min: 0, step: 0.01, decimals: 2 },
     };
@@ -40,7 +41,6 @@ parts.vibrate = (function () {
 
   function createProperties(PZ) {
     const list = new PZ.propertyList(createDefinitions(PZ));
-    Object.defineProperty(list, "displayName", { value: "Vibrate", writable: true });
     // Projects saved before the amplitudes had keyframes hold plain [x, y, z].
     Object.defineProperty(list, "load", { value(data) {
       const upgraded = { ...data };
