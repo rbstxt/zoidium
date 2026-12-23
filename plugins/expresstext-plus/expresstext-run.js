@@ -300,6 +300,228 @@ function runForText(layout, text, perText, frame) {
   };
 }
 
+
+/* ------------------------------------------------- Geometry+ spline paths */
+
+function sceneRootOf(object) {
+  try {
+    const layerType = state.PZ?.layer?.scene || state.PZ?.layer;
+    const scene = layerType && typeof object?.tryGetParentOfType === "function"
+      ? object.tryGetParentOfType(layerType)
+      : null;
+    if (scene && typeof scene.forEachItemOfType === "function") return scene;
+  } catch (_scene) {}
+  let root = null;
+  let current = object;
+  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
+    root = current;
+    current = getAncestorObject(current);
+  }
+  return root && typeof root.forEachItemOfType === "function" ? root : null;
+}
+
+function collectSceneObjects(root) {
+  const out = [];
+  const seen = new Set();
+  const add = (object) => {
+    if (!object || seen.has(object)) return;
+    seen.add(object);
+    out.push(object);
+  };
+  try {
+    const type = state.PZ?.object3d;
+    if (root && typeof root.forEachItemOfType === "function" && typeof type === "function") {
+      root.forEachItemOfType(type, add);
+      return out;
+    }
+  } catch (_items) {}
+  const walk = (node, depth) => {
+    if (!node || depth > MAX_ANCESTOR_DEPTH) return;
+    let children = [];
+    try { children = rawArray(node.objects); } catch (_children) { return; }
+    for (const child of children) {
+      add(child);
+      walk(child, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+
+function transformChainOf(object) {
+  const chain = [];
+  const type = state.PZ?.object3d;
+  let current = object;
+  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
+    if (typeof type === "function" && !(current instanceof type)) break;
+    chain.push(current);
+    current = getAncestorObject(current);
+  }
+  return chain;
+}
+
+// Compose the object chain from properties at the requested frame. The
+// chain stops below the scene layer: layer placement is compositing state,
+// not part of the 3D object's local space.
+function sceneMatrixAt(object, frame) {
+  const THREE = state.THREE;
+  const matrix = new THREE.Matrix4();
+  const scratch = new THREE.Object3D();
+  for (const item of transformChainOf(object)) {
+    const placement = ownTransformOf(item, frame);
+    scratch.position.set(...placement.position);
+    scratch.rotation.set(...placement.rotation, placement.eulerOrder);
+    scratch.scale.set(...placement.scale);
+    scratch.updateMatrix();
+    matrix.premultiply(scratch.matrix);
+  }
+  return matrix;
+}
+
+function transformPoint(matrix, point) {
+  const e = matrix.elements;
+  const x = point[0];
+  const y = point[1];
+  const z = point[2];
+  return [
+    e[0] * x + e[4] * y + e[8] * z + e[12],
+    e[1] * x + e[5] * y + e[9] * z + e[13],
+    e[2] * x + e[6] * y + e[10] * z + e[14],
+  ];
+}
+
+function transformVector(matrix, vector) {
+  const e = matrix.elements;
+  const x = vector[0];
+  const y = vector[1];
+  const z = vector[2];
+  return [
+    e[0] * x + e[4] * y + e[8] * z,
+    e[1] * x + e[5] * y + e[9] * z,
+    e[2] * x + e[6] * y + e[10] * z,
+  ];
+}
+
+function normalizeVector(vector, fallback) {
+  const length = Math.hypot(vector[0], vector[1], vector[2]);
+  if (!(length > 1e-9) || !Number.isFinite(length)) return fallback.slice();
+  return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+function perpendicularOf(tangent) {
+  const reference = Math.abs(tangent[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0];
+  const cross = [
+    reference[1] * tangent[2] - reference[2] * tangent[1],
+    reference[2] * tangent[0] - reference[0] * tangent[2],
+    reference[0] * tangent[1] - reference[1] * tangent[0],
+  ];
+  return normalizeVector(cross, [0, 0, 1]);
+}
+
+// The object sampler returns raw path ingredients in the text's layout
+// space. sampleSplinePath applies Tilt and turns tangent/normal into the
+// same letter euler shape as the built-in paths.
+function convertedSplineSampler(sampler, matrix) {
+  return (amount) => {
+    const u = Math.min(1, Math.max(0, numberValue(amount, 0)));
+    const local = sampler(u);
+    const step = 1e-4;
+    const lo = Math.max(0, u - step);
+    const hi = Math.min(1, u + step);
+    const before = sampler(lo);
+    const after = sampler(hi);
+    const span = Math.max(1e-9, hi - lo);
+    const localTangent = [
+      (after[0] - before[0]) / span,
+      (after[1] - before[1]) / span,
+      (after[2] - before[2]) / span,
+    ];
+    const tangent = normalizeVector(transformVector(matrix, localTangent), [1, 0, 0]);
+    let normal = normalizeVector(transformVector(matrix, [0, 0, 1]), [0, 0, 1]);
+    const along = normal[0] * tangent[0] + normal[1] * tangent[1] + normal[2] * tangent[2];
+    normal = [
+      normal[0] - tangent[0] * along,
+      normal[1] - tangent[1] * along,
+      normal[2] - tangent[2] * along,
+    ];
+    normal = normalizeVector(normal, perpendicularOf(tangent));
+    return {
+      position: transformPoint(matrix, local),
+      tangent,
+      normal,
+    };
+  };
+}
+
+function splineNameOf(object) {
+  try {
+    return String(object?.properties?.name?.get?.() ?? "");
+  } catch (_name) {
+    return "";
+  }
+}
+
+function createSplineObjectResolver(textObject, container) {
+  const root = sceneRootOf(container || textObject);
+  const frames = new Map();
+  let objects = null;
+  const sceneObjects = () => {
+    if (!objects) objects = collectSceneObjects(root);
+    return objects;
+  };
+  const splines = () => sceneObjects().filter((object) => typeof object.zoidiumSplineAt === "function");
+  const entryAt = (frame, name) => {
+    let byName = frames.get(frame);
+    if (!byName) {
+      if (frames.size >= 8192) frames.clear();
+      frames.set(frame, byName = new Map());
+    }
+    if (byName.has(name)) return byName.get(name);
+    const candidates = splines();
+    const target = name === ""
+      ? candidates[0]
+      : candidates.find((object) => splineNameOf(object) === name);
+    let entry = null;
+    const sampler = target && target.zoidiumSplineAt(frame);
+    if (sampler) {
+      const inverse = new state.THREE.Matrix4().getInverse(sceneMatrixAt(textObject, frame));
+      inverse.multiply(sceneMatrixAt(target, frame));
+      entry = convertedSplineSampler(sampler, inverse);
+    }
+    byName.set(name, entry);
+    return entry;
+  };
+  const addDependency = (entries, object, keys) => {
+    if (!object) return;
+    let entry = entries.find((item) => item.object === object);
+    if (!entry) {
+      entry = { object, parent: getAncestorObject(object), keys: [] };
+      entries.push(entry);
+    }
+    for (const key of keys) {
+      if (!entry.keys.includes(key)) entry.keys.push(key);
+    }
+  };
+  return {
+    at: entryAt,
+    dependencies() {
+      const entries = [];
+      const transformKeys = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
+      for (const spline of splines()) {
+        const pointCount = typeof spline.activePointCount === "function"
+          ? spline.activePointCount()
+          : 0;
+        const keys = ["name", "points", "interpolation", "closed", "tension"];
+        for (let index = 1; index <= pointCount; index += 1) keys.push("point" + index);
+        addDependency(entries, spline, keys);
+        for (const item of transformChainOf(spline)) addDependency(entries, item, transformKeys);
+      }
+      for (const item of transformChainOf(textObject)) addDependency(entries, item, transformKeys);
+      return entries;
+    },
+  };
+}
+
 function readLetterRun(container, text, entries, frame, sharedEntries, perText) {
   const texts = text ? textsForRun(container, frame) : [];
   if (text && !texts.includes(text)) texts.push(text);
@@ -319,7 +541,7 @@ function letterRunFor(container, text, entries, frame, sharedEntries) {
 }
 
 module.exports = {
-  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf,
+  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, createSplineObjectResolver, expressUpdateOf,
   hasMultipleContributingTexts, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf,
   throughParent, withExpressUpdate,
 };

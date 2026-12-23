@@ -106,7 +106,10 @@ test("property schema carries the container plus eleven effectors", () => {
   }
   const spl = builders.spline(PZ);
   assert.equal(spl.splineMode.items, "Step;Falloff;Relative", "spline modes");
-  assert.equal(spl.splinePath.items, "Line;Circle;Helix", "built-in paths");
+  assert.equal(spl.splinePath.items, "Line;Circle;Helix;Geometry+ Spline", "spline paths");
+  assert.equal(spl.splinePath.value, 0, "saved line value stays the default");
+  assert.equal(spl.splineObject.type, 3, "spline object text row");
+  assert.equal(spl.splineObject.value, "", "first scene spline by default");
   assert.equal(spl.splinePlane.items, "XY;XZ;YZ", "ring planes");
   assert.equal(spl.splineTilt.type, 5, "tilt vector");
   assert.equal(spl.splineTransform.items, "Absolute;Relative", "transform modes");

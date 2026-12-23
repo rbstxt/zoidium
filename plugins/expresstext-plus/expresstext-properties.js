@@ -522,6 +522,12 @@ function createSplinePropertyDefinitions(PZ) {
         items: SPLINE_PATH_LABELS.join(";"),
         value: 0,
       },
+      object: {
+        dynamic: true,
+        name: "Spline object",
+        type: PZ.property.type.TEXT,
+        value: "",
+      },
       length: dynamicNumberDefinition(PZ, "Length", 100, {
         min: 0,
         step: 1,
