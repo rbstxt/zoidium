@@ -348,6 +348,34 @@ module.exports = {
         );
       }
 
+      // One sampler serves the tube and other objects in the scene. The
+      // memo key carries every curve input, so keyframed points rebuild it
+      // only when their value at the requested frame differs.
+      zoidiumSplineAt(frame) {
+        const count = this.activePointCount();
+        const points = [];
+        for (let index = 1; index <= count; index++) {
+          const entry = this.properties["point" + index];
+          if (!entry) break;
+          points.push(vectorValue(entry.get(frame), [0, 0, 0]));
+        }
+        if (points.length < 2) return null;
+        const interpolation = String(this.properties.interpolation.value || "Cubic");
+        const closed = integerValue(this.properties.closed.get(frame), 0, 0) === 1;
+        const tension = Math.min(2, Math.max(0, numberValue(this.properties.tension.get(frame), 1)));
+        const key = JSON.stringify([points, interpolation, closed, tension]);
+        if (this._zoidiumSplineSamplerKey !== key) {
+          this._zoidiumSplineSamplerKey = key;
+          this._zoidiumSplineSampler = createSplineSampler(
+            points.map((point) => point.slice()),
+            interpolation,
+            closed,
+            tension
+          );
+        }
+        return this._zoidiumSplineSampler;
+      }
+
       generateGeometry(frame) {
         const count = this.activePointCount();
         const points = [];
@@ -386,7 +414,6 @@ module.exports = {
         const untrimmed = start === 0 && end === 1;
         const caps = closed && untrimmed ? "None" : String(this.properties.caps.value || "Both");
         const capStyle = String(this.properties.capStyle.value || "Flat");
-        const tension = Math.min(2, Math.max(0, numberValue(this.properties.tension.get(frame), 1)));
         const thicknessMap = this.properties.thicknessMap.value;
         const gradientSpace = String(this.properties.gradientSpace.value || "Curve");
         const spans = closed
@@ -396,7 +423,7 @@ module.exports = {
             : points.length - 1;
 
         const totalSegments = Math.max(1, Math.round(spans * pathSegments));
-        const sampleSpline = createSplineSampler(points, interpolation, closed, tension);
+        const sampleSpline = this.zoidiumSplineAt(frame);
         const thicknessGradient = prepareThicknessGradient(thicknessMap);
         const centerline = new Array(totalSegments + 1);
         const radii = new Array(totalSegments + 1);

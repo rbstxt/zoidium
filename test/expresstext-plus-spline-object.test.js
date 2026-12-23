@@ -1,0 +1,226 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { fixture } = require("./helpers/expresstext-host.cjs");
+const geometryPlus = require("../plugins/geometry-plus/geometry-plus.js");
+const { cacheStats, clearDelayCache } = require("../plugins/expresstext-plus/expresstext-delay-cache.js");
+
+function withScene(fn) {
+  const h = fixture();
+  const classes = [];
+  geometryPlus.activate({
+    PZ: h.PZ,
+    window: { THREE: h.THREE },
+    object3d: {
+      registerClass(definition) {
+        classes.push(definition);
+        return () => {};
+      },
+    },
+  });
+  const scene = {
+    h,
+    spline(name = "Spline") {
+      const definition = classes.find((item) => item.type === "zoidium:geometry-plus/spline");
+      const object = definition.factory();
+      object.properties.load();
+      object.load({});
+      object.properties.name.set(name, 0);
+      h.project.objects.push(object);
+      return object;
+    },
+  };
+  try {
+    fn(scene);
+  } finally {
+    geometryPlus.deactivate();
+    h.close();
+  }
+}
+
+function entries(h, text) {
+  return h.T.getSplitState(text).entries;
+}
+
+function assertPoint(actual, expected, label) {
+  for (let axis = 0; axis < 3; axis++) {
+    assert.ok(
+      Math.abs(actual[axis] - expected[axis]) < 1e-6,
+      `${label}: axis ${axis} expected ${expected[axis]}, got ${actual[axis]}`
+    );
+  }
+}
+
+function anchorPoint(entry) {
+  return [entry.anchor.position.x, entry.anchor.position.y, entry.anchor.position.z];
+}
+
+function defaultSampler() {
+  return geometryPlus._test.createSplineSampler(
+    [
+      [-20, 0, 0],
+      [0, 20, 0],
+      [20, 0, 0],
+    ],
+    "Cubic",
+    false,
+    1
+  );
+}
+
+test("Geometry+ spline path places letters on the sampled curve", () => {
+  withScene(({ h, spline }) => {
+    spline();
+    const text = h.text(h.container, "AAAA");
+    h.section("Spline", { splinePath: 3 });
+    h.container.update(0);
+
+    const sampler = defaultSampler();
+    const list = entries(h, text);
+    assert.equal(list.length, 4);
+    list.forEach((entry, index) => {
+      const u = index / (list.length - 1);
+      assertPoint(anchorPoint(entry), sampler(u), `letter ${index + 1}`);
+    });
+  });
+});
+
+test("Spline object position rotation and scale transform the path", () => {
+  withScene(({ h, spline }) => {
+    const object = spline();
+    object.properties.position.set([10, 20, 30], 0);
+    object.properties.rotation.set([0, 0, Math.PI / 2], 0);
+    object.properties.scale.set([2, 3, 4], 0);
+    const text = h.text(h.container, "AAAA");
+    h.section("Spline", { splinePath: 3 });
+    h.container.update(0);
+
+    const sampler = defaultSampler();
+    entries(h, text).forEach((entry, index, list) => {
+      const local = sampler(index / (list.length - 1));
+      const expected = [
+        10 - 3 * local[1],
+        20 + 2 * local[0],
+        30 + 4 * local[2],
+      ];
+      assertPoint(anchorPoint(entry), expected, `transformed letter ${index + 1}`);
+    });
+  });
+});
+
+test("Spline samples convert into transformed text space", () => {
+  withScene(({ h, spline }) => {
+    spline();
+    const text = h.text(h.container, "AB");
+    h.container.properties.position.set([60, 0, 0], 0);
+    text.properties.position.set([40, 0, 0], 0);
+    text.properties.scale.set([2, 2, 2], 0);
+    h.section("Spline", { splinePath: 3 });
+    h.container.update(0);
+
+    const sampler = defaultSampler();
+    entries(h, text).forEach((entry, index, list) => {
+      const world = sampler(index / (list.length - 1));
+      assertPoint(
+        anchorPoint(entry),
+        [(world[0] - 100) / 2, world[1] / 2, world[2] / 2],
+        `text-space letter ${index + 1}`
+      );
+    });
+  });
+});
+
+test("Spline object lookup uses the object name", () => {
+  withScene(({ h, spline }) => {
+    spline("First spline");
+    const target = spline("Target spline");
+    target.properties.point2.set([0, 60, 0], 0);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "Target spline" });
+    h.container.update(0);
+
+    const middle = anchorPoint(entries(h, text)[1]);
+    assertPoint(middle, [0, 60, 0], "named spline control point");
+  });
+});
+
+test("A missing Spline object leaves letters unchanged", () => {
+  withScene(({ h }) => {
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "No such spline" });
+    h.container.update(0);
+
+    const state = h.T.getSplitState(text);
+    state.entries.forEach((entry, index) => {
+      assertPoint(anchorPoint(entry), entry.base, `letter ${index + 1} position`);
+      assertPoint(
+        [entry.anchor.rotation.x, entry.anchor.rotation.y, entry.anchor.rotation.z],
+        [0, 0, 0],
+        `letter ${index + 1} rotation`
+      );
+    });
+  });
+});
+
+test("Animated control points evaluate equally forward backward and direct", () => {
+  withScene(({ h, spline }) => {
+    const object = spline();
+    const x = object.properties.point2.objects[0];
+    x.keyframes[0].value = 0;
+    x.keyframes.push(new h.PZ.keyframe(40, 10, 1));
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3 });
+
+    const read = (frame) => {
+      h.container.update(frame);
+      return anchorPoint(entries(h, text)[1]);
+    };
+    const forward = [];
+    for (let frame = 0; frame <= 10; frame++) forward[frame] = read(frame);
+    const backward = [];
+    for (let frame = 10; frame >= 0; frame--) backward[frame] = read(frame);
+    for (let frame = 0; frame <= 10; frame++) {
+      assertPoint(backward[frame], forward[frame], `backward frame ${frame}`);
+    }
+    assert.notDeepEqual(forward[0], forward[10], "the control point animation changes the curve");
+
+    for (const frame of [10, 0, 7, 3, 7, 0, 10]) {
+      assertPoint(read(frame), forward[frame], `direct frame ${frame}`);
+    }
+  });
+});
+
+test("Editing an animated control point invalidates the Delay cache", () => {
+  withScene(({ h, spline }) => {
+    const object = spline();
+    const x = object.properties.point2.objects[0];
+    x.keyframes[0].value = 0;
+    x.keyframes.push(new h.PZ.keyframe(40, 10, 1));
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3 });
+    h.section("Delay", { delayStrength: 0 });
+    clearDelayCache();
+    const layers = h.T.collectExpressObjects(text);
+
+    const readMiddleX = () => {
+      h.T.updateExpressRendering(text, h.T.getSplitState(text), layers, 5);
+      return entries(h, text)[1].anchor.position.x;
+    };
+    assert.ok(Math.abs(readMiddleX() - 20) < 1e-6, "first evaluation reaches the animated curve");
+    const firstStats = cacheStats();
+    assert.ok(firstStats.targetMisses > 0, "the Delay cache stores the curve targets");
+    assert.ok(Math.abs(readMiddleX() - 20) < 1e-6, "same-frame evaluation can use the cache");
+    assert.deepEqual(cacheStats(), firstStats, "an unchanged frame reuses the cached chase");
+
+    x.keyframes[1].value = 80;
+    assert.ok(Math.abs(readMiddleX() - 40) < 1e-6, "edited keyframe replaces the cached curve");
+    assert.ok(cacheStats().targetMisses > firstStats.targetMisses, "the edit rebuilds the cache generation");
+  });
+});
+
+test("Existing spline path values and labels are unchanged", () => {
+  const labels = require("../plugins/expresstext-plus/expresstext-constants.js").SPLINE_PATH_LABELS;
+  assert.deepEqual(labels.slice(0, 3), ["Line", "Circle", "Helix"]);
+  assert.equal(labels[3], "Geometry+ Spline");
+});

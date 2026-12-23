@@ -139,13 +139,14 @@ Min / Max の範囲で文字ごとの値を生成し、**Minimum** と **Maximum
 
 ## Spline
 
-内蔵の **Line**、**Circle**、**Helix** パスに沿って文字を配置します。**Start** と **End** を入れ替えると向きが反転します。
+内蔵の **Line**、**Circle**、**Helix** パスに沿って文字を配置します。**Geometry+ Spline** は同じ 3D シーン内の Geometry+ Spline オブジェクトを使います。**Start** と **End** を入れ替えると向きが反転します。
 
 | コントロール | 型 | 範囲または選択肢 | 初期値 | 出力への影響 |
 | --- | --- | --- | --- | --- |
 | **Mode** | 選択肢 | **Step**, **Falloff**, **Relative** | **Step** | パス上の文字間隔モード。 |
 | **Transform** | 選択肢 | **Absolute**, **Relative** | **Absolute** | ワールド座標または文字基準座標。 |
-| **Path** | 選択肢 | **Line**, **Circle**, **Helix** | **Line** | 内蔵パス形状。 |
+| **Path** | 選択肢 | **Line**, **Circle**, **Helix**, **Geometry+ Spline** | **Line** | パス形状。 |
+| **Spline object** | テキスト | — | 空欄 | 使用する Geometry+ Spline オブジェクト名。空欄ではシーン内の最初のオブジェクトを使います。 |
 | **Length** | 数値 | ≥ 0 | `100` | Line の長さ。 |
 | **Radius**, **End radius** | 数値 | ≥ 0 | `50`, `50` | Circle / Helix 始端半径と Helix 終端半径。 |
 | **Height**, **Turns** | 数値 | Height ≥ 0 / Turns — | `100`, `1` | Helix の高さと周回数。 |

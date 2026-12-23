@@ -10,7 +10,7 @@ const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.j
 const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
-const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf, throughParent } = require("./expresstext-run.js");
+const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, createSplineObjectResolver, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf, throughParent } = require("./expresstext-run.js");
 
 const splitTextCleanup = new FinalizationRegistry(reference => state.splitTexts.delete(reference));
 
@@ -627,6 +627,15 @@ function prepareExpressRun(container, textObject, frame, ownEntries) {
   };
 }
 
+function splinePathMayUseObject(props, frame) {
+  const current = Math.round(numberValue(readProp(props, "splinePath", frame, 0), 0));
+  if (current === 3) return true;
+  const row = typeof props?.get === "function" ? props.get("splinePath") : props?.splinePath;
+  if (row?.expression) return true;
+  const keys = row?.keyframes;
+  return Array.isArray(keys) && keys.some((key) => Math.round(numberValue(key?.value, 0)) === 3);
+}
+
 function createLetterEvaluator(textObject, stack, container, run, center, frame, selectionLayers = stack) {
   const containerProps = getExpressProperties(container);
   const globalList = { order: run.order, total: run.total };
@@ -648,6 +657,11 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
   let sequence;
   try { sequence = textObject.getParentOfType?.(state.PZ?.sequence); } catch (_detached) {}
   if (!sequence) { try { sequence = textObject.parentProject?.sequence || null; } catch (_detached) {} }
+  const splineObjects = stack.some((layer) =>
+    layer?.kind === "spline" && splinePathMayUseObject(layer.props, frame)
+  )
+    ? createSplineObjectResolver(textObject, container)
+    : null;
   const aux = {
     rate: propertyValue(sequence?.properties?.rate, frame, 30),
     clock: container.properties?.zoidiumClockOffset || 0,
@@ -658,6 +672,10 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
     // each text keeps its own letter capacity (dev's per-text behaviour).
     text: textObject,
   };
+  if (splineObjects) {
+    aux.splineObjectAt = (at, name) => splineObjects.at(at, String(name ?? ""));
+    aux.splineObjectDependencies = () => splineObjects.dependencies();
+  }
   if (run.fieldAcrossTexts) {
     const fields = stack.filter(mayUseSharedField);
     if (fields.length) {

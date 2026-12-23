@@ -139,13 +139,14 @@ Makes each letter trail upstream animation or field sweeps. Static poses hold st
 
 ## Spline
 
-Arranges letters along a built-in **Line**, **Circle**, or **Helix** path. Swapping **Start** and **End** flips direction.
+Arranges letters along a built-in **Line**, **Circle**, or **Helix** path. **Geometry+ Spline** uses a Geometry+ Spline object in the same 3D scene. Swapping **Start** and **End** flips direction.
 
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
 | **Mode** | Choice | **Step**, **Falloff**, **Relative** | **Step** | Letter spacing along the path. |
 | **Transform** | Choice | **Absolute**, **Relative** | **Absolute** | World-space path or path relative to letters. |
-| **Path** | Choice | **Line**, **Circle**, **Helix** | **Line** | Built-in path shape. |
+| **Path** | Choice | **Line**, **Circle**, **Helix**, **Geometry+ Spline** | **Line** | Path shape. |
+| **Spline object** | Text | — | Empty | Name of the Geometry+ Spline object. Empty uses the first one in the scene. |
 | **Length** | Number | ≥ 0 | `100` | Line length. |
 | **Radius**, **End radius** | Number | ≥ 0 | `50`, `50` | Circle/helix start radius and helix far-end radius. |
 | **Height**, **Turns** | Number | Height ≥ 0; Turns — | `100`, `1` | Helix height and revolutions. |

@@ -253,6 +253,44 @@ function pushStackInput(parts, layers, depth) {
   parts.push("]");
 }
 
+// External Geometry+ splines are cache inputs too. Object and parent
+// identities catch replacement, reordering and reparenting; the rows carry
+// every curve and transform track the sampler can read. Unknown or
+// expression-backed rows fail the fingerprint, which safely disables reuse.
+function pushSplineObjectDependencies(parts, dependencies, depth) {
+  if (depth > 32) throw new Error("Unsupported Delay cache input");
+  parts.push("[");
+  for (let i = 0; i < dependencies.length; i += 1) {
+    const entry = dependencies[i];
+    if (i) parts.push(",");
+    parts.push("[");
+    pushValue(parts, identity(entry.object), depth + 1);
+    parts.push(",");
+    pushValue(parts, entry.parent ? identity(entry.parent) : null, depth + 1);
+    parts.push(",[");
+    for (let k = 0; k < entry.keys.length; k += 1) {
+      const key = entry.keys[k];
+      if (k) parts.push(",");
+      parts.push("[");
+      pushValue(parts, key, depth + 2);
+      parts.push(",");
+      const property = entry.object.properties?.[key];
+      if (key === "name") {
+        parts.push('["name",');
+        pushValue(parts, property && typeof property.get === "function" ? property.get() : property, depth + 3);
+        parts.push(",");
+        pushValue(parts, property && property.value, depth + 3);
+        parts.push("]");
+      } else {
+        pushTrackInput(parts, property, depth + 2);
+      }
+      parts.push("]");
+    }
+    parts.push("]]");
+  }
+  parts.push("]");
+}
+
 // Generation fingerprint for one stack: stack kinds/keys/tracks plus the
 // layout, world and easing identities the targets depend on. Rebuilt per
 // letter per frame on purpose: in-place keyframe and value edits keep every
@@ -278,6 +316,12 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
     aux.extent && [aux.extent.lo, aux.extent.hi], aux.bases,
     world && [world.position, world.rotation, world.scale, world.eulerOrder],
   ]], 1);
+  parts.push(",");
+  if (typeof aux?.splineObjectDependencies === "function") {
+    pushSplineObjectDependencies(parts, aux.splineObjectDependencies() || [], 1);
+  } else {
+    parts.push("null");
+  }
   parts.push(",");
   pushValue(parts, tween && [tween.easingList.map(e => e.fn && identity(e.fn)),
     ...["linear", "correctCurve", "findZero", "bezier"].map(k => identity(tween[k]))], 1);
