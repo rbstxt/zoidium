@@ -10,6 +10,11 @@ each line describes one visible change.
 
 ### Added
 
+- ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline in the same 3D scene. Set **Path** to **Geometry+ Spline**. The letters follow the spline when it moves or its points are animated.
+- ExpressText+: **Box** and **Sphere** fields have **Field falloff** and **Field curve** to set how wide and how bent their fade is.
+- Trapcode Particular has **Pre-run (s)**, so the first frame of a clip can already show an explosion or a moving stream.
+- Lights that cast shadows have **Shadow detail** (512 to 4096) for finer shadow edges.
+- Mask paths can be edited in **Graph Editor 2** like other animated properties, both from the **Edit** panel and from the timeline.
 - The **+ Add mask** menu on Scene and Adjustment layers now offers **Rectangle**, **Rounded rectangle**, **Ellipse**, **Polygon**, and **Star** masks in addition to **Pen**. Choose **Add centered** to place a shape in the middle of the layer, or **Draw in the preview** to drag one out directly (hold Shift for equal sides, hold Alt or Option to draw from the center, click for a default size, or press Escape to cancel).
 - Material+ adds a **Bump** node. Connect a height map to **Height** and the result to **Output** › **Normal**. You can also combine it with an existing normal map.
 - After an update, the **What's new in Zoidium** window lists what changed since the
@@ -321,6 +326,8 @@ each line describes one visible change.
 
 ### Changed
 
+- Camera+: **Position Amplitude** and **Rotation Amplitude** of Vibrate can be keyframed. The other Vibrate settings now have **Vibrate** in their name.
+- Masks with **Feather** or **Expansion** play much faster, above all with an animated path.
 - S_Glow is much faster across glow widths and quality levels, and **Atmosphere** renders at lower cost. Preview now follows the active viewport resolution instead of forcing the whole sequence to project resolution, and **Expand Borders** caps its padding to the graphics card texture limit instead of failing on extreme widths. Under **Blur Engine**, **Performance (legacy)** is now called **Compatibility (legacy)** because **AE Match (3-box)** is now faster. **Compatibility (legacy)** keeps the blur of older projects.
 - ZSMB and Smart Motion Blur (**Optical Flow**) now share a faster GPU optical-flow engine. ZSMB **Quality** levels (**Full**, **1/2**, **1/4**, and **1/8**) now analyse at 1/4, 1/8, 1/16, and 1/32 of the project width while keeping the same blur length. Smart Motion Blur (**Shutter Samples**) captures fewer subframes when **Blur Amount** is short, keeping up to 32 at **Balanced** and 64 at **High** for the default 0.5 shutter, and **Optical Flow** leaves scene cuts unblurred.
 - Heavy shader effects in Afterzoid Shader Pack 5 run much faster: Gaussian Blur, S_Glint, Volumetric Cloud Shader, Impact Lines, AZ Snowfall, AZ Rainfall, AZ Bubbles, Star Trail Motion, Kanta Random3D, Minimax V2, S_WipePlasma, Nisai Stroke, AZ Drizzle, and A_Outline. A shader pack effect that is already in a project keeps the shader it was saved with; add the effect again to use the faster one.
@@ -492,6 +499,8 @@ each line describes one visible change.
 
 ### Fixed
 
+- ZSMB and Smart Motion Blur (**Optical Flow**) keep their blur through fast zooms, spins, and whips instead of losing it or tearing the picture, and the first frame after a cut stays sharp.
+- Mask path keyframes edited in the graph editor are saved and can be undone.
 - In a small editor window, labels in **Settings** and **Export** › **Device** no longer slide under their controls, and floating windows stay inside when the editor gets smaller.
 - Escape closes an idle graph window and leaves a color field in **Theme Editor** without trapping the keyboard. Copying with no clip selected no longer breaks the next paste.
 - Dragging a numeric property slowly now updates the value smoothly instead of opening text editing on release.

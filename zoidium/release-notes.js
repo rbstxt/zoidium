@@ -8,6 +8,25 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 344,
+      date: "2026-12-23",
+      added: [
+        "ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline in the same 3D scene. Set **Path** to **Geometry+ Spline**.",
+        "ExpressText+: **Box** and **Sphere** fields have **Field falloff** and **Field curve** to shape their fade.",
+        "Trapcode Particular has **Pre-run (s)**, so the first frame of a clip can already show an explosion or a moving stream.",
+        "Lights that cast shadows have **Shadow detail** for finer shadow edges.",
+        "Mask paths can be edited in **Graph Editor 2**, from the **Edit** panel or the timeline.",
+      ],
+      changed: [
+        "Camera+: **Position Amplitude** and **Rotation Amplitude** of Vibrate can be keyframed, and the other Vibrate settings now have **Vibrate** in their name.",
+        "Masks with **Feather** or **Expansion** play much faster, above all with an animated path.",
+      ],
+      fixed: [
+        "ZSMB and Smart Motion Blur (**Optical Flow**) keep their blur through fast zooms, spins, and whips, and the first frame after a cut stays sharp.",
+        "Mask path keyframes edited in the graph editor are saved and can be undone.",
+      ],
+    },
+    {
       version: 343,
       date: "2026-12-23",
       added: [

@@ -9,6 +9,11 @@ sidebar:
 
 ### 追加
 
+- ExpressText+: **Spline** エフェクターで、同じ 3D シーンにある Geometry+ の Spline に沿って文字を並べられるようにしました。**Path** を **Geometry+ Spline** にします。Spline を動かしたり、制御点をアニメーションさせたりすると、文字も追従します。
+- ExpressText+: **Box** と **Sphere** のフィールドに、境界のぼかし幅を決める **Field falloff** と、変化の曲がり方を決める **Field curve** を追加しました。
+- Trapcode Particular に **Pre-run (s)** を追加しました。クリップの最初のフレームから、爆発や流れている途中のパーティクルを表示できます。
+- 影を落とすライトに **Shadow detail** (512〜4096) を追加しました。値を上げると影の縁が細かくなります。
+- マスクのパスを、ほかのアニメーションと同じように **Graph Editor 2** で編集できるようにしました。**Edit** パネルとタイムラインのどちらからでも開けます。
 - Scene と Adjustment レイヤーの **+ Add mask** メニューで、**Pen** に加えて **Rectangle**、**Rounded rectangle**、**Ellipse**、**Polygon**、**Star** を選べるようにしました。**Add centered** でレイヤーの中央にすぐ置けるほか、**Draw in the preview** でプレビュー上に直接ドラッグして描けます (Shift で縦横比をそろえ、Alt / Option で中心から広げ、クリックで既定サイズを配置、Escape で取り消し)。
 - Material+ に **Bump** ノードを追加しました。高さマップを **Height** に接続し、出力を **Output** の **Normal** に接続します。既存の法線マップとも合成できます。
 - 更新後の起動時に **What's new in Zoidium** ウィンドウを開き、最後に確認したバージョンからの変更を表示するようにしました。次の更新まで非表示にすることも、**Settings** › **Update notes** で完全にオフにすることもできます。**Settings** › **What's new** からいつでも開けます。
@@ -117,6 +122,8 @@ sidebar:
 
 ### 変更
 
+- Camera+: Vibrate の **Position Amplitude** と **Rotation Amplitude** にキーフレームを打てるようにしました。ほかの Vibrate の設定は、名前に **Vibrate** が付きます。
+- **Feather** や **Expansion** を使ったマスクの再生を大幅に速くしました。パスをアニメーションさせている場合に特に効果があります。
 - S_Glow を各グロー幅と品質で大幅に高速化し、**Atmosphere** の描画も軽くしました。プレビュー中はシーケンス全体をプロジェクト解像度に固定せず、現在のビューアー解像度に従います。**Expand Borders** の余白も GPU のテクスチャ上限に収まるよう制限し、極端な幅でもエラーにならないようにしました。**AE Match (3-box)** の方が速くなったため、**Blur Engine** の **Performance (legacy)** を **Compatibility (legacy)** に改称しました。**Compatibility (legacy)** は古いプロジェクトのぼかしを維持します。
 - ZSMB と Smart Motion Blur (**Optical Flow**) が、高速な共通の GPU オプティカルフローを使うようになりました。ZSMB の **Quality** (**Full**、**1/2**、**1/4**、**1/8**) はブラーの長さを保ったまま、プロジェクト幅の 1/4、1/8、1/16、1/32 で動きを解析します。Smart Motion Blur (**Shutter Samples**) は **Blur Amount** が短いときにサブフレーム数を減らし (既定の 0.5 シャッターでは **Balanced** 最大 32、**High** 最大 64 を維持)、**Optical Flow** はシーンカットをまたぐフレームをぼかさずそのまま通します。
 - Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は Gaussian Blur、S_Glint、Volumetric Cloud Shader、Impact Lines、AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、A_Outline です。プロジェクトに追加済みのシェーダーパックのエフェクトは、保存したときのシェーダーのまま動きます。速い版を使うには、エフェクトを追加し直してください。
@@ -186,6 +193,8 @@ sidebar:
 
 ### 修正
 
+- ZSMB と Smart Motion Blur (**Optical Flow**) で、速いズームや回転、カメラの振りのときにブラーが消えたり映像が崩れたりする問題を直しました。カットの直後のフレームはぼかしません。
+- グラフエディターで編集したマスクのパスのキーフレームが、保存と取り消しの対象になるようにしました。
 - エディターの画面が小さいとき、**Settings** と **Export** › **Device** の項目名が操作部分の下に隠れないようにしました。画面を縮めても、浮いているウィンドウは画面内に収まります。
 - 何も選んでいないグラフのウィンドウを Escape で閉じられるようにし、**Theme Editor** の色の入力欄では Escape で入力をやめて元の操作に戻れるようにしました。クリップを選ばずにコピーしても、次の貼り付けが失敗しません。
 - 数値をゆっくりドラッグしたときに値が動かず、離した瞬間に文字入力へ切り替わってしまう問題を修正しました。
