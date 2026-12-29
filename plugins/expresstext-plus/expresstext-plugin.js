@@ -548,7 +548,7 @@ function activate(context) {
   // Effector entries for the stock Custom properties + dialog, scoped to
   // ExpressText+ containers only. Best-effort: without the host registry
   // the customs row keeps the stock five and everything else works.
-  disposeEditorRows = installEditorRows(PZ);
+  disposeEditorRows = installEditorRows(PZ, (context && context.apis) || globalThis.ZoidiumPluginApis);
   disposeFieldGuides = installFieldGuides(PZ, THREE, state.editor);
   disposeSplitCommand = installSplitCommand({
     PZ,

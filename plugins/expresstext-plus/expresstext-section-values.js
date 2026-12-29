@@ -10,6 +10,7 @@
 
 const { EFFECTOR_NAMES, createShakePropertyDefinitions } = require("./expresstext-properties.js");
 const { kindOfGroup } = require("./expresstext-sections.js");
+const { SPLINE_OBJECT_CONTROL } = require("./expresstext-editor-rows.js");
 
 const SECTION_ROW_CONTROL = "zoidium:expresstext-plus/section-row";
 let unregisterControl = null;
@@ -61,6 +62,12 @@ function markSection(PZ, property) {
     property.definition.objects.push(definition);
     property.objects.push(row);
     row.load();
+  }
+  const splineObject = Array.from(property.objects).find(row => row.definition?.effectorKey === "splineObject");
+  if (splineObject) {
+    Object.defineProperty(splineObject.definition, "zoidiumControl", {
+      value: SPLINE_OBJECT_CONTROL, enumerable: false, configurable: true,
+    });
   }
   Object.defineProperty(property.definition, "zoidiumControl", {
     value: SECTION_ROW_CONTROL, enumerable: false, configurable: true,

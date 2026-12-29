@@ -92,6 +92,10 @@ test("section rows use the shared control, and only stamped sections get it", ()
         const box = generate(group);
         assert.equal(typeof box.pz_update, "function", entry.name + " row keeps the panel's update call");
         assert.doesNotThrow(() => box.pz_update(0));
+        if (entry.name === "Spline") {
+          const objectRow = group.objects.find(item => item.definition.effectorKey === "splineObject");
+          assert.equal(objectRow.definition.zoidiumControl, "zoidium:expresstext-plus/spline-object");
+        }
       }
       // Another plugin's large group has no stamped rows: its fields stay.
       const foreign = new Group([1, 2, 3, 4, 5].map(() => new Row({ type: types.NUMBER, value: 0, name: "Other" }, [0])), { type: types.VECTOR3 });

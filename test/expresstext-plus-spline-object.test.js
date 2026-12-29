@@ -5,6 +5,8 @@ const test = require("node:test");
 const { fixture } = require("./helpers/expresstext-host.cjs");
 const geometryPlus = require("../plugins/geometry-plus/geometry-plus.js");
 const { cacheStats, clearDelayCache } = require("../plugins/expresstext-plus/expresstext-delay-cache.js");
+const { FIRST_SPLINE_LABEL, createSplineObjectControl } = require("../plugins/expresstext-plus/expresstext-editor-rows.js");
+const { makeDocument } = require("./fake-dom.js");
 
 function withScene(fn) {
   const h = fixture();
@@ -76,6 +78,39 @@ function evenPoints(count, place = (point) => point, sampler = defaultSampler())
   for (let i = 1; i < fine.length; i++) lengths.push(lengths[i - 1] + Math.hypot(...fine[i].map((v, axis) => v - fine[i - 1][axis])));
   return Array.from({ length: count }, (_, i) => fine[lengths.findIndex((length) => length >= lengths.at(-1) * i / (count - 1) - 1e-9)]);
 }
+
+test("Spline object picker lists scene paths and holds its value at every frame", () => {
+  withScene(({ h, spline }) => {
+    spline("First spline");
+    spline("Target spline");
+    const section = h.section("Spline", {});
+    const property = section.objects.find((row) => row.definition.effectorKey === "splineObject");
+    const document = makeDocument();
+    const control = createSplineObjectControl(h.PZ, property, { document });
+    const select = control.children[0];
+
+    control.pz_update(5);
+    assert.equal(select.children[0].textContent, FIRST_SPLINE_LABEL);
+    assert.deepEqual(select.children.map((option) => option.textContent), [
+      FIRST_SPLINE_LABEL,
+      "First spline",
+      "Target spline",
+    ]);
+    assert.equal(select.value, "");
+    assert.equal(select.disabled, false);
+
+    property.set("Target spline", 0);
+    control.pz_update(5);
+    assert.equal(select.value, "Target spline", "the picker reads the evaluated value away from frame 0");
+
+    property.set("Missing spline", 0);
+    control.pz_update(5);
+    const missing = select.children.at(-1);
+    assert.equal(missing.textContent, "Missing spline (missing)");
+    assert.equal(missing.disabled, true);
+    assert.equal(select.value, "Missing spline");
+  });
+});
 
 test("Geometry+ spline path spreads letters evenly along the curve", () => {
   withScene(({ h, spline }) => {
