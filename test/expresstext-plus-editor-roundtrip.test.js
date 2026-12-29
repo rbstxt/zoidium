@@ -108,3 +108,87 @@ test("old Shake sections gain Sine without changing saved row addresses or outpu
     assert.equal(section.objects.length, rows.length + 1);
   } finally { h.close(); }
 });
+
+test("section names rename through native history and survive reopen and duplicate", () => {
+  const h = fixture();
+  try {
+    const plain = h.section("Plain", { plainPosition: [4, 0, 0] });
+    assert.equal(plain.properties.name.get(), "Plain");
+    assert.equal(plain.definition.name, undefined);
+    assert.equal(plain.children[0], plain.objects);
+    assert.equal(plain.children[1], plain.properties);
+    assert.ok(plain.objects.every(row => row.objects || row.keyframes.length), "section rows initialized");
+
+    const editor = editorFor(h.PZ, h.project);
+    const ops = new h.PZ.ui.properties(editor);
+    editor.history.startOperation();
+    ops.setValue({ property: plain.properties.name.getAddress(), value: "Plain 1", oldValue: "Plain" });
+    editor.history.finishOperation();
+    assert.equal(plain.properties.name.get(), "Plain 1");
+    editor.history.undo();
+    assert.equal(plain.properties.name.get(), "Plain");
+    editor.history.redo();
+    assert.equal(plain.properties.name.get(), "Plain 1");
+
+    const expression = new h.PZ.expression("0");
+    const customs = expression.getCustomProperties(0, h.container.expressProperties.lettersMode);
+    assert.equal(Object.hasOwn(customs, "Plain 1"), true, "expressions read the renamed section");
+
+    const saved = copy(h.container);
+    const Container = h.T.createExpressObjectClass(h.PZ, h.T.getExpressDefinitions()[0]);
+    const reopened = new Container();
+    h.project.objects.push(reopened);
+    reopened.load(saved);
+    const restored = reopened.customProperties[0];
+    assert.equal(restored.properties.name.get(), "Plain 1", "reopen keeps the name");
+
+    const list = reopened.customProperties;
+    editor.history.startOperation();
+    h.PZ.ui.edit.prototype.createObject.call({ editor }, {
+      newParentAddress: list.getAddress(),
+      newIdx: list.length,
+      baseType: list.type,
+      subType: restored.type,
+      data: copy(restored),
+    });
+    editor.history.finishOperation();
+    assert.equal(list.length, 2);
+    assert.equal(list[1].properties.name.get(), "Plain 1", "duplicate keeps the name");
+  } finally { h.close(); }
+});
+
+test("old saved sections gain editable names without moving row addresses", () => {
+  const h = fixture();
+  try {
+    const entry = h.T.effectorEntryDefs(h.PZ).find(item => item.name === "Shake");
+    const legacyType = { ...entry.type, name: "Shake 2" };
+    const legacy = h.PZ.property.create(legacyType);
+    legacy.load();
+    const rawSection = copy(legacy);
+    assert.equal(rawSection.type.name, "Shake 2");
+    assert.equal(rawSection.properties, undefined);
+
+    const Container = h.T.createExpressObjectClass(h.PZ, h.T.getExpressDefinitions()[0]);
+    const reopened = new Container();
+    h.project.objects.push(reopened);
+    reopened.load({
+      type: reopened.type,
+      schemaVersion: 1,
+      properties: {},
+      customProperties: [rawSection],
+      objects: [],
+      expressProperties: {},
+    });
+    const restored = reopened.customProperties[0];
+    assert.equal(restored.properties.name.get(), "Shake 2");
+    assert.equal(restored.definition.name, undefined);
+    assert.equal(restored.children[0], restored.objects);
+    assert.equal(restored.children[1], restored.properties);
+    assert.equal(restored.objects.getAddress().at(-1), 0, "row list keeps its historic child index");
+    assert.equal(h.T.sectionGroupOf(reopened, "Shake 2"), restored);
+
+    restored.properties.name.set("Hero");
+    assert.equal(h.T.sectionGroupOf(reopened, "Hero"), restored);
+    assert.equal(h.T.sectionGroupOf(reopened, "Shake 2"), null);
+  } finally { h.close(); }
+});

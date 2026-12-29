@@ -458,7 +458,7 @@ test("effector entries register scoped to the subclass key", () => {
     assert.equal(entry.type.custom, true);
     assert.equal(entry.type.group, true);
     assert.equal(entry.type.dynamic, true);
-    assert.equal(entry.type.name, entry.name, "name lives inside the type (save-safe)");
+    assert.equal(entry.type.name, undefined, "the type stays anonymous so the section can rename");
     // VECTOR3 routes group rows through the stock vector editor, never
     // through generateInput (which reads keyframes fresh groups lack).
     assert.equal(entry.type.type, 5, "vector path for group rows");
@@ -595,7 +595,7 @@ test("reattach restores identities stripped by stock revive", () => {  const liv
   T.reattachCustomDefinitions(live, raw);
   assert.equal(live[0].definition.name, "Shake");
   assert.equal(live[0].objects[0].definition.effectorKey, "shakeStrength");
-  const healthy = { length: 1, 0: { definition: { name: "Plain" }, objects: [] } };
+  const healthy = { length: 1, 0: { definition: { name: "Plain", objects: [] }, objects: [] } };
   T.reattachCustomDefinitions(healthy, raw);
   assert.equal(healthy[0].definition.name, "Plain", "healthy trees untouched");
   assert.doesNotThrow(() => T.reattachCustomDefinitions(null, null));

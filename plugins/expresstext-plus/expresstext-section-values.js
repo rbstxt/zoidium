@@ -8,7 +8,7 @@
 // first three rows take the fields and the next rows take undefined until the
 // first nested vector row throws. A section row therefore shows no fields.
 
-const { createShakePropertyDefinitions } = require("./expresstext-properties.js");
+const { EFFECTOR_NAMES, createShakePropertyDefinitions } = require("./expresstext-properties.js");
 const { kindOfGroup } = require("./expresstext-sections.js");
 
 const SECTION_ROW_CONTROL = "zoidium:expresstext-plus/section-row";
@@ -28,6 +28,30 @@ function isSection(PZ, property) {
 // The stamp is not enumerable, so saved files keep their exact definition.
 function markSection(PZ, property) {
   if (!isSection(PZ, property) || !property.definition) return;
+  const defaultName = property.definition.name || EFFECTOR_NAMES[kindOfGroup(property)] || "Effector";
+  if (!property.properties) {
+    // Sections saved before renaming had no property metadata list. Add it
+    // after the row list so every existing row address keeps its child index.
+    property.properties = new PZ.propertyList({
+      name: { ...PZ.property.propertyDefinitions.name, value: defaultName },
+    }, property);
+    property.properties.visible = false;
+    property.properties.load();
+    property.children.push(property.properties);
+  } else if (property.properties.name) {
+    // The stock constructor shares its name definition. Clone it before the
+    // first load so reset and new keyframes use the effector name, while a
+    // saved or edited value always wins.
+    const name = property.properties.name;
+    name.definition = { ...name.definition, value: defaultName };
+  }
+  if (property.children[0] === property.properties && property.children[1] === property.objects) {
+    // Keep the editable rows at the historic child index. The hidden metadata
+    // list follows them in newly created sections exactly as in migrated ones.
+    property.children[0] = property.objects;
+    property.children[1] = property.properties;
+  }
+  delete property.definition.name;
   // Saved section definitions contain their own row list. Append new controls
   // so existing row addresses stay stable, including animated rows.
   if (kindOfGroup(property) === "shake" && PZ.property.create &&

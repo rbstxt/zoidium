@@ -20,9 +20,29 @@ const types = { NUMBER: 0, VECTOR3: 2, OPTION: 6, TEXT: 7 };
 // CM3's group.set(): one assignment per child, in order. A nested group reads
 // its array and throws when the value is missing.
 class Group {
-  constructor(objects, definition = {}) { this.objects = objects; this.definition = definition; }
+  constructor(objects, definition = {}) {
+    this.objects = objects;
+    this.definition = definition;
+    this.children = [objects];
+  }
   set(value, frame) {
     for (let i = 0; i < this.objects.length; i += 1) this.objects[i].set(value[i], frame);
+  }
+}
+class NameProperty {
+  constructor(definition) { this.definition = definition; this.value = undefined; }
+  load(value) { this.value = value === undefined ? this.definition.value : value; }
+  get() { return this.value; }
+}
+class PropertyList {
+  constructor(definitions, parent) {
+    this.parent = parent;
+    for (const key of Object.keys(definitions || {})) this[key] = new NameProperty(definitions[key]);
+  }
+  load() {
+    for (const key of Object.keys(this)) {
+      if (this[key] instanceof NameProperty) this[key].load();
+    }
   }
 }
 class Row {
@@ -32,7 +52,14 @@ class Row {
   }
   set(value) { this.keyframes[0].value = value; }
 }
-const PZ = { property: { type: types, dynamic: { group: Group } } };
+const PZ = {
+  propertyList: PropertyList,
+  property: {
+    type: types,
+    dynamic: { group: Group },
+    propertyDefinitions: { name: { visible: false, name: "Name", type: types.TEXT, value: "Property" } },
+  },
+};
 function buildGroup(definition) {
   return new Group(definition.objects.map(row => row.objects
     ? new Group(row.objects.map(child => new Row(child, [child.value])), row)
