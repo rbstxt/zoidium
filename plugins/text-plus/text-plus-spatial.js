@@ -21,9 +21,11 @@ function getSplitTextScale(textObject, frame) {
   ];
 }
 
-function getMatrixToAncestor(THREE, object, ancestor) {
+function getMatrixToAncestor(THREE, object, ancestor, target) {
   if (!THREE?.Matrix4 || !object || !ancestor) return null;
-  const matrix = new THREE.Matrix4();
+  const matrix = target && typeof target.identity === "function"
+    ? target.identity()
+    : new THREE.Matrix4();
   let current = object;
 
   for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
@@ -34,6 +36,35 @@ function getMatrixToAncestor(THREE, object, ancestor) {
     current = current.parent || null;
   }
   return null;
+}
+
+let refTransformScratch = null;
+
+function refScratchFor(THREE) {
+  if (typeof THREE.Vector3.prototype?.set !== "function" ||
+      typeof THREE.Euler.prototype?.set !== "function" ||
+      typeof THREE.Matrix4.prototype?.identity !== "function") {
+    return null;
+  }
+  if (!refTransformScratch || refTransformScratch.THREE !== THREE) {
+    refTransformScratch = {
+      THREE,
+      parentMat: new THREE.Matrix4(),
+      pivotMat: new THREE.Matrix4(),
+      transformMat: new THREE.Matrix4(),
+      aroundMat: new THREE.Matrix4(),
+      negMat: new THREE.Matrix4(),
+      localMat: new THREE.Matrix4(),
+      pivot: new THREE.Vector3(),
+      position: new THREE.Vector3(),
+      scale: new THREE.Vector3(),
+      shakeAxis: new THREE.Vector3(),
+      rotation: new THREE.Euler(),
+      quaternion: new THREE.Quaternion(),
+      shakeQuat: new THREE.Quaternion(),
+    };
+  }
+  return refTransformScratch;
 }
 
 function includeScatterPoint(bounds, matrix, x, y, z) {
@@ -125,9 +156,15 @@ function prepareRandomScatterFields(layers, frame) {
   });
 }
 
+let scatterMatrixScratch = null;
+
 function sampleScatterField(compiled, entry, layer) {
   if (!compiled) return 1;
-  const matrix = getMatrixToAncestor(state.THREE, entry.anchor, layer.threeObj);
+  const THREE = state.THREE;
+  if (!scatterMatrixScratch || scatterMatrixScratch.THREE !== THREE) {
+    scatterMatrixScratch = { THREE, mat: new THREE.Matrix4() };
+  }
+  const matrix = getMatrixToAncestor(THREE, entry.anchor, layer.threeObj, scatterMatrixScratch.mat);
   if (!matrix) return 1;
   const position = matrix.elements;
   return ZoidiumPluginApis.fields.sampleCompiledField(position[12], position[13], position[14], compiled);
@@ -138,5 +175,6 @@ module.exports = {
   getSplitTextScale,
   collectScatterFieldBounds,
   prepareRandomScatterFields,
+  refScratchFor,
   sampleScatterField,
 };
