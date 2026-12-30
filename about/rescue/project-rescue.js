@@ -116,6 +116,10 @@
     throw new Error(label + " is not readable data (" + Object.prototype.toString.call(data) + ").");
   }
   async function toBlob(data, label) {
+    // The browser keeps large files on disk while it copies them.
+    if (data instanceof Blob && data.size > LARGE_BYTES && data.stream) {
+      return withTimeout(new Response(data.stream()).blob(), budget(data.size), "Reading " + label);
+    }
     return new Blob([await toBytes(data, label)]);
   }
   async function hex(buffer) {

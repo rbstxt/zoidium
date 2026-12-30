@@ -386,14 +386,11 @@ function schedulePickedFileCopy(asset, file, host) {
     const copies = host.__zoidiumPickedFileCopies || (host.__zoidiumPickedFileCopies = new WeakMap());
     copies.set(file, copy);
     if (asset.file !== file) return null;
-    const previousUrl = asset.url;
     asset.file = copy;
     asset.size = copy.size;
     asset.filename = copy.name;
+    // Media elements that already play from the old URL still seek through it.
     asset.url = host.URL.createObjectURL(copy);
-    if (previousUrl && previousUrl !== asset.url && typeof host.URL.revokeObjectURL === "function") {
-      host.URL.revokeObjectURL(previousUrl);
-    }
     return copy;
   }).catch(() => null);
 }

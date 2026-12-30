@@ -112,7 +112,9 @@
     assets = Array.from(new Set(assets)).filter(function (asset) { return asset && asset.file; });
     if (!assets.length) return true;
     if (options && options.omitUnreadable) {
-      detachAll(assets, omitted);
+      // A backup leaves the open project alone: the file may come back, for
+      // example when its drive is connected again.
+      for (const asset of assets) omitted.set(keyOf(asset), nameOf(asset));
       return true;
     }
     if (!options || !options.interactive || !global.ZoidiumUI || typeof global.ZoidiumUI.choose !== "function") {

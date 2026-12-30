@@ -425,8 +425,11 @@
       var projectName = getProjectName(editor);
       if (diskState) diskState.name = projectName;
       var assets = listAssets(editor.project);
-      var unreadable = await unreadableSupport.find(assets, onSlow);
+      var unreadable = (await unreadableSupport.find(assets, onSlow)).filter(function (asset) {
+        return !omitted.has(asset.sha256 || asset.key);
+      });
       if (unreadable.length && await unreadableSupport.resolveAssets(editor, unreadable, options, omitted)) return createArchiveUnlocked(editor, options, omitted);
+      archive.files = archive.files.filter(function (entry) { return !omitted.has(entry.name); });
       var assetLabels = Object.create(null);
       var fileNames = new Set(archive.files.map(function (entry) { return entry.name; }));
 
@@ -436,7 +439,7 @@
         if (!asset || !asset.file) continue;
 
         var assetName = asset.sha256 || asset.key;
-        if (!assetName) continue;
+        if (!assetName || omitted.has(assetName)) continue;
         assetLabels[assetName] = asset.filename;
         if (fileNames.has(assetName)) continue;
         fileNames.add(assetName);
@@ -460,7 +463,7 @@
           throw error;
         }
       }
-      var missingAssets = global.ZoidiumAssets?.missingFiles?.(sourceProject) || [];
+      var missingAssets = Array.from(new Set([...global.ZoidiumAssets?.missingFiles?.(sourceProject) || [], ...omitted.keys()]));
       archive.addFileString("zoidium.json", JSON.stringify({
         version: 1, name: projectName, integrity: await archiveIO.integrity(archive),
         ...(missingAssets.length ? { missingAssets: missingAssets } : {}),

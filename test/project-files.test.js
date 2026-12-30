@@ -530,8 +530,10 @@ test("automatic archive creation omits and names unreadable files without asking
     return Object.keys(project.assets.list).filter(key => !project.assets.list[key].file);
   } };
   harness.windowObject.ZoidiumUI = { async choose() { throw new Error("automatic saves must not ask"); } };
+  const file = editor.project.assets.list.badasset.file;
   const result = await harness.projectFiles.createArchive(editor, { omitUnreadable: true });
-  assert.equal(editor.project.assets.list.badasset.file, null);
+  // The open project keeps its file: the drive may come back.
+  assert.equal(editor.project.assets.list.badasset.file, file);
   assert.equal(result.unreadableAssetNames.join("\n"), "bad.png");
   const archive = await harness.projectFiles.openValidatedArchive(result.blob, "open");
   const metadata = JSON.parse(await new Blob([archive.peekFile("zoidium.json").data]).text());

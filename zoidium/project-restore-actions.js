@@ -267,13 +267,16 @@
         owner: store.sessionId,
       };
       await saveSnapshot(record, undefined, { independent: reuse });
-      if (archiveResult.unreadableAssetNames && archiveResult.unreadableAssetNames.length) {
+      var unreadableNames = (archiveResult.unreadableAssetNames || []).join(", ");
+      var newlyUnreadable = unreadableNames && unreadableNames !== state.unreadableNames;
+      state.unreadableNames = unreadableNames;
+      if (newlyUnreadable) {
         var unreadableCount = archiveResult.unreadableAssetNames.length;
         showToast({
           title: unreadableCount === 1
             ? "Restore point saved without an unreadable file"
             : "Restore point saved without unreadable files",
-          message: archiveResult.unreadableAssetNames.join(", ") + (unreadableCount === 1
+          message: unreadableNames + (unreadableCount === 1
             ? " could not be read and was left out. Locate it in Assets to include it again."
             : " could not be read and were left out. Locate them in Assets to include them again."),
         });

@@ -635,7 +635,8 @@ test("picked files are replaced by detached copies that survive later disk failu
   assert.equal(asset.filename, "clip.mp4");
   assert.equal(asset.size, file.size);
   assert.equal(asset.url, "blob:copy");
-  assert.deepEqual(revoked, ["blob:original"]);
+  // Media elements still seek through the URL they were opened with.
+  assert.deepEqual(revoked, []);
   broken = true;
   assert.equal(await copy.text(), "original bytes");
 });
