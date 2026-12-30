@@ -2,11 +2,11 @@
 
 // ExpressText+ Delay chase simulation over the effector stack.
 
-const { cachedDelayParams, cachedDelayTarget, delayCacheFor, holdConstantRows } = require("./expresstext-delay-cache.js");
+const { delayEntryFor, delayPartitionFor, holdConstantRows, readCachedDelayParams, readCachedDelayTarget } = require("./expresstext-delay-cache.js");
 const { PZ_EULER_ORDERS } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue, resolveSelection, strengthWeight } = require("./expresstext-select.js");
-const { applyFieldWeight, blankControls, frameMemoValue, readProp } = require("./expresstext-eval.js");
-const { evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap } = require("./expresstext-effectors.js");
+const { applyFieldWeight, blankControls, frameMemoValue, isFrameMemoActive, readProp } = require("./expresstext-eval.js");
+const { applyPreparedPlain, evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap, prepareEffectorLayer } = require("./expresstext-effectors.js");
 
 // Delay chase calibration (see the Delay section below). Each letter
 // chases its own target, so forward and reversed sweeps time identically:
@@ -56,6 +56,46 @@ function delayLinkParams(props, frame, index, list, base, plainLists, aux) {
   };
 }
 
+function chaseAxisGroup(cur, vel, want, snap, chase, enabled, travelVec, step) {
+  if (!chase || !enabled || !(chase.strength > 0)) {
+    cur[0] = snap[0]; vel[0] = 0;
+    cur[1] = snap[1]; vel[1] = 0;
+    cur[2] = snap[2]; vel[2] = 0;
+    return;
+  }
+  const s = chase.strength;
+  const mode = chase.mode;
+  if (mode === 2) {
+    const soft = Math.sqrt(Math.min(1, Math.max(0, s)));
+    const stiff = 1 + (DELAY_SPRING_STIFF - 1) * soft;
+    const damp = Math.pow(DELAY_SPRING_DAMP_MIN + (DELAY_SPRING_DAMP - DELAY_SPRING_DAMP_MIN) * s, step);
+    for (let axis = 0; axis < 3; axis += 1) {
+      const from = numberValue(cur[axis], 0);
+      const to = numberValue(want[axis], 0);
+      vel[axis] += (to - from) * stiff * step;
+      vel[axis] *= damp;
+      cur[axis] = from + vel[axis] * step;
+    }
+  } else if (mode === 1) {
+    const factor = Math.min(1, (1 + (DELAY_BLEND_CATCH - 1) * s) * step);
+    for (let axis = 0; axis < 3; axis += 1) {
+      const from = numberValue(cur[axis], 0);
+      const to = numberValue(want[axis], 0);
+      cur[axis] = from + (to - from) * factor;
+    }
+  } else {
+    const denom = Math.max(s * DELAY_EVEN_SPAN, 1e-9);
+    for (let axis = 0; axis < 3; axis += 1) {
+      const from = numberValue(cur[axis], 0);
+      const to = numberValue(want[axis], 0);
+      const pace = numberValue(travelVec ? travelVec[axis] : 0, 0);
+      const rate = pace > 0 ? (pace / denom) * step : 0;
+      const diff = to - from;
+      cur[axis] = from + Math.max(-rate, Math.min(rate, diff));
+    }
+  }
+}
+
 // One chase step for a single letter: move state toward pred (the
 // letter's own target). snap is the same target: bypassed letters (null
 // chase, strength 0, toggled-off channel) snap to it, so unaffected
@@ -65,51 +105,9 @@ function delayLinkParams(props, frame, index, list, base, plainLists, aux) {
 // fast-then-slow, mode 2 rides a damper.
 function chaseToward(state, velocity, pred, snap, chase, travel, dt) {
   const step = Math.max(0, numberValue(dt, 1));
-  const groups = [
-    ["position", "positionVelocity", chase ? chase.position : false],
-    ["rotation", "rotationVelocity", chase ? chase.rotation : false],
-    ["scale", "scaleVelocity", chase ? chase.scale : false],
-  ];
-  for (const [key, velKey, enabled] of groups) {
-    const cur = state[key];
-    const vel = velocity[velKey];
-    if (!chase || !enabled || !(chase.strength > 0)) {
-      for (let axis = 0; axis < 3; axis += 1) {
-        cur[axis] = snap[key][axis];
-        vel[axis] = 0;
-      }
-      continue;
-    }
-    const s = chase.strength;
-    const want = pred[key];
-    for (let axis = 0; axis < 3; axis += 1) {
-      const from = numberValue(cur[axis], 0);
-      const to = numberValue(want[axis], 0);
-      if (chase.mode === 2) {
-        // Softens with strength (the manual: higher values, softer
-        // springs, more residual oscillation); the output blend carries
-        // the off-ramp to exact at 0%.
-        const soft = Math.sqrt(Math.min(1, Math.max(0, s)));
-        const stiff = 1 + (DELAY_SPRING_STIFF - 1) * soft;
-        const damp = DELAY_SPRING_DAMP_MIN + (DELAY_SPRING_DAMP - DELAY_SPRING_DAMP_MIN) * s;
-        vel[axis] += (to - from) * stiff * step;
-        vel[axis] *= Math.pow(damp, step);
-        cur[axis] = from + vel[axis] * step;
-      } else if (chase.mode === 1) {
-        // Fast-then-slow close-in; the catch-up reaches instant at 0%.
-        const k = 1 + (DELAY_BLEND_CATCH - 1) * s;
-        cur[axis] = from + (to - from) * Math.min(1, k * step);
-      } else {
-        // Uniform close-in: cover the whole travel in SPAN frames at full
-        // strength, so steps cascade a few frames late while gentle motion
-        // tracks nearly exactly. Static letters hold (travel 0 → frozen).
-        const pace = numberValue(travel && travel[key] ? travel[key][axis] : 0, 0);
-        const rate = pace > 0 ? (pace / Math.max(s * DELAY_EVEN_SPAN, 1e-9)) * step : 0;
-        const diff = to - from;
-        cur[axis] = from + Math.max(-rate, Math.min(rate, diff));
-      }
-    }
-  }
+  chaseAxisGroup(state.position, velocity.positionVelocity, pred.position, snap.position, chase, chase ? chase.position : false, travel && travel.position, step);
+  chaseAxisGroup(state.rotation, velocity.rotationVelocity, pred.rotation, snap.rotation, chase, chase ? chase.rotation : false, travel && travel.rotation, step);
+  chaseAxisGroup(state.scale, velocity.scaleVelocity, pred.scale, snap.scale, chase, chase ? chase.scale : false, travel && travel.scale, step);
 }
 
 function blankDelayVelocity() {
@@ -120,21 +118,59 @@ function blankDelayVelocity() {
   };
 }
 
-// Every non-delay effector at one frame, merged into fresh controls.
-function evaluateEffectors(layers, frame, index, list, base, plainLists, aux) {
-  const out = blankControls();
-  for (const layer of layers) {
+function evaluateOneEffector(layer, frame, index, list, base, out, plainLists, aux) {
+  if (layer.kind === "shake") evaluateShake(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "plain") evaluatePlain(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "random") evaluateRandom(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "formula") evaluateFormula(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "twist") evaluateTwist(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "wrap") evaluateWrap(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "orbit") evaluateOrbit(layer.props, frame, index, list, base, out, plainLists, aux);
+  else if (layer.kind === "spline") evaluateSpline(layer.props, frame, index, list, base, out, plainLists, aux);
+}
+
+const PREPARED_LAYERS_TAG = {};
+const PLAIN_LISTS_TAG = {};
+const DELAY_PARTITION_TAG = {};
+
+function prepareFrameLayers(layers, frame, list, plainLists, aux) {
+  return frameMemoValue(frame, [PREPARED_LAYERS_TAG, layers, list.order, plainLists, aux], () => {
+    const out = [];
+    for (let i = 0; i < layers.length; i += 1) {
+      const prepared = prepareEffectorLayer(layers[i], frame, list, plainLists, aux);
+      if (prepared) out.push(prepared);
+    }
+    return out;
+  });
+}
+
+function evaluateEffectorsInto(layers, frame, index, list, base, plainLists, aux, out) {
+  out.position[0] = 0; out.position[1] = 0; out.position[2] = 0;
+  out.rotation[0] = 0; out.rotation[1] = 0; out.rotation[2] = 0;
+  out.scale[0] = 1; out.scale[1] = 1; out.scale[2] = 1;
+  if (isFrameMemoActive(frame)) {
+    const prepared = prepareFrameLayers(layers, frame, list, plainLists, aux);
+    for (let i = 0; i < prepared.length; i += 1) {
+      const item = prepared[i];
+      if (item.kind === "fallback") {
+        evaluateOneEffector(item.layer, frame, index, list, base, out, plainLists, aux);
+      } else {
+        applyPreparedPlain(item, frame, index, base, out);
+      }
+    }
+    return out;
+  }
+  for (let i = 0; i < layers.length; i += 1) {
+    const layer = layers[i];
     if (!layer || layer.kind === "delay") continue;
-    if (layer.kind === "shake") evaluateShake(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "plain") evaluatePlain(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "random") evaluateRandom(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "formula") evaluateFormula(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "twist") evaluateTwist(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "wrap") evaluateWrap(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "orbit") evaluateOrbit(layer.props, frame, index, list, base, out, plainLists, aux);
-    else if (layer.kind === "spline") evaluateSpline(layer.props, frame, index, list, base, out, plainLists, aux);
+    evaluateOneEffector(layer, frame, index, list, base, out, plainLists, aux);
   }
   return out;
+}
+
+// Every non-delay effector at one frame, merged into fresh controls.
+function evaluateEffectors(layers, frame, index, list, base, plainLists, aux) {
+  return evaluateEffectorsInto(layers, frame, index, list, base, plainLists, aux, blankControls());
 }
 
 // Full stack for one letter across ancestor layers (outermost first).
@@ -143,31 +179,34 @@ function evaluateEffectors(layers, frame, index, list, base, plainLists, aux) {
 // still out). aux carries shared line data both paths can use (notably
 // the Spline Relative extent); without it those fall back gracefully.
 // Unknown kinds are ignored so future effectors compose without changes.
-function evaluateStack(stack, containerProps, frame, index, list, base, aux, selectionLayers = stack) {
-  const out = blankControls();
+function evaluateStackInto(stack, containerProps, frame, index, list, base, aux, selectionLayers, out) {
   const order = readProp(containerProps, "rotationOrder", frame, "XYZ");
   out.eulerOrder = PZ_EULER_ORDERS.has(order) ? order : "XYZ";
   const layers = stack || [];
-  const delays = [];
-  for (const layer of layers) {
-    if (layer && layer.kind === "delay") delays.push(layer);
+  let delays = null;
+  for (let i = 0; i < layers.length; i += 1) {
+    const layer = layers[i];
+    if (layer && layer.kind === "delay") {
+      if (!delays) delays = [];
+      delays.push(layer);
+    }
   }
-  if (!delays.length) {
-    const pose = evaluateEffectors(layers, frame, index, list, base, plainListsAt(selectionLayers, frame), aux);
-    out.position = pose.position;
-    out.rotation = pose.rotation;
-    out.scale = pose.scale;
-    return out;
+  if (!delays) {
+    return evaluateEffectorsInto(layers, frame, index, list, base, plainListsAt(selectionLayers, frame), aux, out);
   }
   const controls = simulateDelayLetter(layers, delays, frame, index, list, base, aux, selectionLayers);
-  out.position = controls.position;
-  out.rotation = controls.rotation;
-  out.scale = controls.scale;
+  out.position[0] = controls.position[0]; out.position[1] = controls.position[1]; out.position[2] = controls.position[2];
+  out.rotation[0] = controls.rotation[0]; out.rotation[1] = controls.rotation[1]; out.rotation[2] = controls.rotation[2];
+  out.scale[0] = controls.scale[0]; out.scale[1] = controls.scale[1]; out.scale[2] = controls.scale[2];
   return out;
 }
 
+function evaluateStack(stack, containerProps, frame, index, list, base, aux, selectionLayers = stack) {
+  return evaluateStackInto(stack, containerProps, frame, index, list, base, aux, selectionLayers, blankControls());
+}
+
 function plainListsAt(layers, frame) {
-  return frameMemoValue(frame, [layers], () => collectPlainLists(layers, frame));
+  return frameMemoValue(frame, [PLAIN_LISTS_TAG, layers], () => collectPlainLists(layers, frame));
 }
 
 function collectPlainLists(layers, frame) {
@@ -288,45 +327,104 @@ function runDelayLetterStage(layers, delayProps, sampleInput, endFrame, lastStep
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   const listsAt = (f) => plainListsAt(layers, f);
   const paramsAt = sampleParams || ((f) => delayLinkParams(delayProps, f, index, list, base, listsAt(f), aux));
-  // Stage targets over the window; Even paces itself on their travel.
-  const targets = [];
-  for (let f = firstStep; f <= lastStep; f += 1) targets.push(sampleInput(f));
-  const travel = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [0, 0, 0] };
-  const lo = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [0, 0, 0] };
-  const hi = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [0, 0, 0] };
-  for (const key of ["position", "rotation", "scale"]) {
-    for (let axis = 0; axis < 3; axis += 1) {
-      let loValue = Infinity;
-      let hiValue = -Infinity;
-      for (let k = 0; k < targets.length; k += 1) {
-        const v = targets[k][key][axis];
-        if (v < loValue) loValue = v;
-        if (v > hiValue) hiValue = v;
-      }
-      lo[key][axis] = loValue;
-      hi[key][axis] = hiValue;
-      travel[key][axis] = hiValue > loValue ? hiValue - loValue : 0;
-    }
+  // Stage targets over the window in one flat typed array; Even paces on their travel.
+  const count = lastStep - firstStep + 1;
+  const raw = new Float64Array(count * 9);
+  const scratchTarget = blankControls();
+  const scratchParams = { strength: 0, mode: 0, position: false, scale: false, rotation: false };
+  const lo = { position: [Infinity, Infinity, Infinity], rotation: [Infinity, Infinity, Infinity], scale: [Infinity, Infinity, Infinity] };
+  const hi = { position: [-Infinity, -Infinity, -Infinity], rotation: [-Infinity, -Infinity, -Infinity], scale: [-Infinity, -Infinity, -Infinity] };
+  for (let k = 0; k < count; k += 1) {
+    const own = sampleInput(firstStep + k, scratchTarget);
+    const off = k * 9;
+    const p = own.position;
+    const r = own.rotation;
+    const s = own.scale;
+    raw[off] = p[0]; raw[off + 1] = p[1]; raw[off + 2] = p[2];
+    raw[off + 3] = r[0]; raw[off + 4] = r[1]; raw[off + 5] = r[2];
+    raw[off + 6] = s[0]; raw[off + 7] = s[1]; raw[off + 8] = s[2];
+    if (p[0] < lo.position[0]) lo.position[0] = p[0];
+    if (p[0] > hi.position[0]) hi.position[0] = p[0];
+    if (p[1] < lo.position[1]) lo.position[1] = p[1];
+    if (p[1] > hi.position[1]) hi.position[1] = p[1];
+    if (p[2] < lo.position[2]) lo.position[2] = p[2];
+    if (p[2] > hi.position[2]) hi.position[2] = p[2];
+    if (r[0] < lo.rotation[0]) lo.rotation[0] = r[0];
+    if (r[0] > hi.rotation[0]) hi.rotation[0] = r[0];
+    if (r[1] < lo.rotation[1]) lo.rotation[1] = r[1];
+    if (r[1] > hi.rotation[1]) hi.rotation[1] = r[1];
+    if (r[2] < lo.rotation[2]) lo.rotation[2] = r[2];
+    if (r[2] > hi.rotation[2]) hi.rotation[2] = r[2];
+    if (s[0] < lo.scale[0]) lo.scale[0] = s[0];
+    if (s[0] > hi.scale[0]) hi.scale[0] = s[0];
+    if (s[1] < lo.scale[1]) lo.scale[1] = s[1];
+    if (s[1] > hi.scale[1]) hi.scale[1] = s[1];
+    if (s[2] < lo.scale[2]) lo.scale[2] = s[2];
+    if (s[2] > hi.scale[2]) hi.scale[2] = s[2];
   }
+  const travel = {
+    position: [
+      hi.position[0] > lo.position[0] ? hi.position[0] - lo.position[0] : 0,
+      hi.position[1] > lo.position[1] ? hi.position[1] - lo.position[1] : 0,
+      hi.position[2] > lo.position[2] ? hi.position[2] - lo.position[2] : 0,
+    ],
+    rotation: [
+      hi.rotation[0] > lo.rotation[0] ? hi.rotation[0] - lo.rotation[0] : 0,
+      hi.rotation[1] > lo.rotation[1] ? hi.rotation[1] - lo.rotation[1] : 0,
+      hi.rotation[2] > lo.rotation[2] ? hi.rotation[2] - lo.rotation[2] : 0,
+    ],
+    scale: [
+      hi.scale[0] > lo.scale[0] ? hi.scale[0] - lo.scale[0] : 0,
+      hi.scale[1] > lo.scale[1] ? hi.scale[1] - lo.scale[1] : 0,
+      hi.scale[2] > lo.scale[2] ? hi.scale[2] - lo.scale[2] : 0,
+    ],
+  };
   // Chase the letter's own target; static targets hold exactly.
-  let state = copyDelayState(targets[0]);
+  const state = {
+    position: [raw[0], raw[1], raw[2]],
+    rotation: [raw[3], raw[4], raw[5]],
+    scale: [raw[6], raw[7], raw[8]],
+  };
   const velocity = blankDelayVelocity();
+  const chase = { mode: 0, strength: 0, position: false, scale: false, rotation: false };
   const table = [];
-  for (let k = 0; k < targets.length; k += 1) {
-    const f = firstStep + k;
-    const stepped = chaseStep(state, velocity, targets[k], paramsAt(f), travel, 1);
-    state = stepped.state;
-    if (retainTable) table.push(stepped.output);
-    else table[0] = stepped.output;
+  let usedEven = false;
+  let lastOutput = null;
+  for (let k = 0; k < count; k += 1) {
+    const off = k * 9;
+    scratchTarget.position[0] = raw[off]; scratchTarget.position[1] = raw[off + 1]; scratchTarget.position[2] = raw[off + 2];
+    scratchTarget.rotation[0] = raw[off + 3]; scratchTarget.rotation[1] = raw[off + 4]; scratchTarget.rotation[2] = raw[off + 5];
+    scratchTarget.scale[0] = raw[off + 6]; scratchTarget.scale[1] = raw[off + 7]; scratchTarget.scale[2] = raw[off + 8];
+    const params = paramsAt(firstStep + k, scratchParams);
+    let activeChase = null;
+    let mode = 0;
+    if (params) {
+      mode = params.mode === 1 || params.mode === 2 ? params.mode : 0;
+      if (mode === 0) usedEven = true;
+      chase.mode = mode;
+      chase.strength = params.strength;
+      chase.position = params.position;
+      chase.scale = params.scale;
+      chase.rotation = params.rotation;
+      activeChase = chase;
+    }
+    chaseToward(state, velocity, scratchTarget, scratchTarget, activeChase, travel, 1);
+    if (retainTable) {
+      const snap = copyDelayState(state);
+      const output = mode === 2 ? blendDelayOutput(scratchTarget, snap, params ? params.strength : 0) : snap;
+      table.push(output);
+      lastOutput = output;
+    } else if (k === count - 1) {
+      const snap = copyDelayState(state);
+      lastOutput = mode === 2 ? blendDelayOutput(scratchTarget, snap, params ? params.strength : 0) : snap;
+      table[0] = lastOutput;
+    }
   }
   // Fractional tail at the exact end frame.
   const frac = endFrame - lastStep;
-  let tail = null;
-  if (frac > 1e-9) {
-    tail = tailForEndFrame(paramsAt, sampleInput, endFrame, state, velocity, travel, frac);
-  } else {
-    tail = table[table.length - 1];
-  }
+  const tail = frac > 1e-9
+    ? tailForEndFrame(paramsAt, sampleInput, endFrame, state, velocity, travel, frac)
+    : lastOutput;
   const lerpState = (a, b, t) => {
     const out = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [0, 0, 0] };
     for (const key of ["position", "rotation", "scale"]) {
@@ -348,33 +446,24 @@ function runDelayLetterStage(layers, delayProps, sampleInput, endFrame, lastStep
       if (!(t > 1e-9)) return a;
       return lerpState(a, table[Math.min(table.length - 1, k0 + 1)], t);
     },
-    // Continuation for sequential playback: firstStep/lastStep pin the
-    // window, lo/hi the prefix bounds, state/velocity the chase head.
-    // extendedFrom is the oldest step this sampler cannot serve (full
-    // samplers serve from firstStep, so theirs is firstStep - 1).
     checkpoint: {
       firstStep,
       lastStep,
       extendedFrom: firstStep - 1,
+      usedEven,
       lo,
       hi,
       travel,
       state: copyDelayState(state),
       velocity: copyDelayVelocity(velocity),
-      lastOutput: table[table.length - 1],
+      lastOutput,
     },
   };
 }
 
-// Continue a stored chase over the new steps only. The window must only
-// extend (same firstStep, lastStep ahead): old targets, params and travel
-// are then exactly what the full simulation would reuse, so chasing on
-// from the stored head matches it step for step. Any travel growth changes
-// Even pacing for the whole window, so it reruns fully instead. Returns
-// the staged sampler plus its replacement checkpoint, or null when the
-// full simulation must rerun. The sampler answers the new steps and the
-// exact end frame (everything a following incremental stage queries);
-// anything else reads null and the caller falls back to the full path.
+// Continue a stored chase over the new steps only. Blend and Spring never read
+// travel, so growing travel only forces a full replay when an earlier step in
+// the window ran in Even mode (mode 0).
 function extendDelayStage(checkpoint, prevSample, sampleParams, endFrame, lastStep) {
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   if (!checkpoint || checkpoint.firstStep !== firstStep) return null;
@@ -385,11 +474,10 @@ function extendDelayStage(checkpoint, prevSample, sampleParams, endFrame, lastSt
     if (!own) return null;
     fresh.push(own);
   }
-  // The window only extends, so merge the stored prefix bounds with the
-  // new steps (exact min/max: no rounding, NaN never wins a comparison).
   const lo = copyDelayState(checkpoint.lo);
   const hi = copyDelayState(checkpoint.hi);
   const travel = { position: [0, 0, 0], rotation: [0, 0, 0], scale: [0, 0, 0] };
+  let travelChanged = false;
   for (const key of ["position", "rotation", "scale"]) {
     for (let axis = 0; axis < 3; axis += 1) {
       for (let k = 0; k < fresh.length; k += 1) {
@@ -398,20 +486,35 @@ function extendDelayStage(checkpoint, prevSample, sampleParams, endFrame, lastSt
         if (v > hi[key][axis]) hi[key][axis] = v;
       }
       travel[key][axis] = hi[key][axis] > lo[key][axis] ? hi[key][axis] - lo[key][axis] : 0;
-      if (travel[key][axis] !== checkpoint.travel[key][axis]) return null;
+      if (travel[key][axis] !== checkpoint.travel[key][axis]) travelChanged = true;
     }
   }
-  let state = copyDelayState(checkpoint.state);
+  if (travelChanged && checkpoint.usedEven !== false) return null;
+  const state = copyDelayState(checkpoint.state);
   const velocity = copyDelayVelocity(checkpoint.velocity);
   const outputs = [];
+  const chase = { mode: 0, strength: 0, position: false, scale: false, rotation: false };
+  const scratchParams = { strength: 0, mode: 0, position: false, scale: false, rotation: false };
+  let usedEven = checkpoint.usedEven === true;
   for (let k = 0; k < fresh.length; k += 1) {
-    const stepped = chaseStep(state, velocity, fresh[k], sampleParams(checkpoint.lastStep + 1 + k), travel, 1);
-    state = stepped.state;
-    outputs.push(stepped.output);
+    const params = sampleParams(checkpoint.lastStep + 1 + k, scratchParams);
+    let activeChase = null;
+    let mode = 0;
+    if (params) {
+      mode = params.mode === 1 || params.mode === 2 ? params.mode : 0;
+      if (mode === 0) usedEven = true;
+      chase.mode = mode;
+      chase.strength = params.strength;
+      chase.position = params.position;
+      chase.scale = params.scale;
+      chase.rotation = params.rotation;
+      activeChase = chase;
+    }
+    chaseToward(state, velocity, fresh[k], fresh[k], activeChase, travel, 1);
+    const snap = copyDelayState(state);
+    outputs.push(mode === 2 ? blendDelayOutput(fresh[k], snap, params ? params.strength : 0) : snap);
   }
   const frac = endFrame - lastStep;
-  // An unchanged integer frame reuses the stored head output; anything
-  // else chases the new steps (or the fractional tail) from the head.
   const tail = frac > 1e-9
     ? tailForEndFrame(sampleParams, prevSample, endFrame, state, velocity, travel, frac)
     : outputs.length ? outputs[outputs.length - 1] : checkpoint.lastOutput;
@@ -421,13 +524,12 @@ function extendDelayStage(checkpoint, prevSample, sampleParams, endFrame, lastSt
       firstStep,
       lastStep,
       extendedFrom: fromStep,
+      usedEven,
       lo,
       hi,
       travel,
-      state: copyDelayState(state),
-      velocity: copyDelayVelocity(velocity),
-      // Head output at the integer lastStep (never the fractional tail:
-      // a later integer repeat frame reuses exactly this).
+      state,
+      velocity,
       lastOutput: outputs.length ? outputs[outputs.length - 1] : checkpoint.lastOutput,
     },
     sample(stepFrame) {
@@ -463,7 +565,12 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     return sampleStageTarget(layers, endFrame - clock, index, list, base, aux, selectionLayers);
   }
   const lastStep = Math.floor(endFrame);
-  const cache = delayCacheFor(layers, index, list, base, aux, selectionLayers);
+  // Compute the stack fingerprint once per synchronous frame across all letters.
+  const partition = aux?.delayFieldPlacement?.trackKey === null
+    ? null
+    : frameMemoValue(frame, [DELAY_PARTITION_TAG, layers, selectionLayers, list.order, aux],
+      () => delayPartitionFor(layers, list, aux, selectionLayers));
+  const cache = partition ? delayEntryFor(partition, index, base, aux) : null;
   const checks = cache ? cache.checks || (cache.checks = []) : null;
   // Playback adds a step or two; only a long replay repays the extra pass.
   if (checks && lastStep - (checks[0] ? checks[0].lastStep : -1) > DELAY_HOLD_STEPS) {
@@ -477,11 +584,11 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     delayLinkParams(props, stepFrame - clock, index, list, base, plainListsAt(selectionLayers, stepFrame - clock), aux);
   const firstStep = Math.max(0, lastStep - DELAY_SIM_WINDOW);
   // samplers[stage] feeds stage `stage` (samplers[0] is the stage target).
-  const samplers = [(stepFrame) => cachedDelayTarget(cache, stepFrame, target)];
+  const samplers = [(stepFrame, out) => readCachedDelayTarget(cache, stepFrame, target, out)];
   const extended = [];
   for (let stage = 0; stage < delays.length; stage += 1) {
     const delay = delays[stage];
-    const paramsFor = (stepFrame) => cachedDelayParams(cache, stage, stepFrame, (f) => paramsOf(delay.props, f));
+    const paramsFor = (stepFrame, out) => readCachedDelayParams(cache, stage, stepFrame, (f) => paramsOf(delay.props, f), out);
     const checkpoint = checks ? checks[stage] : null;
     let staged = null;
     if (checkpoint && checkpoint.firstStep === firstStep && lastStep >= checkpoint.lastStep &&
@@ -501,7 +608,7 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
     while (from > 0 && extended[from - 1]) from -= 1;
     for (let j = from; j <= stage; j += 1) {
       const resumed = delays[j];
-      const resumedParams = (stepFrame) => cachedDelayParams(cache, j, stepFrame, (f) => paramsOf(resumed.props, f));
+      const resumedParams = (stepFrame, out) => readCachedDelayParams(cache, j, stepFrame, (f) => paramsOf(resumed.props, f), out);
       const full = runDelayLetterStage(
         layers,
         resumed.props,
@@ -523,4 +630,4 @@ function simulateDelayLetter(layers, delays, frame, index, list, base, aux, sele
   return samplers[delays.length](endFrame);
 }
 
-module.exports = { DELAY_BLEND_CATCH, DELAY_EVEN_SPAN, DELAY_SIM_WINDOW, DELAY_SPRING_DAMP, DELAY_SPRING_DAMP_MIN, DELAY_SPRING_STIFF, blankDelayVelocity, blendDelayOutput, chaseToward, chaseStep, copyDelayState, copyDelayVelocity, delayLinkParams, evaluateEffectors, evaluateStack, extendDelayStage, plainListsAt, prevStageCovers, runDelayLetterStage, sampleStageTarget, simulateDelayLetter, tailForEndFrame };
+module.exports = { DELAY_BLEND_CATCH, DELAY_EVEN_SPAN, DELAY_SIM_WINDOW, DELAY_SPRING_DAMP, DELAY_SPRING_DAMP_MIN, DELAY_SPRING_STIFF, blankDelayVelocity, blendDelayOutput, chaseToward, chaseStep, copyDelayState, copyDelayVelocity, delayLinkParams, evaluateEffectors, evaluateEffectorsInto, evaluateStack, evaluateStackInto, extendDelayStage, plainListsAt, prevStageCovers, runDelayLetterStage, sampleStageTarget, simulateDelayLetter, tailForEndFrame };
