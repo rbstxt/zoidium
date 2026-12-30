@@ -196,7 +196,7 @@ each line describes one visible change.
 
 ### Changed
 
-- The preview shows the newest frame at every screen refresh during playback, so it skips fewer frames. The timeline, the audio meter, and the viewport also do less work per frame.
+- During playback the preview draws the current frame instead of the one before it, so picture, playhead, and sound line up. The timeline, the audio meter, and the viewport also do less work per frame.
 - ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
 - The effect eye button now sits in the same rightmost column on every effect
   row and matches the other header buttons. Press an eye and drag up or down
