@@ -14,7 +14,9 @@
         "Geometry+: draw a **Spline** in the 3D viewport with **Draw spline** beside **Points**. Drag points to move them, click the curve to insert one, and press **Delete** to remove one.",
         "Geometry+: the **Bezier** interpolation gives every point of a **Spline** two handles.",
       ],
-      changed: [],
+      changed: [
+        "ExpressText+ plays and scrubs far more smoothly with many **Plain** sections and animated fields, and above all with **Delay** on long texts.",
+      ],
       fixed: [
         "Projects save again when a file in them can no longer be read. Zoidium names the file and offers **Locate**, **Save without it**, and **Cancel**.",
         "Imported files up to 256 MB keep working when the original file is moved, changed, or deleted.",

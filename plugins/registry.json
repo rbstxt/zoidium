@@ -246,7 +246,7 @@
       "category": "scene",
       "name": "Text+",
       "author": "Zoidium",
-      "version": "41",
+      "version": "42",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "2D and 3D text",
@@ -255,9 +255,9 @@
       "description": "Adds per-character animation and 3D face materials to Text, plus advanced 3D bevel controls.",
       "credits": "Credits: DaviFX",
       "zoidiumOnly": true,
-      "manifest": "./plugins/text-plus/manifest.json?v=41",
-      "bundle": "./plugins/text-plus/bundle.json?v=41",
-      "integrity": "sha256-nJqeYy3fX6kMVZOSRsv1rNnntIOfU+TbOyt6weVcRsU="
+      "manifest": "./plugins/text-plus/manifest.json?v=42",
+      "bundle": "./plugins/text-plus/bundle.json?v=42",
+      "integrity": "sha256-9JFio6XpDGU10Zs3KNEpOsB8twkNgePKYaiYqzEaH3s="
     },
     {
       "id": "expresstext-plus",
@@ -274,7 +274,7 @@
       "zoidiumOnly": true,
       "manifest": "./plugins/expresstext-plus/manifest.json?v=19",
       "bundle": "./plugins/expresstext-plus/bundle.json?v=19",
-      "integrity": "sha256-yuwelPnUt4aggd9tA4QSWV7X8SOwMjl/7S8u+OFpXWU="
+      "integrity": "sha256-d+G4JzydQxaKQ62BUFr+3fZxlYHDJ5BckIHd4wDqAi8="
     },
     {
       "id": "particles-plus",
