@@ -28,8 +28,10 @@ function sceneOf(PZ, object) {
   return top ? top.parentObject : null;
 }
 
-function isSplinePathObject(object) {
-  return typeof object?.zoidiumSplineAt === "function";
+function isSplinePathObject(object, PZ) {
+  const Shape = PZ?.object3d?.shape;
+  return typeof object?.zoidiumSplineAt === "function" ||
+    !!Shape && object instanceof Shape && object.objectType === 7;
 }
 
 // Paths in the owner's scene, labelled by their group path. Values stay object
@@ -44,7 +46,7 @@ function collectSplinePaths(PZ, property) {
       const object = list[i];
       if (!object) continue;
       const next = path.concat(objectName(object));
-      if (isSplinePathObject(object)) out.push({ object, label: next.join(" / ") });
+      if (isSplinePathObject(object, PZ)) out.push({ object, label: next.join(" / ") });
       walk(object.objects, next);
     }
   }

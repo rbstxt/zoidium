@@ -32,6 +32,13 @@ function withScene(fn) {
       h.project.objects.push(object);
       return object;
     },
+    wire(name = "Wire") {
+      const object = new h.PZ.object3d.shape();
+      h.project.objects.push(object);
+      object.load({ objectType: 7, properties: {} });
+      object.properties.name.set(name);
+      return object;
+    },
   };
   try {
     fn(scene);
@@ -80,9 +87,10 @@ function evenPoints(count, place = (point) => point, sampler = defaultSampler())
 }
 
 test("Spline object picker lists scene paths and holds its value at every frame", () => {
-  withScene(({ h, spline }) => {
+  withScene(({ h, spline, wire }) => {
     spline("First spline");
     spline("Target spline");
+    wire();
     const section = h.section("Spline", {});
     const property = section.objects.find((row) => row.definition.effectorKey === "splineObject");
     const document = makeDocument();
@@ -95,6 +103,7 @@ test("Spline object picker lists scene paths and holds its value at every frame"
       FIRST_SPLINE_LABEL,
       "First spline",
       "Target spline",
+      "Wire",
     ]);
     assert.equal(select.value, "");
     assert.equal(select.disabled, false);
@@ -251,8 +260,78 @@ test("Editing an animated control point invalidates the Delay cache", () => {
   });
 });
 
+test("Wire path centers letters on the centered curve endpoints", () => {
+  withScene(({ h, wire }) => {
+    const object = wire();
+    object.properties.geometryProperties.path_loops.set(2);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "Wire" });
+    h.container.update(0);
+
+    const points = entries(h, text).map(anchorPoint);
+    assertPoint(points[0], [10, 0, -9.5], "first letter", 0.02);
+    assertPoint(points[2], [8.09, -5.88, 9.5], "last letter", 0.02);
+    assert.ok(Math.abs(points[1][2]) < 0.02, "letters spread along the arc instead of stopping at control points");
+  });
+});
+
+test("Wire position rotation and scale transform the path", () => {
+  withScene(({ h, wire }) => {
+    const object = wire();
+    object.properties.geometryProperties.path_loops.set(2);
+    object.properties.position.set([10, 20, 30], 0);
+    object.properties.rotation.set([0, 0, Math.PI / 2], 0);
+    object.properties.scale.set([2, 3, 4], 0);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "Wire" });
+    h.container.update(0);
+
+    assertPoint(anchorPoint(entries(h, text)[0]), [10, 40, -8], "transformed first letter", 0.02);
+  });
+});
+
+test("An empty Spline object still prefers a Geometry+ Spline over a Wire", () => {
+  withScene(({ h, spline, wire }) => {
+    wire();
+    const object = spline("Geometry spline");
+    object.properties.point2.set([0, 60, 0], 0);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "" });
+    h.container.update(0);
+
+    assertPoint(anchorPoint(entries(h, text)[1]), [0, 60, 0], "Geometry+ control point");
+  });
+});
+
+test("Editing a Wire setting invalidates the Delay cache", () => {
+  withScene(({ h, wire }) => {
+    const object = wire();
+    const loops = object.properties.geometryProperties.path_loops;
+    loops.set(2);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3, splineObject: "Wire" });
+    h.section("Delay", { delayStrength: 0 });
+    clearDelayCache();
+    const layers = h.T.collectExpressObjects(text);
+
+    const readLastZ = () => {
+      h.T.updateExpressRendering(text, h.T.getSplitState(text), layers, 5);
+      return entries(h, text)[2].anchor.position.z;
+    };
+    assert.ok(Math.abs(readLastZ() - 9.5) < 0.02, "first evaluation reaches the Wire end");
+    const firstStats = cacheStats();
+    assert.ok(firstStats.targetMisses > 0, "the Delay cache stores the Wire targets");
+    assert.ok(Math.abs(readLastZ() - 9.5) < 0.02, "same-frame evaluation can use the cache");
+    assert.deepEqual(cacheStats(), firstStats, "an unchanged frame reuses the cached chase");
+
+    loops.set(3);
+    assert.ok(Math.abs(readLastZ() - 14.5) < 0.02, "edited Wire length replaces the cached curve");
+    assert.ok(cacheStats().targetMisses > firstStats.targetMisses, "the edit rebuilds the cache generation");
+  });
+});
+
 test("Existing spline path values and labels are unchanged", () => {
   const labels = require("../plugins/expresstext-plus/expresstext-constants.js").SPLINE_PATH_LABELS;
   assert.deepEqual(labels.slice(0, 3), ["Line", "Circle", "Helix"]);
-  assert.equal(labels[3], "Geometry+ Spline");
+  assert.equal(labels[3], "Spline / Wire");
 });
