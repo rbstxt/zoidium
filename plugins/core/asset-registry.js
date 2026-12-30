@@ -187,6 +187,7 @@
     return !state.snapshot || (state.dirty && state.builtFrame !== frame) ? rebuild(state) : state.snapshot;
   }
   function invalidate() { for (const state of states.values()) state.dirty = true; schedule(); }
+  function visibleAgain() { if (global.document?.visibilityState !== "hidden") invalidate(); }
   function refresh() {
     for (const state of states.values()) { state.dirty = true; state.builtFrame = -1; }
     schedule();
@@ -243,6 +244,8 @@
     if (scheduled !== null) global.cancelAnimationFrame(scheduled);
     global.removeEventListener?.("zoidium:ready", invalidate);
     global.removeEventListener?.("zoidium:asset-status", invalidate);
+    global.removeEventListener?.("focus", visibleAgain);
+    global.document?.removeEventListener?.("visibilitychange", visibleAgain);
     for (const state of states.values()) {
       state.hooks.forEach((_record, observable) => observable.unwatch(state.onChange));
       state.stopPrecomp?.(); state.status.dispose();
@@ -256,6 +259,8 @@
   } });
   global.addEventListener?.("zoidium:ready", invalidate);
   global.addEventListener?.("zoidium:asset-status", invalidate);
+  global.addEventListener?.("focus", visibleAgain);
+  global.document?.addEventListener?.("visibilitychange", visibleAgain);
   global.ZoidiumAssets = api;
   if (global.ZoidiumPluginApis) global.ZoidiumPluginApis.assets = api;
 })(globalThis);

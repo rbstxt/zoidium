@@ -2,8 +2,28 @@
   "use strict";
   const parts = global.ZoidiumAssetRegistryParts = global.ZoidiumAssetRegistryParts || {};
   function createStatus(PZ, changed) {
-    const promises = new WeakMap(), cleanups = new Map();
+    const promises = new WeakMap(), cleanups = new Map(), fileProbes = new WeakMap();
     let alive = true;
+    // Chromium keeps picker File objects tied to their disk path. Probe one
+    // byte when the registry rebuilds, at most once per second per File, so
+    // an overwritten or deleted source is treated as missing footage.
+    function probeFile(file) {
+      if (!file || typeof file.slice !== "function") return null;
+      const now = Date.now();
+      let record = fileProbes.get(file);
+      if (record && (record.pending || now - record.time < 1000)) return record;
+      const wasUnreadable = !!record?.unreadable;
+      record = { pending: true, unreadable: wasUnreadable, time: now };
+      fileProbes.set(file, record);
+      const finish = unreadable => {
+        record.pending = false;
+        record.unreadable = unreadable;
+        record.time = Date.now();
+        if (alive && (unreadable || wasUnreadable)) changed();
+      };
+      Promise.resolve().then(() => file.slice(0, 1).arrayBuffer()).then(() => finish(false), () => finish(true));
+      return record;
+    }
     function promiseState(promise) {
       if (!promise || typeof promise.then !== "function") return null;
       let record = promises.get(promise);
@@ -59,8 +79,10 @@
       const source = asset?.source === (PZ.asset?.source?.PRESET ?? 3)
         ? (/^data:/.test(asset.url || "") ? "plugin" : "preset") : "file";
       const local = asset && (asset.source === (PZ.asset?.source?.FILE ?? 1) || asset.source === (PZ.asset?.source?.ARCHIVE ?? 2));
-      const missing = !asset || (local && !asset.external && !asset.file);
-      let status = missing ? "missing" : "unknown", error = missing ? "The file is missing from the project." : null;
+      const attachedProbe = local && !asset.external && asset?.file ? probeFile(asset.file) : null;
+      const missing = !asset || (local && !asset.external && (!asset.file || attachedProbe?.unreadable));
+      let status = missing ? "missing" : "unknown";
+      let error = missing ? (attachedProbe?.unreadable ? "The file can no longer be read." : "The file is missing from the project.") : null;
       const info = {};
       let pending = false, ready = false, failure = null;
       for (const data of asset?.data?.values?.() || []) {
