@@ -91,6 +91,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "viewport-shading",
+      "source": "./plugins/core/viewport-shading.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "scene-backdrop",
       "source": "./plugins/core/scene-backdrop.js",
       "phase": "pre-init"
