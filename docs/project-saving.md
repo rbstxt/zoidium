@@ -20,7 +20,9 @@ Restore points live in browser storage, local to the application. Clearing site 
 
 A file that is already missing in the editor does not stop the save. Its reference is recorded, the reopened project shows it as missing again, and a notice after the save lists it.
 
-An attached asset whose bytes cannot be read stops the save and names the asset. The previous file and restore points remain available.
+Zoidium copies files up to 256 MB when you import or locate them. After the copy finishes, those bytes remain available when the original file changes on disk. Files larger than 256 MB stay linked to the original file.
+
+If an attached asset cannot be read during a save, Zoidium names it and offers **Locate**, **Save without it**, and **Cancel**. **Save without it** writes the project without those bytes and keeps the asset listed as missing. Locate remains available in Assets. Automatic restore points do not ask. They save without unreadable files and name those files in the notice.
 
 ## Open a damaged project
 
