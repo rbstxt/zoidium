@@ -3,228 +3,228 @@
   "id": "native-fx",
   "name": "Native FX",
   "author": "Zoidium",
-  "version": "47",
+  "version": "48",
   "kind": "native-fx",
   "resources": [
     {
       "id": "radialblurspin-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_radialblurspin.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_radialblurspin.glsl?v=48"
     },
     {
       "id": "colorcurves-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_colorcurves.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_colorcurves.glsl?v=48"
     },
     {
       "id": "colorcurves-style",
       "type": "text",
-      "source": "/plugins/native-fx/colorcurves.css?v=47"
+      "source": "/plugins/native-fx/colorcurves.css?v=48"
     },
     {
       "id": "timedisplacement-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_timedisplacement.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_timedisplacement.glsl?v=48"
     },
     {
       "id": "ccwidetime-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_ccwidetime.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_ccwidetime.glsl?v=48"
     },
     {
       "id": "timedifference-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_timedifference.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_timedifference.glsl?v=48"
     },
     {
       "id": "colordiffkey-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_colordiffkey.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_colordiffkey.glsl?v=48"
     },
     {
       "id": "advspill-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_advspill.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_advspill.glsl?v=48"
     },
     {
       "id": "keycleaner-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_keycleaner.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_keycleaner.glsl?v=48"
     },
     {
       "id": "linearcolorkey-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_linearcolorkey.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_linearcolorkey.glsl?v=48"
     },
     {
       "id": "fxgen-math",
       "type": "text",
-      "source": "/plugins/native-fx/effects/fxgen-math.js?v=47"
+      "source": "/plugins/native-fx/effects/fxgen-math.js?v=48"
     },
     {
       "id": "radiowaves-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_radiowaves.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_radiowaves.glsl?v=48"
     },
     {
       "id": "beam-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_beam.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_beam.glsl?v=48"
     },
     {
       "id": "textfield-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_textfield.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_textfield.glsl?v=48"
     },
     {
       "id": "ccpageturn-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_ccpageturn.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_ccpageturn.glsl?v=48"
     },
     {
       "id": "cardwipe-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_cardwipe.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_cardwipe.glsl?v=48"
     },
     {
       "id": "radialshadow-shader",
       "type": "text",
-      "source": "/plugins/native-fx/shaders/fx_radialshadow.glsl?v=47"
+      "source": "/plugins/native-fx/shaders/fx_radialshadow.glsl?v=48"
     },
     {
       "id": "fxtrans-math",
       "type": "text",
-      "source": "/plugins/native-fx/effects/fxtrans-math.js?v=47"
+      "source": "/plugins/native-fx/effects/fxtrans-math.js?v=48"
     },
     {
       "id": "graph-curves",
       "type": "text",
-      "source": "./plugins/material-plus/graph-curves.js?v=47"
+      "source": "./plugins/material-plus/graph-curves.js?v=48"
     },
     {
       "id": "curve-options-css",
       "type": "text",
-      "source": "./plugins/native-fx/curve-options.css?v=47"
+      "source": "./plugins/native-fx/curve-options.css?v=48"
     },
     {
       "id": "smartmotionblur-math",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/math.js?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/math.js?v=48"
     },
     {
       "id": "smartmotionblur-gl",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/gl.js?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/gl.js?v=48"
     },
     {
       "id": "smartmotionblur-flow",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/flow.js?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/flow.js?v=48"
     },
     {
       "id": "smartmotionblur-shutter-js",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/shutter.js?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/shutter.js?v=48"
     },
     {
       "id": "smartmotionblur-copy-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/copy.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/copy.glsl?v=48"
     },
     {
       "id": "smartmotionblur-shrink-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/shrink.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/shrink.glsl?v=48"
     },
     {
       "id": "smartmotionblur-pair-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/pair.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/pair.glsl?v=48"
     },
     {
       "id": "smartmotionblur-camera-vertex-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=48"
     },
     {
       "id": "smartmotionblur-camera-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/camera.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/camera.glsl?v=48"
     },
     {
       "id": "smartmotionblur-band-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/band.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/band.glsl?v=48"
     },
     {
       "id": "smartmotionblur-start-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/start.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/start.glsl?v=48"
     },
     {
       "id": "smartmotionblur-track-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/track.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/track.glsl?v=48"
     },
     {
       "id": "smartmotionblur-match-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/match.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/match.glsl?v=48"
     },
     {
       "id": "smartmotionblur-relax-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/relax.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/relax.glsl?v=48"
     },
     {
       "id": "smartmotionblur-sharpen-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/sharpen.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/sharpen.glsl?v=48"
     },
     {
       "id": "smartmotionblur-tile-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/tile.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/tile.glsl?v=48"
     },
     {
       "id": "smartmotionblur-near-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/near.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/near.glsl?v=48"
     },
     {
       "id": "smartmotionblur-vote-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/vote.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/vote.glsl?v=48"
     },
     {
       "id": "smartmotionblur-order-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/order.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/order.glsl?v=48"
     },
     {
       "id": "smartmotionblur-keep-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/keep.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/keep.glsl?v=48"
     },
     {
       "id": "smartmotionblur-blur-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/blur.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/blur.glsl?v=48"
     },
     {
       "id": "smartmotionblur-shutter-glsl",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/shutter.glsl?v=47"
+      "source": "./plugins/native-fx/smart-motion-blur/shutter.glsl?v=48"
     },
     {
       "id": "timeremap-math",
       "type": "text",
-      "source": "./plugins/native-fx/time-remap/math.js?v=47"
+      "source": "./plugins/native-fx/time-remap/math.js?v=48"
     },
     {
       "id": "timeremap-interpolate",
       "type": "text",
-      "source": "./plugins/native-fx/time-remap/interpolate.js?v=47"
+      "source": "./plugins/native-fx/time-remap/interpolate.js?v=48"
     }
   ],
   "category": "NATIVE FX",
@@ -233,13 +233,13 @@
       "id": "radialblurspin",
       "name": "Radial Blur (Spin)",
       "description": "Applies a radial spin blur around an adjustable center.",
-      "source": "./plugins/native-fx/effects/radialblurspin.js?v=47"
+      "source": "./plugins/native-fx/effects/radialblurspin.js?v=48"
     },
     {
       "id": "colorcurves",
       "name": "Color Curves",
       "description": "Adjusts composite and RGB channels with a direct-manipulation curve editor.",
-      "source": "./plugins/native-fx/effects/colorcurves.js?v=47",
+      "source": "./plugins/native-fx/effects/colorcurves.js?v=48",
       "requiresApis": [
         "propertyControls",
         "modules"
@@ -249,7 +249,7 @@
       "id": "echo",
       "name": "Echo",
       "description": "Composites explicitly evaluated earlier frames on an Adjustment layer with configurable opacity decay and blending.",
-      "source": "./plugins/native-fx/effects/echo.js?v=47",
+      "source": "./plugins/native-fx/effects/echo.js?v=48",
       "requiresApis": [
         "defineFrameSampler",
         "installFrameSamplerContext"
@@ -259,19 +259,19 @@
       "id": "dropshadow",
       "name": "Drop Shadow",
       "description": "Adds a colored, offset, blurred shadow behind the layer.",
-      "source": "./plugins/native-fx/effects/dropshadow.js?v=47"
+      "source": "./plugins/native-fx/effects/dropshadow.js?v=48"
     },
     {
       "id": "timeoffset",
       "name": "Time Offset",
       "description": "Evaluates the layer at a deterministic time offset; on an Adjustment layer, time-shifts only the image fed into that layer.",
-      "source": "./plugins/native-fx/effects/timeoffset.js?v=47"
+      "source": "./plugins/native-fx/effects/timeoffset.js?v=48"
     },
     {
       "id": "timeremap",
       "name": "Time Remap",
       "description": "Retimes the layer input with a speed integral or a keyed source time, and optionally mixes the two neighboring source frames.",
-      "source": "./plugins/native-fx/effects/timeremap.js?v=47",
+      "source": "./plugins/native-fx/effects/timeremap.js?v=48",
       "requiresApis": [
         "defineTemporal",
         "defineFrameSampler",
@@ -283,13 +283,13 @@
       "id": "posterizetime",
       "name": "Posterize Time",
       "description": "Evaluates the layer on a deterministic lower frame-rate clock; on an Adjustment layer, quantizes only the image fed into that layer.",
-      "source": "./plugins/native-fx/effects/posterizetime.js?v=47"
+      "source": "./plugins/native-fx/effects/posterizetime.js?v=48"
     },
     {
       "id": "timedisplacement",
       "name": "Time Displacement",
       "description": "Displaces each pixel in time by the luminance of a displacement map, sampled across bounded time slices.",
-      "source": "./plugins/native-fx/effects/timedisplacement.js?v=47",
+      "source": "./plugins/native-fx/effects/timedisplacement.js?v=48",
       "requiresApis": [
         "defineFrameSampler",
         "installFrameSamplerContext"
@@ -299,7 +299,7 @@
       "id": "ccwidetime",
       "name": "CC Wide Time",
       "description": "Blends forward and backward frame steps around the current time, averaged or accumulated.",
-      "source": "./plugins/native-fx/effects/ccwidetime.js?v=47",
+      "source": "./plugins/native-fx/effects/ccwidetime.js?v=48",
       "requiresApis": [
         "defineFrameSampler",
         "installFrameSamplerContext"
@@ -309,7 +309,7 @@
       "id": "timedifference",
       "name": "Time Difference",
       "description": "Shows the difference between the layer now and the layer at a time offset, with contrast and alpha modes.",
-      "source": "./plugins/native-fx/effects/timedifference.js?v=47",
+      "source": "./plugins/native-fx/effects/timedifference.js?v=48",
       "requiresApis": [
         "defineFrameSampler",
         "installFrameSamplerContext"
@@ -319,79 +319,79 @@
       "id": "colordiffkey",
       "name": "Color Difference Key",
       "description": "Keys green/blue screens with two partial mattes, levels for each, and matte inspection views.",
-      "source": "./plugins/native-fx/effects/colordiffkey.js?v=47"
+      "source": "./plugins/native-fx/effects/colordiffkey.js?v=48"
     },
     {
       "id": "advspill",
       "name": "Advanced Spill Suppressor",
       "description": "Removes key-color spill from foreground edges with Standard or Ultra suppression.",
-      "source": "./plugins/native-fx/effects/advspill.js?v=47"
+      "source": "./plugins/native-fx/effects/advspill.js?v=48"
     },
     {
       "id": "keycleaner",
       "name": "Key Cleaner",
       "description": "Cleans keyed matte edges with chatter reduction, edge decontamination, and alpha contrast.",
-      "source": "./plugins/native-fx/effects/keycleaner.js?v=47"
+      "source": "./plugins/native-fx/effects/keycleaner.js?v=48"
     },
     {
       "id": "linearcolorkey",
       "name": "Linear Color Key",
       "description": "Keys pixels by RGB, hue, or chroma distance to a key color with tolerance and softness.",
-      "source": "./plugins/native-fx/effects/linearcolorkey.js?v=47"
+      "source": "./plugins/native-fx/effects/linearcolorkey.js?v=48"
     },
     {
       "id": "radiowaves",
       "name": "Radio Waves",
       "description": "Emits analytic concentric polygon waves from a producer point.",
-      "source": "./plugins/native-fx/effects/radiowaves.js?v=47"
+      "source": "./plugins/native-fx/effects/radiowaves.js?v=48"
     },
     {
       "id": "beam",
       "name": "Beam",
       "description": "Draws a laser beam from a starting point to an ending point.",
-      "source": "./plugins/native-fx/effects/beam.js?v=47"
+      "source": "./plugins/native-fx/effects/beam.js?v=48"
     },
     {
       "id": "numbers",
       "name": "Numbers",
       "description": "Draws a deterministic number, timecode, date or hexadecimal value.",
-      "source": "./plugins/native-fx/effects/numbers.js?v=47"
+      "source": "./plugins/native-fx/effects/numbers.js?v=48"
     },
     {
       "id": "timecode",
       "name": "Timecode",
       "description": "Displays the layer time as SMPTE timecode, frames or feet and frames.",
-      "source": "./plugins/native-fx/effects/timecode.js?v=47"
+      "source": "./plugins/native-fx/effects/timecode.js?v=48"
     },
     {
       "id": "ccpageturn",
       "name": "CC Page Turn",
       "description": "Curls the layer like a turning page with an adjustable fold and paper back.",
-      "source": "./plugins/native-fx/effects/ccpageturn.js?v=47"
+      "source": "./plugins/native-fx/effects/ccpageturn.js?v=48"
     },
     {
       "id": "cardwipe",
       "name": "Card Wipe",
       "description": "Flips the layer away as a grid of 3D cards in a chosen order.",
-      "source": "./plugins/native-fx/effects/cardwipe.js?v=47"
+      "source": "./plugins/native-fx/effects/cardwipe.js?v=48"
     },
     {
       "id": "ccpixelpolly",
       "name": "CC Pixel Polly",
       "description": "Breaks the layer into flying polygons under force and gravity.",
-      "source": "./plugins/native-fx/effects/ccpixelpolly.js?v=47"
+      "source": "./plugins/native-fx/effects/ccpixelpolly.js?v=48"
     },
     {
       "id": "radialshadow",
       "name": "Radial Shadow",
       "description": "Casts a soft radial shadow of the layer away from a point light source.",
-      "source": "./plugins/native-fx/effects/radialshadow.js?v=47"
+      "source": "./plugins/native-fx/effects/radialshadow.js?v=48"
     },
     {
       "id": "smartmotionblur",
       "name": "Smart Motion Blur",
       "description": "Optical Flow estimates motion between frames. For fast 3D rotation or changing visibility, use Shutter Samples. Automatic uses Shutter Samples when Smart Motion Blur is on a Scene layer. On an Adjustment layer, choose Shutter Samples explicitly.",
-      "source": "./plugins/native-fx/effects/smartmotionblur.js?v=47",
+      "source": "./plugins/native-fx/effects/smartmotionblur.js?v=48",
       "requiresApis": [
         "defineFrameSampler",
         "modules",

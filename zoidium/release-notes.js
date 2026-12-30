@@ -8,6 +8,13 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 350,
+      date: "2026-12-30",
+      fixed: [
+        "Smart Motion Blur (**Optical Flow**) no longer draws streaks over soft backgrounds or tears small letters and lights, and follows fast camera pans past small lights better.",
+      ],
+    },
+    {
       version: 349,
       date: "2026-12-30",
       changed: [

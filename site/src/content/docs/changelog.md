@@ -521,6 +521,7 @@ each line describes one visible change.
 - Graph Editor 2: a smooth or high-resolution mouse wheel zooms again instead of panning.
 - A 3D Text inside groups with an animated field no longer stays on "Fracturing..." with Voronoi Fracture.
 - Smart Motion Blur (**Optical Flow**) keeps its blur through fast zooms, spins, and whips instead of losing it or tearing the picture, and the first frame after a cut stays sharp.
+- Smart Motion Blur (**Optical Flow**) no longer draws streaks over soft backgrounds or tears small letters and lights.
 - Mask path keyframes edited in the graph editor are saved and can be undone.
 - In a small editor window, labels in **Settings** and **Export** › **Device** no longer slide under their controls, and floating windows stay inside when the editor gets smaller.
 - Escape closes an idle graph window and leaves a color field in **Theme Editor** without trapping the keyboard. Copying with no clip selected no longer breaks the next paste.
