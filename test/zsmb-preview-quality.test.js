@@ -11,8 +11,6 @@ const effectSource = fs.readFileSync(
   "utf8",
 );
 
-class AdjustmentLayer {}
-
 function makeTHREE(counter) {
   class Vector2 {
     constructor(x = 1, y = 1) { this.x = x; this.y = y; }
@@ -27,13 +25,11 @@ function makeTHREE(counter) {
     constructor(material) { this.material = material; this.uniforms = material.uniforms; }
     render() {}
   }
-  if (!counter) return { Vector2, ShaderMaterial: Material, ShaderPass, NoBlending: 0, LinearFilter: 1, RGBAFormat: 2, HalfFloatType: 3 };
-  const Geometry = counter.track(class { addAttribute() {} }, "geometry");
-  class Points { constructor(geometry, material) { Object.assign(this, { geometry, material }); } }
+  if (!counter) return { Vector2, ShaderMaterial: Material, ShaderPass, NoBlending: 0 };
+  const Geometry = counter.track(class {}, "geometry");
   const TrackedMaterial = counter.track(class { constructor(options) { Object.assign(this, options); } }, "material");
   class TrackedPass extends ShaderPass { constructor(material) { super(material); this.quad = { geometry: new Geometry() }; } }
-  return { Vector2, ShaderMaterial: TrackedMaterial, ShaderPass: TrackedPass, NoBlending: 0, LinearFilter: 1, RGBAFormat: 2, HalfFloatType: 3,
-    Scene: class { add() {} }, Camera: class {}, BufferAttribute: class {}, BufferGeometry: Geometry, Points };
+  return { Vector2, ShaderMaterial: TrackedMaterial, ShaderPass: TrackedPass, NoBlending: 0 };
 }
 
 function propertyCollection(initial = {}) {
@@ -65,49 +61,58 @@ function propertyCollection(initial = {}) {
   return properties;
 }
 
-function loadDefinition({ compositor, properties = propertyCollection(), counter, adjustment = false, realFlow = false } = {}) {
+function makeRequire() {
+  return (name) => {
+    if (name === "./analysis-mode.js") return require("../plugins/smart-motion-blur-lite/analysis-mode.js");
+    if (name === "./analysis-retry.js") return require("../plugins/smart-motion-blur-lite/analysis-retry.js");
+    if (name === "./estimator.js") {
+      return { createEstimator: () => ({ estimate() {} }), createSmoothEstimator: () => ({ estimate() {} }) };
+    }
+    if (name === "./tooltips.js") return { install: () => ({ release() {} }) };
+    if (name === "./native-particles.js") return { install: () => ({ release() {} }) };
+    throw new Error("Unexpected ZSMB module: " + name);
+  };
+}
+
+function loadDefinition({ compositor, properties = propertyCollection(), counter, adjustment = false } = {}) {
   let definition = null;
-  const flowCalls = [];
+  class AdjustmentLayer {}
   const sandbox = {
     console,
     THREE: makeTHREE(counter),
     properties,
-    parentLayer: adjustment
-      ? Object.assign(new AdjustmentLayer(), { tryGetParentOfType: () => ({ start: 0 }) })
-      : { tryGetParentOfType: () => ({ start: 0 }) },
-    parentProject: { sequence: { properties: { resolution: { get: () => [1920, 1080] } } } },
+    parentLayer: adjustment ? new AdjustmentLayer() : {},
+    parentProject: { sequence: {} },
     _zoidiumGetAsset: () => "",
     PZ: {
-      clip: class {},
       layer: { adjustment: AdjustmentLayer },
       property: { type: { NUMBER: 0, OPTION: 10 } },
       compositor,
-      zoidium: { temporal: { resolveFrameSamples: () => [] } },
     },
     ZoidiumPluginApis: {
       gl: {
-        createRenderTarget: (_THREE, width, height) => ({ width, height, texture: {}, dispose() {} }),
-        disposeTarget: target => target?.dispose?.(),
+        createCopyPass: THREE => counter ? new THREE.ShaderPass(new THREE.ShaderMaterial({ uniforms: {
+          uvScale: { value: new THREE.Vector2() }, uvOffset: { value: new THREE.Vector2() }, opacity: { value: 1 },
+        } })) : ({ material: { blending: 0 } }),
         disposePass: pass => { if (counter && pass) { pass.material.dispose(); pass.quad.geometry.dispose(); } },
       },
-      modules: {
-        createRequire: (_getAsset, { root }) => (name) => {
-          if (name === "./flow.js" && root === "/plugins/native-fx/smart-motion-blur/") {
-            if (realFlow) return require("../plugins/native-fx/smart-motion-blur/flow.js");
-            return { create: () => ({ render(...args) { flowCalls.push(args); }, dispose() {} }) };
-          }
-          if (name === "./tooltips.js") return { install: () => ({ release() {} }) };
-          if (name === "./video-decoder.js") return { create: () => ({ decode: async () => null, dispose() {} }) };
-          throw new Error("Unexpected ZSMB module: " + root + name);
-        },
-      },
-      defineFrameSampler(spec) { definition = spec; },
+      modules: { createRequire: () => makeRequire() },
       installFrameSamplerContext() {},
+      defineFrameSampler(spec) { definition = spec; },
     },
   };
   vm.createContext(sandbox);
   new vm.Script(effectSource, { filename: "smart-motion-blur-lite/effect.js" }).runInContext(sandbox);
-  return { definition, sandbox, properties, flowCalls };
+  return { definition, sandbox, properties };
+}
+
+function compositorPrototype() {
+  const proto = {
+    setSize() {},
+    renderSequence() {},
+    unload() {},
+  };
+  return proto;
 }
 
 test("Quality is visible with the four levels and defaults to 1/2", () => {
@@ -167,18 +172,16 @@ test("an animated legacy Quality keeps its keyframes", () => {
   definition.lifecycle.unload.call(sandbox);
 });
 
-test("the sampler request reuses current input only on adjustment layers and scales flow detail with Quality", () => {
-  for (const adjustment of [false, true]) {
-    const { definition, sandbox, properties, flowCalls } = loadDefinition({ adjustment });
+test("the sampler request adds the current frame for the worker and for adjustment layers", () => {
+  for (const adjustment of [false, true]) for (const worker of [false, true]) {
+    const { definition, sandbox } = loadDefinition({ adjustment });
     definition.lifecycle.load.call(sandbox, { properties: {} });
-    const request = definition.getRequest(sandbox, 24);
-    assert.deepEqual(Array.from(request.frames), adjustment ? [-1, 0] : [-1]);
-    assert.equal(request.reuseCurrentInput, adjustment);
-    for (const [quality, expectedDetail] of [[0, 480], [1, 240], [2, 120], [3, 60]]) {
-      properties.values.quality = quality;
-      sandbox.pass.render({}, {}, { width: 1920, height: 1080, texture: {} });
-      assert.equal(flowCalls.at(-1)[5].detail, expectedDetail);
-      assert.ok(Math.abs(flowCalls.at(-1)[5].limit - 0.49) < 1e-9, "the default follows half a frame height of motion");
+    if (worker) sandbox._smbAsync = { dispose() {} };
+    for (const quality of [0, 1, 2, 3]) {
+      sandbox._smbDebugSettings = { quality };
+      const request = definition.getRequest(sandbox, 24);
+      assert.deepEqual(Array.from(request.frames), adjustment || (worker && quality > 0) ? [-1, 0] : [-1]);
+      assert.equal(request.reuseCurrentInput, adjustment);
     }
     definition.lifecycle.unload.call(sandbox);
   }
@@ -187,6 +190,7 @@ test("the sampler request reuses current input only on adjustment layers and sca
 test("Previous still reads the frame before a cut", () => {
   const { definition, sandbox } = loadDefinition();
   definition.lifecycle.load.call(sandbox, { properties: {} });
+  sandbox._smbDebugSettings = { quality: 0 };
   const frames = frame => Array.from(definition.getRequest(sandbox, frame).frames);
   assert.deepEqual(frames(0), [1], "the first frame of a clip has no frame before it");
   sandbox.properties.zoidiumClockOffset = 40;
@@ -198,7 +202,7 @@ test("Previous still reads the frame before a cut", () => {
 
 for (const [quality, label] of ["Full", "1/2", "1/4", "1/8"].entries()) {
   test(`ZSMB captures every tracked Scene at ${label} using the shared Camera+ at each tap`, () => {
-    const { definition, sandbox: effect, properties } = loadDefinition({ adjustment: true });
+    const { definition, sandbox: effect, properties } = loadDefinition();
     definition.lifecycle.load.call(effect, { properties: { quality, qualityPresetVersion: 2 } });
     const request = definition.getRequest(effect, 12);
     assert.equal(request.enabled, true);
@@ -297,6 +301,57 @@ for (const [quality, label] of ["Full", "1/2", "1/4", "1/8"].entries()) {
   });
 }
 
+test("loading and unloading never patches the compositor", () => {
+  const proto = compositorPrototype();
+  const setSize = proto.setSize, renderSequence = proto.renderSequence, unload = proto.unload;
+  const { definition, sandbox } = loadDefinition({ compositor: { prototype: proto } });
+
+  definition.lifecycle.load.call(sandbox, { properties: {} });
+  assert.equal(proto.setSize, setSize);
+  assert.equal(proto.renderSequence, renderSequence);
+  assert.equal(proto.unload, unload);
+
+  definition.lifecycle.unload.call(sandbox);
+  assert.equal(proto.setSize, setSize);
+  assert.equal(proto.renderSequence, renderSequence);
+  assert.equal(proto.unload, unload);
+});
+
+test("loading removes the preview size forcing left by an older build", () => {
+  const restored = [];
+  const proto = {
+    setSize(width, height) { restored.push([width, height]); },
+    renderSequence() {},
+    unload() {},
+  };
+  const setSize = proto.setSize, renderSequence = proto.renderSequence, unload = proto.unload;
+  const state = {
+    effects: new WeakSet(),
+    references: new Set(),
+    roots: new Map([[{}, [800, 450]]]),
+    setSize,
+    renderSequence,
+    unload,
+    sizeHook() {},
+    renderHook() {},
+    unloadHook() {},
+  };
+  proto.setSize = state.sizeHook;
+  proto.renderSequence = state.renderHook;
+  proto.unload = state.unloadHook;
+  proto.__zoidiumSmbLiteNative = state;
+
+  const { definition, sandbox } = loadDefinition({ compositor: { prototype: proto } });
+  definition.lifecycle.load.call(sandbox, { properties: {} });
+
+  assert.equal(proto.setSize, setSize);
+  assert.equal(proto.renderSequence, renderSequence);
+  assert.equal(proto.unload, unload);
+  assert.equal(proto.__zoidiumSmbLiteNative, undefined);
+  assert.deepEqual(restored, [[800, 450]]);
+  definition.lifecycle.unload.call(sandbox);
+});
+
 test("Previous samples the clip edge at a fractional frame before frame one", () => {
   const { definition, sandbox } = loadDefinition({ adjustment: true });
   definition.lifecycle.load.call(sandbox, { properties: {} });
@@ -309,10 +364,10 @@ test("Previous samples the clip edge at a fractional frame before frame one", ()
 });
 
 test("tracking requests preserve clip-start behavior for both directions", () => {
-  const { definition, sandbox, properties } = loadDefinition();
+  const { definition, sandbox } = loadDefinition();
   definition.lifecycle.load.call(sandbox, { properties: {} });
   for (const trackFrame of [0, 1]) {
-    properties.values.trackFrame = trackFrame;
+    sandbox._smbDebugSettings = { trackFrame };
     for (const frame of [-1, -0.5, 0, 0.5, 1]) {
       const request = definition.getRequest(sandbox, frame);
       assert.equal(request.enabled, trackFrame === 1 || frame >= 0,
@@ -323,10 +378,10 @@ test("tracking requests preserve clip-start behavior for both directions", () =>
   definition.lifecycle.unload.call(sandbox);
 });
 
-test("unloading releases all ZSMB flow pass resources", () => {
+test("default copy draw releases all ZSMB pass resources", () => {
   const { resourceCounter } = require("./helpers/resource-counter.js");
   const counter = resourceCounter();
-  const { definition, sandbox } = loadDefinition({ counter, realFlow: true });
+  const { definition, sandbox } = loadDefinition({ counter });
   definition.lifecycle.load();
   sandbox.pass.render({}, {}, { width: 32, height: 32, texture: {} });
   definition.lifecycle.unload();

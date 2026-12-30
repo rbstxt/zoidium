@@ -1,7 +1,6 @@
 name: Community network gate
 
 on:
-  push:
   pull_request:
   workflow_dispatch:
 

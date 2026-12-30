@@ -8,6 +8,13 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 348,
+      date: "2026-12-30",
+      changed: [
+        "ZSMB uses the original motion engine by smokeartz again, the one of the stable release. Letters keep clean edges, small lights leave straight trails, and soft backgrounds no longer show streaks. **Full** analyses the whole picture again, so choose **1/2** or lower for a lighter preview.",
+      ],
+    },
+    {
       version: 347,
       date: "2026-12-30",
       added: [
