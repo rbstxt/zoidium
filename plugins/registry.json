@@ -536,14 +536,14 @@
       "category": "adjustment",
       "name": "ZSMB (beta 1.1)",
       "author": "Zoidium contributors",
-      "version": "59",
+      "version": "60",
       "itemCount": 1,
       "format": "native effect",
       "tagline": "High-quality, lightweight optical flow & vector-based motion blur",
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
-      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=59",
-      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=59",
-      "integrity": "sha256-REptONEGq17fPwQzMq/EDf2nm4TCkp6K1IRjrHB6/xc=",
+      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=60",
+      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=60",
+      "integrity": "sha256-TGOtAecHo/QyffObiP7HJoat37dqlI0we1OK1/a2ytA=",
       "zoidiumOnly": true
     },
     {

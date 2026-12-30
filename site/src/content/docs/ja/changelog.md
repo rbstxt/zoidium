@@ -131,13 +131,13 @@ sidebar:
 
 - 再生中のプレビューが 1 フレーム前ではなく現在のフレームを表示するようになり、映像、再生ヘッド、音がそろいます。タイムライン、音量メーター、ビューポートのフレームごとの処理も減らしました。
 - ExpressText+ の再生とスクラブが大幅に滑らかになりました。**Plain** のセクションが多いとき、フィールドを動かしているとき、Text+ と組み合わせたときに速くなり、長い文字列に **Delay** をかけた場合に特に効果があります。
-- ZSMB と Smart Motion Blur (**Optical Flow**) の動きの解析を、大幅に正確にしました。3D の文字の縁が波打ったり、かたまりや筋が出たりしなくなりました。文字や物体は輪郭の外まで自然にぼけ、動く背景の手前で止まっている物体はくっきり残ります。速いズームや回転、小さいサイズのプロジェクトでもきれいにぼけます。
+- Smart Motion Blur (**Optical Flow**) の動きの解析を、大幅に正確にしました。3D の文字の縁が波打ったり、かたまりや筋が出たりしなくなりました。文字や物体は輪郭の外まで自然にぼけ、動く背景の手前で止まっている物体はくっきり残ります。速いズームや回転、小さいサイズのプロジェクトでもきれいにぼけます。
 - Voronoi Fracture は元の形を一度だけ切り分け、そのあとで破片を動かすようにしました。周りのエフェクターがアニメーションしていても、フレームごとに切り直しません。Voronoi Fracture の前に別のエフェクターを置いた既存のプロジェクトでは、破片の形が変わることがあります。
 - 再生中のプレビューの確認処理を減らしました。**Preview cache** をためている間も、再生が乱れにくくなります。
 - Camera+: Vibrate の **Position Amplitude** と **Rotation Amplitude** にキーフレームを打てるようにしました。ほかの Vibrate の設定は、名前に **Vibrate** が付きます。
 - **Feather** や **Expansion** を使ったマスクの再生を大幅に速くしました。パスをアニメーションさせている場合に特に効果があります。
 - S_Glow を各グロー幅と品質で大幅に高速化し、**Atmosphere** の描画も軽くしました。プレビュー中はシーケンス全体をプロジェクト解像度に固定せず、現在のビューアー解像度に従います。**Expand Borders** の余白も GPU のテクスチャ上限に収まるよう制限し、極端な幅でもエラーにならないようにしました。**AE Match (3-box)** の方が速くなったため、**Blur Engine** の **Performance (legacy)** を **Compatibility (legacy)** に改称しました。**Compatibility (legacy)** は古いプロジェクトのぼかしを維持します。
-- ZSMB と Smart Motion Blur (**Optical Flow**) が、高速な共通の GPU オプティカルフローを使うようになりました。ZSMB の **Quality** (**Full**、**1/2**、**1/4**、**1/8**) はブラーの長さを保ったまま、プロジェクト幅の 1/4、1/8、1/16、1/32 で動きを解析します。Smart Motion Blur (**Shutter Samples**) は **Blur Amount** が短いときにサブフレーム数を減らし (既定の 0.5 シャッターでは **Balanced** 最大 32、**High** 最大 64 を維持)、**Optical Flow** はシーンカットをまたぐフレームをぼかさずそのまま通します。
+- Smart Motion Blur (**Optical Flow**) が、高速な GPU オプティカルフローを使うようになりました。**Shutter Samples** は **Blur Amount** が短いときにサブフレーム数を減らし (既定の 0.5 シャッターでは **Balanced** 最大 32、**High** 最大 64 を維持)、**Optical Flow** はシーンカットをまたぐフレームをぼかさずそのまま通します。
 - Afterzoid Shader Pack 5 の重いシェーダーエフェクトを大幅に高速化しました。対象は Gaussian Blur、S_Glint、Volumetric Cloud Shader、Impact Lines、AZ Snowfall、AZ Rainfall、AZ Bubbles、Star Trail Motion、Kanta Random3D、Minimax V2、S_WipePlasma、Nisai Stroke、AZ Drizzle、A_Outline です。プロジェクトに追加済みのシェーダーパックのエフェクトは、保存したときのシェーダーのまま動きます。速い版を使うには、エフェクトを追加し直してください。
 - Afterzoid Shader Pack 5 の S_Glow、Deep Glow、Gaussian Blur を、小さな処理を重ねて描く方式に変えました。1080p で 100〜600 ミリ秒かかっていた描画が数ミリ秒になり、ざらつきや縞も出ません。Gaussian Blur は 24 ピクセルで止まらず、縦横とも **Blurriness** の値どおりにぼけます。S_Glow と Deep Glow にあった、動かしても変化のない設定 (**Atmosphere** の色、**Gamma_Correction**、**Scene_Gamma**) は削除しました。
 - 新しく追加した AZ Snowfall、AZ Rainfall、AZ Bubbles は、密度と全体の見た目を保ったまま雪片・雨粒・泡の配置が変わります (AZ Snowfall はカメラ近くに大きめの雪片を少し残します)。また、AZ Snowfall から **Stochastic Wiggle** コントロールを削除しました。
@@ -213,7 +213,7 @@ sidebar:
 - Camera+ レイヤーで、カメラやその親グループに付けた **Follow** と **Track To** が効かない問題を直しました。
 - Graph Editor 2 で、細かく回るマウスホイールを使うとズームせずにパンしてしまう問題を直しました。
 - アニメーションするフィールドのグループに入れた 3D Text に Voronoi Fracture をかけると、「Fracturing...」のまま進まない問題を直しました。
-- ZSMB と Smart Motion Blur (**Optical Flow**) で、速いズームや回転、カメラの振りのときにブラーが消えたり映像が崩れたりする問題を直しました。カットの直後のフレームはぼかしません。
+- Smart Motion Blur (**Optical Flow**) で、速いズームや回転、カメラの振りのときにブラーが消えたり映像が崩れたりする問題を直しました。カットの直後のフレームはぼかしません。
 - グラフエディターで編集したマスクのパスのキーフレームが、保存と取り消しの対象になるようにしました。
 - エディターの画面が小さいとき、**Settings** と **Export** › **Device** の項目名が操作部分の下に隠れないようにしました。画面を縮めても、浮いているウィンドウは画面内に収まります。
 - 何も選んでいないグラフのウィンドウを Escape で閉じられるようにし、**Theme Editor** の色の入力欄では Escape で入力をやめて元の操作に戻れるようにしました。クリップを選ばずにコピーしても、次の貼り付けが失敗しません。
