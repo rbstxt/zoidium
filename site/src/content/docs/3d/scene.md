@@ -19,4 +19,6 @@ In **Solid** and **Wireframe**, particles appear as small points so you can see 
 
 **Solid** and **Wireframe** change only the 3D scene passes. 2D layers, masks, effects, and compositing still run as they do in **Rendered**. Camera+ depth of field and motion blur do not run in these modes.
 
-The editor remembers the mode on this device across projects. The mode affects only the preview. Exports, thumbnails, and saved project data always use the full scene materials.
+The editing camera and the project camera each have their own mode. The editor remembers the mode of the editing camera on this device. The project camera starts in **Rendered** each time you open the editor.
+
+The mode affects only the preview. Exports, thumbnails, and saved project data always use the full scene materials.

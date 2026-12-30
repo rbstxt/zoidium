@@ -5,22 +5,19 @@
   const viewport = PZ.ui.viewport.prototype;
   const modes = ["Rendered", "Solid", "Wireframe"];
   const key = "zoidium.viewport-shading." + (window.ZOIDIUM_LAYOUT || "clipmaker");
+
   function activeMode(view) {
     const mode = view.shadingSelect?.value;
     return mode === "Solid" || mode === "Wireframe" ? mode : null;
   }
 
-  function ensureSelect(view) {
-    if (view.shadingSelect) return;
+  function addSelect(view) {
     const camera = document.querySelector('.toolbarpanel button[title="editing camera (c)"]');
     if (!camera) {
-      if (!view.shadingSelectQueued && !view.shadingSelectRetried && typeof window.setTimeout === "function") {
-        view.shadingSelectQueued = true;
-        window.setTimeout(() => {
-          view.shadingSelectQueued = false;
-          view.shadingSelectRetried = true;
-          ensureSelect(view);
-        }, 0);
+      // The first editChanged runs in the viewport constructor, before the toolbar exists.
+      if (!view.shadingSelectRetried) {
+        view.shadingSelectRetried = true;
+        window.setTimeout(() => view.editChanged(), 0);
       }
       return;
     }
@@ -30,12 +27,19 @@
     select.setAttribute("aria-label", select.title);
     select.style.cssText = "flex:none;width:96px;height:24px;vertical-align:middle";
     for (const mode of modes) select.add(new window.Option(mode));
+    // Only the editing camera remembers its mode. The project camera always starts in Rendered,
+    // so a project never opens without its materials.
+    view.shadingModes = { editing: "Rendered", project: "Rendered" };
     try {
       const saved = window.localStorage.getItem(key);
-      if (modes.includes(saved)) select.value = saved;
+      if (modes.includes(saved)) view.shadingModes.editing = saved;
     } catch { /* Storage is optional. */ }
     select.onchange = () => {
-      try { window.localStorage.setItem(key, select.value); } catch { /* Keep the session choice. */ }
+      view.shadingModes[view.renderMode ? "editing" : "project"] = select.value;
+      if (view.renderMode) {
+        try { window.localStorage.setItem(key, select.value); } catch { /* Keep the session choice. */ }
+      }
+      view.lastFrame = -1; // A paused preview skips frames it already drew.
       select.blur();
     };
     camera.after(select);
@@ -44,8 +48,9 @@
   const editChanged = viewport.editChanged;
   viewport.editChanged = function () {
     editChanged.call(this);
-    if (this.renderer) this.renderer.__zoidiumViewportShading = () => activeMode(this);
-    ensureSelect(this);
+    this.renderer.__zoidiumViewportShading = () => activeMode(this);
+    if (!this.shadingSelect) addSelect(this);
+    if (this.shadingSelect) this.shadingSelect.value = this.shadingModes[this.renderMode ? "editing" : "project"];
   };
 
   const previews = new WeakMap();

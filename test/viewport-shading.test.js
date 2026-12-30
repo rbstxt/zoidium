@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
 
-function open(storage = new Map(), layout = "clipmaker") {
+function open(storage = new Map(), layout = "clipmaker", missingToolbars = 0) {
   class Viewport {
     editChanged() { this.renderMode = this.edit; }
     _render() { return "native"; }
@@ -27,15 +27,18 @@ function open(storage = new Map(), layout = "clipmaker") {
       },
     },
     document: {
-      querySelector: () => ({ after() {} }),
+      querySelector: () => missingToolbars-- > 0 ? null : { after() {} },
       createElement: () => ({ style: {}, hidden: false, setAttribute() {}, add(option) { this.value ||= option.text; }, blur() {} }),
     },
     Option: class { constructor(text) { this.text = text; } },
     ZOIDIUM_LAYOUT: layout,
+    timers: [],
+    setTimeout(callback) { this.timers.push(callback); },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
   };
   vm.runInNewContext(fs.readFileSync("plugins/core/viewport-shading.js", "utf8"), { window });
   const v = new Viewport();
+  v.renderer = {};
   v.edit = true;
   v.editChanged();
   v.editor = { playback: { currentFrame: 8 } };
@@ -52,17 +55,39 @@ function open(storage = new Map(), layout = "clipmaker") {
   return v;
 }
 
-test("shading persists per editor and stays available outside edit mode", () => {
+test("the editing camera remembers its mode per editor and the project camera starts in Rendered", () => {
   const storage = new Map(), v = open(storage);
   assert.equal(v._render(), "native");
   v.shadingSelect.value = "Solid";
   v.shadingSelect.onchange();
-  assert.equal(open(storage).shadingSelect.value, "Solid");
-  assert.equal(open(storage, "videoeditor").shadingSelect.value, "Rendered");
   v.edit = false;
   v.editChanged();
-  assert.equal(v.shadingSelect.hidden, false);
-  assert.equal(v._render(), "native");
+  assert.equal(v.shadingSelect.value, "Rendered");
+  v.shadingSelect.value = "Wireframe";
+  v.lastFrame = 8;
+  v.shadingSelect.onchange();
+  assert.equal(v.lastFrame, -1, "a paused preview draws again");
+  assert.equal(v._render(), "native", "the compositor draws the project camera");
+  v.edit = true;
+  v.editChanged();
+  assert.equal(v.shadingSelect.value, "Solid");
+  v.edit = false;
+  v.editChanged();
+  assert.equal(v.shadingSelect.value, "Wireframe", "the session keeps the project camera mode");
+
+  const next = open(storage);
+  assert.equal(next.shadingSelect.value, "Solid");
+  next.edit = false;
+  next.editChanged();
+  assert.equal(next.shadingSelect.value, "Rendered");
+  assert.equal(open(storage, "videoeditor").shadingSelect.value, "Rendered");
+});
+
+test("the menu waits for a toolbar that is built after the viewport", () => {
+  const v = open(undefined, undefined, 1);
+  assert.equal(v.shadingSelect, undefined);
+  v.window.timers.shift()();
+  assert.equal(v.shadingSelect.value, "Rendered");
 });
 
 test("a failed edit draw restores updates, shadow passes and the original draw method", () => {
@@ -91,7 +116,6 @@ test("a failed edit draw restores updates, shadow passes and the original draw m
 
 test("composite scene passes use the project camera and preview materials only on the viewport renderer", () => {
   const v = open(), source = v.layer.objects[0].material.threeObj;
-  v.shadingSelect.value = "Solid";
   const camera = { projectCamera: true }, scene = { scene: true }, target = { target: true };
   function makeRenderer() {
     const renderer = {
@@ -108,7 +132,10 @@ test("composite scene passes use the project camera and preview materials only o
   }
   const renderer = makeRenderer();
   v.renderer = renderer;
+  v.edit = false;
   v.editChanged();
+  v.shadingSelect.value = "Solid";
+  v.shadingSelect.onchange();
   const pass = new v.window.THREE.RenderPass(scene, camera);
   let envMapDraws = 0, velocityDraws = 0;
   pass.envMap = { render() { envMapDraws += 1; } };
