@@ -23,6 +23,16 @@
       "source": "/plugins/native-fx/smart-motion-blur/copy.glsl?v=58"
     },
     {
+      "id": "flow-shrink-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/shrink.glsl?v=58"
+    },
+    {
+      "id": "flow-pair-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=58"
+    },
+    {
       "id": "flow-camera-vertex-glsl",
       "type": "text",
       "source": "/plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=58"
@@ -33,19 +43,59 @@
       "source": "/plugins/native-fx/smart-motion-blur/camera.glsl?v=58"
     },
     {
-      "id": "flow-pair-glsl",
+      "id": "flow-band-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/band.glsl?v=58"
     },
     {
-      "id": "flow-flow-glsl",
+      "id": "flow-start-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/flow.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/start.glsl?v=58"
     },
     {
-      "id": "flow-blur-vertex-glsl",
+      "id": "flow-track-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/blur-vertex.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/track.glsl?v=58"
+    },
+    {
+      "id": "flow-match-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/match.glsl?v=58"
+    },
+    {
+      "id": "flow-relax-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/relax.glsl?v=58"
+    },
+    {
+      "id": "flow-sharpen-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/sharpen.glsl?v=58"
+    },
+    {
+      "id": "flow-tile-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/tile.glsl?v=58"
+    },
+    {
+      "id": "flow-near-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/near.glsl?v=58"
+    },
+    {
+      "id": "flow-vote-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/vote.glsl?v=58"
+    },
+    {
+      "id": "flow-order-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/order.glsl?v=58"
+    },
+    {
+      "id": "flow-keep-glsl",
+      "type": "text",
+      "source": "/plugins/native-fx/smart-motion-blur/keep.glsl?v=58"
     },
     {
       "id": "flow-blur-glsl",

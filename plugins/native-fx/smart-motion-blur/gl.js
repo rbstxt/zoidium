@@ -26,9 +26,10 @@ function create(THREE, api, getAsset) {
     passes.push(result);
     return result;
   }
-  function target(width, height, type, depthBuffer = false) {
+  function target(width, height, { nearest = false, depthBuffer = false } = {}) {
+    const filter = nearest ? THREE.NearestFilter : THREE.LinearFilter;
     const result = api.createRenderTarget(THREE, width, height, {
-      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type,
+      minFilter: filter, magFilter: filter, format: THREE.RGBAFormat, type: THREE.HalfFloatType,
       depthBuffer, stencilBuffer: false,
     });
     targets.push(result);
@@ -36,7 +37,7 @@ function create(THREE, api, getAsset) {
   }
   function draw(renderer, renderPass, output, values) {
     for (const [key, value] of Object.entries(values)) {
-      const uniform = renderPass.uniforms[key] ||= { value: Array.isArray(value) ? value.length === 4 ? new THREE.Vector4() : new THREE.Vector2() : null };
+      const uniform = renderPass.uniforms[key] ||= { value: Array.isArray(value) ? new THREE["Vector" + value.length]() : null };
       if (Array.isArray(value)) uniform.value.set(...value);
       else uniform.value = value;
     }
