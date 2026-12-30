@@ -258,7 +258,7 @@ test("activate without media prototype or document leaves everything alone", () 
   assert.equal(disposed, 0);
 });
 
-function activatedMedia({ importResult = null } = {}) {
+function activatedMedia({ importResult = null, locate = null } = {}) {
   const api = loadModule();
   const cleanups = [];
   const probes = [];
@@ -272,6 +272,7 @@ function activatedMedia({ importResult = null } = {}) {
     },
   };
   const assetList = { async createFromFile(_type, file) { return { file, key: "hash", url: "blob:x", filename: file?.name }; } };
+  if (locate) assetList.locate = locate;
   const native = { loadAudio: prototype.loadAudio, importAV: prototype.importAV, createFromFile: assetList.createFromFile };
   const host = {
     document: {
@@ -282,6 +283,8 @@ function activatedMedia({ importResult = null } = {}) {
       },
     },
     setTimeout: () => 0, clearTimeout: () => {},
+    File, Response,
+    URL: { createObjectURL: () => "blob:copy", revokeObjectURL() {} },
     ZoidiumUI: { notify: () => {} },
   };
   const PZ = { ui: { media: { prototype } }, assetList: { prototype: assetList }, asset: { type: { AV: 2, IMAGE: 1 } } };
@@ -589,4 +592,50 @@ test("without a container probe the audio gate behaves as before", async () => {
   assert.equal(element.src, "blob:x");
   element.onloadeddata();
   assert.equal((await pending).properties.name, "clip.mp4");
+});
+
+
+test("Locate attaches a detached copy of the chosen file", async () => {
+  const held = { file: null, filename: "clip.mp4", size: 0, url: "blob:missing" };
+  const { assetList } = activatedMedia({ locate: async function locate(next) { this.list.hash.file = next; } });
+  const backing = new Blob(["original bytes"], { type: "video/mp4" });
+  const file = { name: "clip.mp4", type: "video/mp4", lastModified: 12, size: backing.size, stream: () => backing.stream() };
+  held.size = file.size;
+  const instance = Object.create(assetList);
+  instance.list = { hash: held };
+  await instance.locate(file);
+  for (let index = 0; index < 10; index++) await new Promise(setImmediate);
+  assert.ok(held.file);
+  assert.notEqual(held.file, file);
+  assert.equal(await held.file.text(), "original bytes");
+  assert.equal(held.url, "blob:copy");
+});
+
+test("picked files are replaced by detached copies that survive later disk failures", async () => {
+  const api = loadModule();
+  let broken = false;
+  const backing = new Blob(["original bytes"], { type: "video/mp4" });
+  const file = {
+    name: "clip.mp4", type: "video/mp4", lastModified: 1234, size: backing.size,
+    stream() {
+      if (broken) throw Object.assign(new Error("file changed"), { name: "NotReadableError" });
+      return backing.stream();
+    },
+  };
+  const asset = { file, filename: file.name, size: file.size, url: "blob:original" };
+  const revoked = [];
+  const host = {
+    File, Response,
+    URL: { createObjectURL: () => "blob:copy", revokeObjectURL: url => revoked.push(url) },
+  };
+  const copy = await api.schedulePickedFileCopy(asset, file, host);
+  assert.ok(copy);
+  assert.notEqual(copy, file);
+  assert.equal(asset.file, copy);
+  assert.equal(asset.filename, "clip.mp4");
+  assert.equal(asset.size, file.size);
+  assert.equal(asset.url, "blob:copy");
+  assert.deepEqual(revoked, ["blob:original"]);
+  broken = true;
+  assert.equal(await copy.text(), "original bytes");
 });
