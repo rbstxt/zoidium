@@ -63,20 +63,21 @@ test("changed inputs cancel unused work and stale completion cannot publish", as
   jobs.dispose();
 });
 
-test("motion changes preserve an active topology build and evaluate only the latest queued frame", async () => {
-  const harness = hostHarness();const jobs = createMeshJobs("source", harness.host), mesh = {};
-  const first = jobs.request(mesh, "frame:0", { buildKey: "topology:1", sourceId: 1 });
-  const obsolete = jobs.request(mesh, "frame:1", { buildKey: "topology:1", sourceId: 1 });
-  const latest = jobs.request(mesh, "frame:2", { buildKey: "topology:1", sourceId: 1 });
+test("frames requested before the first reply share one topology build without terminations", async () => {
+  const harness = hostHarness(); let redraws = 0;
+  const jobs = createMeshJobs("source", harness.host, () => redraws++), mesh = {};
+  const entries = [];
+  for (let frame = 0; frame < 30; frame++) {
+    entries.push(jobs.request(mesh, "frame:" + frame, { buildKey: "topology:1", sourceId: 1 }));
+  }
+  assert.equal(new Set(entries).size, 1);
   assert.equal(harness.workers.length, 1);
+  assert.equal(harness.workers[0].messages.length, 1);
   assert.equal(harness.workers[0].terminated, false);
-  assert.equal(await obsolete.promise, null);
-  harness.workers[0].finish({ positions: new Float32Array([0]) });
-  assert.equal((await first.promise).positions[0], 0);
-  assert.equal(jobs.latest("topology:1"), first, "preview may reuse a completed result of this topology");
-  assert.equal(harness.workers[0].messages.length, 2, "obsolete queued motion is never dispatched");
-  harness.workers[0].finish({ positions: new Float32Array([2]) });
-  assert.equal((await latest.promise).positions[0], 2);
+  harness.workers[0].finish({ positions: new Float32Array([29]) });
+  assert.equal((await entries[0].promise).positions[0], 29);
+  assert.equal(redraws, 1);
+  assert.equal(jobs.latest("topology:1"), entries[0], "preview may reuse a completed result of this topology");
   jobs.dispose();
 });
 

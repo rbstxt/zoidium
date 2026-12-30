@@ -235,6 +235,11 @@ function clipRecords(polygon, plane, eps, signed) {
   return output;
 }
 
+function generatedPieces(pieces) {
+  const layers = pieces ? pieces.length / 3 : 0;
+  return pieces?.map((value, index) => index < layers ? value : index < layers * 2 ? 0 : -1);
+}
+
 function intersectRecords(a, b, si, sj) {
   const t = si / (si - sj);
   const point = [
@@ -246,7 +251,7 @@ function intersectRecords(a, b, si, sj) {
     ? [a.uv[0] + (b.uv[0] - a.uv[0]) * t, a.uv[1] + (b.uv[1] - a.uv[1]) * t]
     : null;
   const normal = a.normal && b.normal ? a.normal.map((v, i) => v + (b.normal[i] - v) * t) : null;
-  return { p: point, uv, normal };
+  return { p: point, uv, normal, pieces: a.pieces ? generatedPieces(a.pieces) : a.pieces };
 }
 
 // Closed boundary loops from undirected edges. A loop must return to its start;
@@ -527,6 +532,9 @@ function pieceColor(seed, piece) {
 
 function prepareFractureSource(source) {
   const { positions, index, uvs, normals } = source;
+  const layers = source.pieceLayers || [];
+  const weightMultiplicity = layers.map(layer => layer.weights?.reduce((map, weight, vertex) =>
+    weight ? map.set(layer.weightIds?.[vertex] ?? vertex, (map.get(layer.weightIds?.[vertex] ?? vertex) || 0) + 1) : map, new Map()));
   const triangleCount = index ? Math.floor(index.length / 3) : Math.floor(positions.length / 9);
   const vertexAt = (triangle, corner) => index ? Number(index[triangle * 3 + corner]) : triangle * 3 + corner;
   const sourcePolygons = [];
@@ -543,6 +551,11 @@ function prepareFractureSource(source) {
         p: [positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]],
         uv: uvs ? [uvs[vertex * 2], uvs[vertex * 2 + 1]] : null,
         normal: normals ? Array.from(normals.subarray(vertex * 3, vertex * 3 + 3)) : null,
+        pieces: layers.length ? [
+          ...layers.map(layer => layer.ids[vertex]),
+          ...layers.map((layer, index) => (layer.weights?.[vertex] ?? 1) * (weightMultiplicity[index]?.get(layer.weightIds?.[vertex] ?? vertex) || 1)),
+          ...layers.map(layer => layer.weightIds?.[vertex] ?? vertex),
+        ] : null,
       });
     }
     sourcePolygons.push({ points, cap: false, materialIndex: materialIds[triangle], sourceTriangle: triangle });
@@ -570,11 +583,9 @@ function buildVoronoiFracture(source, options, limits, prepare) {
   if (triangleCount > limit.maxSourceTriangles) return { error: "source-limit" };
 
   const vertexAt = (triangle, corner) => (index ? Number(index[triangle * 3 + corner]) : triangle * 3 + corner);
-  for (let triangle = 0; triangle < triangleCount; triangle += 1) {
-    for (let corner = 0; corner < 3; corner += 1) {
-      const vertex = vertexAt(triangle, corner);
-      if (!(vertex >= 0 && vertex * 3 + 2 < positions.length)) return { error: "invalid" };
-    }
+  for (let triangle = 0; triangle < triangleCount; triangle += 1) for (let corner = 0; corner < 3; corner += 1) {
+    const vertex = vertexAt(triangle, corner);
+    if (!(vertex >= 0 && vertex * 3 + 2 < positions.length)) return { error: "invalid" };
   }
 
   const bounds = core.boundsOf(positions);
@@ -621,14 +632,11 @@ function buildVoronoiFracture(source, options, limits, prepare) {
   // and lose cells entirely inside the source volume.
   const prepared = prepare ? prepare(() => prepareFractureSource(source)) : prepareFractureSource(source);
   const { sourcePolygons } = prepared;
-  const fragmentPositions = [];
-  const fragmentNormals = [];
-  const capNormals = [];
-  const fragmentUvs = [];
-  const fragmentPiece = [];
-  const fragmentMaterials = [];
-  const capPositions = [];
-  const capPieces = [];
+  const fragmentPositions = [], fragmentNormals = [], capNormals = [], fragmentUvs = [];
+  const fragmentPiece = [], fragmentMaterials = [], capPositions = [], capPieces = [];
+  const layerCount = source.pieceLayers?.length || 0;
+  const fragmentLayers = Array.from({ length: layerCount }, () => []), capLayers = Array.from({ length: layerCount }, () => []);
+  const fragmentWeights = Array.from({ length: layerCount }, () => []), capWeights = Array.from({ length: layerCount }, () => []), fragmentWeightIds = Array.from({ length: layerCount }, () => []), capWeightIds = Array.from({ length: layerCount }, () => []);
   let capTriangleCount = 0;
   const maxOutput = limit.maxOutputTriangles;
   const minimumAreaSquared = 1e-28 * maxExtent ** 4;
@@ -644,6 +652,7 @@ function buildVoronoiFracture(source, options, limits, prepare) {
       if (clipOperations > limit.maxClipOperations) return { error: "work-limit" };
       const next = [];
       const cuts = [];
+      const cutPieces = new Map();
       const sides = classify?.(plane, planeEpsilon);
       for (const polygon of surface) {
         const side = sides?.[polygon.sourceTriangle];
@@ -658,7 +667,11 @@ function buildVoronoiFracture(source, options, limits, prepare) {
           const a = points[i].p;
           const b = points[(i + 1) % points.length].p;
           const onPlane = (p) => Math.abs(plane.nx * p[0] + plane.ny * p[1] + plane.nz * p[2] - plane.d) <= planeEpsilon * 4;
-          if (onPlane(a) && onPlane(b)) cuts.push([a, b]);
+          if (onPlane(a) && onPlane(b)) {
+            if (points[i].pieces) cutPieces.set(a, points[i].pieces);
+            if (points[(i + 1) % points.length].pieces) cutPieces.set(b, points[(i + 1) % points.length].pieces);
+            cuts.push([a, b]);
+          }
         }
       }
       if (closed && cuts.length) {
@@ -670,7 +683,7 @@ function buildVoronoiFracture(source, options, limits, prepare) {
           if (!open.error) open.warning = "cap-invalid";
           return open;
         }
-        for (const loop of caps) next.push({ cap: true, points: loop.map(p => ({ p, uv: null })) });
+        for (const loop of caps) next.push({ cap: true, points: loop.map(p => ({ p, uv: null, pieces: cutPieces.get(p) })) });
       }
 
       surface = next;
@@ -680,8 +693,9 @@ function buildVoronoiFracture(source, options, limits, prepare) {
     for (const polygon of surface) {
       let triples;
       if (polygon.cap) {
+        const records = new Map(polygon.points.map((point) => [point.p, point]));
         triples = triangulateLoop(polygon.points.map((point) => point.p), limit.maxCapVertices)
-          .map((triple) => triple.map((p) => ({ p, uv: null })));
+          .map((triple) => triple.map((p) => records.get(p) || { p, uv: null, pieces: generatedPieces(polygon.points[0]?.pieces) }));
       } else {
         triples = [];
         for (let fan = 1; fan + 1 < polygon.points.length; fan += 1) {
@@ -705,6 +719,11 @@ function buildVoronoiFracture(source, options, limits, prepare) {
             const targetNormal = polygon.cap ? capNormals : fragmentNormals;
             if (normal.length === 3) targetNormal.push(normal[0], normal[1], normal[2]);
             else targetNormal.push(...normal);
+          }
+          if (point.pieces) for (let layer = 0; layer < layerCount; layer++) {
+            (polygon.cap ? capLayers : fragmentLayers)[layer].push(point.pieces[layer]);
+            (polygon.cap ? capWeights : fragmentWeights)[layer].push(point.pieces[layerCount + layer]);
+            (polygon.cap ? capWeightIds : fragmentWeightIds)[layer].push(point.pieces[layerCount * 2 + layer]);
           }
           if (!polygon.cap) {
             fragmentPiece.push(piece);
@@ -736,6 +755,9 @@ function buildVoronoiFracture(source, options, limits, prepare) {
     capPositions,
     capPieces,
     capTriangleCount,
+    fragmentLayers, capLayers, fragmentWeights,
+    capWeights, fragmentWeightIds, capWeightIds,
+    pieceLayerCounts: source.pieceLayers?.map(layer => layer.count),
     hasUvs: Boolean(uvs),
   });
 }
@@ -762,9 +784,7 @@ function assembleStage(parts) {
   const palette = Array.from({ length: parts.cells }, (_value, piece) => pieceColor(parts.seed, piece));
   for (let vertex = 0; vertex < vertexCount; vertex += 1) {
     const color = palette[pieceIds[vertex]];
-    colors[vertex * 3] = color[0];
-    colors[vertex * 3 + 1] = color[1];
-    colors[vertex * 3 + 2] = color[2];
+    colors[vertex * 3] = color[0]; colors[vertex * 3 + 1] = color[1]; colors[vertex * 3 + 2] = color[2];
   }
 
   const sums = new Float64Array(parts.cells * 3);
@@ -790,9 +810,7 @@ function assembleStage(parts) {
     }
   }
 
-  for (let index = 0; index < positions.length; index += 1) {
-    if (!Number.isFinite(positions[index])) return { error: "invalid" };
-  }
+  for (let index = 0; index < positions.length; index += 1) if (!Number.isFinite(positions[index])) return { error: "invalid" };
 
   const center = [0, 1, 2].map((axis) => 0.5 * (parts.bounds.min[axis] + parts.bounds.max[axis]));
   const attributes = { color: { array: colors, itemSize: 3, normalized: false } };
@@ -808,6 +826,11 @@ function assembleStage(parts) {
   }
   if (vertexCount > fragmentVertices) groups.push({ start: fragmentVertices,
     count: vertexCount - fragmentVertices, materialIndex: parts.materialCount });
+  const ancestorPieceWeightIds = parts.fragmentWeightIds?.map((fragment, layer) => {
+    const ids = new Int32Array(vertexCount);
+    ids.set(fragment, 0); ids.set(parts.capWeightIds[layer], fragmentVertices);
+    return ids;
+  });
   return {
     kind: "fracture",
     smooth: false,
@@ -821,6 +844,22 @@ function assembleStage(parts) {
     capMaterialIndex: parts.materialCount,
     pieceIds,
     pieceCount: parts.cells,
+    ...(parts.fragmentLayers?.length ? {
+      ancestorPieceIds: parts.fragmentLayers.map((fragment, layer) => {
+        const ids = new Uint32Array(vertexCount);
+        ids.set(fragment, 0); ids.set(parts.capLayers[layer], fragmentVertices);
+        return ids;
+      }),
+      ancestorPieceCounts: parts.pieceLayerCounts,
+      ancestorPieceWeights: parts.fragmentWeights.map((fragment, layer) => {
+        const weights = new Float32Array(vertexCount), raw = new Float32Array(vertexCount), uses = new Map(), ids = ancestorPieceWeightIds[layer];
+        raw.set(fragment, 0); raw.set(parts.capWeights[layer], fragmentVertices);
+        for (let vertex = 0; vertex < vertexCount; vertex++) if (raw[vertex]) uses.set(ids[vertex], (uses.get(ids[vertex]) || 0) + 1);
+        for (let vertex = 0; vertex < vertexCount; vertex++) weights[vertex] = raw[vertex] / (uses.get(ids[vertex]) || 1);
+        return weights;
+      }),
+      ancestorPieceWeightIds,
+    } : {}),
     pieceCentroids: centroids,
     center,
     seed: parts.seed,
@@ -838,7 +877,7 @@ function assembleStage(parts) {
 // about a seeded axis, and a shrink toward the piece centroid. Field weights
 // scale every motion term. `matrix` maps the stage's local frame to the deformer's
 // frame. The per-vertex positions are updated in place.
-function applyFragmentMotion(positions, stage, motion, matrix) {
+function applyFragmentMotion(positions, stage, motion, matrix, useCurrentPositions = false) {
   if (!stage || !stage.pieceIds || !stage.pieceCentroids) return positions;
   const cells = stage.pieceCount;
   const seed = stage.seed;
@@ -847,24 +886,37 @@ function applyFragmentMotion(positions, stage, motion, matrix) {
   const offset = core.finiteOr(motion.offset, 0);
   const spin = core.finiteOr(motion.spin, 0);
   const field = motion.field || null;
-  const preparedField = core.compileField(core.prepareField(field, stage.positions, matrix));
+  const preparedField = core.compileField(core.prepareField(field,
+    useCurrentPositions ? positions : stage.positions, useCurrentPositions ? null : matrix));
   const direction = motion.direction || [0, 0, 0];
   const explicitRotation = motion.rotation || [0, 0, 0];
   const fragmentScale = core.finiteOr(motion.fragmentScale, 100);
   const gravity = core.finiteOr(motion.gravity, 0);
   const randomness = core.clampUnit(core.finiteOr(motion.randomness, 0) / 100);
-  const center = matrix ? core.transformPoint(stage.center, matrix) : stage.center.slice();
   const shift = new Float64Array(cells * 3);
   const centroid = new Float64Array(cells * 3);
+  let center;
+  if (useCurrentPositions) {
+    const counts = new Uint32Array(cells), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    const fragmentEnd = stage.groups?.find(group => group.materialIndex === stage.capMaterialIndex)?.start ?? stage.pieceIds.length;
+    for (let vertex = 0; vertex < fragmentEnd && vertex < stage.pieceIds.length; vertex++) {
+      const piece = stage.pieceIds[vertex];
+      counts[piece]++;
+      for (let axis = 0; axis < 3; axis++) {
+        const value = positions[vertex * 3 + axis];
+        centroid[piece * 3 + axis] += value;
+        min[axis] = Math.min(min[axis], value); max[axis] = Math.max(max[axis], value);
+      }
+    }
+    for (let piece = 0; piece < cells; piece++) for (let axis = 0; axis < 3; axis++) centroid[piece * 3 + axis] /= counts[piece] || 1;
+    center = min.map((value, axis) => Number.isFinite(value) ? (value + max[axis]) * 0.5 : 0);
+  } else center = matrix ? core.transformPoint(stage.center, matrix) : stage.center.slice();
   const scale = new Float64Array(cells);
   const rotation = new Float64Array(cells * 9);
   for (let piece = 0; piece < cells; piece += 1) {
-    const rest = [
-      stage.pieceCentroids[piece * 3],
-      stage.pieceCentroids[piece * 3 + 1],
-      stage.pieceCentroids[piece * 3 + 2],
-    ];
-    const local = matrix ? core.transformPoint(rest, matrix) : rest;
+    const sourceCentroid = useCurrentPositions ? centroid : stage.pieceCentroids;
+    const rest = [sourceCentroid[piece * 3], sourceCentroid[piece * 3 + 1], sourceCentroid[piece * 3 + 2]];
+    const local = useCurrentPositions ? rest : matrix ? core.transformPoint(rest, matrix) : rest;
     centroid[piece * 3] = local[0];
     centroid[piece * 3 + 1] = local[1];
     centroid[piece * 3 + 2] = local[2];
@@ -900,7 +952,6 @@ function applyFragmentMotion(positions, stage, motion, matrix) {
       const rotated = core.rotateXYZ([rotation[r + column], rotation[r + 3 + column], rotation[r + 6 + column]], degrees);
       for (let row = 0; row < 3; row++) rotation[r + row * 3 + column] = rotated[row];
     }
-
   }
 
   for (let vertex = 0; vertex * 3 + 2 < positions.length && vertex < stage.pieceIds.length; vertex += 1) {

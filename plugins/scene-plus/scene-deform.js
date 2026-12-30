@@ -195,6 +195,8 @@ function createDeformationSupport(PZ, THREE, editor) {
   let preparedLayers = new WeakSet();
   const previewPrepares = new Map();
   const preparationTokens = new WeakMap();
+  const prepareObjectTokens = new WeakMap();
+  const prepareLayerTokens = new WeakMap();
   let projectPrepare = Promise.resolve();
   function scenePreparation(layer) {
     let token = preparationTokens.get(layer);
@@ -482,8 +484,11 @@ function createDeformationSupport(PZ, THREE, editor) {
     const layer = liveObjectLayer(object, PZ);
     if (!layer) return;
     const started = object._prepareGeneration;
+    const token = {};
+    prepareObjectTokens.set(object, token);
     const preparing = scenePreparation(layer);
-    const current = () => preparing() && started === object._prepareGeneration && liveObjectLayer(object, PZ) === layer;
+    const current = () => preparing() && started === object._prepareGeneration &&
+      prepareObjectTokens.get(object) === token && liveObjectLayer(object, PZ) === layer;
     if (!current()) return;
     // The outer effector prepares the full chain after its children are ready.
     for (let parent = object.parent; parent && parent !== object; parent = parent.parent) {
@@ -505,7 +510,10 @@ function createDeformationSupport(PZ, THREE, editor) {
   }
 
   const patchedPrepare = async function prepareWithEffectors(frame, ...args) {
-    const current = scenePreparation(this);
+    const preparing = scenePreparation(this);
+    const token = {};
+    prepareLayerTokens.set(this, token);
+    const current = () => preparing() && prepareLayerTokens.get(this) === token;
     if (!current()) return;
     await originalPrepare?.call(this, frame, ...args);
     if (!current() || !state.meshJobs) return;
