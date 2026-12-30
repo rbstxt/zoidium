@@ -9,8 +9,7 @@ sidebar:
 
 ### 追加
 
-- ExpressText+: **Spline** エフェクターで、同じ 3D シーンにある Geometry+ の Spline またはネイティブの Wire シェイプに沿って文字を並べられるようにしました。**Path** を **Spline / Wire** にして、**Object** でパスを選びます。パスを動かしたり形状を変えたりすると、文字も追従します。
-- ExpressText+: **Custom properties** でエフェクターセクションを右クリックして名前を変更できるようにしました。
+- ExpressText+: **Spline** エフェクターで、同じ 3D シーンにある Geometry+ の Spline に沿って文字を並べられるようにしました。**Path** を **Geometry+ Spline** にします。Spline を動かしたり、制御点をアニメーションさせたりすると、文字も追従します。
 - ExpressText+: **Box** と **Sphere** のフィールドに、境界のぼかし幅を決める **Field falloff** と、変化の曲がり方を決める **Field curve** を追加しました。
 - Trapcode Particular に **Pre-run (s)** を追加しました。クリップの最初のフレームから、爆発や流れている途中のパーティクルを表示できます。
 - 影を落とすライトに **Shadow detail** (512〜4096) を追加しました。値を上げると影の縁が細かくなります。

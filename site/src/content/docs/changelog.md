@@ -10,8 +10,7 @@ each line describes one visible change.
 
 ### Added
 
-- ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline or a native Wire shape in the same 3D scene. Set **Path** to **Spline / Wire** and choose the path in **Object**. The letters follow the path when it moves or its shape changes.
-- ExpressText+: right-click an effector section in **Custom properties** to rename it.
+- ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline in the same 3D scene. Set **Path** to **Geometry+ Spline**. The letters follow the spline when it moves or its points are animated.
 - ExpressText+: **Box** and **Sphere** fields have **Field falloff** and **Field curve** to set how wide and how bent their fade is.
 - Trapcode Particular has **Pre-run (s)**, so the first frame of a clip can already show an explosion or a moving stream.
 - Lights that cast shadows have **Shadow detail** (512 to 4096) for finer shadow edges.
