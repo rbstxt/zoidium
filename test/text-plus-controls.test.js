@@ -117,3 +117,35 @@ test("shake phase offsets work immediately without an initial hold", () => {
   assert.equal(second.shakePhase, -1);
   assert.ok(Math.abs(second.shake + 1) < 1e-9);
 });
+
+test("a scatter field weight scales the same seeded amount", () => {
+  const property = (values) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { get: () => value }]));
+  const values = {
+    amount: 1,
+    pivot: 0,
+    positionMin: [-10, -10, -10],
+    positionMax: [10, 10, 10],
+    rotationMin: [-90, -90, -90],
+    rotationMax: [90, 90, 90],
+    scaleMin: [0.5, 0.5, 0.5],
+    scaleMax: [2, 2, 2],
+    seed: 7,
+  };
+  const scatter = {
+    zoidiumTextPlusMode: "random-scatter",
+    properties: property(values),
+  };
+
+  const halfAmount = {
+    zoidiumTextPlusMode: "random-scatter",
+    properties: property({ ...values, amount: 0.5 }),
+  };
+  assert.deepEqual(
+    _test.getRandomScatterControls(scatter, 12, 2, 0.5),
+    _test.getRandomScatterControls(halfAmount, 12, 2)
+  );
+  const neutral = _test.getRandomScatterControls(scatter, 12, 2, 0);
+  assert.deepEqual(neutral.position, [0, 0, 0]);
+  assert.deepEqual(neutral.rotation, [0, 0, 0]);
+  assert.deepEqual(neutral.scale, [1, 1, 1]);
+});

@@ -103,6 +103,10 @@ Animate **Phase** to drive motion; a constant **Phase** produces a static pose. 
 
 Animate **Amount** to scatter characters toward seeded random transforms.
 
+For 3D Text, set **Field** to limit the scatter to a region. The field weight multiplies each character's scatter amount. A weight of `0` leaves the character in place. All 3D Text objects inside the same Random Scatter parent share one field volume. The volume uses their undeformed character bounds.
+
+To move a 3D field in the editor, select the Random Scatter parent and turn on **Edit field in viewport** beside **Field position**. Drag to move the field. Shift-drag rotates it. Alt-drag scales it. The wireframe guide appears only in the editor viewport.
+
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
 | **Amount** | Number | ≥ 0 | `0` | Blends from original text toward random transforms. |
@@ -111,6 +115,18 @@ Animate **Amount** to scatter characters toward seeded random transforms.
 | **Min rotation**, **Max rotation** | 3D vector | — | `[0, 0, 0]` | Random rotation bounds in degrees. |
 | **Min scale**, **Max scale** | 3D vector | ≥ 0.001 | `[1, 1, 1]` | Random scale bounds. |
 | **Seed** | Number | — | `1` | Seed for repeatable random values. |
+| **Field** | Choice | **none**, **linear**, **box**, **sphere**, **cylinder**, **noise** | **none** | Shape of the scatter weight volume. |
+| **Field position** | 3D vector | — | `[0, 0, 0]` | Center of the field in parent space. |
+| **Field rotation** | 3D vector | — | `[0, 0, 0]` | Field rotation in degrees. |
+| **Field scale** | 3D vector | ≥ 0.01 | `[100, 100, 100]` | Field size as a percentage of the undeformed character bounds. |
+| **Falloff** | Number | `0` to `100` | `100` | Width of the weight transition at the field edge. |
+| **Falloff curve** | Choice | **linear**, **smooth**, **ease in**, **ease out** | **linear** | Shape of the weight transition. |
+| **Invert field** | Choice | **off**, **on** | **off** | Reverses the field weight. |
+| **Sweep** | Number | `0` to `100` | `100` | Progress of a linear field across the bounds. |
+| **Noise scale** | Number | `0.01` to `10000` | `100` | Noise wavelength relative to the field scale. |
+| **Noise evolution** | Number | — | `0` | Continuous offset through the seeded noise. |
+
+Field controls are 3D-only. They do not appear on 2D Text layers.
 
 ### 3D Text additions
 

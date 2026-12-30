@@ -85,7 +85,7 @@ function createCharacters(PZ, layer, slot = 0) {
     transform: definitions2D(PZ, createTransformPropertyDefinitions(PZ, true)),
     gradient: definitions2D(PZ, createGradientTransformPropertyDefinitions(PZ)),
     shake: definitions2D(PZ, createShakePropertyDefinitions(PZ, true)),
-    scatter: definitions2D(PZ, createRandomScatterPropertyDefinitions(PZ)),
+    scatter: definitions2D(PZ, createRandomScatterPropertyDefinitions(PZ, false)),
   };
   const list = new PZ.propertyList({
     mode: { name: "Mode", type: PZ.property.type.OPTION, value: 0,

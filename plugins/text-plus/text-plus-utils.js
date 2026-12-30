@@ -54,6 +54,7 @@ const state = {
   textUpdatePatched: null,
   textUnloadOriginal: null,
   textUnloadPatched: null,
+  fieldViewport: null,
   splitStates: new WeakMap(),
   splitTexts: new Set(),
   // Live Text+ parent objects (every class carrying zoidiumTextPlusObject,
