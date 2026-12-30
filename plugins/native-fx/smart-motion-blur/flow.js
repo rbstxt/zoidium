@@ -105,7 +105,8 @@ function create(THREE, api, getAsset) {
     const taps = Object.values(neighbors(samples, current)).filter(Boolean);
     // No distinct tap: copy the current image in every view, as before.
     if (!taps.length) return gl.draw(renderer, pass.copy, output, { uImage: input.texture, uScale: scale });
-    allocate(width, height, Math.max(1, Math.round(Math.log2(width / wide))));
+    // Windows need some room: small pictures are analysed in more detail.
+    allocate(width, height, Math.max(1, Math.min(Math.round(Math.log2(width / wide)), Math.floor(Math.log2(height / 64)))));
     let uField = null;
     taps.forEach((tap, index) => {
       uField = solve(renderer, index ? own.both : own.field, input, tap, { scale, smoothing, limit, base: uField, rate: 1 / (current - tap.frame) });
