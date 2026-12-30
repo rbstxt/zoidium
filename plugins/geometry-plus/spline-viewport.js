@@ -1,5 +1,7 @@
 "use strict";
 
+const { SPLINE_DEFAULT_POINT_POSITIONS: arch } = require("./spline-math.js");
+
 // Keep complete axis tracks when the following points change numbers.
 // Resolve the address again on undo, since the object can be deleted and restored.
 function replacePoints(editor, create, address, start, records) {
@@ -51,6 +53,47 @@ function install({ window, PZ, apis }, definition, limit) {
   const frame = () => editor.playback.currentFrame - owner.properties.point1.frameOffset;
   const point = i => owner.properties["point" + i];
   const position = i => point(i).get(frame()).slice();
+  let pen = null;
+  const buttons = new Set();
+  function refreshButtons() {
+    for (const ref of buttons) {
+      const button = ref.deref();
+      if (!button) buttons.delete(ref);
+      else button.textContent = pen ? "Finish" : "Draw spline";
+    }
+  }
+  function stopPen() {
+    if (!pen) return;
+    canvas.style.cursor = pen.cursor;
+    view.widget3d.updateMode();
+    pen = null;
+    selected = null;
+    refreshButtons();
+  }
+  const unregister = apis.propertyControls.register("geometry-plus.spline-pen", {
+    type: PZ.property.type.NUMBER,
+    create(property) {
+      const row = PZ.ui.controls.generateInput(property);
+      const button = window.document.createElement("button");
+      button.type = "button";
+      button.title = "Click to add points. Click the first point to close. Press Enter or Escape to finish.";
+      button.style.cssText = "margin-left:8px;padding:2px 7px;color:inherit;background:#ffffff12;border:1px solid #ffffff30;border-radius:4px;cursor:pointer;font:inherit";
+      button.onclick = () => {
+        if (pen) return stopPen();
+        view.edit = true;
+        if (owner !== property.parentObject) return;
+        pen = { cursor: canvas.style.cursor };
+        canvas.style.cursor = "crosshair";
+        view.widget3d.controls.visible = false;
+        selected = null;
+        refreshButtons();
+      };
+      buttons.add(new WeakRef(button));
+      refreshButtons();
+      row.append(button);
+      return row;
+    },
+  });
   function project(value) {
     const v = new THREE.Vector3(...value).applyMatrix4(owner.threeObj.matrixWorld).project(camera);
     if (Math.abs(v.z) > 1) return null;
@@ -66,7 +109,7 @@ function install({ window, PZ, apis }, definition, limit) {
       overlay.height = height;
     }
     const dots = Array.from({ length: owner.activePointCount() }, (_, i) => project(position(i + 1)));
-    const key = JSON.stringify([rect.left - parent.left, rect.top - parent.top, width, height, dots, selected]);
+    const key = JSON.stringify([rect.left - parent.left, rect.top - parent.top, width, height, dots, selected, !!pen]);
     if (key === lastDraw) return;
     lastDraw = key;
     const ctx = overlay.getContext("2d");
@@ -79,7 +122,7 @@ function install({ window, PZ, apis }, definition, limit) {
       if (!p) continue;
       ctx.beginPath();
       ctx.arc(p.x, p.y, (selected === i ? 6 : 5) * scale, 0, Math.PI * 2);
-      ctx.fillStyle = selected === i ? "#50e0d0" : "#fff";
+      ctx.fillStyle = pen && i === 1 ? "#ffb44e" : selected === i ? "#50e0d0" : "#fff";
       ctx.strokeStyle = "#17507a";
       ctx.fill();
       ctx.stroke();
@@ -90,6 +133,7 @@ function install({ window, PZ, apis }, definition, limit) {
     if (next === owner) return;
     if (owner) {
       finish(true);
+      stopPen();
       window.cancelAnimationFrame(raf);
       overlay.remove();
       canvas.style.touchAction = oldTouch;
@@ -127,23 +171,46 @@ function install({ window, PZ, apis }, definition, limit) {
       if (distance < radius) { selected = i; radius = distance; }
     }
     const time = frame();
-    const hit = !selected && count < limit && nearest(owner.zoidiumSplineAt(time), project, cursor,
-      owner.properties.closed.get(time) ? count : count - 1, radius);
+    // The first click replaces only the unanimated starter arch. Keep two
+    // coincident points until the second click meets the minimum point count.
+    const first = pen && count === arch.length && arch.every((v, i) =>
+      !point(i + 1).animated && position(i + 1).every((n, axis) => n === v[axis]));
+    const last = pen && position(count);
+    const second = pen && count === 2 && !point(2).animated && position(1).every((n, i) => n === last[i]);
+    const closed = owner.properties.closed;
+    if (pen && !first && !second && selected === 1) {
+      consume(e);
+      if (!closed.expression && !closed.get(time)) {
+        history.startOperation();
+        ops.startEdit(closed, time);
+        ops.setValue({ property: closed.getAddress(), frame: time, value: 1 });
+        history.finishOperation();
+      }
+      stopPen();
+      return;
+    }
+    if (pen && count === limit) { consume(e); stopPen(); return; }
+    const hit = pen
+      ? { index: first ? 1 : second ? 2 : count + 1, value: first ? [0, 0, 0] : last }
+      : !selected && count < limit && nearest(owner.zoidiumSplineAt(time), project, cursor,
+        closed.get(time) ? count : count - 1, radius);
     if (!selected && !hit) return;
     consume(e);
     const world = Array.from(owner.threeObj.matrixWorld.elements);
-    if (!fields.invertMatrix(world)) return;
+    const local = fields.invertMatrix(world);
+    if (!local) return;
     const cameraWorld = Array.from(camera.matrixWorld.elements);
     const inverse = new THREE.Matrix4().getInverse(camera.projectionMatrix).elements;
-    const value = hit ? hit.value : position(selected);
-    const center = fields.transformPoint(world, value);
+    const center = fields.transformPoint(world, hit ? hit.value : position(selected));
     const plane = event => fields.viewPlanePoint([event.clientX, event.clientY], rect, cameraWorld, inverse, center, cameraWorld.slice(8, 11));
     const anchor = plane(e);
     if (!anchor) return;
+    const value = pen ? fields.transformPoint(local, anchor) : hit ? hit.value : position(selected);
     if (hit) {
       history.startOperation();
       selected = hit.index;
-      splice(selected, true);
+      if (first) replacePoints(editor, create, owner.getAddress(), 1, [undefined, undefined]);
+      else if (!second) splice(selected, true);
     }
     const property = point(selected);
     if (property.expression || property.objects.some(axis => axis.expression)) return;
@@ -151,8 +218,9 @@ function install({ window, PZ, apis }, definition, limit) {
     const oldValue = position(selected);
     for (const axis of property.objects) ops.startEdit(axis, time);
     if (hit) property.set(value, time);
+    if (first) point(2).set(value, time);
     const controls = view.widget3d.controls;
-    drag = { id: e.pointerId, property, time, oldValue, value, anchor, plane, world, hit, visible: controls.visible };
+    drag = { id: e.pointerId, property, time, oldValue, value, anchor, plane, world, hit, first, visible: controls.visible };
     controls.visible = false;
     canvas.setPointerCapture(e.pointerId);
   }
@@ -163,7 +231,9 @@ function install({ window, PZ, apis }, definition, limit) {
     if (!target) return;
     const delta = fields.localDelta(d.anchor, target, d.world);
     d.changed = delta.some(n => Math.abs(n) > 1e-8);
-    d.property.set(d.value.map((v, i) => v + delta[i]), d.time);
+    const value = d.value.map((v, i) => v + delta[i]);
+    d.property.set(value, d.time);
+    if (d.first) point(2).set(value, d.time);
   }
   function finish(cancel) {
     if (!drag) return;
@@ -175,6 +245,8 @@ function install({ window, PZ, apis }, definition, limit) {
     ops.setValue({ property: d.property.getAddress(), frame: d.time, oldValue: d.oldValue });
     if (cancel || (!d.changed && !d.hit)) history.discardOperation();
     else history.finishOperation();
+    if (cancel && d.hit) selected = null;
+    if (pen && owner.activePointCount() === limit) stopPen();
   }
   function end(e) {
     if (drag?.id !== e.pointerId) return;
@@ -183,7 +255,10 @@ function install({ window, PZ, apis }, definition, limit) {
   }
   function key(e) {
     if (!owner || e.isComposing || e.target.closest?.("input,textarea,select,[contenteditable=true]")) return;
-    if (e.key === "Escape" && (drag || selected)) {
+    if (pen && !drag && (e.key === "Enter" || e.key === "Escape")) {
+      consume(e);
+      stopPen();
+    } else if (e.key === "Escape" && (drag || selected)) {
       consume(e);
       if (drag) finish(true);
       else selected = null;
@@ -199,7 +274,7 @@ function install({ window, PZ, apis }, definition, limit) {
   const cancel = () => finish(true);
   const blockTouch = e => { if (drag && e.target === canvas) consume(e); };
   const listeners = [[window, "pointerdown", start], [window, "pointermove", move], [window, "pointerup", end],
-    [window, "pointercancel", cancel], [window, "blur", cancel], [window, "keydown", key], [canvas, "touchstart", blockTouch]];
+    [window, "pointercancel", cancel], [window, "blur", cancel], [window, "keydown", key], [canvas, "touchstart", blockTouch], [canvas, "touchmove", blockTouch]];
   for (const [target, name, fn] of listeners) target.addEventListener(name, fn, { capture: true, passive: false });
   const events = [objects.onListChanged, view.onEditChanged, editor.onProjectChanged];
   for (const event of events) event.watch(sync);
@@ -208,6 +283,9 @@ function install({ window, PZ, apis }, definition, limit) {
     for (const event of events) event.unwatch(sync);
     for (const [target, name, fn] of listeners) target.removeEventListener(name, fn, true);
     finish(true);
+    stopPen();
+    unregister();
+    for (const ref of buttons) ref.deref()?.remove();
     window.cancelAnimationFrame(raf);
     overlay?.remove();
     if (owner) canvas.style.touchAction = oldTouch;

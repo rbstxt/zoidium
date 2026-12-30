@@ -161,6 +161,7 @@ module.exports = {
         this.properties.addAll({
           points: inputProperty({
             name: "Points",
+            zoidiumControl: "geometry-plus.spline-pen",
             type: PZ.property.type.NUMBER,
             value: SPLINE_DEFAULT_POINTS,
             min: 2,

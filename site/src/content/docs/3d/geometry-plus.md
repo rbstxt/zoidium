@@ -96,6 +96,13 @@ Across the tables: **Segments** subdivide profiles, **Radial segments** ring cir
 
 ### Spline
 
+In **Objects**, select the spline. The editing camera shows a dot at each control point. Press **C** to switch cameras.
+
+- Drag a dot to move the point in a plane parallel to the screen. Press **Escape** during the drag to cancel it.
+- Click the curve to insert a point. To remove a point, select its dot and press **Delete**. At least two points must remain.
+- Select **Draw spline** next to **Points**. The first click replaces the default arch. On an edited spline, the pen adds points after the last point.
+- Click to add a point or drag to place it. Click the orange first point to close the curve. To finish without closing, press **Enter** or **Escape**.
+
 **Point 1** through **Point 32** are unbounded, animatable 3D vectors (active count set by **Points**). New splines start at `[-20, 0, 0]`, `[0, 20, 0]`, and `[20, 0, 0]`; additional points default to `[0, 0, 0]`.
 
 | Control | Type | Range or options | Default | Effect on output |
