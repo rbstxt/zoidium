@@ -49,6 +49,7 @@
       "./plugins/core/particle-viewport.js",
       "./plugins/core/particle-defaults.js",
       "./plugins/core/scene-backdrop.js",
+      "./plugins/core/viewport-shading.js",
       "./plugins/core/empty-keyframes.js",
       "./plugins/core/project-load-guard.js",
       "./plugins/core/property-history.js",

@@ -144,6 +144,7 @@ export default defineConfig({
         { label: 'ExpressText+', translations: { ja: 'ExpressText+' }, slug: '2d-and-text/expresstext-plus' },
       ] },
       { label: '3D scenes', translations: { ja: '3D シーン' }, items: [
+        { label: '3D Scene', translations: { ja: '3D シーン' }, slug: '3d/scene' },
         { label: 'Camera+', translations: { ja: 'Camera+' }, slug: '3d/camera-plus' },
         { label: 'Lights (Light+ and Trapcode)', translations: { ja: 'ライト (Light+ / Trapcode)' }, slug: '3d/lights' },
         { label: 'Geometry+', translations: { ja: 'Geometry+' }, slug: '3d/geometry-plus' },
