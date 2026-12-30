@@ -200,6 +200,8 @@ function install({ window, PZ, apis }, definition, limit) {
   }
   function consume(e) { e.preventDefault(); e.stopImmediatePropagation(); }
   function start(e) {
+    // After a click elsewhere, Delete belongs to what was clicked.
+    if (e.target !== canvas) selected = null;
     if (!owner || e.target !== canvas || e.button !== 0 || history.operation !== null) return;
     const rect = canvas.getBoundingClientRect(), scale = window.devicePixelRatio;
     const cursor = { x: (e.clientX - rect.left) * scale, y: (e.clientY - rect.top) * scale };
