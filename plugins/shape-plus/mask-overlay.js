@@ -52,12 +52,7 @@ function maskClip(editor, viewport, PZ) {
 function mountMaskOverlay(session, viewport, context, tool) {
   const { s } = session;
   const { PZ, editor } = s;
-  const canvas = document.createElement("canvas");
-  canvas.className = "shape-plus-overlay";
-  canvas.setAttribute("aria-label", "Layer mask selection");
-  canvas.tabIndex = 0;
-  canvas.style.cssText = "position:absolute;touch-action:none;z-index:1;outline:none";
-  viewport.el.append(canvas);
+  const canvas = ZoidiumPluginApis.fields.mountOverlay(viewport, "shape-plus-overlay", "Layer mask selection");
   s.viewport = viewport;
   s.document = document;
   s.window = window;

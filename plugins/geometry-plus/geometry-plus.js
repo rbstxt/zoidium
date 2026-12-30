@@ -19,6 +19,7 @@ function loadGeometryPlusParts(context) {
     );
     return {
       helpers: bundleRequire("./geometry-helpers.js"),
+      viewport: bundleRequire("./spline-viewport.js"),
       splineMath: bundleRequire("./spline-math.js"),
       tube: bundleRequire("./tube-geometry.js"),
       base: bundleRequire("./mesh-object-base.js"),
@@ -27,6 +28,7 @@ function loadGeometryPlusParts(context) {
   }
   return {
     helpers: require("./geometry-helpers.js"),
+    viewport: require("./spline-viewport.js"),
     splineMath: require("./spline-math.js"),
     tube: require("./tube-geometry.js"),
     base: require("./mesh-object-base.js"),
@@ -513,6 +515,9 @@ module.exports = {
           factory: () => new SplineObject(),
         })
       );
+      if (window.CM?.mainViewport) {
+        unregister.unshift(parts.viewport.install(context, splinePointDefinition, SPLINE_MAX_POINTS));
+      }
     } catch (error) {
       this.deactivate();
       throw error;

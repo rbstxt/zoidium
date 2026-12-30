@@ -107,6 +107,11 @@
       "source": "./plugins/geometry-plus/geometry-helpers.js?v=14"
     },
     {
+      "id": "spline-viewport",
+      "type": "text",
+      "source": "./plugins/geometry-plus/spline-viewport.js"
+    },
+    {
       "id": "spline-math",
       "type": "text",
       "source": "./plugins/geometry-plus/spline-math.js?v=14"
