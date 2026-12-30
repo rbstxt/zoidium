@@ -190,6 +190,8 @@
       "./zoidium/shared/gl.js",
       "./zoidium/shared/json.js",
       "./zoidium/shared/windows.js",
+      "./zoidium/shared/fields.js",
+      "./zoidium/shared/field-viewport.js",
       "./zoidium/theme-model.js",
       "./zoidium/theme-state.js",
       "./zoidium/theme-clips.js",

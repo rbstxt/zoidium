@@ -1,7 +1,12 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const harness = require('./camera-plus-harness');
+const { nativeHost, core } = require('./expressions-plus-harness');
+const { createPropertyStore } = require('../plugins/constraints/constraint-properties');
+const { createEvaluator } = require('../plugins/constraints/track-to-evaluate');
+const { createFollowEvaluator } = require('../plugins/constraints/follow-evaluate');
 
 function host() {
   const ctx = harness.createContext();
@@ -235,4 +240,90 @@ test('vector-component and custom-property expressions trigger the scene fallbac
   camera.properties.position.objects[0].expression = null;
   camera.customProperties = [{ expression: 'arbitraryNativeCode()' }];
   h.shared.masterAt(sequence, 3); assert.deepEqual(other.calls, [2, 3]);
+});
+
+
+function nativeShared(PZ, THREE) {
+  const parts = { camera: { OBJECT_TYPE: 'zoidium:camera-plus/camera' }, sharedDepth: () => ({ begin() {}, finish() {}, end() {} }) };
+  for (const file of ['camera-search.js', 'shared-camera.js']) new Function('parts', harness.readPluginSource(file))(parts);
+  const apis = {
+    layers: { registerType() { return () => {}; } },
+    timeline: { registerTrackField() { return () => {}; }, registerTrackButton() { return () => {}; }, refreshTrackButtons() {} },
+    media: { registerPreset() { return () => {}; } },
+  };
+  return parts.shared({ PZ, THREE, apis, teardown: [], migrateCameraData: x => x,
+    patchMethod(holder, key, value) { holder[key] = value; }, syncScene() {}, getProject: () => null,
+    findActiveCamera: () => null, nativeCameraObjectOf: () => null });
+}
+
+function constraintCameraFixture() {
+  const { PZ, THREE, context } = nativeHost();
+  context.DOMAIN = '';
+  context.fetch = async () => ({ text: async () => '' });
+  const shared = nativeShared(PZ, THREE);
+  const nativeCreate = PZ.layer.create;
+  PZ.layer.create = function createWithCameraLayer(type) {
+    if (type !== 9) return nativeCreate.apply(this, arguments);
+    const layer = new shared.CameraLayer();
+    layer.type = 9;
+    return layer;
+  };
+  const project = new PZ.project();
+  project.load({ assets: {}, media: [], sequence: { length: 100, properties: { resolution: [128, 72] },
+    videoTracks: [{ type: 0, clips: [{ start: 0, length: 60, object: { type: 9, properties: {}, effects: [], objects: [
+      { type: 5, properties: { name: 'Rig' }, objects: [{ type: 6, objectType: 1, properties: {} }] },
+      { type: 5, properties: { name: 'Target rig', position: { animated: true, keyframes: [
+        { frame: 0, value: [0, 0, 0], tween: 1 }, { frame: 10, value: [10, 0, 0], tween: 1 },
+      ] } }, objects: [{ type: 5, properties: { name: 'Target' }, objects: [] }] },
+    ] } }] }], audioTracks: [] } });
+  const track = project.sequence.videoTracks[0];
+  const clip = track.clips[0];
+  const scene = clip.object;
+  const [rig, targetRig] = scene.objects;
+  const target = targetRig.objects[0];
+  const camera = rig.objects[0];
+  const store = createPropertyStore({ PZ });
+  project.forEachItemOfType(PZ.object3d, object => store.attach(object));
+  const trackEvaluator = createEvaluator({ PZ, THREE, store });
+  const follow = createFollowEvaluator({ PZ, THREE, store, trackEvaluator });
+  const nativeUpdate = PZ.layer.scene.prototype.update;
+  PZ.layer.scene.prototype.update = function updateWithConstraints(time) {
+    const result = nativeUpdate.call(this, time);
+    follow.applyScene(this, time);
+    return result;
+  };
+  return { PZ, THREE, shared, project, track, clip, scene, rig, target, camera, store, nativeUpdate };
+}
+
+function worldPosition(THREE, object) {
+  return object.threeObj.getWorldPosition(new THREE.Vector3()).toArray();
+}
+
+function closeVector(actual, expected) {
+  assert.equal(actual.length, expected.length);
+  for (let i = 0; i < actual.length; i++) assert.ok(Math.abs(actual[i] - expected[i]) < 1e-8, `${actual} != ${expected}`);
+}
+
+test('shared camera evaluation uses the scene constraint pass for Follow on a camera parent', { skip: !fs.existsSync(core) }, () => {
+  const f = constraintCameraFixture();
+  f.rig.properties.zoidiumFollow.set(f.store.ensureId(f.target));
+  f.scene.update(5);
+  const expected = worldPosition(f.THREE, f.camera);
+  f.nativeUpdate.call(f.scene, 5);
+  const master = f.shared.masterAt({ videoTracks: [{ enabled: true, getCurrentClip: () => f.clip }] }, 5);
+  assert.equal(master.camera, f.camera);
+  closeVector(worldPosition(f.THREE, f.camera), expected);
+  assert.ok(Math.abs(expected[0] - 5) < 1e-8, 'the proof is a moved Follow pose');
+});
+
+test('shared camera evaluation uses the scene constraint pass for Track To on the camera', { skip: !fs.existsSync(core) }, () => {
+  const f = constraintCameraFixture();
+  f.camera.properties.zoidiumTrackTo.set(f.store.ensureId(f.target));
+  f.scene.update(5);
+  const expected = f.camera.threeObj.quaternion.toArray();
+  f.nativeUpdate.call(f.scene, 5);
+  const master = f.shared.masterAt({ videoTracks: [{ enabled: true, getCurrentClip: () => f.clip }] }, 5);
+  assert.equal(master.camera, f.camera);
+  closeVector(f.camera.threeObj.quaternion.toArray(), expected);
+  assert.ok(Math.abs(expected[1]) > 0.01, 'the proof is a rotated Track To pose');
 });

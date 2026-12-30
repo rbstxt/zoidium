@@ -298,38 +298,11 @@ function optionPropertyValue(property, frame, fallback) {
 }
 
 function fieldFromProperties(properties, frame, legacy = false) {
-  return {
-    legacy,
-    rotation: vectorValue(propertyValue(properties.fieldRotation, frame, [0, 0, 0]), [0, 0, 0]),
-    falloff: numberPropertyValue(properties.fieldFalloff, frame, 100),
-    curve: optionPropertyValue(properties.fieldCurve, frame, 0),
-    invert: optionPropertyValue(properties.fieldInvert, frame, 0) === 1,
-    sweep: numberPropertyValue(properties.fieldSweep, frame, 100),
-    noiseScale: numberPropertyValue(properties.fieldNoiseScale, frame, 100),
-    evolution: numberPropertyValue(properties.fieldNoiseEvolution, frame, 0),
-    seed: numberPropertyValue(properties.seed, frame, 1),
-    type: optionPropertyValue(properties.field, frame, 0),
-    position: vectorValue(propertyValue(properties.fieldPosition, frame, [0, 0, 0]), [0, 0, 0]),
-    scale: vectorValue(propertyValue(properties.fieldScale, frame, [100, 100, 100]), [100, 100, 100]),
-  };
+  return ZoidiumPluginApis.fields.fieldFromProperties(properties, frame, legacy);
 }
 
 function fieldProperties(PZ) {
-  const number = (name, value, min, max) => ({ dynamic: true, name, type: PZ.property.type.NUMBER, value, min, max, step: 1, decimals: 1 });
-  const option = (name, value, items) => ({ dynamic: true, name, type: PZ.property.type.OPTION, value, items });
-  const vector = (name, value, min) => vectorDefinition(PZ, { name, value, min: min === undefined ? undefined : [min, min, min], step: 1, decimals: 1 });
-  return {
-    field: option("Field", 0, "infinite;linear;box;sphere;cylinder;noise"),
-    fieldPosition: vector("Field position", [0, 0, 0]),
-    fieldRotation: vector("Field rotation", [0, 0, 0]),
-    fieldScale: vector("Field scale", [100, 100, 100], 0.01),
-    fieldFalloff: number("Falloff", 100, 0, 100),
-    fieldCurve: option("Falloff curve", 0, "linear;smooth;ease in;ease out"),
-    fieldInvert: option("Invert field", 0, "off;on"),
-    fieldSweep: number("Sweep", 100, 0, 100),
-    fieldNoiseScale: number("Noise scale", 100, 0.01, 10000),
-    fieldNoiseEvolution: number("Noise evolution", 0),
-  };
+  return ZoidiumPluginApis.fields.fieldProperties(PZ);
 }
 
 module.exports = {

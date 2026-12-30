@@ -104,7 +104,8 @@ test("composition and editable Escape leave viewport field editing active", () =
   const previous = { CM: globalThis.CM, ui: globalThis.ZoidiumUI };
   const doc = new FakeElement("document"), win = new FakeElement("window"), canvas = new FakeElement("canvas");
   doc.defaultView = win; doc.createElement = tag => new FakeElement(tag); canvas.ownerDocument = doc;
-  const owner = { properties: {}, threeObj: { __zoidiumEffectorOwner: true } };
+  const owner = { properties: {}, threeObj: {} };
+  owner.threeObj.__zoidiumEffectorOwner = owner;
   owner.properties.fieldPosition = { parentObject: owner };
   const objects = [owner], viewport = { renderMode: true, canvas, helper3d: { objects }, widget3d: { controls: { visible: true } } };
   const editor = { mainViewport: viewport, history: { operation: null } };
@@ -140,7 +141,8 @@ test("observable callbacks clear a detached field edit owner without throwing", 
   }
   const doc = new FakeElement("document"), win = new FakeElement("window"), canvas = new FakeElement("canvas");
   doc.defaultView = win; doc.createElement = tag => new FakeElement(tag); canvas.ownerDocument = doc;
-  const owner = { properties: {}, threeObj: { __zoidiumEffectorOwner: true } };
+  const owner = { properties: {}, threeObj: {} };
+  owner.threeObj.__zoidiumEffectorOwner = owner;
   owner.properties.fieldPosition = { parentObject: owner };
   const objects = [owner];
   const viewport = { renderMode: true, canvas, helper3d: { objects }, widget3d: { controls: { visible: true } },
@@ -164,5 +166,74 @@ test("observable callbacks clear a detached field edit owner without throwing", 
     assert.doesNotThrow(() => editor.onProjectChanged.update());
     assert.equal(installed.isEditing(owner), false);
     installed.dispose();
+  } finally { globalThis.CM = previous.CM; globalThis.ZoidiumUI = previous.ui; }
+});
+
+test("a separate zoidiumFieldProperties category is the viewport edit target", () => {
+  const { installFieldEdit } = require("../plugins/scene-plus/scene-field-edit.js");
+  const { FakeElement } = require("./fake-dom.js");
+  const previous = { CM: globalThis.CM, ui: globalThis.ZoidiumUI };
+  const doc = new FakeElement("document"), win = new FakeElement("window"), canvas = new FakeElement("canvas");
+  doc.defaultView = win; doc.createElement = tag => new FakeElement(tag); canvas.ownerDocument = doc;
+  const identityMatrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const owner = { properties: {}, zoidiumFieldProperties: {}, threeObj: {
+    matrixWorld: { elements: identityMatrix.slice() }, updateMatrixWorld() {},
+  } };
+  owner.threeObj.__zoidiumFieldOwner = owner;
+  const setCalls = [];
+  owner.zoidiumFieldProperties.fieldPosition = {
+    parentObject: owner,
+    definition: {},
+    get: () => [0, 0, 0],
+    set(value) { setCalls.push(value); },
+    getAddress: () => ({}),
+  };
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
+  const objects = [owner], viewport = { renderMode: true, canvas, helper3d: { objects }, widget3d: { controls: { visible: true } },
+    camera: { matrixWorld: { elements: identityMatrix.slice() }, projectionMatrix: identityMatrix.slice(), updateMatrixWorld() {} } };
+  const editor = { mainViewport: viewport, playback: { currentFrame: 0 }, history: {
+    operation: null,
+    startOperation() { this.operation = {}; },
+    discardOperation() { this.operation = null; },
+    finishOperation() { this.operation = null; },
+  } };
+  const wrongPosition = { parentObject: owner };
+  owner.properties.fieldPosition = wrongPosition;
+  const PZ = { ui: { controls: { generateInput3: () => ({ append() {} }) }, properties: class {
+    startEdit() {}
+    setValue() {}
+  } } };
+  let generated = 0, setEnabled;
+  globalThis.CM = editor; globalThis.ZoidiumUI = { controls: { checkbox(options) {
+    generated += 1;
+    setEnabled = options.onChange;
+    return { element: { style: {}, querySelector: () => ({ style: {} }), remove() {} }, set() {} };
+  } } };
+  try {
+    const installed = installFieldEdit(PZ, {});
+    PZ.ui.controls.generateInput3(wrongPosition);
+    assert.equal(generated, 0);
+    PZ.ui.controls.generateInput3(owner.zoidiumFieldProperties.fieldPosition);
+    assert.equal(generated, 1);
+    setEnabled(true);
+    assert.equal(installed.isEditing(owner), true);
+    const THREE = {
+      Matrix4: class {
+        constructor() { this.elements = identityMatrix.slice(); }
+        getInverse() { return this; }
+      },
+      Vector3: class {
+        constructor() { this.x = 0; this.y = 0; }
+        project() { return this; }
+      },
+    };
+    installed.dispose();
+    const installedThree = installFieldEdit(PZ, THREE);
+    PZ.ui.controls.generateInput3(owner.zoidiumFieldProperties.fieldPosition);
+    setEnabled(true);
+    canvas.dispatch("mousedown", { button: 0, target: canvas, clientX: 50, clientY: 50, preventDefault() {}, stopImmediatePropagation() {} });
+    doc.dispatch("mousemove", { clientX: 50, clientY: 50, preventDefault() {}, stopImmediatePropagation() {} });
+    assert.deepEqual(setCalls, [[0, 0, 0]]);
+    installedThree.dispose();
   } finally { globalThis.CM = previous.CM; globalThis.ZoidiumUI = previous.ui; }
 });

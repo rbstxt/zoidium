@@ -255,9 +255,10 @@ function pushStackInput(parts, layers, depth) {
 
 // A letter path can follow Geometry+ Spline objects elsewhere in the scene.
 function pushSplineObjects(parts, dependencies) {
-  for (const { object, name, keys } of dependencies) {
+  for (const { object, properties, name, keys } of dependencies) {
     pushValue(parts, [identity(object), name], 1);
-    for (const key of keys) pushTrackInput(parts, object.properties[key], 1);
+    const source = properties || object.properties;
+    for (const key of keys) pushTrackInput(parts, source[key], 1);
   }
 }
 

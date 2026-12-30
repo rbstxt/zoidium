@@ -158,4 +158,21 @@ test("Random Scatter controls match the requested transform ranges", () => {
   assert.equal(definitions.seed.name, "Seed");
   assert.equal(definitions.seed.dynamic, true);
   assert.equal(definitions.seed.interpolated, true);
+
+  assert.equal(definitions.field.name, "Field");
+  assert.equal(definitions.field.items, "none;linear;box;sphere;cylinder;noise");
+  assert.equal(definitions.fieldPosition.name, "Field position");
+  assert.equal(definitions.fieldRotation.name, "Field rotation");
+  assert.equal(definitions.fieldScale.name, "Field scale");
+  assert.equal(definitions.fieldFalloff.name, "Falloff");
+  assert.equal(definitions.fieldCurve.items, "linear;smooth;ease in;ease out");
+  assert.equal(definitions.fieldInvert.items, "off;on");
+  assert.equal(definitions.fieldSweep.name, "Sweep");
+  assert.equal(definitions.fieldNoiseScale.name, "Noise scale");
+  assert.equal(definitions.fieldNoiseEvolution.name, "Noise evolution");
+  assert.equal(Object.keys(definitions).length, 19);
+
+  const withoutFields = _test.createRandomScatterPropertyDefinitions(PZ, false);
+  assert.equal(withoutFields.field, undefined);
+  assert.equal(Object.keys(withoutFields).length, 9);
 });

@@ -344,19 +344,75 @@ function createPathSampler(curve, matrix) {
   };
 }
 
-// Finds Geometry+ Spline objects in the text's scene for one update.
+function isWireShape(object) {
+  const Shape = state.PZ?.object3d?.shape;
+  return !!Shape && object instanceof Shape && object.objectType === 7;
+}
+
+// Rebuild the centered centerline CM3 extrudes for a native Wire shape. The
+// visible mesh is centered after extrusion, so the path must use the same
+// bounding-box shift or letters drift away from it, most visibly along Z.
+function wireSplineAt(wire, frame) {
+  const geometry = wire.properties?.geometryProperties;
+  if (!geometry?.path_size || !geometry.path_loops || !geometry.path_detail) return null;
+  const size = vector3(geometry.path_size.get(frame), [10, 10, 10]);
+  const loops = numberValue(geometry.path_loops.get(frame), 5);
+  const detail = geometry.path_detail.get(frame);
+  const outer = numberValue(Array.isArray(detail) ? detail[1] : detail, 10);
+  const key = JSON.stringify([size, loops, outer]);
+  const cached = wire.__zoidiumExpressWirePath;
+  if (cached && cached.key === key) return cached.fn;
+  if (Math.ceil(loops * outer) < 2) return null;
+
+  const points = [];
+  for (let index = 0; index < loops * outer; index++) {
+    points.push(new state.THREE.Vector3(
+      size[0] * Math.cos(2 * Math.PI * index / outer),
+      size[1] * Math.sin(2 * Math.PI * index / outer),
+      size[2] * index / outer
+    ));
+  }
+  const curve = new state.THREE.CatmullRomCurve3(points);
+  const steps = Math.max(2, Math.round(10 * outer));
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let step = 0; step <= steps; step++) {
+    const point = curve.getPoint(step / steps);
+    for (const [axis, value] of [[0, point.x], [1, point.y], [2, point.z]]) {
+      min[axis] = Math.min(min[axis], value);
+      max[axis] = Math.max(max[axis], value);
+    }
+  }
+  const center = min.map((value, axis) => (value + max[axis]) / 2);
+  const fn = u => {
+    const point = curve.getPoint(Math.min(1, Math.max(0, u)));
+    return [point.x - center[0], point.y - center[1], point.z - center[2]];
+  };
+  Object.defineProperty(wire, "__zoidiumExpressWirePath", {
+    value: { key, fn },
+    configurable: true,
+    writable: true,
+  });
+  return fn;
+}
+
+// Finds Geometry+ Spline objects and native Wire shapes in the text's scene
+// for one update.
 function createSplineObjectResolver(textObject) {
   const chain = objectChainOf(textObject), splines = [], samplers = new Map();
   let dependencies = null;
   getAncestorObject(chain[chain.length - 1])?.forEachItemOfType(state.PZ.object3d, object => {
-    if (typeof object.zoidiumSplineAt === "function") splines.push(object);
+    if (typeof object.zoidiumSplineAt === "function" || isWireShape(object)) splines.push(object);
   });
   return {
     at(frame, name) {
       const key = frame + "|" + name;
       if (samplers.has(key)) return samplers.get(key);
-      const spline = name ? splines.find(object => object.properties.name.get() === name) : splines[0];
-      const curve = spline?.zoidiumSplineAt(frame);
+      const spline = name
+        ? splines.find(object => object.properties.name.get() === name)
+        : splines.find(object => typeof object.zoidiumSplineAt === "function") || splines[0];
+      const curve = spline
+        ? typeof spline.zoidiumSplineAt === "function" ? spline.zoidiumSplineAt(frame) : wireSplineAt(spline, frame)
+        : null;
       const sampler = curve ? createPathSampler(curve, new state.THREE.Matrix4()
         .getInverse(chainMatrixAt(chain, frame)).multiply(chainMatrixAt(objectChainOf(spline), frame))) : null;
       samplers.set(key, sampler);
@@ -368,9 +424,14 @@ function createSplineObjectResolver(textObject) {
       const transform = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
       dependencies = chain.map(object => ({ object, keys: transform }));
       for (const spline of splines) {
-        const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
-        dependencies.push({ object: spline, name: spline.properties.name.get(),
-          keys: ["interpolation", "closed", "tension", ...points] });
+        if (isWireShape(spline)) {
+          dependencies.push({ object: spline, properties: spline.properties.geometryProperties,
+            name: spline.properties.name.get(), keys: ["path_size", "path_loops", "path_detail"] });
+        } else {
+          const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
+          dependencies.push({ object: spline, name: spline.properties.name.get(),
+            keys: ["interpolation", "closed", "tension", ...points] });
+        }
         for (const object of objectChainOf(spline)) dependencies.push({ object, keys: transform });
       }
       return dependencies;

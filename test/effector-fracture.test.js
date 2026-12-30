@@ -99,6 +99,47 @@ test("two cells cut a cube into two closed pieces whose volumes sum to the cube"
   for (const volume of volumes) assert.ok(volume >= -1e-9, "no inverted piece");
 });
 
+test("a second cut keeps every original vertex weight whole", () => {
+  const sourcePieces = [{ ids: new Uint32Array(cubePositions().length / 3), count: 1 }];
+  const first = fracture.buildVoronoiFracture({ positions: cubePositions(), pieceLayers: sourcePieces }, { cells: 8, seed: 3, closed: true });
+  const layers = first.ancestorPieceIds.map((ids, index) => ({ ids, count: first.ancestorPieceCounts[index],
+    weights: first.ancestorPieceWeights[index], weightIds: first.ancestorPieceWeightIds[index] }));
+  layers.push({ ids: first.pieceIds, count: first.pieceCount });
+  const second = fracture.buildVoronoiFracture({ positions: first.positions, index: first.index, uvs: first.uvs,
+    pieceLayers: layers }, { cells: 5, seed: 4, closed: true });
+  assert.equal(second.error, undefined);
+  for (const [layer, size] of [[0, cubePositions().length / 3], [1, first.count]]) {
+    const sums = new Map(), weights = second.ancestorPieceWeights[layer], ids = second.ancestorPieceWeightIds[layer];
+    for (let vertex = 0; vertex < second.count; vertex++) if (weights[vertex]) sums.set(ids[vertex], (sums.get(ids[vertex]) || 0) + weights[vertex]);
+    assert.equal(sums.size, size);
+    for (const sum of sums.values()) assert.ok(Math.abs(sum - 1) < 1e-5, "duplicated cuts sum to each stage vertex once: " + sum);
+  }
+});
+
+test("current-position fragment motion keeps cap vertices out of shard pivots", () => {
+  const stage = fracture.buildVoronoiFracture({ positions: cubePositions() }, { cells: 8, seed: 3, closed: true });
+  assert.equal(stage.error, undefined);
+  const moved = new Float32Array(stage.positions.length);
+  for (let vertex = 0; vertex < stage.count; vertex++) {
+    const x = stage.positions[vertex * 3], y = stage.positions[vertex * 3 + 1];
+    moved[vertex * 3] = 10 - y;
+    moved[vertex * 3 + 1] = 20 + x;
+    moved[vertex * 3 + 2] = 30 + stage.positions[vertex * 3 + 2];
+  }
+  const before = new Float32Array(moved);
+  fracture.applyFragmentMotion(moved, stage, { distance: 0, scatter: 0, offset: 0, spin: 0, fragmentScale: 50 }, null, true);
+  let maximum = 0;
+  for (let vertex = 0; vertex < stage.count; vertex++) {
+    const piece = stage.pieceIds[vertex], cx = stage.pieceCentroids[piece * 3], cy = stage.pieceCentroids[piece * 3 + 1];
+    const center = [10 - cy, 20 + cx, 30 + stage.pieceCentroids[piece * 3 + 2]];
+    for (let axis = 0; axis < 3; axis++) {
+      const expected = center[axis] + (before[vertex * 3 + axis] - center[axis]) * 0.5;
+      maximum = Math.max(maximum, Math.abs(moved[vertex * 3 + axis] - expected));
+    }
+  }
+  assert.ok(maximum < 2e-5, "caps do not move the transformed rest pivot: " + maximum);
+});
+
 test("every fragment of a closed cube is watertight with outward caps", () => {
   for (const [cells, seed] of [[8, 3], [8, 9], [24, 3], [60, 3], [60, 11]]) {
     const stage = fracture.buildVoronoiFracture({ positions: cubePositions() }, { cells, seed, closed: true });

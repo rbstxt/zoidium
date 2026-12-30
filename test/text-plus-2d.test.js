@@ -43,6 +43,9 @@ test("2D controls use native types and expose only the chosen mode's fields", ()
   assert.equal(p.shakeAmplitude.visible, false);
   assert.equal(p.charEulerOrder, undefined);
   assert.equal(p.shakeAxis, undefined);
+  p.mode.set(6);
+  assert.equal(p.field, undefined);
+  assert.equal(Object.keys(p).some(key => key.startsWith("field")), false);
   p.mode.set(5);
   assert.equal(p.characterNumbers.visible, true);
   assert.equal(p.shakeAmplitude.visible, true);

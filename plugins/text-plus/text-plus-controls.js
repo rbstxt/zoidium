@@ -254,12 +254,12 @@ function getSelectedCharacterContext(textPlus, frame, index, count) {
   return { index: selected.rank, count: selected.count };
 }
 
-function getRandomScatterControls(scatter, frame, index) {
+function getRandomScatterControls(scatter, frame, index, fieldWeight = 1) {
   const properties = getTextPlusProperties(scatter);
   const read = (name, fallback) =>
     propertyValue(properties[name], frame, fallback);
   const transform = getRandomScatterTransform(
-    read("amount", 0),
+    numberValue(read("amount", 0), 0) * fieldWeight,
     {
       positionMin: read("positionMin", [-10, -10, -10]),
       positionMax: read("positionMax", [10, 10, 10]),
@@ -284,11 +284,11 @@ function getRandomScatterControls(scatter, frame, index) {
   };
 }
 
-function getTextPlusControls(textPlus, frame, index, count) {
+function getTextPlusControls(textPlus, frame, index, count, fieldWeight = 1) {
   const mode = textPlus.zoidiumTextPlusMode;
   if (mode === "character-material") return neutralCharacterControls(frame);
   if (mode === "random-scatter") {
-    return getRandomScatterControls(textPlus, frame, index);
+    return getRandomScatterControls(textPlus, frame, index, fieldWeight);
   }
   if (mode === "gradient-transform") {
     return getGradientTransformControls(textPlus, frame, index, count);

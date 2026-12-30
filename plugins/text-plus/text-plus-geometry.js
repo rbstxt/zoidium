@@ -5,7 +5,6 @@
 // (values, layout, shared state) and controls (property reads, controls).
 
 const {
-  MAX_ANCESTOR_DEPTH,
   PZ_EULER_ORDERS,
   collectTextPlusObjects,
   getCenterOffset,
@@ -20,6 +19,12 @@ const {
   getTextPlusControls,
   propertyValue,
 } = require("./text-plus-controls.js");
+const {
+  getMatrixToAncestor,
+  getSplitTextScale,
+  prepareRandomScatterFields,
+  sampleScatterField,
+} = require("./text-plus-spatial.js");
 const characterMaterials = require("./text-plus-materials.js");
 const uvReference = require("./text-plus-uv-reference.js");
 const {
@@ -330,16 +335,6 @@ function disposeCharacterRendering(splitState) {
 // rotations happen in unscaled space: a flat (Scale Z 0) text tilts like a
 // card instead of being squashed in 2D. For uniform scales this composes to
 // exactly the same world matrices as before.
-function getSplitTextScale(textObject, frame) {
-  const raw = propertyValue(textObject?.properties?.scale, frame, [1, 1, 1]);
-  const scale = vector3(raw, [1, 1, 1]);
-  return [
-    numberValue(scale[0], 1),
-    numberValue(scale[1], 1),
-    numberValue(scale[2], 1),
-  ];
-}
-
 function splitTextScaleOf(splitState) {
   return Array.isArray(splitState?.textScale)
     ? splitState.textScale
@@ -549,6 +544,7 @@ function buildCharacterRendering(textObject, splitState, layers) {
       character: item.unit.character,
       base,
       geometry: item.geometry,
+      box: item.box,
       anchor,
       textPivot,
       nodes,
@@ -611,21 +607,6 @@ function captureSourceGeometry(textObject, splitState) {
   splitState.emptyGeometry = new THREE.Geometry();
   mesh.geometry = splitState.emptyGeometry;
   return true;
-}
-
-function getMatrixToAncestor(THREE, object, ancestor) {
-  if (!THREE?.Matrix4 || !object || !ancestor) return null;
-  const matrix = new THREE.Matrix4();
-  let current = object;
-
-  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
-    if (current === ancestor) return matrix;
-    if (!current.matrix) return null;
-    if (current.matrixAutoUpdate !== false) current.updateMatrix?.();
-    matrix.premultiply(current.matrix);
-    current = current.parent || null;
-  }
-  return null;
 }
 
 function applyReferenceSpaceCharacterTransform(
@@ -772,6 +753,7 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
   const express = state.PZ?.object3d?.text?.zoidiumExpressTextRendering
     ?.prepare(textObject, frame, splitState, layers) || [];
   const expressSlots = express.map(group => group.index);
+  const scatterFields = prepareRandomScatterFields(layers, frame);
 
   for (const entry of splitState.entries) {
     copyMeshState(sourceMesh, entry.mesh);
@@ -784,7 +766,8 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
         layers[index],
         frame,
         range.index,
-        range.count
+        range.count,
+        sampleScatterField(scatterFields[index], entry, layers[index])
       );
       if (textObject.zoidiumTextScaleMode === "legacy") {
         legacyScale.applyCharacterTransform(entry.nodes[index], controls, layers[index], entry.textPivot, {

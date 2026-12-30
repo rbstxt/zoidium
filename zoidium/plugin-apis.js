@@ -858,6 +858,7 @@
   var sharedGl = sharedTable("ZoidiumSharedGl");
   var sharedJson = sharedTable("ZoidiumSharedJson");
   var sharedWindows = sharedTable("ZoidiumSharedWindows");
+  var sharedFields = sharedTable("ZoidiumSharedFields");
 
   var apis = {
     shaderPipeline: global.ZoidiumShaderPipeline?.forHost(global.PZ),
@@ -894,6 +895,7 @@
   if (sharedGl) apis.gl = sharedGl;
   if (sharedJson) apis.json = sharedJson;
   if (sharedWindows) apis.windows = sharedWindows;
+  if (sharedFields) apis.fields = sharedFields;
 
   global.ZoidiumPluginApis = apis;
   try {

@@ -1,6 +1,7 @@
 "use strict";
 const { nearestTarget } = require("./targets.js");
 const { classifyWheel, wheelView } = require("./input.js");
+const { controllers } = require("./selection.js");
 const { expressionOf, evaluatedValue } = require("./property-state.js");
 
 // Warn-once reporter for failure sites that run per pointer move or per item:
@@ -164,7 +165,8 @@ PZ.ui.graph.prototype.create = function () {
 /* ---------- mouse ---------- */
 PZ.ui.graph.prototype.mouseWheel = function (e) {
   var r = this.svg.getBoundingClientRect();
-  this._wheelGesture = classifyWheel(e, this._wheelGesture, Date.now());
+  var controller = controllers.get(this.editor);
+  this._wheelGesture = classifyWheel(e, this._wheelGesture, Date.now(), controller && controller.wheelMode);
   var sx = (this.width || r.width) / Math.max(r.width, 1);
   var sy = (this.height || r.height) / Math.max(r.height, 1);
   var input = { deltaX: e.deltaX * sx, deltaY: e.deltaY, deltaMode: e.deltaMode,

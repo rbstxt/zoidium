@@ -132,7 +132,7 @@ test("shared stages preserve subdivision modes, material slots, curved normals, 
       for (const frame of [5, 0, 2, 5]) assert.deepEqual(evaluateCachedMesh(input(frame), cache), evaluateMesh(input(frame)));
       const edited = input(0);
       edited.commands.unshift({ kind: "twist", angle: 0.5, axis: 1, relation: { identity: true } });
-      assert.equal(evaluateCachedMesh(edited, cache), null, "upstream motion changes the required topology");
+      assert.deepEqual(evaluateCachedMesh(edited, cache), evaluateMesh(edited), "upstream motion reuses the rest topology");
     }
   } finally { await w.instance.terminate(); }
 });

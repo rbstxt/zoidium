@@ -132,32 +132,82 @@
       "source": "./plugins/native-fx/smart-motion-blur/copy.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-pair-glsl",
+      "id": "smartmotionblur-shrink-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/shrink.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-pair-shader",
       "type": "text",
       "source": "./plugins/native-fx/smart-motion-blur/pair.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-camera-vertex-glsl",
+      "id": "smartmotionblur-camera-vertex-shader",
       "type": "text",
       "source": "./plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-camera-glsl",
+      "id": "smartmotionblur-camera-shader",
       "type": "text",
       "source": "./plugins/native-fx/smart-motion-blur/camera.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-flow-glsl",
+      "id": "smartmotionblur-band-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/flow.glsl?v=46"
+      "source": "./plugins/native-fx/smart-motion-blur/band.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-blur-vertex-glsl",
+      "id": "smartmotionblur-start-shader",
       "type": "text",
-      "source": "./plugins/native-fx/smart-motion-blur/blur-vertex.glsl?v=46"
+      "source": "./plugins/native-fx/smart-motion-blur/start.glsl?v=46"
     },
     {
-      "id": "smartmotionblur-blur-glsl",
+      "id": "smartmotionblur-track-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/track.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-match-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/match.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-relax-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/relax.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-sharpen-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/sharpen.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-tile-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/tile.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-near-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/near.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-vote-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/vote.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-order-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/order.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-keep-shader",
+      "type": "text",
+      "source": "./plugins/native-fx/smart-motion-blur/keep.glsl?v=46"
+    },
+    {
+      "id": "smartmotionblur-blur-shader",
       "type": "text",
       "source": "./plugins/native-fx/smart-motion-blur/blur.glsl?v=46"
     },
