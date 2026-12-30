@@ -8,33 +8,49 @@ function create() {
   let code=[];const e=(...a)=>code.push(...a),get=n=>e(0x20,...u(n)),set=n=>e(0x21,...u(n)),i=n=>e(0x41,...s(n));
   const f=n=>{const b=new Uint8Array(8);new DataView(b.buffer).setFloat64(0,n,true);e(0x44,...b);};
   const add=()=>e(0x6a),mul=()=>e(0x6c),double=()=>e(0xb7),load=()=>e(0x2a,2,0,0xbb);
-  // Params: current,previous,width,height,x,y,vx,vy. Locals: ix,iy,jx,jy,
-  // qx,qy,sum,px,py,fx,fy,value,difference.
-  get(4);double();get(6);e(0xa0);set(12);get(5);double();get(7);e(0xa0);set(13);
-  get(12);f(1);e(0x66);get(13);f(1);e(0x66,0x71);
-  get(12);get(2);i(1);e(0x6b);double();e(0x63,0x71);
-  get(13);get(3);i(1);e(0x6b);double();e(0x63,0x71,0x45,0x04,0x40);f(Infinity);e(0x0f,0x0b);
-  f(0);set(14);
-  const clampPoint=(local,size)=>{
-    get(local);f(0);e(0x63,0x04,0x40);f(0);set(local);e(0x0b);
-    get(local);get(size);i(1);e(0x6b);double();e(0x64,0x04,0x40);get(size);i(1);e(0x6b);double();set(local);e(0x0b);
-  };
-  const nextIndex=(index,size,target)=>{
-    get(index);i(1);add();get(size);e(0x48,0x04,0x7f);get(index);i(1);add();e(0x05);get(size);i(1);e(0x6b,0x0b);set(target);
-  };
-  const previous=(x,y)=>{get(1);get(y);get(2);mul();get(x);add();i(4);mul();add();load();};
-  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-    get(12);f(dx);e(0xa0);set(15);get(13);f(dy);e(0xa0);set(16);clampPoint(15,2);clampPoint(16,3);
-    get(15);e(0xaa);set(8);get(16);e(0xaa);set(9);nextIndex(8,2,10);nextIndex(9,3,11);
-    get(15);get(8);double();e(0xa1);set(17);get(16);get(9);double();e(0xa1);set(18);
-    f(1);get(18);e(0xa1);
-    f(1);get(17);e(0xa1);previous(8,9);e(0xa2);get(17);previous(10,9);e(0xa2,0xa0,0xa2);
-    get(18);f(1);get(17);e(0xa1);previous(8,11);e(0xa2);get(17);previous(10,11);e(0xa2,0xa0,0xa2,0xa0);set(19);
-    get(0);get(5);i(dy);add();get(2);mul();get(4);i(dx);add();add();i(4);mul();add();load();get(19);e(0xa1);set(20);
-    get(14);get(20);get(20);e(0xa2,0xa0);set(14);
+  // Params: current, previous, width, height, x, y, vx, vy.
+  // A valid center needs four rows and four columns. Only the last row
+  // and column can fall past the image. All nine samples share the weights.
+  const ix=8, iy=9, right=10, bottom=11, src=12, dst=13;
+  const fx=14, fy=15, ax=16, ay=17, sum=18, diff=19, row=20;
+  for (const [position, velocity, size, index, fraction, rest, edge] of [
+    [4, 6, 2, ix, fx, ax, right], [5, 7, 3, iy, fy, ay, bottom],
+  ]) {
+    get(position); double(); get(velocity); e(0xa0); set(fraction);
+    get(fraction); f(1); e(0x63);
+    get(fraction); get(size); i(1); e(0x6b); double(); e(0x66,0x72,0x04,0x40);
+    f(Infinity); e(0x0f,0x0b);
+    get(fraction); e(0xaa); set(index);
+    get(fraction); get(index); double(); e(0xa1); set(fraction);
+    f(1); get(fraction); e(0xa1); set(rest);
+    get(index); i(2); add(); get(size); e(0x48); set(edge);
   }
-  get(14);e(0x0b);
-  const body=[2,4,0x7f,9,0x7c,...code];
+  const start=(base,x,y,target)=>{
+    get(base); get(y); i(1); e(0x6b); get(2); mul(); get(x); add(); i(1); e(0x6b); i(4); mul(); add(); set(target);
+  };
+  start(0,4,5,dst); start(1,ix,iy,src);
+  const advance=(ptr,last)=>{
+    get(ptr); get(2); if(last){ get(bottom); mul(); } i(4); mul(); add(); set(ptr);
+  };
+  for(let y=0;y<4;y++){
+    for(let x=0;x<3;x++){
+      // Retain the horizontal interpolants for the next row.
+      get(ax); get(src); e(0x2a,2,x*4,0xbb,0xa2);
+      get(fx); get(src);
+      if(x===2){get(right);i(4);mul();add();}
+      e(0x2a,2,(x===2?2:x+1)*4,0xbb,0xa2,0xa0); set(row+3);
+      if(y){
+        get(dst); e(0x2a,2,x*4,0xbb);
+        get(ay); get(row+x); e(0xa2); get(fy); get(row+3); e(0xa2,0xa0,0xa1); set(diff);
+        get(sum); get(diff); get(diff); e(0xa2,0xa0); set(sum);
+      }
+      get(row+3); set(row+x);
+    }
+    if(y<3) advance(src,y===2);
+    if(y&&y<3) advance(dst,false);
+  }
+  get(sum); e(0x0b);
+  const body=[2,6,0x7f,10,0x7c,...code];
   // Run the four dependent scans inside the same module as score. This keeps
   // their original order and f64 comparisons without one JS/Wasm call per SSD.
   code=[];
@@ -60,27 +76,22 @@ function create() {
   };
   loop(7,3,false,()=>loop(6,2,false,()=>proposal(-1,0)));
   loop(7,3,false,()=>loop(6,2,true,()=>proposal(1,0)));
-  loop(6,2,false,()=>loop(7,3,false,()=>proposal(0,-1)));
-  loop(6,2,false,()=>loop(7,3,true,()=>proposal(0,1)));
+  // Columns are independent. Visit them together to read contiguous memory.
+  loop(7,3,false,()=>loop(6,2,false,()=>proposal(0,-1)));
+  loop(7,3,true,()=>loop(6,2,false,()=>proposal(0,1)));
   e(0x0b);const sweepBody=[2,5,0x7f,2,0x7c,...code];
   const binary=new Uint8Array([0,97,115,109,1,0,0,0,
     ...section(1,[2,0x60,8,...Array(6).fill(0x7f),0x7c,0x7c,1,0x7c,0x60,6,...Array(6).fill(0x7f),0]),...section(3,[2,0,1]),...section(5,[1,0,1]),
-    ...section(7,[3,...str("score"),0,0,...str("sweeps"),0,1,...str("memory"),2,0]),...section(10,[2,...u(body.length),...body,...u(sweepBody.length),...sweepBody])]);
+    ...section(7,[2,...str("sweeps"),0,1,...str("memory"),2,0]),...section(10,[2,...u(body.length),...body,...u(sweepBody.length),...sweepBody])]);
   let instance;try{instance=new WebAssembly.Instance(new WebAssembly.Module(binary));}catch(_error){return null;}
-  const {memory,score,sweeps}=instance.exports;
+  const {memory,sweeps}=instance.exports;
   const reserve=total=>{if(total>memory.buffer.byteLength)memory.grow(Math.ceil((total-memory.buffer.byteLength)/65536));};
-  const runSweeps=(current,previous,w,h,v)=>{
+  return function runSweeps(current, previous, w, h, v) {
     const prior=current.byteLength,vectors=prior+previous.byteLength,scores=(vectors+v.byteLength+7)&~7;
     reserve(scores+w*h*8);
     new Float32Array(memory.buffer,0,current.length).set(current);new Float32Array(memory.buffer,prior,previous.length).set(previous);
     const view=new Float32Array(memory.buffer,vectors,v.length);view.set(v);
     new Float64Array(memory.buffer,scores,w*h).fill(NaN);sweeps(0,prior,w,h,vectors,scores);v.set(view);
   };
-  return {sweeps:runSweeps,bind(current,previous,w,h){
-    const bytes=current.byteLength,total=bytes+previous.byteLength;
-    if(total>memory.buffer.byteLength)memory.grow(Math.ceil((total-memory.buffer.byteLength)/65536));
-    new Float32Array(memory.buffer,0,current.length).set(current);new Float32Array(memory.buffer,bytes,previous.length).set(previous);
-    return (x,y,vx,vy)=>score(0,bytes,w,h,x,y,vx,vy);
-  }};
 }
 module.exports={create};
