@@ -1,5 +1,6 @@
 "use strict";
 const { expressionOf } = require("./property-state.js");
+const { readWheelMode, writeWheelMode, WHEEL_KEY } = require("./input.js");
 
 // UI-only property identities. Nothing here writes project properties or history.
 const controllers = new WeakMap();
@@ -65,6 +66,7 @@ class Selection {
     this.PZ = PZ;
     this.storage = storage;
     this.follow = readFollow(storage);
+    this.wheelMode = readWheelMode(storage);
     this.properties = [];
     this.objectSelection = [];
     this.curves = [];
@@ -93,6 +95,13 @@ class Selection {
     try { this.storage?.setItem(FOLLOW_KEY, String(this.follow)); } catch (_error) { /* Session preference still applies. */ }
     this.syncButtons();
     if (this.follow) this.sync();
+  }
+  setWheelMode(value) {
+    this.wheelMode = writeWheelMode(this.storage, value);
+    for (const panel of this.panels) {
+      const control = panel._right.gestureCard?.querySelector("[data-g2-wheel-mode]");
+      if (control) control.value = this.wheelMode;
+    }
   }
   syncButtons() {
     for (const panel of this.panels) {
@@ -133,4 +142,4 @@ class Selection {
   }
   dispose() { this.panels.clear(); this.properties = []; this.objectSelection = []; this.curves = []; }
 }
-module.exports = { controllers, Selection, liveProperty, notifyEdited, markRows, curvesFor, animatedCurves, sameSet, readFollow, FOLLOW_KEY };
+module.exports = { controllers, Selection, liveProperty, notifyEdited, markRows, curvesFor, animatedCurves, sameSet, readFollow, FOLLOW_KEY, WHEEL_KEY };

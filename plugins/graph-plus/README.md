@@ -86,12 +86,13 @@ Easing curves subdivide in screen space, and preset entries show thumbnails.
 
 ## Mouse and trackpad gestures
 
+The **Wheel** setting on the **?** gesture card controls wheel scrolling when no modifier key is pressed. **Auto** zooms for mouse-wheel steps and pans for small trackpad movements. **Zoom** always zooms the X axis. **Pan** always pans the X and Y axes. Wheel zooming uses the pointer position as its center. The setting is saved locally.
+
 | Input | Action |
 | --- | --- |
-| Mouse wheel | Zooms X around the pointer. |
+| Wheel without a modifier | Follows the **Wheel** setting. |
 | Alt+wheel | Zooms Y. |
 | Shift+wheel | Pans X. |
-| Trackpad two-finger scroll | Pans X and Y, including inertia. |
 | Pinch or Ctrl+wheel | Zooms X and Y around the pointer. |
 | Alt+pinch | Zooms Y. |
 | Middle-drag or Space-drag | Pans the view. |
