@@ -89,7 +89,7 @@ test("dropping an unwanted motion frame keeps the worker and its topology cache"
       constructor() { workers.push(this); this.messages = []; this.terminated = false; }
       postMessage(message) { this.messages.push(message); }
       terminate() { this.terminated = true; }
-      finish(value) { this.onmessage({ data: { id: this.messages.at(-1).id, value } }); }
+      finish(value, index = this.messages.length - 1) { this.onmessage({ data: { id: this.messages[index].id, value } }); }
     },
   };
   let redraws = 0;
@@ -98,18 +98,20 @@ test("dropping an unwanted motion frame keeps the worker and its topology cache"
   jobs.request(a, "a:0", { buildKey: "topology:a", sourceId: 1 });
   workers[0].finish({ positions: new Float32Array([0]) });
   jobs.release(a);
-  // Mesh a asks for its next motion frame, then moves on before it finishes,
-  // while another mesh requests different work.
+  // Mesh a asks for its next exact motion frame, then moves on before it
+  // finishes, while another mesh requests different work.
   jobs.request(a, "a:1", { buildKey: "topology:a", sourceId: 1 });
+  assert.equal(workers[0].messages.length, 2);
   jobs.release(a);
   const other = jobs.request(b, "b:0", { buildKey: "topology:b", sourceId: 2 });
   assert.equal(workers.length, 1, "no new worker");
   assert.equal(workers[0].terminated, false, "cached topologies survive");
   const before = redraws;
-  workers[0].finish({ positions: new Float32Array([1]) });
+  workers[0].finish({ positions: new Float32Array([1]) }, 1);
   assert.equal(redraws, before, "the discarded frame does not publish");
+  assert.equal(workers[0].messages.length, 3);
   assert.equal(workers[0].messages.at(-1).input.sourceId, 2, "the wanted job runs next on the same worker");
-  workers[0].finish({ positions: new Float32Array([2]) });
+  workers[0].finish({ positions: new Float32Array([2]) }, 2);
   assert.equal((await other.promise).positions[0], 2);
   assert.equal(jobs.stats().bytes, 4 + 4, "only published results count toward the cache budget");
   jobs.dispose();

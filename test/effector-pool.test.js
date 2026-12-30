@@ -61,12 +61,12 @@ test("source affinity preserves in-flight motion and cached topology while other
   assert.equal(workers[0].terminated, undefined, "releasing another source cannot cancel the preserved build");
   workers[0].finish();
   assert.ok(await cold.promise);
-  assert.equal(workers[0].messages.length, 2);
-  workers[0].finish();
+  assert.equal(moving, cold, "the motion frame shares the immutable build");
+  assert.equal(workers[0].messages.length, 1, "the mesh layer evaluates motion locally instead of cutting again");
   await moving.promise; await unrelated.promise;
   jobs.release(mesh);
   request(jobs, mesh, 1, 2, 2);
-  assert.equal(workers[0].messages.length, 3, "parameter edits reuse the source's worker");
+  assert.equal(workers[0].messages.length, 2, "parameter edits reuse the source's worker");
   jobs.dispose();
 });
 

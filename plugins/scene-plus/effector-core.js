@@ -634,11 +634,11 @@ function connectedPieces(stage) {
 }
 
 function plainPositions(positions, stage, command) {
-  const ids = stage.pieceIds, count = stage.pieceCount || 1;
-  const sums = new Float64Array(count * 3), sizes = new Uint32Array(count);
+  const ids = stage.pieceIds, count = stage.pieceCount || 1, pieceWeights = stage.pieceWeights;
+  const sums = new Float64Array(count * 3), sizes = new Float64Array(count);
   for (let i = 0; i < positions.length / 3; i++) {
-    const id = ids ? ids[i] : 0; sizes[id]++;
-    for (let a = 0; a < 3; a++) sums[id * 3 + a] += positions[i * 3 + a];
+    const id = ids ? ids[i] : 0, weight = pieceWeights?.[i] ?? 1; sizes[id] += weight;
+    for (let a = 0; a < 3; a++) sums[id * 3 + a] += positions[i * 3 + a] * weight;
   }
   const centers = [], rotations = [], scales = [], weights = [];
   const compiled = compileField(prepareField(command.field, positions));
@@ -674,18 +674,18 @@ function plainPositions(positions, stage, command) {
 // vertex deformers use the vertex filter instead; a piece transform cannot
 // represent a Twist or Warp. These functions have no frame-to-frame state.
 function pieceTransformBasis(stage) {
-  const count = stage.pieceCount || 1, ids = stage.pieceIds;
-  const centers = new Float64Array(count * 3), sizes = new Uint32Array(count);
+  const count = stage.pieceCount || 1, ids = stage.pieceIds, pieceWeights = stage.pieceWeights;
+  const centers = new Float64Array(count * 3), sizes = new Float64Array(count);
   for (let v = 0; v < stage.count; v++) {
-    const id = ids ? ids[v] : 0; sizes[id]++;
-    for (let a = 0; a < 3; a++) centers[id * 3 + a] += stage.positions[v * 3 + a];
+    const id = ids ? ids[v] : 0, weight = pieceWeights?.[v] ?? 1; sizes[id] += weight;
+    for (let a = 0; a < 3; a++) centers[id * 3 + a] += stage.positions[v * 3 + a] * weight;
   }
   for (let id = 0; id < count; id++) for (let a = 0; a < 3; a++) centers[id * 3 + a] /= sizes[id] || 1;
   const covariance = new Float64Array(count * 9);
   for (let v = 0; v < stage.count; v++) {
-    const id = ids ? ids[v] : 0;
+    const id = ids ? ids[v] : 0, weight = pieceWeights?.[v] ?? 1;
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++)
-      covariance[id * 9 + a * 3 + b] += (stage.positions[v * 3 + a] - centers[id * 3 + a]) * (stage.positions[v * 3 + b] - centers[id * 3 + b]);
+      covariance[id * 9 + a * 3 + b] += weight * (stage.positions[v * 3 + a] - centers[id * 3 + a]) * (stage.positions[v * 3 + b] - centers[id * 3 + b]);
   }
   const inverses = [];
   for (let id = 0; id < count; id++) {
@@ -712,15 +712,15 @@ function quaternionOf(m) {
 }
 
 function fitPieceTransforms(stage, positions, basis) {
-  const centers = new Float64Array(basis.count * 3), cross = new Float64Array(basis.count * 9);
+  const centers = new Float64Array(basis.count * 3), cross = new Float64Array(basis.count * 9), pieceWeights = stage.pieceWeights;
   for (let v = 0; v < stage.count; v++) {
-    const id = stage.pieceIds ? stage.pieceIds[v] : 0;
-    for (let a = 0; a < 3; a++) centers[id * 3 + a] += positions[v * 3 + a];
+    const id = stage.pieceIds ? stage.pieceIds[v] : 0, weight = pieceWeights?.[v] ?? 1;
+    for (let a = 0; a < 3; a++) centers[id * 3 + a] += positions[v * 3 + a] * weight;
   }
   for (let id = 0; id < basis.count; id++) for (let a = 0; a < 3; a++) centers[id * 3 + a] /= basis.sizes[id] || 1;
   for (let v = 0; v < stage.count; v++) {
-    const id = stage.pieceIds ? stage.pieceIds[v] : 0;
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) cross[id * 9 + a * 3 + b] +=
+    const id = stage.pieceIds ? stage.pieceIds[v] : 0, weight = pieceWeights?.[v] ?? 1;
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) cross[id * 9 + a * 3 + b] += weight *
       (positions[v * 3 + a] - centers[id * 3 + a]) * (stage.positions[v * 3 + b] - basis.centers[id * 3 + b]);
   }
   return basis.inverses.map((inverse, id) => {

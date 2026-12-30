@@ -121,14 +121,13 @@ function normalsFor(stage, positions, rigid = false) {
   return normal;
 }
 
-// Same identity as the last topology stage in evaluateMesh. Motion after that
-// stage cannot invalidate an in-flight cold build while the playhead advances.
+// Identity of the immutable rest topology. Motion, matrices, fields, bounds,
+// and frames never invalidate an in-flight cut; only source and cut settings do.
 function meshBuildKey(input) {
-  let prefix = input.sourceId + ":subdivide:" + input.polygonCount + ":" + (input.legacySubdivision || false) + ((input.materialCount || 1) > 1 ? ":materials:" + input.materialCount : "");
-  let key = prefix;
+  let key = input.sourceId + ":materials:" + (input.materialCount || 1) +
+    ":subdivide:" + input.polygonCount + ":" + (input.legacySubdivision || false);
   for (const command of input.commands) {
-    if (command.kind === "fracture") key = prefix + ":fracture:" + JSON.stringify([command.topology, command.limits]);
-    prefix += ":" + JSON.stringify(command);
+    if (command.kind === "fracture") key += ":fracture:" + JSON.stringify([command.topology, command.limits]);
   }
   return key;
 }
@@ -172,11 +171,30 @@ function sampleKeyOf(value) { return sampleKeyWithMemo(value, new WeakMap()); }
 
 // Upstream positions of one Delay history frame. Consecutive frames share all
 // but one sample. Callers only read the result.
-function historySample(input, commands, cache, sampleKeys) {
+function historySample(input, commands, cache, sampleKeys, topologyCommands) {
   const { base, polygonCount, legacySubdivision = false, sourceId, materialCount = 1 } = input;
-  const build = () => evaluateMesh({ base, commands, polygonCount, legacySubdivision, sourceId, materialCount, geometryOnly: true, sampleKeys }, cache);
+  const build = () => evaluateMesh({ base, commands, polygonCount, legacySubdivision, sourceId, materialCount,
+    geometryOnly: true, sampleKeys, topologyCommands }, cache);
   if (!cache.sample) return build();
-  return cache.sample(sourceId + ":sample:" + polygonCount + ":" + legacySubdivision + ":" + materialCount + ":" + sampleKeyWithMemo(commands, sampleKeys), build);
+  const key = sourceId + ":sample:" + polygonCount + ":" + legacySubdivision + ":" + materialCount + ":" +
+    sampleKeyWithMemo([commands, topologyCommands.map(command => [command.topology, command.limits])], sampleKeys);
+  return cache.sample(key, build);
+}
+
+function samePositions(a, b) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+  return true;
+}
+
+function pieceLayersOf(stage) {
+  const layers = [];
+  for (let index = 0; index < (stage.ancestorPieceIds || []).length; index++) {
+    layers.push({ ids: stage.ancestorPieceIds[index], count: stage.ancestorPieceCounts?.[index] || 1,
+      weights: stage.ancestorPieceWeights?.[index], weightIds: stage.ancestorPieceWeightIds?.[index] });
+  }
+  if (stage.pieceIds) layers.push({ ids: stage.pieceIds, count: stage.pieceCount || 1 });
+  return layers;
 }
 
 function evaluateMesh(input, cache = createStageCache()) {
@@ -186,36 +204,84 @@ function evaluateMesh(input, cache = createStageCache()) {
   const { base, commands, polygonCount, sourceId, legacySubdivision = false, materialCount = 1 } = input;
   if (!base.pieceIds) Object.assign(base, cache.get(sourceId + ":pieces", () => core.connectedPieces(base)));
   let topologyKey = sourceId + ":subdivide:" + polygonCount + ":" + legacySubdivision + (materialCount > 1 ? ":materials:" + materialCount : "");
-  let stage = polygonCount > 1 ? cache.get(topologyKey, () => core.subdivideStage(base, polygonCount, legacySubdivision)) : base;
-  let work = new Float32Array(stage.positions);
-  let prefix = topologyKey;
+  let restStage = polygonCount > 1 ? cache.get(topologyKey, () => core.subdivideStage(base, polygonCount, legacySubdivision)) : base;
   const errors = [];
   const warnings = new Set();
+
+  // Build every cut from immutable rest geometry before any motion. The input
+  // piece layers travel through clipping so earlier effectors can keep using
+  // the piece identity of their own stage on the final vertex list.
+  const topologyCommands = input.topologyCommands || commands.filter(command => command.kind === "fracture");
+  const fractureRecords = [];
+  let fractureCount = 0;
+  for (const command of topologyCommands) {
+    const inputKey = topologyKey;
+    const key = inputKey + ":fracture:" + JSON.stringify([command.topology, command.limits]);
+    const inputStage = restStage;
+    const result = cache.get(key, () => fracture.buildVoronoiFracture(
+      { positions: inputStage.positions, index: inputStage.index, uvs: inputStage.uvs,
+        normals: inputStage.attributes.normal?.array, groups: materialCount > 1 ? inputStage.groups : [],
+        materialCount, pieceLayers: pieceLayersOf(inputStage) },
+      command.topology, command.limits, build => cache.getPrivate
+        // Include the records, coordinate arrays, and spatial index. These
+        // private objects stay within the same budget and never cross threads.
+        ? cache.getPrivate(inputKey + ":fracture-source", build, (inputStage.index ? inputStage.index.length : inputStage.positions.length / 3) * 300)
+        : build()
+    ));
+    if (result.error) {
+      errors.push(result.error);
+      fractureRecords.push({ error: result.error });
+    } else {
+      fractureCount += 1;
+      fractureRecords.push({ stage: result, scope: fractureCount });
+      restStage = result;
+      topologyKey = key;
+    }
+    if (result.warning) warnings.add(result.warning);
+  }
+
+  const stage = restStage;
+  const scopedStage = scope => {
+    if (!fractureCount || !stage.ancestorPieceIds) return stage;
+    const unweighted = { ...stage, pieceWeights: undefined, pieceWeightIds: undefined };
+    const index = scope === 0 ? 0 : scope < fractureCount ? scope : -1;
+    if (index < 0) return unweighted;
+    const ids = stage.ancestorPieceIds[index];
+    if (!ids) return unweighted;
+    return { ...unweighted, pieceIds: ids, pieceCount: stage.ancestorPieceCounts?.[index] || 1,
+      pieceWeights: stage.ancestorPieceWeights?.[index], pieceWeightIds: stage.ancestorPieceWeightIds?.[index] };
+  };
+  const fractureMotionStage = record => {
+    const scoped = scopedStage(record.scope);
+    if (scoped === record.stage) return scoped;
+    return { ...scoped, pieceCentroids: record.stage.pieceCentroids, center: record.stage.center,
+      seed: record.stage.seed, cells: record.stage.cells };
+  };
+
+  // Replay motion in the author-visible command order over the final rest
+  // vertex list. A fracture itself is topology-only here; its motion runs at
+  // its original position with the piece ids created by that cut.
+  let work = new Float32Array(stage.positions);
   let curved = false;
+  let scope = 0;
+  let motionCut = 0;
   for (const command of commands) {
     if (command.kind === "twist" || command.kind === "warp" || command.kind === "shear") curved = true;
+    let fractureRecord = null;
     if (command.kind === "fracture") {
-      const key = prefix + ":fracture:" + JSON.stringify([command.topology, command.limits]);
-      const result = cache.get(key, () => fracture.buildVoronoiFracture(
-        { positions: work, index: stage.index, uvs: stage.uvs, normals: stage.attributes.normal?.array, groups: materialCount > 1 ? stage.groups : [], materialCount }, command.topology, command.limits, build => cache.getPrivate
-          // Include the records, coordinate arrays, and spatial index. These
-          // private objects stay within the same budget and never cross threads.
-          ? cache.getPrivate(prefix + ":fracture-source", build, (stage.index ? stage.index.length : work.length / 3) * 300)
-          : build()
-      ));
-      if (result.error) errors.push(result.error);
-      else { stage = result; work = new Float32Array(stage.positions); topologyKey = key; }
-      if (result.warning) warnings.add(result.warning);
+      fractureRecord = fractureRecords[motionCut++] || null;
+      if (fractureRecord?.stage) scope = fractureRecord.scope;
     }
+    const activeStage = scopedStage(scope);
     if (command.kind === "delay" && command.history?.length && command.strength > 0) {
       const sum = new Float64Array(work.length);
-      const basis = curved ? null : core.pieceTransformBasis(stage);
-      const current = basis ? core.fitPieceTransforms(stage, work, basis) : null;
+      const basis = curved ? null : core.pieceTransformBasis(activeStage);
+      const current = basis ? core.fitPieceTransforms(activeStage, work, basis) : null;
       const filtered = current?.map(t => t ? { center: [0,0,0], scale: [0,0,0], rotation: [0,0,0,0] } : null);
       const damping = command.damping ?? core.SPRING_DAMPING, cycles = command.cycles ?? core.SPRING_CYCLES;
       let total = 0, peak = 0;
       for (let i = 0; i < command.history.length; i++) {
-        const sample = historySample(input, command.history[i], cache, sampleKeys);
+        const sample = historySample(input, command.history[i], cache, sampleKeys, topologyCommands);
         // Only matching topology can be interpolated by vertex index.
         if (sample.topologyKey !== topologyKey || sample.positions.length !== work.length) continue;
         const age = (i + 1) / command.history.length;
@@ -224,7 +290,7 @@ function evaluateMesh(input, cache = createStageCache()) {
         peak = Math.max(peak, Math.abs(weight));
         if (basis) {
           // The topology check above makes this stage the sample's stage.
-          const transforms = sample.transforms || (sample.transforms = core.fitPieceTransforms(stage, sample.positions, basis));
+          const transforms = sample.transforms || (sample.transforms = core.fitPieceTransforms(activeStage, sample.positions, basis));
           transforms.forEach((t,id) => {
             if (!t || !filtered[id]) { filtered[id] = null; return; }
             const sign = t.rotation.reduce((sum,v,a) => sum+v*current[id].rotation[a],0) < 0 ? -1 : 1;
@@ -251,21 +317,24 @@ function evaluateMesh(input, cache = createStageCache()) {
             const length=Math.hypot(...t.rotation);
             if(length<1e-8) t.rotation=current[id].rotation; else t.rotation=t.rotation.map(v=>v/length);
           });
-          core.writePieceTransforms(work,stage,basis,filtered);
+          core.writePieceTransforms(work,activeStage,basis,filtered);
         }
       }
     }
+    const restPositions = command.kind === "fracture" ? samePositions(work, stage.positions) : false;
     const relation = command.relation;
     if (relation) {
       if (!relation.identity) core.transformPositions(work, relation.forward);
       if (command.kind === "twist") core.twistPositions(work, command.angle, command.axis, command.offset, command.field, command.bounds);
       if (command.kind === "warp") core.warpPositions(work, command.strength, command.axis, command.offset, command.field, command.bounds);
       if (command.kind === "shear") core.shearPositions(work, command.amount, command.axis, command.direction, command.pivot, command.field);
-      if (command.kind === "plain") core.plainPositions(work, stage, command);
-      if (command.kind === "fracture" && stage.pieceIds) fracture.applyFragmentMotion(work, stage, command.motion, relation.identity ? null : relation.forward);
+      if (command.kind === "plain") core.plainPositions(work, activeStage, command);
+      if (command.kind === "fracture" && fractureRecord?.stage) {
+        fracture.applyFragmentMotion(work, fractureMotionStage(fractureRecord), command.motion,
+          relation.identity ? null : relation.forward, !restPositions);
+      }
       if (!relation.identity) core.transformPositions(work, relation.inverse);
     }
-    prefix += ":" + JSON.stringify(command);
   }
   if (input.geometryOnly) return { positions: work, topologyKey };
   // Worker results transfer their arrays. Local evaluation can borrow immutable
@@ -286,5 +355,4 @@ function evaluateMesh(input, cache = createStageCache()) {
     index: stage.index ? (input.borrowAttributes ? stage.index : new stage.index.constructor(stage.index)) : null,
     groups: stage.groups, capMaterialIndex: stage.capMaterialIndex, topologyKey, errors, warnings: Array.from(warnings), sphere: { center, radius: Math.sqrt(radiusSquared) } };
 }
-
 module.exports = { meshBuildKey, byteSize, createStageCache, evaluateMesh, evaluateCachedMesh, normalsFor, sampleKeyOf };

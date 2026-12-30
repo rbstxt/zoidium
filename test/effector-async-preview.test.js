@@ -6,7 +6,7 @@ const path = require("node:path");
 const THREE = require(path.join(process.env.ZOIDIUM_RESOURCE_DIR || path.join(__dirname, "../.zoidium-resources"), "three.r91.min.js"));
 const { createMeshDeformer } = require("../plugins/scene-plus/effector-mesh.js");
 const { createMeshJobs } = require("../plugins/scene-plus/effector-jobs.js");
-const { evaluateMesh } = require("../plugins/scene-plus/effector-evaluate.js");
+const { createStageCache, evaluateMesh } = require("../plugins/scene-plus/effector-evaluate.js");
 const { installPreviewHold } = require("../plugins/scene-plus/effector-preview.js");
 
 test("pending cold work holds presentation through seeks, topology edits, and source replacement", () => {
@@ -16,7 +16,12 @@ test("pending cold work holds presentation through seeks, topology edits, and so
       constructor() { workers.push(this); }
       postMessage(message) { this.message = message; }
       terminate() { this.terminated = true; }
-      finish() { this.onmessage({ data: { id: this.message.id, value: evaluateMesh(this.message.input) } }); }
+      finish() {
+        const cache = createStageCache(), stages = new Map(), tracking = { get(key, build) {
+          const stage = cache.get(key, build); stages.set(key, stage); return stage;
+        } };
+        this.onmessage({ data: { id: this.message.id, value: evaluateMesh(this.message.input, tracking), stages: Array.from(stages) } });
+      }
     } };
   const jobs = createMeshJobs("worker", host), deformer = createMeshDeformer(THREE, jobs);
   const mesh = new THREE.Mesh(new THREE.BoxBufferGeometry(4, 5, 6), new THREE.MeshStandardMaterial());
@@ -49,44 +54,44 @@ test("pending cold work holds presentation through seeks, topology edits, and so
   viewport._render();
   assert.equal(presented, 1);
   assert.equal(viewport.lastFrame, 0);
+  const firstPositions = new Float32Array(mesh.geometry.attributes.position.array);
+
   frame = 1;
   mesh.geometry = source; // Native updates can restore the same source each time.
   viewport._render();
-  const active = workers.at(-1);
+  assert.equal(presented, 2, "a built topology presents animated motion locally");
+  assert.equal(viewport.lastFrame, 1);
+  assert.equal(workers.length, 1, "the frame change starts neither a build nor a worker");
+  assert.notDeepEqual(mesh.geometry.attributes.position.array, firstPositions);
   mesh.geometry = source;
   viewport._render();
-  assert.equal(active.terminated, undefined, "source restoration cannot restart an exact cold build");
-  assert.equal(presented, 1);
-  assert.equal(viewport.lastFrame, 0);
-  assert.equal(mesh.geometry, source, "a pending result never publishes a replacement mesh");
+  assert.equal(presented, 3, "source restoration cannot restart an exact warm frame");
   frame = 2;
   viewport._render();
-  workers.at(-1).finish(); // The obsolete warm job cannot present frame 1.
-  assert.equal(presented, 1);
-  workers.at(-1).finish();
-  viewport._render();
-  assert.equal(presented, 2);
+  assert.equal(presented, 4);
   assert.equal(viewport.lastFrame, 2);
+  assert.equal(workers.length, 1);
+
+  seed = 5;
+  viewport._render();
+  assert.equal(presented, 4, "topology edits hold the canvas too");
+  workers.at(-1).finish(); viewport._render();
+  assert.equal(presented, 5);
   const expected = evaluateMesh(workers.at(-1).message.input);
   assert.deepEqual(mesh.geometry.attributes.position.array, expected.positions);
   assert.deepEqual(mesh.geometry.attributes.normal.array, expected.attributes.normal.array);
-  seed = 5;
-  viewport._render();
-  assert.equal(presented, 2, "topology edits hold the canvas too");
-  workers.at(-1).finish(); viewport._render();
-  assert.equal(presented, 3);
+
   mesh.geometry = new THREE.BoxBufferGeometry(6, 7, 8);
   viewport._render();
   viewport._render();
-  assert.equal(presented, 3, "repeated updates do not cancel an edited source's cold job");
+  assert.equal(presented, 5, "repeated updates do not cancel an edited source's cold job");
   workers.at(-1).finish(); viewport._render();
-  assert.equal(presented, 4);
+  assert.equal(presented, 6);
   guard.dispose(); deformer.dispose();
   assert.equal(Viewport.prototype._render, originalRender);
   assert.equal(viewport._render, ownRender, "restore the prior instance wrapper too");
   assert.equal(jobs.stats().entries, 0);
 });
-
 
 test("a later instance wrapper can retain a disposed prototype guard without blocking or clearing an outer hold", () => {
   let pending = true, draws = 0;

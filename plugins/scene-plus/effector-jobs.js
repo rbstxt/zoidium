@@ -161,28 +161,26 @@ function createMeshJobs(workerSource, host = globalThis, redraw = () => {}) {
     // Terminating the worker also drops every cached topology, which would turn
     // the next frame of each mesh into a full rebuild. Only abort unwanted first
     // builds; an unwanted motion frame finishes quickly and is discarded.
-    if (entry.slot?.active === entry && !entry.slot.built.has(entry.buildKey)) stopWorker(entry.slot);
+    if (entry.slot?.active === entry && entry.cold) stopWorker(entry.slot);
     entries.delete(entry.key);
     entry.input = null;
     entry.resolve(null);
   }
 
-  function release(consumer, preserveBuildKey) {
+  function release(consumer, preserve) {
     const entry = consumers.get(consumer);
     if (!entry) return;
     consumers.delete(consumer);
     reportFracture(entry, consumer, false, [], true);
     entry.statusTargets?.delete(consumer);
     entry.users.delete(consumer);
-    if (!entry.users.size && entry.status !== "done") {
-      // Motion edits must not continually restart a valid first topology build.
-      // Let that build populate the worker cache, then evaluate the latest motion.
-      if (entry.slot?.active !== entry || entry.buildKey !== preserveBuildKey) cancel(entry);
+    if (!entry.users.size && entry.status !== "done" && entry !== preserve) {
+      cancel(entry);
       pump();
     }
-    if (preserveBuildKey === undefined) for (const slot of slots) {
+    for (const slot of slots) {
       const active = slot.active;
-      if (active && !active.users.size && !Array.from(entries.values()).some(item =>
+      if (active && active !== preserve && !active.users.size && !Array.from(entries.values()).some(item =>
         item.status === "queued" && item.users.size && affinity(item) === affinity(active))) cancel(active);
     }
     trim();
@@ -190,20 +188,30 @@ function createMeshJobs(workerSource, host = globalThis, redraw = () => {}) {
 
   function request(consumer, key, input) {
     if (disposed) return null;
-    const previous = consumers.get(consumer);
-    if (previous?.key === key) {
-      return previous;
-    }
     const buildKey = input.buildKey || key;
-    release(consumer, buildKey);
+    const previous = consumers.get(consumer);
+    if (previous?.key === key) return previous;
+    // Frame keys change with animated effectors. The immutable topology build
+    // does not: keep one shared cold entry until a cut setting, source, or
+    // unload changes that build key. Warm exact-frame work still uses its key.
+    let shared = null;
+    for (const item of entries.values()) {
+      if (item.buildKey === buildKey && item.cold && (item.status === "queued" || item.status === "running")) {
+        shared = item;
+        break;
+      }
+    }
+    release(consumer, shared);
     for (const slot of slots) {
       const active = slot.active;
-      if (active && !active.users.size && active.buildKey !== buildKey &&
+      if (active && active !== shared && !active.users.size && active.buildKey !== buildKey &&
         (input.sourceId !== undefined ? active.sourceId === input.sourceId : active.buildKey === previous?.buildKey)) cancel(active);
     }
-    let entry = entries.get(key);
+    let entry = shared || entries.get(key);
     if (!entry) {
-      entry = { id: ++serial, key, input, buildKey, sourceId: input.sourceId, fracture: input.commands?.some(command => command.kind === "fracture"), status: "queued", users: new Set(), bytes: 0 };
+      const owner = owners.get(buildKey);
+      const cold = !owner?.built.has(buildKey) && !Array.from(entries.values()).some(item => item.buildKey === buildKey && item.status === "done");
+      entry = { id: ++serial, key, input, frameKey: input.frameKey || key, buildKey, cold, sourceId: input.sourceId, fracture: input.commands?.some(command => command.kind === "fracture"), status: "queued", users: new Set(), bytes: 0 };
       entry.promise = new Promise((resolve, reject) => { entry.resolve = resolve; entry.reject = reject; });
       // Interactive preview has no awaiting caller. Export still receives errors.
       entry.promise.catch(error => {
