@@ -41,7 +41,7 @@ function create(THREE, api, getAsset) {
     const flow = level => ({ flow: target(level), spare: target(level) });
     levels = [];
     for (let level = Math.min(2, finest); level <= finest || height / 2 ** level >= LOWEST; level++) {
-      levels.unshift({ pair: target(level), band: target(level), ...level >= finest && flow(level) });
+      levels.unshift({ pair: target(level), band: target(level), scale: 2 ** -level, ...level >= finest && flow(level) });
     }
     detail = { current: target(finest), other: target(finest), ...flow(finest) };
     for (const level of [...levels, detail]) level.texel = [1 / (level.pair || level.flow).width, 1 / (level.pair || level.flow).height];
@@ -88,6 +88,7 @@ function create(THREE, api, getAsset) {
       const rounds = index === bands.length - 1 ? 2 : ROUNDS;
       for (let round = 0; round < rounds; round++) {
         flow = step("track", level, flow, { uBand: level.band.texture, uOther: starts || own.camera.texture, uCamera: own.camera.texture, uCoarse: round || !index ? level.texel : bands[index - 1].texel,
+          uDamp: index ? 0.00002 + Math.min(0.008, 0.5 * level.scale ** 3) : 0.00002,
           uStarts: starts || index < join ? 0 : index === join && !round ? 1 : 2, uChoose: starts && round === rounds - 1 ? [0.7, 0.4] : [0, 0] });
       }
     });

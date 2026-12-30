@@ -31,11 +31,15 @@ void main() {
     }
     vec2 best = texture2D(uFlow, vUv).rg;
     least = cost(best) * 0.7 - 0.05;
-    for (int i = 0; i < 8; i++) {
-        float angle = 0.7854 * float(i);
-        vec2 motion = texture2D(uFlow, vUv + vec2(cos(angle), sin(angle)) * uStep).rg;
-        float c = cost(motion);
-        if (c < least) { least = c; best = motion; }
+    if (least > 0.0) {
+        for (int i = 0; i < 8; i++) {
+            float angle = 0.7854 * float(i);
+            vec2 motion = texture2D(uFlow, vUv + vec2(cos(angle), sin(angle)) * uStep).rg;
+            vec2 diff = (motion - best) / uTexel;
+            if (dot(diff, diff) < 0.0001) continue;
+            float c = cost(motion);
+            if (c < least) { least = c; best = motion; }
+        }
     }
     gl_FragColor = vec4(best, max(least, 0.0), 1.0);
 }

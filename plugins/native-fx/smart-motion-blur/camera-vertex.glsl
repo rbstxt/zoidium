@@ -6,26 +6,31 @@ uniform vec4 uStep;
 uniform float uAspect;
 varying vec4 vCamera;
 const vec2 GRID = vec2(18.0, 10.0);
-vec2 turned(vec2 c, float zoom, float angle) {
-    vec2 turn = exp(zoom) * vec2(cos(angle), sin(angle));
-    return vec2(turn.x * c.x - turn.y * c.y, turn.y * c.x + turn.x * c.y);
-}
 void main() {
     vCamera = texture2D(uCenter, vec2(0.5)) + candidate * uStep;
     float difference = 0.0, count = 0.0;
     vec2 square = vec2(0.0), aspect = vec2(uAspect, 1.0);
-    for (int y = 0; y < 10; y++)
+    bool inv = vCamera.x > 0.0;
+    float zoom = inv ? -vCamera.x : vCamera.x, angle = inv ? -vCamera.y : vCamera.y;
+    vec2 turn = exp(zoom) * vec2(cos(angle), sin(angle));
+    vec2 gxStep = vec2(turn.x, turn.y * uAspect) / GRID.x;
+    vec2 gyStep = vec2(-turn.y / uAspect, turn.x) / GRID.y;
+    vec2 shift = inv ? vec2(-turn.x * vCamera.z + turn.y * vCamera.w, -turn.y * vCamera.z - turn.x * vCamera.w) : vCamera.zw;
+    vec2 origin = 0.5 + shift / aspect - 0.5 * (GRID.x * gxStep + GRID.y * gyStep);
+    for (int y = 0; y < 10; y++) {
+        float fy = float(y) + 0.5;
+        vec2 row = origin + fy * gyStep;
         for (int x = 0; x < 18; x++) {
-            // Spread the points over the frame that shows less of the scene.
-            vec2 p = (vec2(x, y) + 0.5) / GRID, q = p, c = (p - 0.5) * aspect;
-            if (vCamera.x > 0.0) p = 0.5 + turned(c - vCamera.zw, -vCamera.x, -vCamera.y) / aspect;
-            else q = 0.5 + (turned(c, vCamera.x, vCamera.y) + vCamera.zw) / aspect;
-            if (any(greaterThan(abs(vec4(p, q) - 0.5), vec4(0.5)))) continue;
+            float fx = float(x) + 0.5;
+            vec2 g = vec2(fx, fy) / GRID, w = row + fx * gxStep;
+            if (any(greaterThan(abs(w - 0.5), vec2(0.5)))) continue;
+            vec2 p = inv ? w : g, q = inv ? g : w;
             vec2 value = vec2(texture2D(uBand, p).b, texture2D(uBand, q).a);
             difference += (value.x - value.y) * (value.x - value.y);
             square += value * value;
             count += 1.0;
         }
+    }
     // Compare with how much picture there is, so an empty area is no match.
     // Less overlap is less proof, and a still frame should stay still.
     float cost = 1.0, share = count / (GRID.x * GRID.y);
