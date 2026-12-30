@@ -96,12 +96,20 @@ Across the tables: **Segments** subdivide profiles, **Radial segments** ring cir
 
 ### Spline
 
+In **Objects**, select the spline. The editing camera shows a dot at each control point. Press **C** to switch cameras.
+
+- Drag a dot to move the point in a plane parallel to the screen. Press **Escape** during the drag to cancel it.
+- Click the curve to insert a point. To remove a point, select its dot and press **Delete**. At least two points must remain.
+- Select **Draw spline** next to **Points**. The first click replaces the default arch. On an edited spline, the pen adds points after the last point.
+- Click to add a point or drag to place it. Click the orange first point to close the curve. To finish without closing, press **Enter** or **Escape**.
+- With **Bezier**, drag as you place a point to pull out two handles. To add handles to an existing point, hold **Alt** and drag the point. Drag either square to adjust that side independently. Handles follow the point across keyframes.
+
 **Point 1** through **Point 32** are unbounded, animatable 3D vectors (active count set by **Points**). New splines start at `[-20, 0, 0]`, `[0, 20, 0]`, and `[20, 0, 0]`; additional points default to `[0, 0, 0]`.
 
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
 | **Points** | Number | `2` to `32` | `3` | Active control-point count. |
-| **Interpolation** | Choice | **Linear**, **Cubic**, **Akima**, **B-Spline** | **Cubic** | Curve interpolation model. |
+| **Interpolation** | Choice | **Linear**, **Cubic**, **Akima**, **B-Spline**, **Bezier** | **Cubic** | Curve interpolation model. |
 | **Closed** | Choice | **off**, **on** | **off** | Connects the last point back to the first. |
 | **Start**, **End** | Number | `0` to `1` | `0`, `1` | Trims the visible curve range. |
 | **Thickness** | Number | ≥ 0 | `2` | Base tube radius. |

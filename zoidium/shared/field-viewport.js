@@ -346,6 +346,16 @@
     };
   }
 
+  fields.mountOverlay = function (viewport, className, label) {
+    const canvas = viewport.canvas.ownerDocument.createElement("canvas");
+    canvas.className = className;
+    canvas.setAttribute("aria-label", label);
+    canvas.tabIndex = 0;
+    canvas.style.cssText = "position:absolute;touch-action:none;z-index:1;outline:none";
+    viewport.el.append(canvas);
+    return canvas;
+  };
+
   fields.transformPoint = transformPoint;
   fields.viewPlanePoint = viewPlanePoint;
   fields.localDelta = localDelta;

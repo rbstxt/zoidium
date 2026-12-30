@@ -19,6 +19,7 @@ function loadGeometryPlusParts(context) {
     );
     return {
       helpers: bundleRequire("./geometry-helpers.js"),
+      viewport: bundleRequire("./spline-viewport.js"),
       splineMath: bundleRequire("./spline-math.js"),
       tube: bundleRequire("./tube-geometry.js"),
       base: bundleRequire("./mesh-object-base.js"),
@@ -27,6 +28,7 @@ function loadGeometryPlusParts(context) {
   }
   return {
     helpers: require("./geometry-helpers.js"),
+    viewport: require("./spline-viewport.js"),
     splineMath: require("./spline-math.js"),
     tube: require("./tube-geometry.js"),
     base: require("./mesh-object-base.js"),
@@ -159,6 +161,7 @@ module.exports = {
         this.properties.addAll({
           points: inputProperty({
             name: "Points",
+            zoidiumControl: "geometry-plus.spline-pen",
             type: PZ.property.type.NUMBER,
             value: SPLINE_DEFAULT_POINTS,
             min: 2,
@@ -181,7 +184,11 @@ module.exports = {
               { name: "Cubic", value: "Cubic" },
               { name: "Akima", value: "Akima" },
               { name: "B-Spline", value: "B-Spline" },
+              { name: "Bezier", value: "Bezier" },
             ],
+          }),
+          handles: inputProperty({
+            name: "Bezier handles", visible: false, type: PZ.property.type.CURVE, value: [],
           }),
           closed: numericProperty({
             name: "Closed",
@@ -362,14 +369,16 @@ module.exports = {
         const interpolation = String(this.properties.interpolation.value || "Cubic");
         const closed = integerValue(this.properties.closed.get(frame), 0, 0) === 1;
         const tension = Math.min(2, Math.max(0, numberValue(this.properties.tension.get(frame), 1)));
-        const key = JSON.stringify([points, interpolation, closed, tension]);
+        const handles = interpolation === "Bezier" ? this.properties.handles.value : undefined;
+        const key = JSON.stringify([points, interpolation, closed, tension, handles]);
         if (this._zoidiumSplineSamplerKey !== key) {
           this._zoidiumSplineSamplerKey = key;
           this._zoidiumSplineSampler = createSplineSampler(
             points.map((point) => point.slice()),
             interpolation,
             closed,
-            tension
+            tension,
+            handles
           );
         }
         return this._zoidiumSplineSampler;
@@ -513,6 +522,9 @@ module.exports = {
           factory: () => new SplineObject(),
         })
       );
+      if (window.CM?.mainViewport) {
+        unregister.unshift(parts.viewport.install(context, splinePointDefinition, SPLINE_MAX_POINTS));
+      }
     } catch (error) {
       this.deactivate();
       throw error;

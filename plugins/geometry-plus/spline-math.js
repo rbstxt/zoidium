@@ -277,7 +277,35 @@ function sampleBSplineSpline(points, amount, closed) {
   return d[degree];
 }
 
-function sampleSplineCurve(points, interpolation, amount, closed, tension) {
+// Incoming and outgoing offsets follow their animated point in local space.
+const add = (a, b) => a.map((v, i) => v + b[i]);
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function bezierSpan(a, b, left, right, t) {
+  const c = left ? add(a, left[1]) : a, d = right ? add(b, right[0]) : b;
+  const u = 1 - t;
+  return a.map((v, i) => u*u*u*v + 3*u*t*(u*c[i] + t*d[i]) + t*t*t*b[i]);
+}
+
+// Split one span with de Casteljau so insertion leaves its shape intact.
+function splitHandles(handles, index, next, a, b, t) {
+  const left = handles[index], right = handles[next];
+  const c = left ? add(a, left[1]) : a, d = right ? add(b, right[0]) : b;
+  const l = mix(a, c, t), m = mix(c, d, t), r = mix(d, b, t);
+  const incoming = mix(l, m, t), outgoing = mix(m, r, t);
+  const point = mix(incoming, outgoing, t);
+  handles[index] = [left?.[0] || [0, 0, 0], sub(l, a)];
+  handles[next] = [sub(r, b), right?.[1] || [0, 0, 0]];
+  handles.splice(index + 1, 0, [sub(incoming, point), sub(outgoing, point)]);
+}
+
+function sampleSplineCurve(points, interpolation, amount, closed, tension, handles = []) {
+  if (interpolation === "Bezier") {
+    const spans = closed ? points.length : points.length - 1;
+    const scaled = Math.max(0, Math.min(1, amount)) * spans;
+    const i = Math.min(Math.floor(scaled), spans - 1), next = (i + 1) % points.length;
+    return bezierSpan(points[i], points[next], handles[i], handles[next], scaled - i);
+  }
   if (!closed && points.length === 2) {
     return sampleLinearSpline(points, amount, false);
   }
@@ -287,7 +315,8 @@ function sampleSplineCurve(points, interpolation, amount, closed, tension) {
   return sampleCatmullRomSpline(points, amount, closed, tension);
 }
 
-function createSplineSampler(points, interpolation, closed, tension) {
+function createSplineSampler(points, interpolation, closed, tension, handles) {
+  if (interpolation === "Bezier") return u => sampleSplineCurve(points, interpolation, u, closed, tension, handles);
   if (!closed && points.length === 2) {
     return (amount) => sampleLinearSpline(points, amount, false);
   }
@@ -316,6 +345,7 @@ module.exports = {
   sampleCatmullRomSpline,
   sampleAkimaSpline,
   sampleBSplineSpline,
+  splitHandles,
   sampleSplineCurve,
   createSplineSampler,
 };

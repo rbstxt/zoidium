@@ -335,3 +335,27 @@ test("Existing spline path values and labels are unchanged", () => {
   assert.deepEqual(labels.slice(0, 3), ["Line", "Circle", "Helix"]);
   assert.equal(labels[3], "Spline / Wire");
 });
+
+test("Bezier handle edits move letters and invalidate the Delay cache", () => {
+  withScene(({ h, spline }) => {
+    const { properties } = spline();
+    properties.points.set(2);
+    properties.interpolation.set("Bezier");
+    properties.point1.set([0, 0, 0], 0);
+    properties.point2.set([8, 0, 0], 0);
+    const text = h.text(h.container, "AAA");
+    h.section("Spline", { splinePath: 3 });
+    h.section("Delay", { delayStrength: 0 });
+    clearDelayCache();
+    const layers = h.T.collectExpressObjects(text);
+    const middle = () => {
+      h.T.updateExpressRendering(text, h.T.getSplitState(text), layers, 5);
+      return anchorPoint(entries(h, text)[1]);
+    };
+    assertPoint(middle(), [4, 0, 0], "straight span");
+    const misses = cacheStats().targetMisses;
+    properties.handles.set([[[0, 0, 0], [0, 4, 0]], [[0, 4, 0], [0, 0, 0]]]);
+    assertPoint(middle(), [4, 3, 0], "arched span", 0.01);
+    assert.ok(cacheStats().targetMisses > misses);
+  });
+});
