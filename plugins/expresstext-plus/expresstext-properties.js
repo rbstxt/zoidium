@@ -325,10 +325,6 @@ function effectorEntryDefs(PZ) {
         custom: true,
         group: true,
         dynamic: true,
-        // The display name must live INSIDE the type object: registry
-        // entry names never reach the project file, so groups built from
-        // this def would come back nameless after save/load.
-        name,
         objects,
         // VECTOR3 is the saved type of every section. NUMBER would route
         // through generateInput, which reads keyframes the fresh group does

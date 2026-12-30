@@ -188,6 +188,11 @@
       "source": "./plugins/text-plus/text-plus-controls.js?v=40"
     },
     {
+      "id": "text-plus-spatial",
+      "type": "text",
+      "source": "./plugins/text-plus/text-plus-spatial.js?v=40"
+    },
+    {
       "id": "text-plus-diagnostics",
       "type": "text",
       "source": "./plugins/text-plus/text-plus-diagnostics.js?v=40"

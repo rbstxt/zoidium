@@ -336,7 +336,7 @@ test("sections resolve by kind and name, reattach definitions and tolerate missi
   assert.equal(live[0].objects[0].definition.effectorKey, "shakeEnable");
   assert.equal(live[0].objects[1].definition.effectorKey, "shakeStrength");
   assert.equal(JSON.stringify(raw), rawSnapshot, "raw definitions not mutated");
-  const healthyDefinition = { name: "Plain" };
+  const healthyDefinition = { name: "Plain", objects: [] };
   const healthy = { length: 1, 0: { definition: healthyDefinition, objects: [] } };
   T.reattachCustomDefinitions(healthy, raw);
   assert.equal(healthy[0].definition, healthyDefinition, "healthy definitions stay");

@@ -5,7 +5,6 @@
 // (values, layout, shared state) and controls (property reads, controls).
 
 const {
-  MAX_ANCESTOR_DEPTH,
   PZ_EULER_ORDERS,
   collectTextPlusObjects,
   getCenterOffset,
@@ -20,6 +19,13 @@ const {
   getTextPlusControls,
   propertyValue,
 } = require("./text-plus-controls.js");
+const {
+  getMatrixToAncestor,
+  getSplitTextScale,
+  prepareRandomScatterFields,
+  refScratchFor,
+  sampleScatterField,
+} = require("./text-plus-spatial.js");
 const characterMaterials = require("./text-plus-materials.js");
 const uvReference = require("./text-plus-uv-reference.js");
 const {
@@ -319,6 +325,7 @@ function disposeCharacterRendering(splitState) {
   splitState.renderRoot = null;
   splitState.entries = [];
   splitState.layers = [];
+  splitState.lastLayoutScale = null;
 }
 
 /* --------------------------------------------- text-scale compensation */
@@ -330,16 +337,6 @@ function disposeCharacterRendering(splitState) {
 // rotations happen in unscaled space: a flat (Scale Z 0) text tilts like a
 // card instead of being squashed in 2D. For uniform scales this composes to
 // exactly the same world matrices as before.
-function getSplitTextScale(textObject, frame) {
-  const raw = propertyValue(textObject?.properties?.scale, frame, [1, 1, 1]);
-  const scale = vector3(raw, [1, 1, 1]);
-  return [
-    numberValue(scale[0], 1),
-    numberValue(scale[1], 1),
-    numberValue(scale[2], 1),
-  ];
-}
-
 function splitTextScaleOf(splitState) {
   return Array.isArray(splitState?.textScale)
     ? splitState.textScale
@@ -398,37 +395,36 @@ function scaledLayoutPosition(textScale, x, y, z) {
 // separately in updateCharacterRendering.
 function syncScaledLayout(splitState) {
   const textScale = splitTextScaleOf(splitState);
+  const prev = splitState.lastLayoutScale;
+  if (prev && prev[0] === textScale[0] && prev[1] === textScale[1] && prev[2] === textScale[2]) {
+    return;
+  }
+  splitState.lastLayoutScale = [textScale[0], textScale[1], textScale[2]];
+  const sx = textScale[0];
+  const sy = textScale[1];
+  const sz = textScale[2];
   if (splitState.textPivot && Array.isArray(splitState.textCenter)) {
     splitState.textPivot.position.set(
-      ...scaledLayoutPosition(
-        textScale,
-        splitState.textCenter[0],
-        splitState.textCenter[1],
-        splitState.textCenter[2]
-      )
+      sx * splitState.textCenter[0],
+      sy * splitState.textCenter[1],
+      sz * splitState.textCenter[2]
     );
   }
   for (const entry of splitState.entries || []) {
     const layout = entry.layout;
     if (!layout) continue;
     entry.anchor.position.set(
-      ...scaledLayoutPosition(
-        textScale,
-        layout.x + layout.center[0] + layout.centerOffset[0],
-        layout.y + layout.center[1] + layout.centerOffset[1],
-        layout.center[2] + layout.centerOffset[2]
-      )
+      sx * (layout.x + layout.center[0] + layout.centerOffset[0]),
+      sy * (layout.y + layout.center[1] + layout.centerOffset[1]),
+      sz * (layout.center[2] + layout.centerOffset[2])
     );
     if (entry.mesh) {
       entry.mesh.position.set(
-        ...scaledLayoutPosition(
-          textScale,
-          -layout.center[0],
-          -layout.center[1],
-          -layout.center[2]
-        )
+        sx * -layout.center[0],
+        sy * -layout.center[1],
+        sz * -layout.center[2]
       );
-      entry.mesh.scale.set(textScale[0], textScale[1], textScale[2]);
+      entry.mesh.scale.set(sx, sy, sz);
     }
   }
 }
@@ -549,6 +545,7 @@ function buildCharacterRendering(textObject, splitState, layers) {
       character: item.unit.character,
       base,
       geometry: item.geometry,
+      box: item.box,
       anchor,
       textPivot,
       nodes,
@@ -566,6 +563,7 @@ function buildCharacterRendering(textObject, splitState, layers) {
   splitState.renderRoot = renderRoot;
   splitState.entries = entries;
   splitState.layers = layers.slice();
+  splitState.lastLayoutScale = [textScale[0], textScale[1], textScale[2]];
   splitState.font = font;
   splitState.fontData = font.data;
   reportCharacterBuildResult(textObject, pending);
@@ -613,21 +611,6 @@ function captureSourceGeometry(textObject, splitState) {
   return true;
 }
 
-function getMatrixToAncestor(THREE, object, ancestor) {
-  if (!THREE?.Matrix4 || !object || !ancestor) return null;
-  const matrix = new THREE.Matrix4();
-  let current = object;
-
-  for (let depth = 0; current && depth < MAX_ANCESTOR_DEPTH; depth += 1) {
-    if (current === ancestor) return matrix;
-    if (!current.matrix) return null;
-    if (current.matrixAutoUpdate !== false) current.updateMatrix?.();
-    matrix.premultiply(current.matrix);
-    current = current.parent || null;
-  }
-  return null;
-}
-
 function applyReferenceSpaceCharacterTransform(
   THREE,
   node,
@@ -647,14 +630,11 @@ function applyReferenceSpaceCharacterTransform(
     return false;
   }
 
-  const parentToReference = getMatrixToAncestor(
-    THREE,
-    node.parent,
-    referenceObject
-  );
+  const s = refScratchFor(THREE);
+  const parentToReference = getMatrixToAncestor(THREE, node.parent, referenceObject, s?.parentMat);
   if (!parentToReference) return false;
   const pivotToReference = pivotObject
-    ? getMatrixToAncestor(THREE, pivotObject, referenceObject)
+    ? getMatrixToAncestor(THREE, pivotObject, referenceObject, s?.pivotMat)
     : parentToReference;
   if (!pivotToReference) return false;
   if (
@@ -667,35 +647,33 @@ function applyReferenceSpaceCharacterTransform(
   const order = PZ_EULER_ORDERS.has(controls.eulerOrder)
     ? controls.eulerOrder
     : "XYZ";
-  const pivot = new THREE.Vector3(0, 0, 0).applyMatrix4(pivotToReference);
-  const position = new THREE.Vector3(...controls.position);
-  const scale = new THREE.Vector3(...controls.scale);
-  const rotation = new THREE.Euler(
-    controls.rotation[0],
-    controls.rotation[1],
-    controls.rotation[2],
-    order
-  );
-  const quaternion = new THREE.Quaternion().setFromEuler(rotation);
+  const pivot = (s ? s.pivot.set(0, 0, 0) : new THREE.Vector3(0, 0, 0)).applyMatrix4(pivotToReference);
+  const position = s
+    ? s.position.set(controls.position[0], controls.position[1], controls.position[2])
+    : new THREE.Vector3(...controls.position);
+  const scale = s
+    ? s.scale.set(controls.scale[0], controls.scale[1], controls.scale[2])
+    : new THREE.Vector3(...controls.scale);
+  const rotation = s
+    ? s.rotation.set(controls.rotation[0], controls.rotation[1], controls.rotation[2], order)
+    : new THREE.Euler(controls.rotation[0], controls.rotation[1], controls.rotation[2], order);
+  const quaternion = (s ? s.quaternion : new THREE.Quaternion()).setFromEuler(rotation);
   const shake = numberValue(controls.shake, 0);
   if (shake !== 0) {
-    const shakeAxis = new THREE.Vector3(
-      ...vector3(controls.shakeAxis, [0, 0, 1])
-    );
+    const axis = vector3(controls.shakeAxis, [0, 0, 1]);
+    const shakeAxis = s ? s.shakeAxis.set(axis[0], axis[1], axis[2]) : new THREE.Vector3(...axis);
     if (shakeAxis.lengthSq() > 1e-12) {
-      quaternion.multiply(
-        new THREE.Quaternion().setFromAxisAngle(shakeAxis.normalize(), shake)
-      );
+      const sq = s ? s.shakeQuat : new THREE.Quaternion();
+      quaternion.multiply(sq.setFromAxisAngle(shakeAxis.normalize(), shake));
     }
   }
-  const transform = new THREE.Matrix4().compose(position, quaternion, scale);
-  const aroundPivot = new THREE.Matrix4()
+  const transform = (s ? s.transformMat : new THREE.Matrix4()).compose(position, quaternion, scale);
+  const negMat = (s ? s.negMat : new THREE.Matrix4()).makeTranslation(-pivot.x, -pivot.y, -pivot.z);
+  const aroundPivot = (s ? s.aroundMat : new THREE.Matrix4())
     .makeTranslation(pivot.x, pivot.y, pivot.z)
     .multiply(transform)
-    .multiply(
-      new THREE.Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z)
-    );
-  const localTransform = new THREE.Matrix4()
+    .multiply(negMat);
+  const localTransform = (s ? s.localMat : new THREE.Matrix4())
     .getInverse(parentToReference)
     .multiply(aroundPivot)
     .multiply(parentToReference);
@@ -722,26 +700,31 @@ function applyCharacterTransform(node, controls, textPlus, textPivot, textScale)
   );
   // Character offsets are scaled like layout positions; rotation and scale
   // stay in unscaled character space.
-  const scaledControls = {
-    ...controls,
-    position: scaleCharacterOffset(textScale, controls.position),
-  };
-  if (
-    (textPlus?.zoidiumTextPlusMode === "random-scatter" || pivotObject) &&
-    applyReferenceSpaceCharacterTransform(
+  if (textPlus?.zoidiumTextPlusMode === "random-scatter" || pivotObject) {
+    const scaledControls = {
+      ...controls,
+      position: scaleCharacterOffset(textScale, controls.position),
+    };
+    if (applyReferenceSpaceCharacterTransform(
       state.THREE,
       node,
       scaledControls,
       referenceObject,
       pivotObject
-    )
-  ) {
-    return;
+    )) {
+      return;
+    }
   }
 
+  const pos = controls.position;
+  const scale = Array.isArray(textScale) ? textScale : [1, 1, 1];
   node.matrixAutoUpdate = true;
-  node.position.set(...scaledControls.position);
-  node.scale.set(...controls.scale);
+  node.position.set(
+    numberValue(scale[0], 1) * numberValue(pos[0], 0),
+    numberValue(scale[1], 1) * numberValue(pos[1], 0),
+    numberValue(scale[2], 1) * numberValue(pos[2], 0)
+  );
+  node.scale.set(controls.scale[0], controls.scale[1], controls.scale[2]);
   const order = PZ_EULER_ORDERS.has(controls.eulerOrder)
     ? controls.eulerOrder
     : "XYZ";
@@ -752,10 +735,12 @@ function applyCharacterTransform(node, controls, textPlus, textPivot, textScale)
     order
   );
 
-  const axis = node.zoidiumTextPlusAxis;
-  axis.set(...controls.shakeAxis);
-  if (axis.lengthSq() > 1e-12 && controls.shake !== 0) {
-    node.rotateOnAxis(axis.normalize(), controls.shake);
+  if (controls.shake !== 0) {
+    const axis = node.zoidiumTextPlusAxis;
+    axis.set(controls.shakeAxis[0], controls.shakeAxis[1], controls.shakeAxis[2]);
+    if (axis.lengthSq() > 1e-12) {
+      node.rotateOnAxis(axis.normalize(), controls.shake);
+    }
   }
 }
 
@@ -769,40 +754,61 @@ function updateCharacterRendering(textObject, splitState, layers, frame) {
   syncScaledLayout(splitState);
   // ExpressText+ layers insert at their scene positions inside the Text+
   // chain, so one glyph can carry several transform nodes.
-  const express = state.PZ?.object3d?.text?.zoidiumExpressTextRendering
-    ?.prepare(textObject, frame, splitState, layers) || [];
-  const expressSlots = express.map(group => group.index);
+  const expressApi = state.PZ?.object3d?.text?.zoidiumExpressTextRendering;
+  const runBody = () => {
+    const express = expressApi?.prepare(textObject, frame, splitState, layers) || [];
+    const expressSlots = express.length ? express.map(group => group.index) : [];
+    const scatterFields = prepareRandomScatterFields(layers, frame);
+    let rangeOffset = 0;
+    let rangeTotal = 0;
+    try {
+      rangeOffset = propertyValue(textObject?.properties?.characterIndexOffset, frame, 0);
+      rangeTotal = propertyValue(textObject?.properties?.characterCountOverride, frame, 0);
+    } catch (_range) {}
+    const hasMaterialLayer = layers.some(layer => layer.zoidiumTextPlusMode === "character-material");
+    const isLegacyScale = textObject.zoidiumTextScaleMode === "legacy";
 
-  for (const entry of splitState.entries) {
-    copyMeshState(sourceMesh, entry.mesh);
-    const range = getEffectiveCharacterRange(textObject, frame, entry.index, entry.count);
-    characterMaterials.apply(entry, sourceMesh.material,
-      characterMaterials.resolve(layers, frame, range.index, range.count), frame);
-    const expressNodes = syncExpressNodes(entry, expressSlots);
-    for (let index = 0; index < layers.length; index += 1) {
-      const controls = getTextPlusControls(
-        layers[index],
-        frame,
-        range.index,
-        range.count
-      );
-      if (textObject.zoidiumTextScaleMode === "legacy") {
-        legacyScale.applyCharacterTransform(entry.nodes[index], controls, layers[index], entry.textPivot, {
-          getCharacterTransformReference, applyReferenceSpaceCharacterTransform,
-          THREE: state.THREE, PZ_EULER_ORDERS,
-        });
-      } else applyCharacterTransform(
-        entry.nodes[index],
-        controls,
-        layers[index],
-        entry.textPivot,
-        textScale
-      );
+    for (let ei = 0; ei < splitState.entries.length; ei += 1) {
+      const entry = splitState.entries[ei];
+      copyMeshState(sourceMesh, entry.mesh);
+      const range = resolveCharacterRange(rangeOffset, rangeTotal, entry.index, entry.count);
+      const materialOwner = hasMaterialLayer
+        ? characterMaterials.resolve(layers, frame, range.index, range.count)
+        : null;
+      characterMaterials.apply(entry, sourceMesh.material, materialOwner, frame);
+      const expressNodes = (expressSlots.length || entry.expressNodes?.length)
+        ? syncExpressNodes(entry, expressSlots)
+        : null;
+      for (let index = 0; index < layers.length; index += 1) {
+        const controls = getTextPlusControls(
+          layers[index],
+          frame,
+          range.index,
+          range.count,
+          sampleScatterField(scatterFields[index], entry, layers[index])
+        );
+        if (isLegacyScale) {
+          legacyScale.applyCharacterTransform(entry.nodes[index], controls, layers[index], entry.textPivot, {
+            getCharacterTransformReference, applyReferenceSpaceCharacterTransform,
+            THREE: state.THREE, PZ_EULER_ORDERS,
+          });
+        } else applyCharacterTransform(
+          entry.nodes[index],
+          controls,
+          layers[index],
+          entry.textPivot,
+          textScale
+        );
+      }
+      if (expressNodes) {
+        for (let index = 0; index < expressNodes.length; index += 1) {
+          express[index].apply(expressNodes[index].node, entry, splitState.textScale);
+        }
+      }
     }
-    for (let index = 0; index < expressNodes.length; index += 1) {
-      express[index].apply(expressNodes[index].node, entry, splitState.textScale);
-    }
-  }
+  };
+  if (typeof expressApi?.withFrame === "function") expressApi.withFrame(frame, runBody);
+  else runBody();
 }
 
 // One ExpressText+ node per slot. Slots are the indices in the Text+

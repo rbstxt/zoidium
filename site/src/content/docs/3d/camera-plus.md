@@ -83,10 +83,10 @@ Shake is deterministic: returning to the same frame always produces the same sha
 | **Vibrate Seed** | Number | `0` to `100000` | `0` | Seed for repeatable random values. |
 | **Vibrate Position** | Choice | **off**, **on** | **off** | Enables positional shake. |
 | **Position Amplitude** | 3D vector | ≥ 0 | `[0, 0, 0]` | Maximum displacement per axis. Can be keyframed. |
-| **Position Frequency** | Number | ≥ 0 | `2` | Position noise frequency per local frame. |
+| **Position Frequency** | Number | ≥ 0 | `2` | Position noise frequency per local frame. Can be keyframed. The phase accumulates, so frequency changes do not make the shake jump. |
 | **Vibrate Rotation** | Choice | **off**, **on** | **off** | Enables rotational shake. |
 | **Rotation Amplitude** | 3D vector | ≥ 0 | `[0, 0, 0]` | Maximum shake angle per axis in degrees. Can be keyframed. |
-| **Rotation Frequency** | Number | ≥ 0 | `2` | Rotation noise frequency per local frame. |
+| **Rotation Frequency** | Number | ≥ 0 | `2` | Rotation noise frequency per local frame. Can be keyframed. The phase accumulates, so frequency changes do not make the shake jump. |
 
 ### Shared-camera tracking and sequence multisampling
 

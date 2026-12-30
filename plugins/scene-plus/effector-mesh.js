@@ -413,17 +413,30 @@ function createMeshDeformer(THREE, jobs) {
         // A cache miss throws before its cold builder runs. Oversized stages
         // also miss here and keep the exact asynchronous presentation path.
         try { result = evaluateCachedMesh(input, stageCache); } catch (_) { /* Retry in the worker. */ }
+        const useReady = ready => {
+          for (const [stageKey, stage] of ready.stages || []) stageCache.get(stageKey, () => stage);
+          try { result = evaluateCachedMesh(input, stageCache); } catch (_) { /* Use the exact worker frame below. */ }
+          // Immutable stages normally make the requested frame available
+          // locally. An uncacheable oversized result may only exist as the
+          // exact worker frame that produced it; never publish another frame.
+          if (!result && ready.frameKey === key) result = ready.value;
+          return result;
+        };
         if (!result) {
           input.buildKey = meshBuildKey(input);
           input.shareStages = true;
+          input.frameKey = key;
+          const completed = jobs.latest?.(input.buildKey);
+          if (completed?.status === "done") useReady(completed);
+        }
+        if (!result) {
           const entry = jobs.request(mesh, key, input);
           if (entry?.status === "error") {
             failures.push(entry.error.message);
             result = synchronous();
           } else {
             if (entry?.status !== "done") return;
-            result = entry.value;
-            for (const [stageKey, stage] of entry.stages || []) stageCache.get(stageKey, () => stage);
+            if (!useReady(entry)) return;
           }
         }
         jobs.release(mesh);

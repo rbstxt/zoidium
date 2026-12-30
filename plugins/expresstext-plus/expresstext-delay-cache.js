@@ -9,7 +9,10 @@ const placementRows = ["position", "rotation", "scale", "eulerOrder", "rotationO
 const staticReaders = new WeakMap();
 const sectionReaders = new WeakMap();
 const WINDOW_SAMPLES = 7202;
-const MAX_LETTERS = 48;
+const PAGE_SHIFT = 8;
+const PAGE_SIZE = 1 << PAGE_SHIFT;
+const PAGE_MASK = PAGE_SIZE - 1;
+const MAX_LETTERS = 256;
 const MAX_PARAM_STAGES = 2;
 const MAX_FINGERPRINT = 262144;
 const keysByKind = new Map();
@@ -17,14 +20,8 @@ const keysByKind = new Map();
 // evict each other. Bounded (LRU): scenes with more distinct stacks than
 // this keep the most recently evaluated ones.
 const MAX_GENERATIONS = 16;
-// A generation partitions its letters by the Text that owns them. A finite
-// field shared by several texts keys one generation for the whole run, so
-// without the partition a long scene would cycle through one 48-letter LRU
-// and evict every glyph before reuse. The partition keeps dev's per-text
-// capacity, and the module-wide letter ceiling below stays at the previous
-// MAX_GENERATIONS * MAX_LETTERS bound.
 const MAX_PARTITIONS = MAX_GENERATIONS;
-const MAX_CACHED_LETTERS = MAX_GENERATIONS * MAX_LETTERS;
+const MAX_CACHED_LETTERS = 1024;
 // Letters whose evaluator carries no owning Text share this partition.
 const SHARED_PARTITION = 0;
 const generations = new Map();
@@ -93,7 +90,17 @@ function pushValue(parts, value, depth) {
   throw new Error("Unsupported Delay cache input");
 }
 
-function pushTrackInput(parts, property, depth) {
+function frameOffsetOf(property, cache) {
+  if (!cache || Object.hasOwn(property, "frameOffset")) return property.frameOffset;
+  const parent = property.parentObject;
+  if (!parent) return property.frameOffset;
+  if (cache.has(parent)) return cache.get(parent);
+  const offset = property.frameOffset;
+  cache.set(parent, offset);
+  return offset;
+}
+
+function pushTrackInput(parts, property, depth, offsetCache) {
   if (depth > 32) throw new Error("Unsupported Delay cache input");
   if (!property || typeof property.get !== "function") {
     parts.push('["value",');
@@ -129,7 +136,7 @@ function pushTrackInput(parts, property, depth) {
     let animated = false;
     for (let i = 0; i < objects.length; i += 1) {
       if (i) parts.push(",");
-      if (pushTrackInput(parts, objects[i], depth + 2)) animated = true;
+      if (pushTrackInput(parts, objects[i], depth + 2, offsetCache)) animated = true;
     }
     parts.push("]]");
     return animated;
@@ -143,7 +150,7 @@ function pushTrackInput(parts, property, depth) {
   parts.push(",");
   pushValue(parts, identity(property.getClosestKeyframeIndex), depth + 1);
   parts.push(",");
-  pushValue(parts, property.frameOffset, depth + 1);
+  pushValue(parts, frameOffsetOf(property, offsetCache), depth + 1);
   parts.push(",");
   pushValue(parts, property.interpolated, depth + 1);
   parts.push(",");
@@ -182,10 +189,11 @@ function pushTrackInput(parts, property, depth) {
 function placementTrackKey(chain) {
   try {
     const parts = [];
+    const offsetCache = new Map();
     let animated = false;
     for (const object of chain) {
       for (const key of placementRows) {
-        if (pushTrackInput(parts, object.properties?.[key], 0)) animated = true;
+        if (pushTrackInput(parts, object.properties?.[key], 0, offsetCache)) animated = true;
       }
     }
     if (!animated) return undefined;
@@ -196,7 +204,7 @@ function placementTrackKey(chain) {
   }
 }
 
-function pushStackInput(parts, layers, depth) {
+function pushStackInput(parts, layers, depth, offsetCache) {
   if (depth > 32) throw new Error("Unsupported Delay cache input");
   parts.push("[");
   for (let i = 0; i < layers.length; i += 1) {
@@ -244,7 +252,7 @@ function pushStackInput(parts, layers, depth) {
         }
       } else {
         const property = !props ? undefined : typeof props.get === "function" ? props.get(key) : props[key];
-        pushTrackInput(parts, property, depth + 4);
+        pushTrackInput(parts, property, depth + 4, offsetCache);
       }
       parts.push("]");
     }
@@ -254,28 +262,28 @@ function pushStackInput(parts, layers, depth) {
 }
 
 // A letter path can follow Geometry+ Spline objects elsewhere in the scene.
-function pushSplineObjects(parts, dependencies) {
-  for (const { object, name, keys } of dependencies) {
+function pushSplineObjects(parts, dependencies, offsetCache) {
+  for (const { object, properties, name, keys } of dependencies) {
     pushValue(parts, [identity(object), name], 1);
-    for (const key of keys) pushTrackInput(parts, object.properties[key], 1);
+    const source = properties || object.properties;
+    for (const key of keys) pushTrackInput(parts, source[key], 1, offsetCache);
   }
 }
 
 // Generation fingerprint for one stack: stack kinds/keys/tracks plus the
-// layout, world and easing identities the targets depend on. Rebuilt per
-// letter per frame on purpose: in-place keyframe and value edits keep every
-// object identity, so only a full re-read detects them.
+// layout, world and easing identities the targets depend on.
 function fingerprintFor(layers, list, aux, selectionLayers) {
   const world = aux && aux.selfWorld;
   // A finite shared field keys its own placement below. Without Orbit or
   // Spline the historical targets do not read the output frame's world bases.
   const usesWorld = !aux?.delayFieldPlacement || layers.some(layer => layer?.kind === "orbit" || layer?.kind === "spline");
   const tween = state.PZ && state.PZ.tween;
+  const offsetCache = new Map();
   const parts = ["["];
-  pushStackInput(parts, layers, 1);
+  pushStackInput(parts, layers, 1, offsetCache);
   if (selectionLayers && selectionLayers !== layers) {
     parts.push(",");
-    pushStackInput(parts, selectionLayers, 1);
+    pushStackInput(parts, selectionLayers, 1, offsetCache);
   }
   parts.push(",");
   pushValue(parts, list.total, 1);
@@ -287,7 +295,7 @@ function fingerprintFor(layers, list, aux, selectionLayers) {
     world && [world.position, world.rotation, world.scale, world.eulerOrder],
   ]], 1);
   parts.push(",");
-  if (aux?.splineObjects) pushSplineObjects(parts, aux.splineObjects.dependencies());
+  if (aux?.splineObjects) pushSplineObjects(parts, aux.splineObjects.dependencies(), offsetCache);
   parts.push(",");
   pushValue(parts, tween && [tween.easingList.map(e => e.fn && identity(e.fn)),
     ...["linear", "correctCurve", "findZero", "bezier"].map(k => identity(tween[k]))], 1);
@@ -389,14 +397,11 @@ function evictOldestLetter() {
   return false;
 }
 
-function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
-  const placement = aux?.delayFieldPlacement;
-  if (placement?.trackKey === null) return null;
+function delayPartitionFor(layers, list, aux, selectionLayers) {
+  if (aux?.delayFieldPlacement?.trackKey === null) return null;
   try {
     const fingerprint = fingerprintFor(layers, list, aux, selectionLayers);
     if (fingerprint.length > MAX_FINGERPRINT) return null;
-    const key = encode([index, base, placement && (placement.trackKey ?? placement.pointAt(base))]);
-    if (key.length > MAX_FINGERPRINT) return null;
     let gen = generations.get(fingerprint);
     if (gen) {
       // LRU: a hit keeps this stack's letters while idle stacks age out.
@@ -407,11 +412,19 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
       gen = { partitions: new Map() };
       generations.set(fingerprint, gen);
     }
-    // A run of texts (Across texts with a shared finite field) keys one
-    // generation; partition its letters by the owning Text so each keeps its
-    // own capacity instead of cycling through a single 48-entry LRU.
     const owner = aux?.text ? partitionOf(aux.text) : SHARED_PARTITION;
-    const partition = partitionFor(gen, owner);
+    return partitionFor(gen, owner);
+  } catch (_unsupported) {
+    return null;
+  }
+}
+
+function delayEntryFor(partition, index, base, aux) {
+  const placement = aux?.delayFieldPlacement;
+  if (!partition || placement?.trackKey === null) return null;
+  try {
+    const key = encode([index, base, placement && (placement.trackKey ?? placement.pointAt(base))]);
+    if (key.length > MAX_FINGERPRINT) return null;
     const letters = partition.letters;
     let entry = letters.get(key);
     if (!entry) {
@@ -420,8 +433,7 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
         // ceiling when many stacks are live at once.
       }
       if (letters.size >= MAX_LETTERS) evictLetter(partition);
-      entry = { frames: new Float64Array(WINDOW_SAMPLES).fill(-1),
-        values: new Float64Array(WINDOW_SAMPLES * 9), params: [] };
+      entry = { pages: [], params: [] };
       cachedLetters += 1;
     }
     // LRU bounds even scenes with changing bases and many letters.
@@ -433,22 +445,64 @@ function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
   }
 }
 
-function cachedDelayTarget(entry, frame, sample) {
+function delayCacheFor(layers, index, list, base, aux, selectionLayers) {
+  const partition = delayPartitionFor(layers, list, aux, selectionLayers);
+  return partition ? delayEntryFor(partition, index, base, aux) : null;
+}
+
+function writeTargetInto(out, p0, p1, p2, r0, r1, r2, s0, s1, s2) {
+  out.position[0] = p0; out.position[1] = p1; out.position[2] = p2;
+  out.rotation[0] = r0; out.rotation[1] = r1; out.rotation[2] = r2;
+  out.scale[0] = s0; out.scale[1] = s1; out.scale[2] = s2;
+  return out;
+}
+
+function readCachedDelayTarget(entry, frame, sample, out) {
   // Fractional tails always sample the current inputs directly.
-  if (!entry || !Number.isSafeInteger(frame) || frame < 0) return sample(frame);
+  if (!entry || !Number.isSafeInteger(frame) || frame < 0) {
+    const target = sample(frame);
+    if (!out) return target;
+    return writeTargetInto(
+      out,
+      target.position[0], target.position[1], target.position[2],
+      target.rotation[0], target.rotation[1], target.rotation[2],
+      target.scale[0], target.scale[1], target.scale[2]
+    );
+  }
   const slot = frame % WINDOW_SAMPLES;
-  const offset = slot * 9;
-  const values = entry.values;
-  if (entry.frames[slot] !== frame) {
+  const pageIdx = slot >> PAGE_SHIFT;
+  const inPage = slot & PAGE_MASK;
+  let page = entry.pages[pageIdx];
+  if (!page) {
+    page = entry.pages[pageIdx] = {
+      frames: new Float64Array(PAGE_SIZE).fill(-1),
+      values: new Float64Array(PAGE_SIZE * 9),
+    };
+  }
+  const offset = inPage * 9;
+  const values = page.values;
+  if (page.frames[inPage] !== frame) {
     stats.targetMisses += 1;
     const target = sample(frame);
-    values.set(target.position, offset);
-    values.set(target.rotation, offset + 3);
-    values.set(target.scale, offset + 6);
-    entry.frames[slot] = frame;
-    return target;
+    const p = target.position;
+    const r = target.rotation;
+    const s = target.scale;
+    values[offset] = p[0]; values[offset + 1] = p[1]; values[offset + 2] = p[2];
+    values[offset + 3] = r[0]; values[offset + 4] = r[1]; values[offset + 5] = r[2];
+    values[offset + 6] = s[0]; values[offset + 7] = s[1]; values[offset + 8] = s[2];
+    page.frames[inPage] = frame;
+    if (!out) return target;
+    return writeTargetInto(out, p[0], p[1], p[2], r[0], r[1], r[2], s[0], s[1], s[2]);
   }
   stats.targetHits += 1;
+  if (out) {
+    return writeTargetInto(
+      out,
+      values[offset], values[offset + 1], values[offset + 2],
+      values[offset + 3], values[offset + 4], values[offset + 5],
+      values[offset + 6], values[offset + 7], values[offset + 8]
+    );
+  }
   return {
     position: [values[offset], values[offset + 1], values[offset + 2]],
     rotation: [values[offset + 3], values[offset + 4], values[offset + 5]],
@@ -456,27 +510,65 @@ function cachedDelayTarget(entry, frame, sample) {
   };
 }
 
+function cachedDelayTarget(entry, frame, sample) {
+  return readCachedDelayTarget(entry, frame, sample, null);
+}
+
 // Delay parameters depend on the same tracks, selections, base and layout as
-// targets. The first two stages get bounded buffers; further stages stay cold.
-function cachedDelayParams(entry, stage, frame, sample) {
-  if (!entry || stage >= MAX_PARAM_STAGES || !Number.isSafeInteger(frame) || frame < 0) return sample(frame);
-  let buffer = entry.params[stage];
-  if (!buffer) {
-    buffer = { frames: new Float64Array(WINDOW_SAMPLES).fill(-1), values: new Float64Array(WINDOW_SAMPLES * 6) };
-    entry.params[stage] = buffer;
+// targets. The first two stages get bounded paged buffers; further stages stay cold.
+function readCachedDelayParams(entry, stage, frame, sample, out) {
+  if (!entry || stage >= MAX_PARAM_STAGES || !Number.isSafeInteger(frame) || frame < 0) {
+    return sample(frame);
   }
-  const slot = frame % WINDOW_SAMPLES, offset = slot * 6, values = buffer.values;
-  if (buffer.frames[slot] !== frame) {
+  let stagePages = entry.params[stage];
+  if (!stagePages) stagePages = entry.params[stage] = [];
+  const slot = frame % WINDOW_SAMPLES;
+  const pageIdx = slot >> PAGE_SHIFT;
+  const inPage = slot & PAGE_MASK;
+  let page = stagePages[pageIdx];
+  if (!page) {
+    page = stagePages[pageIdx] = {
+      frames: new Float64Array(PAGE_SIZE).fill(-1),
+      values: new Float64Array(PAGE_SIZE * 6),
+    };
+  }
+  const offset = inPage * 6;
+  const values = page.values;
+  if (page.frames[inPage] !== frame) {
     stats.paramMisses += 1;
     const params = sample(frame);
     values[offset] = params ? 1 : 0;
-    if (params) values.set([params.strength, params.mode, +params.position, +params.scale, +params.rotation], offset + 1);
-    buffer.frames[slot] = frame;
+    if (params) {
+      values[offset + 1] = params.strength;
+      values[offset + 2] = params.mode;
+      values[offset + 3] = +params.position;
+      values[offset + 4] = +params.scale;
+      values[offset + 5] = +params.rotation;
+    }
+    page.frames[inPage] = frame;
     return params;
   }
   stats.paramHits += 1;
-  return values[offset] ? { strength: values[offset + 1], mode: values[offset + 2],
-    position: !!values[offset + 3], scale: !!values[offset + 4], rotation: !!values[offset + 5] } : null;
+  if (!values[offset]) return null;
+  if (out) {
+    out.strength = values[offset + 1];
+    out.mode = values[offset + 2];
+    out.position = !!values[offset + 3];
+    out.scale = !!values[offset + 4];
+    out.rotation = !!values[offset + 5];
+    return out;
+  }
+  return {
+    strength: values[offset + 1],
+    mode: values[offset + 2],
+    position: !!values[offset + 3],
+    scale: !!values[offset + 4],
+    rotation: !!values[offset + 5],
+  };
 }
 
-module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, holdConstantRows, placementTrackKey, staticReaders, sectionReaders, MAX_CACHED_LETTERS, MAX_GENERATIONS, MAX_LETTERS, MAX_PARTITIONS, WINDOW_SAMPLES };
+function cachedDelayParams(entry, stage, frame, sample) {
+  return readCachedDelayParams(entry, stage, frame, sample, null);
+}
+
+module.exports = { cacheStats, cachedDelayParams, cachedDelayTarget, clearDelayCache, delayCacheFor, delayEntryFor, delayPartitionFor, holdConstantRows, placementTrackKey, readCachedDelayParams, readCachedDelayTarget, staticReaders, sectionReaders, MAX_CACHED_LETTERS, MAX_GENERATIONS, MAX_LETTERS, MAX_PARTITIONS, WINDOW_SAMPLES };

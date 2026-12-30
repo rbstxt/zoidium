@@ -2,18 +2,34 @@
 const { clampZoom } = require("./view.js");
 const limit = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const finite = n => Number.isFinite(n) ? n : 0;
+const WHEEL_KEY = "zoidium.graph-plus.wheel-mode";
+function normalizeWheelMode(mode) {
+  return mode === "zoom" || mode === "pan" ? mode : "auto";
+}
+function readWheelMode(storage) {
+  try { return normalizeWheelMode(storage?.getItem(WHEEL_KEY)); } catch (_error) { return "auto"; }
+}
+function writeWheelMode(storage, mode) {
+  const normalized = normalizeWheelMode(mode);
+  try { storage?.setItem(WHEEL_KEY, normalized); } catch (_error) { /* Session preference still applies. */ }
+  return normalized;
+}
+function autoWheelKind(event) {
+  const x = finite(event.deltaX), y = finite(event.deltaY);
+  if (event.deltaMode > 0) return "zoom";
+  if (x) return "pan";
+  const legacy = finite(event.wheelDeltaY);
+  if (legacy && legacy % 120 === 0) return "zoom";
+  return Math.abs(y) < 40 ? "pan" : "zoom";
+}
 // Retain the initial device classification through small inertial tails.
-function classifyWheel(event, previous, now) {
+function classifyWheel(event, previous, now, mode) {
+  mode = normalizeWheelMode(mode);
   let kind;
   if (event.ctrlKey) kind = "zoom";
+  else if (mode !== "auto") kind = mode;
   else if (previous && now - previous.time < 220 && previous.ctrl === false) kind = previous.kind;
-  else {
-    const x = finite(event.deltaX), y = finite(event.deltaY);
-    const legacy = Math.abs(event.wheelDeltaY || 0);
-    const discrete = event.deltaMode > 0 || (!x && Number.isInteger(y) && Math.abs(y) >= 80) ||
-      (!x && legacy >= 120 && legacy % 120 === 0 && Number.isInteger(y));
-    kind = discrete ? "zoom" : "pan";
-  }
+  else kind = autoWheelKind(event);
   return { kind, time: now, ctrl: !!event.ctrlKey };
 }
 function wheelView(view, event, gesture, pointer, ruler) {
@@ -44,4 +60,4 @@ function wheelView(view, event, gesture, pointer, ruler) {
   result.centerY = limit(result.centerY, -1e12, 1e12);
   return result;
 }
-module.exports = { classifyWheel, wheelView };
+module.exports = { classifyWheel, wheelView, readWheelMode, writeWheelMode, normalizeWheelMode, WHEEL_KEY };

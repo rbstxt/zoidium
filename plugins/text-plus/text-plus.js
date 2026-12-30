@@ -256,6 +256,9 @@ function createTextParentObjectClass(PZ, definition) {
         "Character",
         propertyDefinitions
       );
+      if (definition.mode === "random-scatter") {
+        this.zoidiumFieldProperties = this.characterProperties;
+      }
       this.type = definition.type;
       trackTextPlusInstance(this);
     }
@@ -265,6 +268,9 @@ function createTextParentObjectClass(PZ, definition) {
       super.load(normalized);
       this.characterProperties.load(normalized.characterProperties);
       this.type = definition.type;
+      if (definition.mode === "random-scatter" && this.threeObj) {
+        this.threeObj.__zoidiumFieldOwner = this;
+      }
       // Loading from a saved project registers too: construction and load
       // share one count per instance, so either order counts exactly once.
       trackTextPlusInstance(this);
@@ -784,6 +790,7 @@ function activate(context) {
   state.PZ = PZ;
   state.THREE = THREE;
   state.editor = context.editor || null;
+  state.fieldViewport = ZoidiumPluginApis.fields.acquireViewport(PZ, THREE);
   if (!installTextPatches(PZ)) {
     deactivate();
     throw new Error("Text+ could not install its 3D Text bindings.");
@@ -819,6 +826,8 @@ function activate(context) {
 
 function deactivate() {
   if (!parts) return;
+  state.fieldViewport?.release();
+  state.fieldViewport = null;
   const text = state.PZ?.object3d?.text;
   if (text?.zoidiumTextPlusRendering === textPlusRendering) delete text.zoidiumTextPlusRendering;
   state.restoreText2D?.();

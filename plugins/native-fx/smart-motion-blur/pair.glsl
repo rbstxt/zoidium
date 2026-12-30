@@ -1,12 +1,15 @@
+// The brightness of both frames, half as large as the picture it reads.
 uniform sampler2D uCurrent, uOther;
 uniform vec2 uScale, uTexel;
+uniform float uFrames;
 varying vec2 vUv;
-// Premultiplied luma and alpha, so hidden colors cannot create motion.
-vec2 feature(sampler2D image) {
-    vec4 sum = vec4(0.0);
-    for (int y = 0; y < 2; y++)
-        for (int x = 0; x < 2; x++)
-            sum += texture2D(image, (vUv + (vec2(x, y) * 0.5 - 0.25) * uTexel) * uScale);
-    return vec2(dot(sum.rgb, vec3(0.3, 0.59, 0.11)), sum.a) * 0.25;
+// Transparent and black must differ, so alpha counts too.
+vec2 at(vec2 o) {
+    vec2 p = (vUv + 0.25 * o * uTexel) * uScale;
+    if (uFrames < 0.5) return texture2D(uCurrent, p).rg;
+    const vec4 light = vec4(0.3, 0.59, 0.11, 0.5);
+    return vec2(dot(texture2D(uCurrent, p), light), dot(texture2D(uOther, p), light));
 }
-void main() { gl_FragColor = vec4(feature(uCurrent), feature(uOther)); }
+void main() {
+    gl_FragColor = vec4(0.25 * (at(vec2(1.0, 1.0)) + at(vec2(-1.0, -1.0)) + at(vec2(1.0, -1.0)) + at(vec2(-1.0, 1.0))), 0.0, 1.0);
+}

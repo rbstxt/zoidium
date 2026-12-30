@@ -6,7 +6,7 @@ const { DELAY_MODE_LABELS, DELAY_ORDER_LABELS, EXPRESS_TEXT_NAME, EXPRESS_TEXT_T
 const { fieldWeight, isLetterSelected, numberValue, parseLetterSelection, resolveSelection, selectedList, splitSelectionTokens, strengthWeight, vector3 } = require("./expresstext-select.js");
 const { compileFormula, parseFormula, tokenizeFormula } = require("./expresstext-formula.js");
 const { delayRank, fractalNoise3, hashLattice, hashSeed, seededRandom, shakeValue, shuffledStrata, valueNoise3 } = require("./expresstext-random.js");
-const { blankControls, letterContext, readProp, readVector, staticProps } = require("./expresstext-eval.js");
+const { blankControls, letterContext, readProp, readVector, staticProps, withLetterReads } = require("./expresstext-eval.js");
 const { eulerFromBasis, evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap, localBaseOf, randomUnit, rotateAxisX, rotateAxisY, rotateAxisZ, rotateEulerXYZ, sampleSplinePath, worldBaseOf } = require("./expresstext-effectors.js");
 const { haltonSequence, splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.js");
 const { DELAY_BLEND_CATCH, DELAY_EVEN_SPAN, DELAY_SIM_WINDOW, DELAY_SPRING_DAMP, DELAY_SPRING_DAMP_MIN, DELAY_SPRING_STIFF, blankDelayVelocity, blendDelayOutput, chaseToward, delayLinkParams, evaluateStack, plainListsAt, runDelayLetterStage, simulateDelayLetter } = require("./expresstext-delay.js");
@@ -497,6 +497,7 @@ const expressTextRendering = {
   prepare: prepareSharedExpressTransform,
   restore: restoreExpressRendering,
   usesGeometry: usesExpressGeometry,
+  withFrame: withLetterReads,
 };
 
 function activate(context) {
@@ -548,7 +549,7 @@ function activate(context) {
   // Effector entries for the stock Custom properties + dialog, scoped to
   // ExpressText+ containers only. Best-effort: without the host registry
   // the customs row keeps the stock five and everything else works.
-  disposeEditorRows = installEditorRows(PZ);
+  disposeEditorRows = installEditorRows(PZ, (context && context.apis) || globalThis.ZoidiumPluginApis);
   disposeFieldGuides = installFieldGuides(PZ, THREE, state.editor);
   disposeSplitCommand = installSplitCommand({
     PZ,

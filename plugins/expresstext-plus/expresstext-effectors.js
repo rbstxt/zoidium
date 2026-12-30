@@ -2,10 +2,10 @@
 
 // ExpressText+ Effector envelopes (Shake through Wrap), axis rotations and base transforms.
 
-const { isLetterSelected, numberValue, vector3 } = require("./expresstext-select.js");
+const { isLetterSelected, numberValue, strengthWeight, vector3 } = require("./expresstext-select.js");
 const { compileFormula } = require("./expresstext-formula.js");
-const { fractalNoise3, hashLattice, shakeValue, shuffledStrata } = require("./expresstext-random.js");
-const { addScaled, applyFieldWeight, frameMemoValue, letterContext, mulScale, readProp, readVector } = require("./expresstext-eval.js");
+const { delayRank, fractalNoise3, hashLattice, shakeValue, shuffledStrata } = require("./expresstext-random.js");
+const { addScaled, applyFieldWeight, frameMemoValue, isRepeatableProps, letterContext, mulScale, prepareField, readProp, readVector, resolveSelectionPlan, samplePreparedField } = require("./expresstext-eval.js");
 
 function evaluationRate(aux) {
   const rate = numberValue(aux?.rate, 30);
@@ -585,4 +585,106 @@ function localBaseOf(worldPoint, world) {
 
 // Letter count of a text from layout alone (exact from frame 0, no built
 
-module.exports = { eulerFromBasis, evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap, localBaseOf, randomUnit, rotateAxisX, rotateAxisY, rotateAxisZ, rotateEulerXYZ, sampleSplinePath, worldBaseOf };
+const PLAIN_KEYS = [
+  "plainEnable", "plainLetters", "plainDelayOrder", "plainSeed", "plainDelay", "plainStrength",
+  "plainField", "plainFieldPosition", "plainFieldScale", "plainFieldFalloff", "plainFieldCurve",
+  "plainInvertOdd", "plainPosition", "plainRotation", "plainScale",
+];
+const UNBOUNDED_STRENGTH_KINDS = new Set(["random", "formula", "spline"]);
+
+// Prepare one effector layer once for all letters at `frame` when its rows are
+// repeatable (no JS expressions or replaced getters). Returns null when the
+// layer cannot affect any letter this frame.
+function prepareEffectorLayer(layer, frame, list, plainLists, aux) {
+  if (!layer || layer.kind === "delay") return null;
+  const kind = layer.kind;
+  const props = layer.props;
+  if (kind === "plain") {
+    if (!isRepeatableProps(props, PLAIN_KEYS)) return { kind: "fallback", layer };
+    if (!numberValue(readProp(props, "plainEnable", frame, 1), 1)) return null;
+    const strength = strengthWeight(readProp(props, "plainStrength", frame, 100));
+    if (strength <= 0) return null;
+    const { selected, order, ranks } = resolveSelectionPlan(props, "plain", frame, list, plainLists);
+    if (selected !== null && selected.size === 0) return null;
+    const field = prepareField(props, "plain", frame, aux);
+    const delayStep = numberValue(readProp(props, "plainDelay", frame, 0), 0);
+    const invertOdd = Math.round(numberValue(readProp(props, "plainInvertOdd", frame, 0), 0)) === 1;
+    if (delayStep === 0) {
+      const pos = readVector(props, "plainPosition", frame, [0, 0, 0]);
+      const rot = readVector(props, "plainRotation", frame, [0, 0, 0]);
+      const scl = readVector(props, "plainScale", frame, [1, 1, 1]);
+      if (pos[0] === 0 && pos[1] === 0 && pos[2] === 0 &&
+          rot[0] === 0 && rot[1] === 0 && rot[2] === 0 &&
+          scl[0] === 1 && scl[1] === 1 && scl[2] === 1) {
+        return null;
+      }
+      return {
+        kind: "plainFast", selected, strength, field, invertOdd,
+        p0: pos[0], p1: pos[1], p2: pos[2],
+        r0: rot[0], r1: rot[1], r2: rot[2],
+        s0: scl[0], s1: scl[1], s2: scl[2],
+      };
+    }
+    return {
+      kind: "plainStagger", props, selected, order, ranks,
+      slots: Math.max(1, order.length), strength, field,
+      delayOrder: readProp(props, "plainDelayOrder", frame, 0),
+      seed: readProp(props, "plainSeed", frame, 1),
+      delayStep, invertOdd,
+    };
+  }
+  // Skip disabled, zero-strength or empty-selection layers once per frame.
+  const gateKeys = [`${kind}Enable`, `${kind}Strength`, `${kind}Letters`];
+  if (isRepeatableProps(props, gateKeys)) {
+    if (!numberValue(readProp(props, gateKeys[0], frame, 1), 1)) return null;
+    if (UNBOUNDED_STRENGTH_KINDS.has(kind)) {
+      const raw = numberValue(readProp(props, gateKeys[1], frame, 100), 100) / 100;
+      if (!(raw > 0 || raw < 0)) return null;
+    } else if (strengthWeight(readProp(props, gateKeys[1], frame, 100)) <= 0) {
+      return null;
+    }
+    const { selected } = resolveSelectionPlan(props, kind, frame, list, plainLists);
+    if (selected !== null && selected.size === 0) return null;
+  }
+  return { kind: "fallback", layer };
+}
+
+function applyPreparedPlain(item, frame, index, base, out) {
+  if (item.selected !== null && !item.selected.has(index)) return;
+  const field = item.field;
+  const weight = field ? item.strength * samplePreparedField(field, base) : item.strength;
+  if (weight <= 0) return;
+  const outPos = out.position;
+  const outRot = out.rotation;
+  const outScl = out.scale;
+  if (item.kind === "plainFast") {
+    const sign = item.invertOdd && (index + 1) % 2 === 1 ? -weight : weight;
+    outPos[0] += item.p0 * sign;
+    outPos[1] += item.p1 * sign;
+    outPos[2] += item.p2 * sign;
+    outRot[0] += item.r0 * sign;
+    outRot[1] += item.r1 * sign;
+    outRot[2] += item.r2 * sign;
+    outScl[0] *= 1 + (item.s0 - 1) * weight;
+    outScl[1] *= 1 + (item.s1 - 1) * weight;
+    outScl[2] *= 1 + (item.s2 - 1) * weight;
+    return;
+  }
+  const posIdx = item.ranks ? item.ranks.get(index) ?? -1 : item.order.indexOf(index);
+  const localFrame = frame - delayRank(item.delayOrder, posIdx, item.slots, item.seed) * item.delayStep;
+  const pos = readVector(item.props, "plainPosition", localFrame, [0, 0, 0]);
+  const rot = readVector(item.props, "plainRotation", localFrame, [0, 0, 0]);
+  const scl = readVector(item.props, "plainScale", localFrame, [1, 1, 1]);
+  const sign = item.invertOdd && (index + 1) % 2 === 1 ? -weight : weight;
+  outPos[0] += pos[0] * sign;
+  outPos[1] += pos[1] * sign;
+  outPos[2] += pos[2] * sign;
+  outRot[0] += rot[0] * sign;
+  outRot[1] += rot[1] * sign;
+  outRot[2] += rot[2] * sign;
+  outScl[0] *= 1 + (scl[0] - 1) * weight;
+  outScl[1] *= 1 + (scl[1] - 1) * weight;
+  outScl[2] *= 1 + (scl[2] - 1) * weight;
+}
+
+module.exports = { applyPreparedPlain, eulerFromBasis, evaluateFormula, evaluateOrbit, evaluatePlain, evaluateRandom, evaluateShake, evaluateSpline, evaluateTwist, evaluateWrap, localBaseOf, prepareEffectorLayer, randomUnit, rotateAxisX, rotateAxisY, rotateAxisZ, rotateEulerXYZ, sampleSplinePath, worldBaseOf };

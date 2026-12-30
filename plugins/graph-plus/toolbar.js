@@ -247,15 +247,34 @@ PZ.ui.graph.prototype.buildToolbar = function () {
   help.addEventListener("click", function () {
     if (self.gestureCard) { self.gestureCard.remove(); self.gestureCard = null; help.setAttribute("aria-expanded", "false"); return; }
     var card = mk("div"); card.className = "g2-gestures";
-    card.innerHTML = '<b>Graph gestures</b><table><tr><th>Mouse</th><th>Trackpad</th></tr>' +
-      '<tr><td>Wheel: zoom X</td><td>Two fingers: pan X and Y</td></tr>' +
-      '<tr><td>Ctrl+wheel: zoom X and Y</td><td>Pinch: zoom X and Y</td></tr>' +
-      '<tr><td colspan="2">Alt+wheel or Alt+pinch: zoom Y · Shift+wheel: pan X</td></tr>' +
-      '<tr><td colspan="2">Middle-drag or Space-drag: pan · Left-drag: select · RMB or ruler left-drag: scrub</td></tr>' +
-      '<tr><td colspan="2">Key drag: Ctrl locks frames (value only) · Shift locks values (frame only)</td></tr>' +
-      '<tr><td colspan="2">Ruler: all wheel gestures affect X only, including Alt+wheel</td></tr>' +
-      '<tr><td colspan="2">Handle: press Alt to break, release Alt to rejoin · Shift: 45° angles · Ctrl/Cmd: snap slope</td></tr>' +
-      '<tr><td colspan="2">Double-click handle: reset · Preset handle drag: convert to Bezier</td></tr></table>';
+    card.innerHTML = '<b>Graph gestures</b><div class="g2-gesture-list">' +
+      '<div>Plain wheel: follows the Wheel setting</div>' +
+      '<div>Ctrl+wheel or pinch: zoom X and Y</div>' +
+      '<div>Alt+wheel or Alt+pinch: zoom Y · Shift+wheel: pan X</div>' +
+      '<div>Middle-drag or Space-drag: pan · Left-drag: select</div>' +
+      '<div>Right-drag or ruler left-drag: scrub · Ruler wheel: X only</div>' +
+      '<div>Keys: Ctrl vertical · Shift horizontal</div>' +
+      '<div>Handle drag: Alt toggles tangent join · Shift: 45° · Ctrl/Cmd: snap slope</div>' +
+      '<div>Double-click handle: reset · Preset handle drag: convert to Bezier</div></div>';
+    var setting = mk("label");
+    setting.className = "g2-wheel-setting";
+    setting.textContent = "Wheel";
+    var select = mk("select");
+    select.dataset.g2WheelMode = "true";
+    select.setAttribute("aria-label", "Wheel");
+    for (var mode of ["auto", "zoom", "pan"]) {
+      var option = mk("option");
+      option.value = mode;
+      option.textContent = mode[0].toUpperCase() + mode.slice(1);
+      select.appendChild(option);
+    }
+    setting.appendChild(select);
+    card.insertBefore(setting, card.querySelector(".g2-gesture-list"));
+    var controller = controllers.get(self.editor);
+    select.value = controller ? controller.wheelMode : "auto";
+    select.addEventListener("change", function () {
+      controllers.get(self.editor)?.setWheelMode(select.value);
+    });
     self.rootEl.appendChild(card); self.gestureCard = card; help.setAttribute("aria-expanded", "true");
   });
   tb.appendChild(help);

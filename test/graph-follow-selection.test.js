@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Selection, curvesFor, animatedCurves, controllers, FOLLOW_KEY } = require("../plugins/graph-plus/selection.js");
+const { Selection, curvesFor, animatedCurves, controllers, FOLLOW_KEY, WHEEL_KEY } = require("../plugins/graph-plus/selection.js");
 const install = require("../plugins/graph-plus/selection-host.js");
 const { queryObjects } = require("node:v8");
 const { FakeElement } = require("./fake-dom.js");
@@ -143,6 +143,15 @@ test("Follow selection defaults on, persists off and tolerates unavailable stora
   assert.equal(new Selection(PZ, storage).follow, false);
   const blocked = new Selection(PZ, { getItem() { throw Error(); }, setItem() { throw Error(); } });
   assert.equal(blocked.follow, true); blocked.setFollow(false); assert.equal(blocked.follow, false);
+});
+
+test("Wheel mode defaults to Auto, persists across a reload and tolerates unavailable storage", () => {
+  const values = new Map(), storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  const first = new Selection(PZ, storage); assert.equal(first.wheelMode, "auto");
+  first.setWheelMode("pan"); assert.equal(values.get(WHEEL_KEY), "pan");
+  assert.equal(new Selection(PZ, storage).wheelMode, "pan");
+  const blocked = new Selection(PZ, { getItem() { throw Error(); }, setItem() { throw Error(); } });
+  assert.equal(blocked.wheelMode, "auto"); blocked.setWheelMode("zoom"); assert.equal(blocked.wheelMode, "zoom");
 });
 
 test("new windows defer fitting until measured instead of framing a one-pixel canvas", () => {

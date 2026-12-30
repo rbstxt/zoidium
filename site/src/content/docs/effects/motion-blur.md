@@ -80,6 +80,7 @@ Zoidium provides three motion-blur options depending on what is moving:
 
 - **Blur Amount:** Shutter angle divided by `360` (default `0.5`; `0` adds no blur).
 - **Motion Sensitivity:** `0` to `100` (default `70`; `0` bypasses blur). `70` follows motion up to about half of the frame height per frame, `100` up to the whole height. Raise if fast motion is missed.
+- **Edges:** The blur works out which of two moving things is in front. Trails run past the edges of letters and objects, and a still object in front of a moving background stays sharp.
 - **Fast camera moves and cuts:** Zooms, spins and whips of the whole picture keep their blur. The first frame after a cut stays sharp.
 - **Track Frame:** **Previous** (default) or **Next**. At frame `0`, **Previous** automatically uses the next frame.
 - **Enabled:** Toggle **off** to compare with the unblurred input.

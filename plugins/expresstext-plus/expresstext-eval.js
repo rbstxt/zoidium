@@ -59,6 +59,21 @@ function repeatableRow(property) {
   return proto === P.dynamic?.keyframes?.prototype || proto === P.static?.prototype;
 }
 
+function isRepeatableProps(props, keys) {
+  if (!props || !letterReads) return false;
+  for (let i = 0; i < keys.length; i += 1) {
+    const property = typeof props.get === "function" ? props.get(keys[i]) : props[keys[i]];
+    if (property !== undefined && property !== null && typeof property.get === "function" && !repeatableRow(property)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isFrameMemoActive(frame) {
+  return !!letterReads && frame === letterReads.frame;
+}
+
 function readProp(props, key, frame, fallback) {
   if (!props) return fallback;
   if (!letterReads || frame !== letterReads.frame) return readRow(props, key, frame, fallback);
@@ -156,22 +171,7 @@ function staticProps(values) {
 // "plain-N" tokens resolve; slots counts the selected letters for
 // normalized (0..1) stagger shapes.
 function letterContext(props, prefix, frame, index, list, plainLists) {
-  const value = readProp(props, `${prefix}Letters`, frame, "");
-  // References such as plain-2 depend on the live section lists. Only
-  // share literal selections within this synchronous render.
-  const cacheable = letterReads && typeof value === "string" && !/[a-z]/i.test(value);
-  let cache = cacheable && letterReads.selections.get(list.order);
-  if (cacheable && !cache) letterReads.selections.set(list.order, cache = new Map());
-  let plan = cache && cache.get(value);
-  if (!plan || plan.total !== list.total) {
-    const selected = resolveSelection(value, list.total, plainLists || []);
-    const order = selectedListOrder(selected, list);
-    const ranks = cache ? new Map() : null;
-    if (ranks) order.forEach((letter, i) => { if (!ranks.has(letter)) ranks.set(letter, i); });
-    plan = { selected, order, ranks, total: list.total };
-    if (cache && cache.size < 64) cache.set(value, plan);
-  }
-  const { selected, order, ranks } = plan;
+  const { selected, order, ranks } = resolveSelectionPlan(props, prefix, frame, list, plainLists);
   const slots = Math.max(1, order.length);
   const rank = delayRank(
     readProp(props, `${prefix}DelayOrder`, frame, 0),
@@ -208,6 +208,108 @@ function applyFieldWeight(weight, props, prefix, frame, base, aux) {
   return weight * (curve === 0 ? inside : inside ** (2 ** (-curve / 50)));
 }
 
+// Pre-read one layer's field parameters once per frame so per-letter sampling
+// avoids repeated Map lookups, vector allocations and Matrix4 lookups.
+function prepareField(props, prefix, frame, aux) {
+  const kind = Math.round(numberValue(readProp(props, `${prefix}Field`, frame, 0), 0));
+  if (kind <= 0) return null;
+  const pos = readVector(props, `${prefix}FieldPosition`, frame, [0, 0, 0]);
+  const scl = readVector(props, `${prefix}FieldScale`, frame, [100, 100, 100]);
+  const sx = Math.max(0.01, Math.abs(scl[0]));
+  const sy = Math.max(0.01, Math.abs(scl[1]));
+  const sz = Math.max(0.01, Math.abs(scl[2]));
+  const falloff = Math.min(100, Math.max(0, numberValue(readProp(props, `${prefix}FieldFalloff`, frame, 25), 25))) / 100;
+  const curve = numberValue(readProp(props, `${prefix}FieldCurve`, frame, 0), 0);
+  const placement = !isLocalField(props) ? aux?.fieldPlacement : null;
+  const matrix = placement && typeof placement.matrixAt === "function" ? placement.matrixAt(frame) : null;
+  return {
+    kind,
+    cx: pos[0], cy: pos[1], cz: pos[2],
+    sx, halfX: sx / 2, halfY: sy / 2, halfZ: sz / 2,
+    loX: pos[0] - sx / 2,
+    falloff, edgeStart: 1 - falloff,
+    curve, curveExp: curve === 0 ? 1 : 2 ** (-curve / 50),
+    mat: matrix ? matrix.elements : null,
+    placement: matrix ? null : placement,
+    frame,
+  };
+}
+
+function samplePreparedField(field, base) {
+  if (!field) return 1;
+  const bx = Array.isArray(base) ? numberValue(base[0], 0) : 0;
+  const by = Array.isArray(base) ? numberValue(base[1], 0) : 0;
+  const bz = Array.isArray(base) ? numberValue(base[2], 0) : 0;
+  let px = bx;
+  let py = by;
+  let pz = bz;
+  const e = field.mat;
+  if (e) {
+    const tx = e[0] * bx + e[4] * by + e[8] * bz + e[12];
+    if (Number.isFinite(tx)) {
+      px = tx;
+      py = e[1] * bx + e[5] * by + e[9] * bz + e[13];
+      pz = e[2] * bx + e[6] * by + e[10] * bz + e[14];
+    }
+  } else if (field.placement) {
+    const pt = field.placement.pointAt(base, field.frame);
+    if (Number.isFinite(pt?.[0])) {
+      px = pt[0];
+      py = numberValue(pt[1], 0);
+      pz = numberValue(pt[2], 0);
+    }
+  }
+  let inside;
+  const kind = field.kind;
+  if (kind === 2) {
+    const dx = Math.abs(px - field.cx) / field.halfX;
+    if (dx >= 1) return 0;
+    const dy = Math.abs(py - field.cy) / field.halfY;
+    if (dy >= 1) return 0;
+    const dz = Math.abs(pz - field.cz) / field.halfZ;
+    if (dz >= 1) return 0;
+    const d = dx > dy ? (dx > dz ? dx : dz) : (dy > dz ? dy : dz);
+    if (d <= field.edgeStart) inside = 1;
+    else {
+      const u = (d - field.edgeStart) / field.falloff;
+      inside = 1 - u * u * (3 - 2 * u);
+    }
+  } else if (kind === 3) {
+    const dx = (px - field.cx) / field.halfX;
+    const dy = (py - field.cy) / field.halfY;
+    const dz = (pz - field.cz) / field.halfZ;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d >= 1) return 0;
+    if (d <= field.edgeStart) inside = 1;
+    else {
+      const u = (d - field.edgeStart) / field.falloff;
+      inside = 1 - u * u * (3 - 2 * u);
+    }
+  } else {
+    const t = (px - field.loX) / field.sx;
+    inside = t <= 0 ? 0 : t >= 1 ? 1 : t;
+    if (inside <= 0) return 0;
+  }
+  return field.curve === 0 ? inside : inside ** field.curveExp;
+}
+
+function resolveSelectionPlan(props, prefix, frame, list, plainLists) {
+  const value = readProp(props, `${prefix}Letters`, frame, "");
+  const cacheable = letterReads && typeof value === "string" && !/[a-z]/i.test(value);
+  let cache = cacheable && letterReads.selections.get(list.order);
+  if (cacheable && !cache) letterReads.selections.set(list.order, cache = new Map());
+  let plan = cache && cache.get(value);
+  if (!plan || plan.total !== list.total) {
+    const selected = resolveSelection(value, list.total, plainLists || []);
+    const order = selectedListOrder(selected, list);
+    const ranks = cache ? new Map() : null;
+    if (ranks) order.forEach((letter, i) => { if (!ranks.has(letter)) ranks.set(letter, i); });
+    plan = { selected, order, ranks, total: list.total };
+    if (cache && cache.size < 64) cache.set(value, plan);
+  }
+  return plan;
+}
+
 function blankControls() {
   return { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] };
 }
@@ -225,4 +327,4 @@ function mulScale(target, vector, amount) {
 }
 
 
-module.exports = { addScaled, applyFieldWeight, blankControls, frameMemoValue, letterContext, mayUseSharedField, mulScale, readProp, readVector, selectedListOrder, staticProps, withLetterReads };
+module.exports = { addScaled, applyFieldWeight, blankControls, frameMemoValue, isFrameMemoActive, isRepeatableProps, letterContext, mayUseSharedField, mulScale, prepareField, readProp, readVector, repeatableRow, resolveSelectionPlan, samplePreparedField, selectedListOrder, staticProps, withLetterReads };

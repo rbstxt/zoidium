@@ -26,7 +26,8 @@ function customsChildren(container) {
 function sectionGroupOf(container, displayName) {
   for (const child of customsChildren(container)) {
     try {
-      if (child && child.definition && child.definition.name === displayName) {
+      const name = child?.properties?.name?.get?.() ?? child?.definition?.name;
+      if (child && name === displayName) {
         return child;
       }
     } catch (_error) {}
@@ -35,17 +36,24 @@ function sectionGroupOf(container, displayName) {
 }
 
 function groupReader(group) {
+  let index = null;
+  let indexedLength = -1;
   const reader = {
     get(key) {
       if (!group) return undefined;
       try {
         const kids = group.objects || [];
-        for (let i = 0; i < kids.length; i += 1) {
-          const child = kids[i];
-          if (child && child.definition && child.definition.effectorKey === key) {
-            return child;
+        const len = kids.length;
+        if (!index || len !== indexedLength) {
+          index = new Map();
+          for (let i = 0; i < len; i += 1) {
+            const child = kids[i];
+            const k = child && child.definition && child.definition.effectorKey;
+            if (k && !index.has(k)) index.set(k, child);
           }
+          indexedLength = len;
         }
+        return index.get(key);
       } catch (_error) {}
       return undefined;
     },
@@ -80,7 +88,7 @@ function reattachCustomDefinitions(liveList, rawList) {
     for (let i = 0; i < count && i < raw.length; i += 1) {
       const liveChild = liveList[i];
       const rawChild = raw[i] || {};
-      if (liveChild && (!liveChild.definition || !liveChild.definition.name) && rawChild.type) {
+      if (liveChild && (!liveChild.definition || !Array.isArray(liveChild.definition.objects)) && rawChild.type) {
         liveChild.definition = rawChild.type;
       }
       const liveRows = (liveChild && liveChild.objects) || [];

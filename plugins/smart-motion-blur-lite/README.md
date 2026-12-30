@@ -6,10 +6,13 @@ external extension layer around CM3. Its stable effect ID is
 
 The effect tracks one adjacent frame through the shared frame sampler, runs the
 shared GPU optical-flow pyramid solver, and blurs along the estimated motion
-field. The solver first looks for the zoom, turn and shift of the whole picture,
-and for a second one for what moves differently, so fast camera moves and whips
-keep their blur. When neither they nor the parts of the picture match the other
-frame, the frame counts as a cut and stays sharp. Exports use native media decoding. Preview can use a bounded decoder
+field. The solver follows wide soft windows from a coarse to a fine picture, once
+from rest and once from the zoom, turn and shift of the whole picture, and keeps
+the better match. Then each pixel takes the nearby motion that fits its own
+surface. The blur decides from the other frame which of two surfaces is in front,
+so trails cross the edges of a moving object and uncover the background. When
+most of the picture has no match in the other frame, the frame counts as a cut
+and stays sharp. Exports use native media decoding. Preview can use a bounded decoder
 that is enabled only after a per-source pixel comparison with the native path.
 
 ## Properties

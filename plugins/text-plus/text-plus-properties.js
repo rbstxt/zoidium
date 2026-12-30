@@ -257,7 +257,7 @@ function createShakePropertyDefinitions(PZ, selectedOnly) {
   };
 }
 
-function createRandomScatterPropertyDefinitions(PZ) {
+function createRandomScatterPropertyDefinitions(PZ, includeFields = true) {
   const type = PZ.property.type;
   return {
     amount: {
@@ -314,6 +314,9 @@ function createRandomScatterPropertyDefinitions(PZ) {
       linkRatio: true,
     }),
     seed: seedDefinition(PZ),
+    ...(includeFields
+      ? ZoidiumPluginApis.fields.fieldProperties(PZ, { zeroLabel: "none" })
+      : {}),
   };
 }
 

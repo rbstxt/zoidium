@@ -6,8 +6,8 @@
 const { LETTERS_SCOPE_PER_TEXT, MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, state } = require("./expresstext-constants.js");
 const { placementTrackKey } = require("./expresstext-delay-cache.js");
 const { mayUseSharedField } = require("./expresstext-eval.js");
-const { rotateEulerXYZ, worldBaseOf } = require("./expresstext-effectors.js");
-const { getAncestorObject, getExpressLayout, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
+const { rotateEulerXYZ } = require("./expresstext-effectors.js");
+const { getAncestorObject, lettersScopeOf, propertyValue } = require("./expresstext-layout.js");
 const { customSections, rawArray } = require("./expresstext-sections.js");
 const { numberValue, vector3 } = require("./expresstext-select.js");
 
@@ -124,17 +124,36 @@ function placementChainOf(text) {
   return chain;
 }
 
+let chainScratch = null;
+
+function chainScratchFor(THREE) {
+  if (!chainScratch || chainScratch.THREE !== THREE) {
+    chainScratch = {
+      THREE,
+      pos: new THREE.Vector3(),
+      euler: new THREE.Euler(),
+      quat: new THREE.Quaternion(),
+      scale: new THREE.Vector3(),
+      mat: new THREE.Matrix4(),
+    };
+  }
+  return chainScratch;
+}
+
 // Use Three's local matrix composition for both current and historical
 // placement. Premultiplication follows the hierarchy from the object outward.
 function chainMatrixAt(chain, frame) {
-  const matrix = new state.THREE.Matrix4(), scratch = new state.THREE.Object3D();
+  const THREE = state.THREE;
+  const matrix = new THREE.Matrix4();
+  const s = chainScratchFor(THREE);
   for (const object of chain) {
     const { position, rotation, eulerOrder, scale } = ownTransformOf(object, frame);
-    scratch.position.set(...position);
-    scratch.rotation.set(...rotation, eulerOrder);
-    scratch.scale.set(...scale);
-    scratch.updateMatrix();
-    matrix.premultiply(scratch.matrix);
+    s.pos.set(position[0], position[1], position[2]);
+    s.euler.set(rotation[0], rotation[1], rotation[2], eulerOrder);
+    s.quat.setFromEuler(s.euler);
+    s.scale.set(scale[0], scale[1], scale[2]);
+    s.mat.compose(s.pos, s.quat, s.scale);
+    matrix.premultiply(s.mat);
   }
   return matrix;
 }
@@ -154,9 +173,12 @@ function createFieldSampler(text, frame) {
   }
   return {
     trackKey,
+    matrixAt(at = frame) {
+      return matrixAt(trackKey === undefined ? frame : at);
+    },
     pointAt(base, at = frame) {
       const when = trackKey === undefined ? frame : at;
-      point.set(...base).applyMatrix4(matrixAt(when));
+      point.set(base[0], base[1], base[2]).applyMatrix4(matrixAt(when));
       return [point.x, point.y, point.z];
     },
   };
@@ -184,16 +206,15 @@ function textWorldOf(textObject, frame) {
 function layoutLetterCount(textObject, frame) {
   try {
     const font = textObject && textObject.font && textObject.font.font3d;
-    const data = font && font.data;
-    if (!data) return 0;
+    if (!font || !font.data) return 0;
     const props = (textObject && textObject.properties) || {};
     const rawText = propertyValue(props.text, frame, "");
-    const rawSize = propertyValue(props.size, frame, [20, 3]);
-    const size = Array.isArray(rawSize) ? numberValue(rawSize[0], 20) : 20;
-    const spacing = propertyValue(props.spacing, frame, 0);
-    const layout = getExpressLayout(String(rawText == null ? "" : rawText), data, size, spacing);
-    const units = layout && layout.units;
-    return Array.isArray(units) ? units.length : 0;
+    const str = String(rawText == null ? "" : rawText);
+    let count = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      if (str.charCodeAt(i) !== 10) count += 1;
+    }
+    return count;
   } catch (_layout) {
     return 0;
   }
@@ -255,10 +276,38 @@ function collectLetterRun(texts, frame, entriesOf) {
     for (let index = 0; index < selfCount; index += 1) {
       bases.push(null);
     }
-    for (const entry of entries || []) {
-      if (entry?.base && entry.index >= 0 && entry.index < selfCount) {
-        const at = selfStart + entry.index;
-        bases[at] = worldBaseOf(entry.base, selfWorld);
+    if (entries && entries.length) {
+      const wp = selfWorld.position;
+      const wr = selfWorld.rotation;
+      const ws = selfWorld.scale;
+      const identityRot = wr[0] === 0 && wr[1] === 0 && wr[2] === 0;
+      const cx = identityRot ? 1 : Math.cos(wr[0]);
+      const sx = identityRot ? 0 : Math.sin(wr[0]);
+      const cy = identityRot ? 1 : Math.cos(wr[1]);
+      const sy = identityRot ? 0 : Math.sin(wr[1]);
+      const cz = identityRot ? 1 : Math.cos(wr[2]);
+      const sz = identityRot ? 0 : Math.sin(wr[2]);
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        if (entry?.base && entry.index >= 0 && entry.index < selfCount) {
+          const b = entry.base;
+          const x0 = numberValue(b[0], 0) * ws[0];
+          const y0 = numberValue(b[1], 0) * ws[1];
+          const z0 = numberValue(b[2], 0) * ws[2];
+          if (identityRot) {
+            bases[selfStart + entry.index] = [wp[0] + x0, wp[1] + y0, wp[2] + z0];
+          } else {
+            const x1 = cz * x0 - sz * y0;
+            const y1 = sz * x0 + cz * y0;
+            const x2 = cy * x1 + sy * z0;
+            const z2 = -sy * x1 + cy * z0;
+            bases[selfStart + entry.index] = [
+              wp[0] + x2,
+              wp[1] + (cx * y1 - sx * z2),
+              wp[2] + (sx * y1 + cx * z2),
+            ];
+          }
+        }
       }
     }
   }
@@ -344,19 +393,75 @@ function createPathSampler(curve, matrix) {
   };
 }
 
-// Finds Geometry+ Spline objects in the text's scene for one update.
+function isWireShape(object) {
+  const Shape = state.PZ?.object3d?.shape;
+  return !!Shape && object instanceof Shape && object.objectType === 7;
+}
+
+// Rebuild the centered centerline CM3 extrudes for a native Wire shape. The
+// visible mesh is centered after extrusion, so the path must use the same
+// bounding-box shift or letters drift away from it, most visibly along Z.
+function wireSplineAt(wire, frame) {
+  const geometry = wire.properties?.geometryProperties;
+  if (!geometry?.path_size || !geometry.path_loops || !geometry.path_detail) return null;
+  const size = vector3(geometry.path_size.get(frame), [10, 10, 10]);
+  const loops = numberValue(geometry.path_loops.get(frame), 5);
+  const detail = geometry.path_detail.get(frame);
+  const outer = numberValue(Array.isArray(detail) ? detail[1] : detail, 10);
+  const key = JSON.stringify([size, loops, outer]);
+  const cached = wire.__zoidiumExpressWirePath;
+  if (cached && cached.key === key) return cached.fn;
+  if (Math.ceil(loops * outer) < 2) return null;
+
+  const points = [];
+  for (let index = 0; index < loops * outer; index++) {
+    points.push(new state.THREE.Vector3(
+      size[0] * Math.cos(2 * Math.PI * index / outer),
+      size[1] * Math.sin(2 * Math.PI * index / outer),
+      size[2] * index / outer
+    ));
+  }
+  const curve = new state.THREE.CatmullRomCurve3(points);
+  const steps = Math.max(2, Math.round(10 * outer));
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let step = 0; step <= steps; step++) {
+    const point = curve.getPoint(step / steps);
+    for (const [axis, value] of [[0, point.x], [1, point.y], [2, point.z]]) {
+      min[axis] = Math.min(min[axis], value);
+      max[axis] = Math.max(max[axis], value);
+    }
+  }
+  const center = min.map((value, axis) => (value + max[axis]) / 2);
+  const fn = u => {
+    const point = curve.getPoint(Math.min(1, Math.max(0, u)));
+    return [point.x - center[0], point.y - center[1], point.z - center[2]];
+  };
+  Object.defineProperty(wire, "__zoidiumExpressWirePath", {
+    value: { key, fn },
+    configurable: true,
+    writable: true,
+  });
+  return fn;
+}
+
+// Finds Geometry+ Spline objects and native Wire shapes in the text's scene
+// for one update.
 function createSplineObjectResolver(textObject) {
   const chain = objectChainOf(textObject), splines = [], samplers = new Map();
   let dependencies = null;
   getAncestorObject(chain[chain.length - 1])?.forEachItemOfType(state.PZ.object3d, object => {
-    if (typeof object.zoidiumSplineAt === "function") splines.push(object);
+    if (typeof object.zoidiumSplineAt === "function" || isWireShape(object)) splines.push(object);
   });
   return {
     at(frame, name) {
       const key = frame + "|" + name;
       if (samplers.has(key)) return samplers.get(key);
-      const spline = name ? splines.find(object => object.properties.name.get() === name) : splines[0];
-      const curve = spline?.zoidiumSplineAt(frame);
+      const spline = name
+        ? splines.find(object => object.properties.name.get() === name)
+        : splines.find(object => typeof object.zoidiumSplineAt === "function") || splines[0];
+      const curve = spline
+        ? typeof spline.zoidiumSplineAt === "function" ? spline.zoidiumSplineAt(frame) : wireSplineAt(spline, frame)
+        : null;
       const sampler = curve ? createPathSampler(curve, new state.THREE.Matrix4()
         .getInverse(chainMatrixAt(chain, frame)).multiply(chainMatrixAt(objectChainOf(spline), frame))) : null;
       samplers.set(key, sampler);
@@ -368,9 +473,14 @@ function createSplineObjectResolver(textObject) {
       const transform = ["position", "rotation", "scale", "eulerOrder", "rotationOrder"];
       dependencies = chain.map(object => ({ object, keys: transform }));
       for (const spline of splines) {
-        const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
-        dependencies.push({ object: spline, name: spline.properties.name.get(),
-          keys: ["interpolation", "closed", "tension", ...points] });
+        if (isWireShape(spline)) {
+          dependencies.push({ object: spline, properties: spline.properties.geometryProperties,
+            name: spline.properties.name.get(), keys: ["path_size", "path_loops", "path_detail"] });
+        } else {
+          const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
+          dependencies.push({ object: spline, name: spline.properties.name.get(),
+            keys: ["interpolation", "closed", "tension", ...points] });
+        }
         for (const object of objectChainOf(spline)) dependencies.push({ object, keys: transform });
       }
       return dependencies;

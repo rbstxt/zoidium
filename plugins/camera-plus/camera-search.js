@@ -47,13 +47,16 @@ parts.cameraSearch = function (PZ, TYPE) {
     walk(scene.objects);
     if (!required.size) return null;
     // Expressions may read world transforms or execute arbitrary native code.
-    // Track To and custom objects may depend on siblings as well. Inspect only
+    // Constraints and custom objects may depend on siblings as well. Inspect only
     // scenes with a possible camera, without evaluating any property reader.
-    const full = nodes.some(object => hasExpression(object.properties) || hasExpression(object.customProperties) ||
-      object.properties?.zoidiumTrackTo && object.properties.zoidiumTrackTo.value !== '' || object.__zoidiumRepeater ||
+    const constrained = nodes.some(object =>
+      object.properties?.zoidiumTrackTo && object.properties.zoidiumTrackTo.value !== '' ||
+      object.properties?.zoidiumFollow && object.properties.zoidiumFollow.value !== '');
+    const full = constrained || nodes.some(object => hasExpression(object.properties) || hasExpression(object.customProperties) ||
+      object.__zoidiumRepeater ||
       !(Number.isInteger(object.type) && object.type >= 0 && object.type <= 6 || object.type === 99 || object.type === TYPE) ||
       object.objects && !(PZ.object3d.group && Object.getPrototypeOf(object) === PZ.object3d.group.prototype));
-    return { full, required };
+    return { full, required, constrained };
   }
   function update(scene, time, evaluation) {
     function walk(objects) {
@@ -72,7 +75,8 @@ parts.cameraSearch = function (PZ, TYPE) {
         } else object.update(time);
       }
     }
-    if (evaluation.full) for (const object of scene.objects) object.update(time);
+    if (evaluation.constrained) scene.update(time);
+    else if (evaluation.full) for (const object of scene.objects) object.update(time);
     else walk(scene.objects);
     scene.threeObj.updateMatrixWorld(true);
   }

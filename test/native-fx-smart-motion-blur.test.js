@@ -176,8 +176,8 @@ test("flow pyramid never reads its destination and bypasses allocation with no n
   const gl = {
     pass: (name, vertex) => ({ name, vertex }),
     points: (name, vertex, candidate) => ({ name, vertex, tries: candidate.length / 4 }),
-    target(width, height, type, depth) {
-      const target = { width, height, type, depth, texture: { width, height } };
+    target(width, height, options = {}) {
+      const target = { width, height, ...options, texture: { width, height } };
       targets.push(target);
       return target;
     },
@@ -222,14 +222,24 @@ test("flow pyramid never reads its destination and bypasses allocation with no n
     scale: [1, 1], amount: 0.5, detail: 240, smoothing: 1.25, limit: 0.2, view: 0,
   });
   assert.ok(targets.length > 0);
-  assert.ok(targets.every(t => t.type === "half"));
-  const cameraDraws = draws.filter(d => d.pass === "camera");
-  assert.deepEqual(cameraDraws.map(d => d.uniforms.uRound), [0, 0, 0, 0, 1, 1, 1, 1, 2, 0, 0, 0, 0, 1, 1, 1, 1, 2]);
-  assert.ok(cameraDraws.every(d => d.output.width === 1 && d.output.depth), "every try lands on one pixel with a depth test");
-  assert.notEqual(draws.at(-1).uniforms.uFitBefore, draws.at(-1).uniforms.uFitAfter);
+  const named = name => draws.filter(d => d.pass === name);
+  assert.equal(named("camera").length, 8, "four rounds for each neighbor");
+  assert.ok(named("camera").every(d => d.output.width === 1 && d.output.depthBuffer), "every try lands on one pixel with a depth test");
+  // The two neighbors end in one field of motion per frame.
+  const [before, after] = named("sharpen");
+  assert.deepEqual([before.uniforms.uRate, before.uniforms.uBoth], [1, 0]);
+  assert.deepEqual([after.uniforms.uRate, after.uniforms.uBoth, after.uniforms.uBase], [-1, 1, before.output.texture]);
   assert.equal(draws.at(-1).pass, "blur");
   assert.equal(draws.at(-1).output, output);
-  assert.deepEqual(Array.from(draws.at(-1).uniforms.uReach), [0.25, 0.25]);
-  assert.notEqual(draws.at(-1).uniforms.uBefore, draws.at(-1).uniforms.uAfter);
+  assert.equal(draws.at(-1).uniforms.uReach, 0.25);
+  assert.equal(draws.at(-1).uniforms.uField, after.output.texture);
   assert.equal(engine.gpuOwner.isZoidiumGpuOwner, true);
+
+  // The smallest previews still have a level to follow the motion on.
+  for (const [width, height, detail] of [[240, 135, 240], [64, 36, 240], [1920, 1080, 480], [1920, 1080, 60]]) {
+    draws.length = 0;
+    engine.render({}, { ...output }, { ...input, width, height }, [prev], 5, { scale: [1, 1], amount: 0.5, detail, smoothing: 1.25, limit: 0.2, view: 0 });
+    assert.ok(named("track").length >= 2);
+    assert.ok(draws.every(d => Object.values(d.uniforms).every(value => value !== undefined && !Number.isNaN(value))));
+  }
 });

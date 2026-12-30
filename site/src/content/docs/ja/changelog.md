@@ -9,7 +9,11 @@ sidebar:
 
 ### 追加
 
-- ExpressText+: **Spline** エフェクターで、同じ 3D シーンにある Geometry+ の Spline に沿って文字を並べられるようにしました。**Path** を **Geometry+ Spline** にします。Spline を動かしたり、制御点をアニメーションさせたりすると、文字も追従します。
+- 3D の Text+: **Random Scatter** に **Field** (linear、box、sphere、cylinder、noise) を追加しました。範囲の中の文字だけを散らせます。**Edit field in viewport** をオンにすると、プレビュー上で範囲を動かせます。
+- ExpressText+: **Plain** などのセクションを右クリックして **Rename…** を選ぶと、好きな名前を付けられます。
+- Camera+: Vibrate の **Position Frequency** と **Rotation Frequency** にキーフレームを打てるようにしました。揺れの速さを途中で変えても、位置は跳びません。
+- Graph Editor 2: **?** カードに **Wheel** 設定を追加しました。**Auto** はマウスホイールとトラックパッドを見分け、**Zoom** は常にズーム、**Pan** は常にパンします。
+- ExpressText+: **Spline** エフェクターで、同じ 3D シーンにある Geometry+ の Spline や Wire シェイプに沿って文字を並べられるようにしました。**Path** を **Spline / Wire** にして、**Object** メニューからパスを選びます。パスを動かしたり、制御点をアニメーションさせたりすると、文字も追従します。
 - ExpressText+: **Box** と **Sphere** のフィールドに、境界のぼかし幅を決める **Field falloff** と、変化の曲がり方を決める **Field curve** を追加しました。
 - Trapcode Particular に **Pre-run (s)** を追加しました。クリップの最初のフレームから、爆発や流れている途中のパーティクルを表示できます。
 - 影を落とすライトに **Shadow detail** (512〜4096) を追加しました。値を上げると影の縁が細かくなります。
@@ -122,6 +126,9 @@ sidebar:
 
 ### 変更
 
+- ZSMB と Smart Motion Blur (**Optical Flow**) の動きの解析を、大幅に正確にしました。3D の文字の縁が波打ったり、かたまりや筋が出たりしなくなりました。文字や物体は輪郭の外まで自然にぼけ、動く背景の手前で止まっている物体はくっきり残ります。速いズームや回転、小さいサイズのプロジェクトでもきれいにぼけます。
+- Voronoi Fracture は元の形を一度だけ切り分け、そのあとで破片を動かすようにしました。周りのエフェクターがアニメーションしていても、フレームごとに切り直しません。Voronoi Fracture の前に別のエフェクターを置いた既存のプロジェクトでは、破片の形が変わることがあります。
+- 再生中のプレビューの確認処理を減らしました。**Preview cache** をためている間も、再生が乱れにくくなります。
 - Camera+: Vibrate の **Position Amplitude** と **Rotation Amplitude** にキーフレームを打てるようにしました。ほかの Vibrate の設定は、名前に **Vibrate** が付きます。
 - **Feather** や **Expansion** を使ったマスクの再生を大幅に速くしました。パスをアニメーションさせている場合に特に効果があります。
 - S_Glow を各グロー幅と品質で大幅に高速化し、**Atmosphere** の描画も軽くしました。プレビュー中はシーケンス全体をプロジェクト解像度に固定せず、現在のビューアー解像度に従います。**Expand Borders** の余白も GPU のテクスチャ上限に収まるよう制限し、極端な幅でもエラーにならないようにしました。**AE Match (3-box)** の方が速くなったため、**Blur Engine** の **Performance (legacy)** を **Compatibility (legacy)** に改称しました。**Compatibility (legacy)** は古いプロジェクトのぼかしを維持します。
@@ -193,6 +200,9 @@ sidebar:
 
 ### 修正
 
+- Camera+ レイヤーで、カメラやその親グループに付けた **Follow** と **Track To** が効かない問題を直しました。
+- Graph Editor 2 で、細かく回るマウスホイールを使うとズームせずにパンしてしまう問題を直しました。
+- アニメーションするフィールドのグループに入れた 3D Text に Voronoi Fracture をかけると、「Fracturing...」のまま進まない問題を直しました。
 - ZSMB と Smart Motion Blur (**Optical Flow**) で、速いズームや回転、カメラの振りのときにブラーが消えたり映像が崩れたりする問題を直しました。カットの直後のフレームはぼかしません。
 - グラフエディターで編集したマスクのパスのキーフレームが、保存と取り消しの対象になるようにしました。
 - エディターの画面が小さいとき、**Settings** と **Export** › **Device** の項目名が操作部分の下に隠れないようにしました。画面を縮めても、浮いているウィンドウは画面内に収まります。

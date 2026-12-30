@@ -10,6 +10,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const harness = require("./camera-plus-harness.js");
+const { nativeHost, core } = require("./expressions-plus-harness");
 
 function loadVibrate(PZ, THREE) {
   const parts = {};
@@ -166,4 +167,91 @@ test("Active Camera accepts a static option string", () => {
     camera.properties.active.set("1"); assert.equal(camera.isActive(), true);
     camera.properties.active.set("0"); assert.equal(camera.isActive(), false);
   } finally { runtime.deactivate(); }
+});
+
+
+function noisePhases(run) {
+  const random = globalThis.ZoidiumPluginApis.random;
+  const original = random.vibrateSampleNoise;
+  const calls = [];
+  random.vibrateSampleNoise = (phase, seed, stepped) => {
+    calls.push([phase, seed]);
+    return original(phase, seed, stepped);
+  };
+  try {
+    run();
+  } finally {
+    random.vibrateSampleNoise = original;
+  }
+  return calls;
+}
+
+function vibrateAt(vibrate, list, THREE, t, frame = t) {
+  const camera = new THREE.Object3D();
+  vibrate.applyVibrate(list, t, camera, [0, 0, 0], [0, 0, 0], frame);
+}
+
+function frequencyFixture(ctx, keyframes) {
+  const vibrate = loadVibrate(ctx.PZ, ctx.THREE);
+  const list = vibrate.createProperties(ctx.PZ);
+  list.load({
+    enablePosition: 1,
+    positionAmplitude: [1, 0, 0],
+    positionFrequency: { animated: true, keyframes },
+  });
+  return { vibrate, list };
+}
+
+test("vibrate frequency keyframes integrate phase and do not depend on evaluation order", { skip: !fs.existsSync(core) }, () => {
+  const ctx = nativeHost();
+  const { vibrate, list } = frequencyFixture(ctx, [
+    { frame: 0, value: 1, tween: 0 },
+    { frame: 10, value: 4, tween: 0 },
+  ]);
+  const inOrder = noisePhases(() => {
+    for (const frame of [2, 10.5, 15, 2, 15]) vibrateAt(vibrate, list, ctx.THREE, frame);
+  }).filter(([, seed]) => seed === 0).map(([phase]) => phase);
+  assert.deepEqual(inOrder, [2, 12, 30, 2, 30]);
+  const direct = noisePhases(() => {
+    for (const frame of [15, 2, 10.5]) vibrateAt(vibrate, list, ctx.THREE, frame);
+  }).filter(([, seed]) => seed === 0).map(([phase]) => phase);
+  assert.deepEqual(direct, [30, 2, 12]);
+});
+
+test("vibrate frequency integrates ramps and split clips from their uncut start", { skip: !fs.existsSync(core) }, () => {
+  const ctx = nativeHost();
+  const ramp = frequencyFixture(ctx, [
+    { frame: 0, value: 1, tween: 1 },
+    { frame: 10, value: 3, tween: 1 },
+  ]);
+  const rampPhase = noisePhases(() => vibrateAt(ramp.vibrate, ramp.list, ctx.THREE, 10)).filter(([, seed]) => seed === 0)[0][0];
+  assert.equal(rampPhase, 20);
+
+  const split = frequencyFixture(ctx, [
+    { frame: -40, value: 1, tween: 0 },
+    { frame: -10, value: 4, tween: 0 },
+  ]);
+  const splitPhase = noisePhases(() => vibrateAt(split.vibrate, split.list, ctx.THREE, 40, 0)).filter(([, seed]) => seed === 0)[0][0];
+  assert.equal(splitPhase, 70);
+});
+
+test("constant and old plain vibrate frequencies keep the exact former phase", { skip: !fs.existsSync(core) }, () => {
+  const ctx = nativeHost();
+  const vibrate = loadVibrate(ctx.PZ, ctx.THREE);
+  const list = vibrate.createProperties(ctx.PZ);
+  list.load({ enablePosition: 1, positionAmplitude: [1, 0, 0], positionFrequency: 2, rotationFrequency: 1.5 });
+  assert.equal(list.positionFrequency.keyframes.length, 1);
+  assert.equal(list.rotationFrequency.keyframes.length, 1);
+  const saved = JSON.parse(JSON.stringify(list.positionFrequency));
+  assert.equal(saved.animated, false);
+  assert.equal(saved.keyframes[0].value, 2);
+  const phases = noisePhases(() => vibrateAt(vibrate, list, ctx.THREE, 7.3)).filter(([, seed]) => seed === 0).map(([phase]) => phase);
+  assert.equal(phases[0], 7.3 * 2);
+
+  list.positionFrequency.load({ animated: true, keyframes: [
+    { frame: 0, value: 2, tween: 1 },
+    { frame: 20, value: 2, tween: 1 },
+  ] });
+  const keyed = noisePhases(() => vibrateAt(vibrate, list, ctx.THREE, 7.3)).filter(([, seed]) => seed === 0).map(([phase]) => phase);
+  assert.equal(keyed[0], 7.3 * 2);
 });

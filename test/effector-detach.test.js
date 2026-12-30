@@ -103,6 +103,19 @@ test("removal without unload stops the pending Effector preparation", async t =>
   assert.deepEqual(h.calls, []);
 });
 
+test("a newer object preparation retires the superseded wait without another pass", async t => {
+  const h = harness(t), gate = deferred();
+  let passes = 0;
+  state.meshDeformerCache.pending = () => ++passes === 1 ? [gate.promise] : [];
+  h.effector.update = frame => h.calls.push(["update", frame]);
+  const first = h.support.prepareObject(h.effector, 12);
+  const second = h.support.prepareObject(h.effector, 13);
+  gate.resolve();
+  await first; await second;
+  assert.equal(passes, 2, "the old wait stops instead of retrying");
+  assert.deepEqual(h.calls.filter(call => call[0] === "update"), [["update", 12], ["update", 13]]);
+});
+
 test("prepareObject skips detached ancestry before updating the object", async t => {
   const h = harness(t);
   h.effector.parent = null;
