@@ -49,6 +49,15 @@ function hashUnitVector(seed, index, channel) {
   return ZoidiumPluginApis.random.effectorHashUnitVector(seed, index, channel);
 }
 
+const initialFields = typeof ZoidiumPluginApis === "undefined" ? null : ZoidiumPluginApis.fields;
+const rotateXYZ = initialFields?.rotateXYZ || ((point, degrees, inverse) => ZoidiumPluginApis.fields.rotateXYZ(point, degrees, inverse));
+const prepareField = initialFields?.prepareField || ((field, positions, matrix) => ZoidiumPluginApis.fields.prepareField(field, positions, matrix));
+const compileField = initialFields?.compileField || (field => ZoidiumPluginApis.fields.compileField(field));
+const sampleCompiledField = initialFields?.sampleCompiledField || ((x, y, z, field) => ZoidiumPluginApis.fields.sampleCompiledField(x, y, z, field));
+const evaluateField = initialFields?.evaluateField || ((x, y, z, field) => ZoidiumPluginApis.fields.evaluateField(x, y, z, field));
+const fieldForBounds = initialFields?.fieldForBounds || ((field, bounds) => ZoidiumPluginApis.fields.fieldForBounds(field, bounds));
+const invertMatrix = initialFields?.invertMatrix || (matrix => ZoidiumPluginApis.fields.invertMatrix(matrix));
+
 // Min and max of one component across a flat position array.
 function axisBounds(positions, axis) {
   let minimum = Infinity;
@@ -103,161 +112,10 @@ function fieldWeight(x, y, z, type, position, scale) {
   return Number.isFinite(weight) ? clampUnit(weight) : 0;
 }
 
-// XYZ Euler rotation; inverse applies the reversed operations.
-function rotateXYZ(point, degrees, inverse = false) {
-  const out = point.slice();
-  for (const axis of inverse ? [2, 1, 0] : [0, 1, 2]) {
-    const [a, b] = TWIST_PLANES[axis];
-    const angle = finiteOr(degrees[axis], 0) * Math.PI / 180 * (inverse ? -1 : 1);
-    const c = Math.cos(angle), s = Math.sin(angle), x = out[a], y = out[b];
-    out[a] = c * x - s * y; out[b] = s * x + c * y;
-  }
-  return out;
-}
-
-function valueNoise(x, y, z, seed) {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-  const smooth = t => t * t * (3 - 2 * t);
-  const tx = smooth(x - ix), ty = smooth(y - iy), tz = smooth(z - iz);
-  let value = 0;
-  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
-    const index = Math.imul(ix + a, 73856093) ^ Math.imul(iy + b, 19349663) ^ Math.imul(iz + c, 83492791);
-    value += hash01(seed, index, 91) * (a ? tx : 1 - tx) * (b ? ty : 1 - ty) * (c ? tz : 1 - tz);
-  }
-  return value;
-}
-
-// Bounds come from pristine input positions in effector space, never moved vertices.
-function prepareField(field, positions, matrix) {
-  if (field?.prepared) return field;
-  if (!field) return null;
-  if (!field.type) return field;
-  const rotation = field.rotation || [0, 0, 0];
-  const position = field.position || [0, 0, 0];
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  const direction = rotateXYZ([1, 0, 0], rotation);
-  let low = Infinity, high = -Infinity;
-  for (let i = 0; i < positions.length; i += 3) {
-    let x = positions[i], y = positions[i + 1], z = positions[i + 2];
-    if (matrix) {
-      const px = x, py = y, pz = z;
-      x = matrix[0] * px + matrix[4] * py + matrix[8] * pz + matrix[12];
-      y = matrix[1] * px + matrix[5] * py + matrix[9] * pz + matrix[13];
-      z = matrix[2] * px + matrix[6] * py + matrix[10] * pz + matrix[14];
-    }
-    min[0] = Math.min(min[0], x); max[0] = Math.max(max[0], x);
-    min[1] = Math.min(min[1], y); max[1] = Math.max(max[1], y);
-    min[2] = Math.min(min[2], z); max[2] = Math.max(max[2], z);
-    const projected = x * direction[0] + y * direction[1] + z * direction[2];
-    low = Math.min(low, projected); high = Math.max(high, projected);
-  }
-  const extent = max.map((v, i) => Math.max(v - min[i], TINY));
-  const rawScale = field.scale || [100, 100, 100];
-  const scale = rawScale.map((v, i) => Math.max(Math.abs(v) * extent[i] / 100, TINY));
-  return { ...field, rotation, position, worldScale: scale, low, high };
-}
-
-function compileField(field) {
-  if (!field) return { constant: true, weight: 1 };
-  const type = clampIndex(field.type, 5);
-  if (!type) return { constant: true, weight: field.invert ? 0 : 1 };
-  const rotation = field.rotation || [0, 0, 0];
-  const rx = finiteOr(rotation[0], 0), ry = finiteOr(rotation[1], 0), rz = finiteOr(rotation[2], 0);
-  const hasRot = Boolean(rx || ry || rz);
-  const falloffRaw = finiteOr(field.falloff, 100);
-  const sweepRaw = finiteOr(field.sweep, 100);
-  const legacy = (field.legacy || field.falloff === undefined) && !hasRot &&
-    sweepRaw === 100 && falloffRaw === 100 && !field.curve && !field.invert;
-  const p = field.position || [0, 0, 0];
-  const scale = (legacy ? field.scale : field.worldScale || field.scale) || [100, 100, 100];
-  const sx = Math.max(Math.abs(scale[0]), TINY);
-  const sy = Math.max(Math.abs(scale[1]), TINY);
-  const sz = Math.max(Math.abs(scale[2]), TINY);
-  const falloff = clampUnit(falloffRaw / 100);
-  const sweep = clampUnit(sweepRaw / 100);
-  const low = finiteOr(field.low, -sx / 2), high = finiteOr(field.high, sx / 2);
-  const width = Math.max((high - low) * falloff, TINY);
-  const plane = low - width + (high - low + width) * sweep;
-  const toRad = -Math.PI / 180;
-  return {
-    constant: false, type, legacy: legacy && type <= 3, hasRot,
-    px: p[0], py: p[1], pz: p[2], sx, sy, sz,
-    hsx: sx * 0.5, hsy: sy * 0.5, hsz: sz * 0.5,
-    cz: hasRot ? Math.cos(rz * toRad) : 1, szr: hasRot ? Math.sin(rz * toRad) : 0,
-    cy: hasRot ? Math.cos(ry * toRad) : 1, syr: hasRot ? Math.sin(ry * toRad) : 0,
-    cx: hasRot ? Math.cos(rx * toRad) : 1, sxr: hasRot ? Math.sin(rx * toRad) : 0,
-    falloff, sweep, width, plane,
-    ns: Math.max(Math.abs(finiteOr(field.noiseScale, 100)) / 100, TINY),
-    evolution: finiteOr(field.evolution, 0), seed: field.seed || 1,
-    curve: clampIndex(field.curve, 3), invert: Boolean(field.invert),
-  };
-}
-
-function sampleCompiledField(x, y, z, f) {
-  if (f.constant) return f.weight;
-  if (f.legacy) {
-    let weight = 1;
-    if (f.type === 1) weight = 1 - (x > f.px ? x - f.px : 0) / f.sx;
-    else if (f.type === 2) {
-      const dist = Math.max(Math.abs(x - f.px) / f.hsx, Math.abs(y - f.py) / f.hsy, Math.abs(z - f.pz) / f.hsz);
-      weight = dist <= 1 ? 1 : 2 - dist;
-    } else {
-      const dx = x - f.px, dy = y - f.py, dz = z - f.pz;
-      weight = 1 - Math.sqrt(dx * dx + dy * dy + dz * dz) / f.sx;
-    }
-    return weight <= 0 || !(weight === weight) ? 0 : weight >= 1 ? 1 : weight;
-  }
-  let qx = x - f.px, qy = y - f.py, qz = z - f.pz;
-  if (f.hasRot) {
-    const x1 = f.cz * qx - f.szr * qy; qy = f.szr * qx + f.cz * qy; qx = x1;
-    const z2 = f.cy * qz - f.syr * qx; qx = f.syr * qz + f.cy * qx; qz = z2;
-    const y3 = f.cx * qy - f.sxr * qz; qz = f.sxr * qy + f.cx * qz; qy = y3;
-  }
-  let weight = 1;
-  if (f.type === 1) {
-    if (f.sweep === 0) weight = 0;
-    else if (f.sweep === 1) weight = 1;
-    else if (f.falloff) {
-      weight = (f.plane + f.width - qx) / f.width;
-      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
-    } else weight = qx <= f.plane ? 1 : 0;
-  } else if (f.type <= 4) {
-    const dx = qx / f.hsx, dy = qy / f.hsy, dz = qz / f.hsz;
-    const distance = f.type === 2 ? Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) :
-      f.type === 3 ? Math.sqrt(dx * dx + dy * dy + dz * dz) : Math.max(Math.sqrt(dx * dx + dz * dz), Math.abs(dy));
-    if (f.falloff) {
-      weight = (1 - distance) / f.falloff;
-      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
-    } else weight = distance <= 1 ? 1 : 0;
-  } else {
-    weight = valueNoise(qx / f.sx / f.ns + f.evolution, qy / f.sy / f.ns + f.evolution * 0.73, qz / f.sz / f.ns + f.evolution * 0.37, f.seed);
-    if (f.falloff) {
-      weight = (weight - 0.5) / f.falloff + 0.5;
-      weight = weight <= 0 ? 0 : weight >= 1 ? 1 : weight;
-    } else weight = weight >= 0.5 ? 1 : 0;
-  }
-  if (f.curve === 1) weight = weight * weight * (3 - 2 * weight);
-  else if (f.curve === 2) weight *= weight;
-  else if (f.curve === 3) weight = 1 - (1 - weight) * (1 - weight);
-  return f.invert ? 1 - weight : weight;
-}
-
-function evaluateField(x, y, z, field) {
-  return sampleCompiledField(x, y, z, compileField(field));
-}
-
 // Rotates vertices about one axis by a continuous angle (radians). The pivot is
 // the midpoint of the object's extent along the axis plus an offset, and the
 // angle scales linearly across the extent, so the transform is continuous.
 // Positions are changed in place. Zero size or zero angle is an identity.
-function fieldForBounds(field, bounds) {
-  if (!field || !bounds || field.prepared) return field;
-  const corners = [];
-  for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) for (let z = 0; z < 2; z++)
-    corners.push((x ? bounds.max : bounds.min)[0], (y ? bounds.max : bounds.min)[1], (z ? bounds.max : bounds.min)[2]);
-  return { ...prepareField(field, corners), prepared: true };
-}
-
 function twistPositions(positions, angle, axis, offset, field, sharedBounds) {
   if (!angle || !Number.isFinite(angle)) return positions;
   const along = clampIndex(axis, 2);
@@ -389,32 +247,6 @@ function multiplyMatrices(a, b) {
     }
   }
   return out;
-}
-
-// General 4x4 inverse (cofactor expansion). Returns null when singular.
-function invertMatrix(m) {
-  const inv = new Float64Array(16);
-  inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
-  inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
-  inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
-  inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
-  inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
-  inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
-  inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
-  inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
-  inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
-  inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
-  inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
-  inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
-  inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
-  inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
-  inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
-  inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
-  const determinant = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-  if (!Number.isFinite(determinant) || Math.abs(determinant) < TINY) return null;
-  const scale = 1 / determinant;
-  for (let index = 0; index < 16; index += 1) inv[index] *= scale;
-  return inv;
 }
 
 function isIdentityMatrix(m) {

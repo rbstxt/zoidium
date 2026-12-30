@@ -17,7 +17,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const projectRoot = path.resolve(__dirname, "..");
-const ALL = ["random", "props", "color", "gl", "json", "windows"];
+const ALL = ["random", "props", "color", "gl", "json", "windows", "fields", "field-viewport"];
 const GLOBAL_NAMES = {
   random: "ZoidiumSharedRandom",
   props: "ZoidiumSharedProps",
@@ -25,6 +25,8 @@ const GLOBAL_NAMES = {
   gl: "ZoidiumSharedGl",
   json: "ZoidiumSharedJson",
   windows: "ZoidiumSharedWindows",
+  fields: "ZoidiumSharedFields",
+  "field-viewport": "ZoidiumSharedFields",
 };
 
 function sharedSource(name) {
@@ -42,6 +44,7 @@ function loadSharedTables() {
   }
   cachedTables = {};
   for (const name of ALL) {
+    if (name === "field-viewport") continue;
     cachedTables[name] = sandbox[GLOBAL_NAMES[name]];
   }
   return cachedTables;
