@@ -1,7 +1,7 @@
 // One Lucas-Kanade step with a wide soft window. It follows whole letters and
 // pictures reliably, but blurs the motion over their edges. Red and green
 // follow the motion from rest, blue and alpha from the motion of the camera.
-uniform sampler2D uBand, uFlow, uOther;
+uniform sampler2D uBand, uFlow, uOther, uCamera;
 uniform vec2 uTexel, uCoarse, uChoose;
 uniform int uStarts;
 varying vec2 vUv;
@@ -53,8 +53,10 @@ void main() {
                 miss += w * mix(there * there, vec3(here * here), vec3(outside(p + motion.rg), outside(p + first), 0.0));
             }
         miss += 0.00002;
-        if (miss.y < miss.x * uChoose.x || miss.x > size + 0.0001) { miss.x = miss.y; motion.rg = first; }
-        if (miss.z < miss.x * uChoose.y) motion.rg = vec2(0.0);
+        // A camera motion that explains nearly the whole picture needs less proof.
+        float sure = texture2D(uCamera, vUv).b;
+        if (miss.y < miss.x * mix(uChoose.x, 1.5, sure) || miss.x > size + 0.0001) { miss.x = miss.y; motion.rg = first; }
+        if (miss.z < miss.x * uChoose.y * (1.0 - sure)) motion.rg = vec2(0.0);
     }
     gl_FragColor = vec4(follow(motion.rg), uStarts > 0 ? follow(motion.ba) : vec2(0.0));
 }

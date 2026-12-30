@@ -1,4 +1,6 @@
-// The motion of the camera as a field, or none if it explains too little.
+// The motion of the camera as a field, or none if it explains too little. A few
+// shapes on an empty ground can fit each other by chance, so at least a fifth of
+// the places must show something. Blue: how surely the whole picture moves so.
 uniform sampler2D uCamera, uBand;
 uniform float uAspect, uFit;
 varying vec2 vUv;
@@ -18,5 +20,5 @@ void main() {
         if ((a - b) * (a - b) > 0.3 * both) miss += weight;
         size += weight;
     }
-    gl_FragColor = vec4(miss < uFit * size ? motion(vUv) : vec2(0.0), 0.0, 1.0);
+    gl_FragColor = vec4(miss < uFit * size && size > 0.0108 ? motion(vUv) : vec2(0.0), 1.0 - smoothstep(0.25, 0.5, miss / size), 1.0);
 }

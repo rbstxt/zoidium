@@ -87,7 +87,7 @@ function create(THREE, api, getAsset) {
       if (index === middle) starts = flow;
       const rounds = index === bands.length - 1 ? 2 : ROUNDS;
       for (let round = 0; round < rounds; round++) {
-        flow = step("track", level, flow, { uBand: level.band.texture, uOther: starts || own.camera.texture, uCoarse: round || !index ? level.texel : bands[index - 1].texel,
+        flow = step("track", level, flow, { uBand: level.band.texture, uOther: starts || own.camera.texture, uCamera: own.camera.texture, uCoarse: round || !index ? level.texel : bands[index - 1].texel,
           uStarts: starts || index < join ? 0 : index === join && !round ? 1 : 2, uChoose: starts && round === rounds - 1 ? [0.7, 0.4] : [0, 0] });
       }
     });
