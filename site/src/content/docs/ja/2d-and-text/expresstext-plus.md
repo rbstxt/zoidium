@@ -13,6 +13,8 @@ description: 3D テキストを文字単位に分割して 11 種類のエフェ
 3. コンテナーの **Custom properties +** 行から、必要なエフェクターセクション (**Shake**、**Plain**、**Random**、**Formula**、**Delay**、**Spline**、**Orbit**、**Repeater**、**Twist**、**Wrap**、**Voronoi**) を追加します。
 4. **Custom properties** 内のセクション見出しをドラッグして評価順を並べ替えます。1 回のドロップが 1 回の **Undo** ステップになり、保存や複製後も順序を保持します。順序を変えると合成結果と `kind-N` の文字選択番号が変わります。
 
+セクション行を右クリックして **Rename…** を選ぶと名前を変更できます。名前の変更は 1 回の **Undo** で取り消せます。複製したコンテナーと開き直したプロジェクトは新しい名前を保持します。
+
 各セクションはフレームごとに文字単位で評価されます。**Delay** セクションは上流スタック全体の動きに追従します。
 コンテナー内に複数の **3D Text** を置く場合は、コンテナーの **Letters** 設定でテキストごとに独立評価するか、全テキストを通し番号で扱うかを選べます。
 
@@ -139,14 +141,14 @@ Min / Max の範囲で文字ごとの値を生成し、**Minimum** と **Maximum
 
 ## Spline
 
-内蔵の **Line**、**Circle**、**Helix** パスに沿って文字を配置します。**Geometry+ Spline** は同じ 3D シーン内の Geometry+ Spline オブジェクトを使います。**Start** と **End** を入れ替えると向きが反転します。
+内蔵の **Line**、**Circle**、**Helix** パスに沿って文字を配置します。**Spline / Wire** は同じ 3D シーン内の Geometry+ Spline オブジェクトまたはネイティブの Wire シェイプを使います。**Start** と **End** を入れ替えると向きが反転します。
 
 | コントロール | 型 | 範囲または選択肢 | 初期値 | 出力への影響 |
 | --- | --- | --- | --- | --- |
 | **Mode** | 選択肢 | **Step**, **Falloff**, **Relative** | **Step** | パス上の文字間隔モード。 |
 | **Transform** | 選択肢 | **Absolute**, **Relative** | **Absolute** | ワールド座標または文字基準座標。 |
-| **Path** | 選択肢 | **Line**, **Circle**, **Helix**, **Geometry+ Spline** | **Line** | パス形状。 |
-| **Object** | テキスト | — | 空欄 | 使用する Geometry+ Spline オブジェクト名。空欄ではシーン内の最初のオブジェクトを使います。 |
+| **Path** | 選択肢 | **Line**, **Circle**, **Helix**, **Spline / Wire** | **Line** | パス形状。 |
+| **Object** | 選択肢 | シーン内のパス | **First spline in scene** | 使用する Geometry+ Spline オブジェクトまたは Wire シェイプ。**First spline in scene** は最初の Geometry+ Spline を優先します。シーンに Geometry+ Spline がない場合は、最初の Wire を使います。 |
 | **Length** | 数値 | ≥ 0 | `100` | Line の長さ。 |
 | **Radius**, **End radius** | 数値 | ≥ 0 | `50`, `50` | Circle / Helix 始端半径と Helix 終端半径。 |
 | **Height**, **Turns** | 数値 | Height ≥ 0 / Turns — | `100`, `1` | Helix の高さと周回数。 |

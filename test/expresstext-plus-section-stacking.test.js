@@ -78,6 +78,8 @@ test("section rows stack with the scene field editor in either order and either 
         const fieldPosition = { parentObject: target, definition: { type: types.VECTOR3 } };
         target.properties.fieldPosition = fieldPosition;
         const group = section("Voronoi");
+        group.properties = { name: { definition: {} } };
+        group.children = [group.properties, group.objects];
         markSection(host, group);
         const generate = property => host.ui.controls.generateInput3(property);
         const before = toggles;

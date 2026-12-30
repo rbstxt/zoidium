@@ -16,15 +16,22 @@ function host() {
     },
     generateInput: () => ({}),
   };
-  return {PZ: {ui: {controls}}, document, controls};
+  return {PZ: {property: {type: {TEXT: 7}}, ui: {controls}}, document, controls};
 }
 
 test("Letters and Formula Expression show held values between text keyframes", () => {
   const {PZ, document, controls} = host();
   const original = controls.generateTextInput;
-  const dispose = installEditorRows(PZ);
+  const registrations = new Map();
+  let removed = false;
+  const apis = { propertyControls: { register(id, spec) {
+    registrations.set(id, spec);
+    return () => { removed = true; };
+  } } };
+  const dispose = installEditorRows(PZ, apis);
   try {
-    for (const key of ["plainLetters", "shakeLetters", "formulaExpression", "delayLetters"]) {
+    assert.equal(registrations.get("zoidium:expresstext-plus/spline-object").type, 7);
+    for (const key of ["plainLetters", "shakeLetters", "formulaExpression", "delayLetters", "splineObject"]) {
       const property = {definition: {effectorKey: key, name: key}, get: frame => frame >= 10 ? "changed" : "1-3"};
       const element = controls.generateTextInput(property);
       element.pz_update(5);
@@ -44,4 +51,5 @@ test("Letters and Formula Expression show held values between text keyframes", (
     assert.equal(controls.generateInput({definition: {name: "Other Delay"}}).title, undefined);
   } finally {dispose();}
   assert.equal(controls.generateTextInput, original);
+  assert.equal(removed, true);
 });
