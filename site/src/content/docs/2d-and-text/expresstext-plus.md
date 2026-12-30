@@ -13,6 +13,8 @@ If a [Text+](/docs/2d-and-text/text-plus/) container owns the same **3D Text** o
 3. On the container's **Custom properties +** row, add one or more effector sections (**Shake**, **Plain**, **Random**, **Formula**, **Delay**, **Spline**, **Orbit**, **Repeater**, **Twist**, **Wrap**, or **Voronoi**).
 4. Drag section headers inside **Custom properties** to change evaluation order. Each drop is one **Undo** step, and saved or duplicated containers keep the order. Changing order affects transform composition and `kind-N` letter selections.
 
+Right-click a section row to rename it. The rename is one **Undo** step. Duplicated containers and reopened projects keep the new name.
+
 Each section evaluates per letter per frame. A **Delay** section trails the whole upstream stack.
 When a container holds multiple **3D Text** objects, use the container's **Letters** setting to choose whether each text evaluates on its own or all texts share one continuous run.
 
@@ -139,14 +141,14 @@ Makes each letter trail upstream animation or field sweeps. Static poses hold st
 
 ## Spline
 
-Arranges letters along a built-in **Line**, **Circle**, or **Helix** path. **Geometry+ Spline** uses a Geometry+ Spline object in the same 3D scene. Swapping **Start** and **End** flips direction.
+Arranges letters along a built-in **Line**, **Circle**, or **Helix** path. **Spline / Wire** uses a Geometry+ Spline object or a native Wire shape in the same 3D scene. Swapping **Start** and **End** flips direction.
 
 | Control | Type | Range or options | Default | Effect on output |
 | --- | --- | --- | --- | --- |
 | **Mode** | Choice | **Step**, **Falloff**, **Relative** | **Step** | Letter spacing along the path. |
 | **Transform** | Choice | **Absolute**, **Relative** | **Absolute** | World-space path or path relative to letters. |
-| **Path** | Choice | **Line**, **Circle**, **Helix**, **Geometry+ Spline** | **Line** | Path shape. |
-| **Object** | Text | — | Empty | Name of the Geometry+ Spline object. Empty uses the first one in the scene. |
+| **Path** | Choice | **Line**, **Circle**, **Helix**, **Spline / Wire** | **Line** | Path shape. |
+| **Object** | Choice | Scene paths | **First spline in scene** | Geometry+ Spline object or Wire shape to follow. **First spline in scene** prefers the first Geometry+ Spline. If the scene has no Geometry+ Spline, the control uses the first Wire. |
 | **Length** | Number | ≥ 0 | `100` | Line length. |
 | **Radius**, **End radius** | Number | ≥ 0 | `50`, `50` | Circle/helix start radius and helix far-end radius. |
 | **Height**, **Turns** | Number | Height ≥ 0; Turns — | `100`, `1` | Helix height and revolutions. |
