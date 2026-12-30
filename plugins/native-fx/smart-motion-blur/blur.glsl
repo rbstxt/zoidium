@@ -48,7 +48,13 @@ void main() {
         float t = ((float(i) + 0.5) / count * 2.0 - 1.0) * open;
         // Each sample asks another nearby tile, so tile borders do not show.
         near = texture2D(uNear, vUv + (fract(float(i) * vec2(0.7549, 0.5698) + 0.5) - 0.5) / uTiles);
-        vec2 p, q, a = own, b = near.xy;
+        vec2 p, q, a = own, b = near.xy, apart = (b - a) * uSize * t;
+        if (dot(apart, apart) < 0.1) {
+            // Usually there is only one surface.
+            p = vUv - t * own;
+            vec2 miss = (motionAt(p) - own) * uSize * t;
+            if (dot(miss, miss) < 0.1) { sum += trailAt(p, a * gap); continue; }
+        }
         float sureA = find(a, t, p), sureB = find(b, t, q);
         // Which of the two covers the other?
         float faster = clamp(length(b * uSize) - length(a * uSize), -1.0, 1.0), front = 0.5 + 0.5 * faster * (2.0 * near.z - 1.0);
