@@ -332,6 +332,7 @@ each line describes one visible change.
 
 ### Changed
 
+- ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
 - ZSMB and Smart Motion Blur (**Optical Flow**) analyse motion far more accurately. 3D text no longer gets wobbly edges, blobs, or streaks. Letters and objects blur past their own edges, still objects in front of a moving background stay sharp, and fast zooms, spins, and small projects blur cleanly.
 - Voronoi Fracture cuts the original shape once and then moves the pieces, so animated effectors around it no longer restart the cutting on every frame. Existing projects that place another effector before Voronoi Fracture can show different piece shapes.
 - The preview does less checking work while it plays, so filling the **Preview cache** disturbs playback less.
