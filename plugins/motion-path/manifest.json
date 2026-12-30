@@ -3,61 +3,61 @@
   "id": "motion-path",
   "name": "Motion Paths",
   "author": "Zoidium",
-  "version": "9",
+  "version": "10",
   "kind": "extension",
   "description": "After Effects style motion paths for animated Position in the preview, with draggable keyframes and bezier handles.",
   "category": "utilities",
   "modules": [
     {
       "id": "motion-path",
-      "source": "./plugins/motion-path/motion-path.js?v=9"
+      "source": "./plugins/motion-path/motion-path.js?v=10"
     }
   ],
   "resources": [
     {
       "id": "runtime",
       "type": "text",
-      "source": "./plugins/motion-path/runtime.js?v=9"
+      "source": "./plugins/motion-path/runtime.js?v=10"
     },
     {
       "id": "curves",
       "type": "text",
-      "source": "./plugins/motion-path/curves.js?v=9"
+      "source": "./plugins/motion-path/curves.js?v=10"
     },
     {
       "id": "path-edit",
       "type": "text",
-      "source": "./plugins/motion-path/path-edit.js?v=9"
+      "source": "./plugins/motion-path/path-edit.js?v=10"
     },
     {
       "id": "projection",
       "type": "text",
-      "source": "./plugins/motion-path/projection.js?v=9"
+      "source": "./plugins/motion-path/projection.js?v=10"
     },
     {
       "id": "targets",
       "type": "text",
-      "source": "./plugins/motion-path/targets.js?v=9"
+      "source": "./plugins/motion-path/targets.js?v=10"
     },
     {
       "id": "overlay",
       "type": "text",
-      "source": "./plugins/motion-path/overlay.js?v=9"
+      "source": "./plugins/motion-path/overlay.js?v=10"
     },
     {
       "id": "edit-session",
       "type": "text",
-      "source": "./plugins/motion-path/edit-session.js?v=9"
+      "source": "./plugins/motion-path/edit-session.js?v=10"
     },
     {
       "id": "interaction",
       "type": "text",
-      "source": "./plugins/motion-path/interaction.js?v=9"
+      "source": "./plugins/motion-path/interaction.js?v=10"
     },
     {
       "id": "invalidation",
       "type": "text",
-      "source": "./plugins/motion-path/invalidation.js?v=9"
+      "source": "./plugins/motion-path/invalidation.js?v=10"
     }
   ]
 }

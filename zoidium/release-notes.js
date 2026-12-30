@@ -8,6 +8,20 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 347,
+      date: "2026-12-30",
+      added: [
+        "The 3D editing camera has a **Viewport shading** menu. **Solid** and **Wireframe** skip lights, shadows, and materials, so heavy scenes move more smoothly while you edit.",
+      ],
+      changed: [
+        "During playback the preview draws the current frame instead of the one before it, so picture, playhead, and sound line up.",
+      ],
+      fixed: [
+        "ExpressText+: when several paths share a name, the **Object** menu of **Spline** picks each of them.",
+        "Voronoi Fracture keeps its pieces when an animated **Twist** or **Warp** around it passes through zero.",
+      ],
+    },
+    {
       version: 346,
       date: "2026-12-30",
       added: [
