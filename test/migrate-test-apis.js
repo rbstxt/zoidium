@@ -7,14 +7,14 @@
 // main-realm values; installing cross-realm (vm sandbox) tables here would
 // make structural comparisons against test-realm literals fail on prototype
 // identity. Any pre-existing ZoidiumPluginApis object is preserved and only
-// extended with the six tables.
+// extended with the shared tables.
 
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
 const projectRoot = path.resolve(__dirname, "..");
-const SHARED_FILES = ["random", "props", "color", "gl", "json", "windows"];
+const SHARED_FILES = ["random", "props", "color", "gl", "json", "windows", "fields", "field-viewport"];
 const TABLE_NAMES = {
   random: "random",
   props: "props",
@@ -22,6 +22,8 @@ const TABLE_NAMES = {
   gl: "gl",
   json: "json",
   windows: "windows",
+  fields: "fields",
+  "field-viewport": "fields",
 };
 const GLOBAL_NAMES = {
   random: "ZoidiumSharedRandom",
@@ -30,6 +32,8 @@ const GLOBAL_NAMES = {
   gl: "ZoidiumSharedGl",
   json: "ZoidiumSharedJson",
   windows: "ZoidiumSharedWindows",
+  fields: "ZoidiumSharedFields",
+  "field-viewport": "ZoidiumSharedFields",
 };
 
 function ensureMainRealmApis() {

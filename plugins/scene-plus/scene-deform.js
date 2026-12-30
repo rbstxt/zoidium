@@ -10,7 +10,6 @@ const {
 } = require("./scene-clone.js");
 const state = require("./scene-state.js");
 const { installPreviewHold } = require("./effector-preview.js");
-const { installFieldEdit } = require("./scene-field-edit.js");
 const { installRepeaterPoints } = require("./scene-repeater-points.js");
 const legacySubdivision = require("./legacy-subdivision.js");
 const PREVIEW_PREPARE_TIMEOUT_MS = 10000;
@@ -57,114 +56,12 @@ function curveSubdivision(effectors, frame) {
   return { polygonCount, legacy };
 }
 
-// CM3 constructs BoxHelper at selection time. Field guides use that same
-// editor-only layer, never the scene's render/export layer or a separate panel.
 function installFieldHelpers(THREE) {
-  const Original = THREE.BoxHelper, helpers = new Set();
-  if (!Original || !THREE.LineSegments || !THREE.LineBasicMaterial) return () => {};
-  const fieldEdit = installFieldEdit(globalThis.PZ || {}, THREE);
-  function FieldHelper(root, color) {
-    for (const helper of helpers) if (!helper.parent) {
-      helper.geometry.dispose(); helper.material.dispose(); helpers.delete(helper);
-    }
-    const owner = root?.__zoidiumEffectorOwner;
-    if (!owner) return new Original(root, color);
-    const geometry = new THREE.BufferGeometry();
-    geometry.addAttribute("position", new THREE.BufferAttribute(new Float32Array(4096 * 3), 3));
-    geometry.attributes.position.dynamic = true;
-    geometry.setDrawRange(0, 0);
-    const material = new THREE.LineBasicMaterial({ color: 0xffa040, depthTest: false, transparent: true, opacity: 0.8 });
-    const helper = new THREE.LineSegments(geometry, material);
-    helper.frustumCulled = false;
-    helper.layers.set(1);
-    helper.update = () => {
-      const frame = owner._effectorFrame || 0;
-      const field = state.library.core.fieldForBounds(fieldFromProperties(owner.properties, frame, owner._legacyField), owner._fieldBounds);
-      const editing = fieldEdit.isEditing(owner);
-      material.color?.setHex(editing ? 0x50e0d0 : 0xffa040);
-      const key = JSON.stringify([field, editing]);
-      if (helper._fieldKey !== key) {
-        helper._fieldKey = key;
-        const points = fieldGuidePoints(field);
-        if (editing) for (let axis = 0; axis < 3; axis++) {
-          for (const sign of [-1, 1]) points.push(...field.position.map((v, i) => v + (i === axis ? sign * 5 : 0)));
-        }
-        geometry.attributes.position.array.set(points);
-        geometry.attributes.position.needsUpdate = true;
-        geometry.setDrawRange(0, points.length / 3);
-      }
-      helper.matrixAutoUpdate = false;
-      helper.matrix.copy(root.matrixWorld);
-      helper.matrixWorld.copy(root.matrixWorld);
-    };
-    helper.onBeforeRender = helper.update;
-    helper.update();
-    helpers.add(helper);
-    return helper;
-  }
-  FieldHelper.prototype = Original.prototype;
-  THREE.BoxHelper = FieldHelper;
-  return () => {
-    fieldEdit.dispose();
-    if (THREE.BoxHelper === FieldHelper) THREE.BoxHelper = Original;
-    for (const helper of helpers) {
-      helper.parent?.remove(helper); helper.geometry.dispose(); helper.material.dispose();
-    }
-    helpers.clear();
-  };
+  return ZoidiumPluginApis.fields.installFieldHelpers(THREE);
 }
 
 function fieldGuidePoints(field) {
-  const points = [], type = field?.type;
-  if (!type || type === 5) return points;
-  const legacy = (field.legacy || field.falloff === undefined) &&
-    (field.rotation || [0, 0, 0]).every(v => !v) && (field.sweep ?? 100) === 100 &&
-    (field.falloff ?? 100) === 100 && !field.curve && !field.invert;
-  const scale = legacy ? field.scale : field.worldScale || field.scale;
-  const radii = legacy && type === 3 ? [0, 1, 2].map(() => Math.max(Math.abs(scale[0]), 0.001)) :
-    scale.map(v => Math.max(Math.abs(v), 0.001) / 2);
-  const line = (a, b) => {
-    for (const p of [a, b]) {
-      const q = state.library.core.rotateXYZ(p, field.rotation || [0, 0, 0]);
-      points.push(...q.map((v, i) => v + field.position[i]));
-    }
-  };
-  const falloff = Math.max(0, Math.min(1, (field.falloff ?? 100) / 100));
-  const extents = legacy && type === 2 ? [1, 2] : falloff > 0 && falloff < 1 ? [1, 1 - falloff] : [1];
-  for (const ratio of extents) {
-    const r = radii.map(v => v * ratio);
-    if (type === 1) {
-      const width = legacy ? Math.abs(scale[0]) : Math.max((field.high - field.low) * falloff, 0.001);
-      const plane = legacy ? 0 : field.low - width + (field.high - field.low + width) * field.sweep / 100;
-      for (const x of [plane, plane + width]) {
-        const corners = [[x, -r[1], -r[2]], [x, r[1], -r[2]], [x, r[1], r[2]], [x, -r[1], r[2]]];
-        for (let i = 0; i < 4; i++) line(corners[i], corners[(i + 1) % 4]);
-      }
-      break;
-    }
-    if (type === 2) {
-      const corners = Array.from({ length: 8 }, (_, i) => r.map((v, a) => i & (1 << a) ? v : -v));
-      for (let i = 0; i < 8; i++) for (let a = 0; a < 3; a++) if (!(i & (1 << a))) line(corners[i], corners[i | (1 << a)]);
-    } else {
-      const circle = (a, b, fixedAxis, fixedValue) => {
-        for (let i = 0; i < 48; i++) {
-          const p = [0, 0, 0], q = [0, 0, 0];
-          p[a] = r[a] * Math.cos(i * Math.PI / 24); p[b] = r[b] * Math.sin(i * Math.PI / 24);
-          q[a] = r[a] * Math.cos((i + 1) * Math.PI / 24); q[b] = r[b] * Math.sin((i + 1) * Math.PI / 24);
-          if (fixedAxis !== undefined) p[fixedAxis] = q[fixedAxis] = fixedValue;
-          line(p, q);
-        }
-      };
-      if (type === 3) { circle(0, 1); circle(1, 2); circle(2, 0); }
-      if (type === 4) {
-        circle(0, 2, 1, -r[1]); circle(0, 2, 1, r[1]);
-        for (const a of [0, 2]) for (const sign of [-1, 1]) {
-          const p = [0, -r[1], 0], q = [0, r[1], 0]; p[a] = q[a] = sign * r[a]; line(p, q);
-        }
-      }
-    }
-  }
-  return points;
+  return ZoidiumPluginApis.fields.fieldGuidePoints(field);
 }
 
 function createDeformationSupport(PZ, THREE, editor) {
@@ -187,7 +84,7 @@ function createDeformationSupport(PZ, THREE, editor) {
   const originalPrepare = prototype.prepare;
   const originalUnload = prototype.unload;
   const meshDeformer = getMeshDeformer(THREE);
-  const disposeFieldHelpers = installFieldHelpers(THREE);
+  const fieldViewport = ZoidiumPluginApis.fields.acquireViewport(PZ, THREE);
   const disposeRepeaterPoints = installRepeaterPoints(THREE, editor);
   const presentation = installPreviewHold(PZ, meshDeformer, editor);
 
@@ -553,7 +450,7 @@ function createDeformationSupport(PZ, THREE, editor) {
     deactivate() {
       editor?.onProjectChanged?.unwatch(projectChanged);
       releaseLayers();
-      disposeFieldHelpers();
+      fieldViewport.release();
       disposeRepeaterPoints();
       presentation.dispose();
       meshDeformer.dispose();

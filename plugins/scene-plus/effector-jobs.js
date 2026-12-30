@@ -277,7 +277,7 @@ function createMeshJobs(workerSource, host = globalThis, redraw = () => {}) {
 }
 
 function createWorkerSource(sources) {
-  return ZoidiumPluginApis.random.workerSource() + ZoidiumPluginApis.props.workerSource() + ZoidiumPluginApis.color.workerSource() + '"use strict";const sources=' + JSON.stringify(sources) + `;
+  return ZoidiumPluginApis.random.workerSource() + ZoidiumPluginApis.props.workerSource() + ZoidiumPluginApis.color.workerSource() + ZoidiumPluginApis.fields.workerSource() + '"use strict";const sources=' + JSON.stringify(sources) + `;
 const modules = new Map();
 function load(id) {
   id = id.replace(/^\\.\\//, "");
