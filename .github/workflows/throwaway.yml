@@ -1,0 +1,28 @@
+name: Throwaway check
+on: {push: {branches: ['ci/**']}}
+permissions: {contents: read}
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 22}
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Restore CM3
+        env:
+          ZOIDIUM_R2_ACCOUNT_ID: 06a22facf684f7266a7e1722c236cd18
+          ZOIDIUM_R2_ACCESS_KEY_ID: ${{ secrets.ZOIDIUM_R2_ACCESS_KEY_ID }}
+          ZOIDIUM_R2_SECRET_ACCESS_KEY: ${{ secrets.ZOIDIUM_R2_SECRET_ACCESS_KEY }}
+        run: node tools/cm3-snapshot.js restore --from=r2://zoidium-cm3-cache/cm3-snapshot.zcs
+      - run: pnpm exec playwright install --with-deps chromium > /dev/null
+      - run: |
+          set -o pipefail; mkdir -p .ci/out && node .ci/bench/run.js .ci/out/sheet-$SHARD.jpg "." 1 work=.ci/engines/v345 work=.ci/engines/B1 work=.ci/engines/B2 work=.ci/engines/B3 work=.ci/engines/B4 work=.ci/engines/B5 work=.ci/engines/B6 work=.ci/engines/B7 work=.ci/engines/B8 2>&1 | sed 's/^/OUT|/'
+        shell: bash
+        env: {SIZE: '1280x720', MODE: quality, SHARD: '${{ matrix.shard }}', SHARDS: '11'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "out-quality${{ matrix.shard }}", path: .ci/out, retention-days: 1, include-hidden-files: true, if-no-files-found: ignore}
