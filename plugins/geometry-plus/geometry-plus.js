@@ -184,7 +184,11 @@ module.exports = {
               { name: "Cubic", value: "Cubic" },
               { name: "Akima", value: "Akima" },
               { name: "B-Spline", value: "B-Spline" },
+              { name: "Bezier", value: "Bezier" },
             ],
+          }),
+          handles: inputProperty({
+            name: "Bezier handles", visible: false, type: PZ.property.type.CURVE, value: [],
           }),
           closed: numericProperty({
             name: "Closed",
@@ -365,14 +369,16 @@ module.exports = {
         const interpolation = String(this.properties.interpolation.value || "Cubic");
         const closed = integerValue(this.properties.closed.get(frame), 0, 0) === 1;
         const tension = Math.min(2, Math.max(0, numberValue(this.properties.tension.get(frame), 1)));
-        const key = JSON.stringify([points, interpolation, closed, tension]);
+        const handles = interpolation === "Bezier" ? this.properties.handles.value : undefined;
+        const key = JSON.stringify([points, interpolation, closed, tension, handles]);
         if (this._zoidiumSplineSamplerKey !== key) {
           this._zoidiumSplineSamplerKey = key;
           this._zoidiumSplineSampler = createSplineSampler(
             points.map((point) => point.slice()),
             interpolation,
             closed,
-            tension
+            tension,
+            handles
           );
         }
         return this._zoidiumSplineSampler;

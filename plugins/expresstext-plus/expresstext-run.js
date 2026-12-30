@@ -429,6 +429,7 @@ function createSplineObjectResolver(textObject) {
             name: spline.properties.name.get(), keys: ["path_size", "path_loops", "path_detail"] });
         } else {
           const points = Array.from({ length: spline.activePointCount() }, (_, i) => "point" + (i + 1));
+          if (spline.properties.interpolation.value === "Bezier") points.push("handles");
           dependencies.push({ object: spline, name: spline.properties.name.get(),
             keys: ["interpolation", "closed", "tension", ...points] });
         }

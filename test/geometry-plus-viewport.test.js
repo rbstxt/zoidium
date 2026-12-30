@@ -8,7 +8,7 @@ const { nearest, replacePoints } = require("../plugins/geometry-plus/spline-view
 test("pick the correct span in screen space and insert at the curve depth", () => {
   const sample = u => [u * 100, 4, u * u];
   const project = ([x, y]) => ({ x: 2 * x, y: 2 * y });
-  assert.deepEqual(nearest(sample, project, { x: 125, y: 10 }, 4, 5), { index: 4, value: sample(0.625) });
+  assert.deepEqual(nearest(sample, project, { x: 125, y: 10 }, 4, 5), { index: 4, value: sample(0.625), t: 0.5 });
   assert.equal(nearest(sample, project, { x: 125, y: 14 }, 4, 5), null);
 });
 
@@ -42,4 +42,21 @@ test("undo and redo a deletion without losing the next point's animation", () =>
   commands.pop()();
   assert.equal(props.points.value, 2);
   assert.deepEqual(props.point2.objects, track.objects);
+});
+
+test("splitting a 3D Bezier span preserves both halves and the closing seam", () => {
+  const { createSplineSampler, splitHandles } = require("../plugins/geometry-plus/spline-math.js");
+  const points = [[0, 0, 0], [8, 0, 4]];
+  const handles = [[[0, -4, 2], [0, 4, 2]], [[0, 4, -2], [0, -4, -2]]];
+  const sample = createSplineSampler(points, "Bezier", true, 1, handles);
+  assert.deepEqual(sample(0.25), [4, 3, 2]);
+  assert.deepEqual(sample(0.75), [4, -3, 2]);
+  const split = handles.slice();
+  splitHandles(split, 1, 0, points[1], points[0], 0.25);
+  const after = createSplineSampler([...points, sample(0.625)], "Bezier", true, 1, split);
+  for (let i = 0; i <= 30; i++) {
+    const u = i <= 10 ? i / 20 : i <= 20 ? 0.5 + (i - 10) / 80 : 0.625 + (i - 20) * 3 / 80;
+    const expected = sample(u);
+    after(i / 30).forEach((v, axis) => assert.ok(Math.abs(v - expected[axis]) < 1e-9));
+  }
 });
