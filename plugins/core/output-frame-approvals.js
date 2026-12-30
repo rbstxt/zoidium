@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "65d019f0da18644e17f3bcbdde36d64b786c8a1c8061fdafed379b87a33d238d",
+  "fingerprint": "ad69b205ee5250501dea3c855e496de45e3b5083a7c55d05b02d3202a0e380cd",
   "plugins": {
     "native-fx": {
       "version": "48",
@@ -152,7 +152,7 @@
       ]
     },
     "camera-plus": {
-      "version": "36",
+      "version": "37",
       "cases": [
         "scene-camera-animation",
         "shared-camera-animation",
