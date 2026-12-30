@@ -8,6 +8,14 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 349,
+      date: "2026-12-30",
+      changed: [
+        "ZSMB analyses motion about twice as fast at every **Quality** level, with exactly the same picture.",
+        "The plugin that plays GIFs and imports numbered PNG files is now called **GIF & PNG Sequences**, so you can find it under PNG. To import a PNG sequence, turn it on in **Plugins**, then use **Import** or drop the files.",
+      ],
+    },
+    {
       version: 348,
       date: "2026-12-30",
       changed: [

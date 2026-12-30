@@ -335,6 +335,7 @@ each line describes one visible change.
 
 - During playback the preview draws the current frame instead of the one before it, so picture, playhead, and sound line up. The timeline, the audio meter, and the viewport also do less work per frame.
 - ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
+- ZSMB analyses motion about twice as fast at every **Quality** level, with exactly the same picture.
 - Smart Motion Blur (**Optical Flow**) analyses motion far more accurately. 3D text no longer gets wobbly edges, blobs, or streaks. Letters and objects blur past their own edges, still objects in front of a moving background stay sharp, and fast zooms, spins, and small projects blur cleanly.
 - Voronoi Fracture cuts the original shape once and then moves the pieces, so animated effectors around it no longer restart the cutting on every frame. Existing projects that place another effector before Voronoi Fracture can show different piece shapes.
 - The preview does less checking work while it plays, so filling the **Preview cache** disturbs playback less.
@@ -364,7 +365,7 @@ each line describes one visible change.
 - New Shape+ text is centered: its origin is the middle of the text, and
   **Alignment** starts at `center`. The new **Text Anchor** property can put the first
   baseline on the origin instead. Text in existing projects stays where it was.
-- The **Animated GIF** plugin is now called **GIF & Image Sequences** and is on by
+- The **Animated GIF** plugin is now called **GIF & PNG Sequences** and is on by
   default, so imported GIFs play without turning it on first. Turn it off in
   **Plugins** to show GIFs as still images.
 - The last page of an MP4 export shows the measured video bitrate next to the one you

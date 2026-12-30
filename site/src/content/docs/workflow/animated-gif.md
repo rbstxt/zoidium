@@ -2,7 +2,7 @@
 title: Animated GIF and image sequences
 description: Import animated GIFs and numbered PNG files as image layers, materials, or effect textures, and control their timing.
 ---
-**GIF & Image Sequences** plays animated GIF files (GIF87a and GIF89a, including transparency and interlacing) and numbered PNG files in image layers, image materials, and effect textures.
+**GIF & PNG Sequences** plays animated GIF files (GIF87a and GIF89a, including transparency and interlacing) and numbered PNG files in image layers, image materials, and effect textures.
 The plugin is on by default. It only imports: to export a GIF or a PNG sequence, see [Exporting video and frames](/docs/workflow/export/).
 
 ## Import a PNG sequence

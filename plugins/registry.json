@@ -133,9 +133,9 @@
     {
       "id": "gif-support",
       "category": "utilities",
-      "name": "GIF & Image Sequences",
+      "name": "GIF & PNG Sequences",
       "author": "DaviFX",
-      "version": "12",
+      "version": "13",
       "itemCount": 1,
       "format": "animated images",
       "tagline": "Animated GIF files and PNG sequences",
@@ -143,9 +143,9 @@
       "description": "Animates GIF files and image sequences from clip-local time, and imports numbered PNG files as one sequence.",
       "zoidiumOnly": true,
       "defaultEnabled": true,
-      "manifest": "./plugins/gif-support/manifest.json?v=12",
-      "bundle": "./plugins/gif-support/bundle.json?v=12",
-      "integrity": "sha256-mKhjFX3czntQkC7jzzIw6sDrCsNbvePtr/cGcrD9zwA="
+      "manifest": "./plugins/gif-support/manifest.json?v=13",
+      "bundle": "./plugins/gif-support/bundle.json?v=13",
+      "integrity": "sha256-yO1LyL1CvoLsi4KNAvNpzsoyKwayZLTaL9I0jUazkiA="
     },
     {
       "id": "graph-plus",
@@ -536,14 +536,14 @@
       "category": "adjustment",
       "name": "ZSMB (beta 1.1)",
       "author": "Zoidium contributors",
-      "version": "60",
+      "version": "61",
       "itemCount": 1,
       "format": "native effect",
       "tagline": "High-quality, lightweight optical flow & vector-based motion blur",
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
-      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=60",
-      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=60",
-      "integrity": "sha256-TGOtAecHo/QyffObiP7HJoat37dqlI0we1OK1/a2ytA=",
+      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=61",
+      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=61",
+      "integrity": "sha256-YsW/qLZ9FbPIbAEYz3RSU3GK9v86WZqGSLxSSwIGKww=",
       "zoidiumOnly": true
     },
     {

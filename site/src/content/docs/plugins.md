@@ -9,7 +9,7 @@ Find any plugin from the **Plugins** panel and jump straight to its guide and co
 | Plugin | Default | What it adds | Guide |
 | --- | --- | --- | --- |
 | **Assets** | On | Project panel for files, fonts, models, compositions, and missing-asset repair. | [Assets and project files](/docs/workflow/assets/) |
-| **GIF & Image Sequences** | On | Animated GIF files and numbered PNG files in layers, materials, and effect textures. | [Animated GIF and image sequences](/docs/workflow/animated-gif/) |
+| **GIF & PNG Sequences** | On | Animated GIF files and numbered PNG files in layers, materials, and effect textures. | [Animated GIF and image sequences](/docs/workflow/animated-gif/) |
 | **Easing+** | Off | Normalized cubic Bezier curve editor with crossing handles, overshoot, and copy/paste. | [Easing+](/docs/animation/easing-plus/) |
 | **Expressions+** | On | Deterministic expressions, property links, Sequence Controls, and shader helper includes. | [Expressions+ and controls](/docs/animation/expressions-plus/) |
 | **Graph Editor 2** | Off | Rebuilt keyframe curve editor with track list, tangent tools, and shortcuts. | [Graph Editor 2](/docs/animation/graph-editor/) |

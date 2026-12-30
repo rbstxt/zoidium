@@ -3,72 +3,72 @@
   "id": "smart-motion-blur-lite",
   "name": "ZSMB (beta 1.1)",
   "author": "smokeartz",
-  "version": "60",
+  "version": "61",
   "kind": "native-fx",
   "description": "High-quality, lightweight optical flow & vector-based motion blur",
   "resources": [
     {
       "id": "reconstruct-shader",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/shaders/reconstruct.glsl?v=60"
+      "source": "/plugins/smart-motion-blur-lite/shaders/reconstruct.glsl?v=61"
     },
     {
       "id": "analysis-mode",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/analysis-mode.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/analysis-mode.js?v=61"
     },
     {
       "id": "analysis-retry",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/analysis-retry.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/analysis-retry.js?v=61"
     },
     {
       "id": "estimator",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/estimator.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/estimator.js?v=61"
     },
     {
       "id": "fast-filter",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/fast-filter.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/fast-filter.js?v=61"
     },
     {
       "id": "fast-score",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/fast-score.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/fast-score.js?v=61"
     },
     {
       "id": "async-analysis",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/async-analysis.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/async-analysis.js?v=61"
     },
     {
       "id": "video-decoder",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/video-decoder.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/video-decoder.js?v=61"
     },
     {
       "id": "decoder-mediabunny",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=60",
+      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=61",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-license",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/LICENSE?v=60",
+      "source": "/plugins/mp4-export/vendor/LICENSE?v=61",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-notice",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/README.md?v=60",
+      "source": "/plugins/mp4-export/vendor/README.md?v=61",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "tooltips",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/tooltips.js?v=60"
+      "source": "/plugins/smart-motion-blur-lite/tooltips.js?v=61"
     }
   ],
   "nativeEffects": [
@@ -76,7 +76,7 @@
       "id": "smart-motion-blur-lite",
       "name": "ZSMB (beta 1.1)",
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
-      "source": "./plugins/smart-motion-blur-lite/effect.js?v=60",
+      "source": "./plugins/smart-motion-blur-lite/effect.js?v=61",
       "requiresApis": [
         "defineFrameSampler",
         "modules",

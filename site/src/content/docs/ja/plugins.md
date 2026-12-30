@@ -9,7 +9,7 @@ description: Zoidium の全プラグイン、Plugins パネルのカテゴリ、
 | プラグイン | 初期状態 | 追加される機能 | ガイド |
 | --- | --- | --- | --- |
 | **Assets** | オン | ファイル、フォント、3D モデル、コンポジションの管理と、欠落アセットの修復パネルです。 | [アセットとプロジェクトファイル](/docs/ja/workflow/assets/) |
-| **GIF & Image Sequences** | オン | アニメーション GIF と番号付きの PNG ファイルを、レイヤー、マテリアル、エフェクトテクスチャで再生します。 | [アニメーション GIF と画像の連番](/docs/ja/workflow/animated-gif/) |
+| **GIF & PNG Sequences** | オン | アニメーション GIF と番号付きの PNG ファイルを、レイヤー、マテリアル、エフェクトテクスチャで再生します。 | [アニメーション GIF と画像の連番](/docs/ja/workflow/animated-gif/) |
 | **Easing+** | オフ | ハンドルの交差、オーバーシュート、コピーと貼り付けに対応した正規化 3 次ベジェカーブエディターです。 | [Easing+](/docs/ja/animation/easing-plus/) |
 | **Expressions+** | オン | 確定的なエクスプレッション、プロパティリンク、Sequence Controls、シェーダー用ヘルパー include です。 | [Expressions+ とコントロール](/docs/ja/animation/expressions-plus/) |
 | **Graph Editor 2** | オフ | トラック一覧、タンジェントツール、キーボードショートカットを備えたキーフレームグラフエディターです。 | [Graph Editor 2](/docs/ja/animation/graph-editor/) |

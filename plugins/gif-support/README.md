@@ -1,4 +1,4 @@
-# GIF & Image Sequences
+# GIF & PNG Sequences
 
 Decodes animated GIF image assets and animates them deterministically
 wherever Clipmaker Gen3 uses image assets: the Image material on 3D objects,
