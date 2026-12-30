@@ -8,6 +8,16 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 351,
+      date: "2026-12-30",
+      added: [
+        "**Viewport shading** also works while you look through the project camera or a Camera+ camera. Choose **Solid** or **Wireframe** beside the camera button to check fast camera moves with a lighter preview. This view starts in **Rendered** each time you open the editor.",
+      ],
+      fixed: [
+        "Graph Editor 2: keyframes copied from one point of a mask path can be pasted onto the same point of another mask.",
+      ],
+    },
+    {
       version: 350,
       date: "2026-12-30",
       fixed: [

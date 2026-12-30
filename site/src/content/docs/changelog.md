@@ -10,7 +10,7 @@ each line describes one visible change.
 
 ### Added
 
-- The 3D editing camera has a **Viewport shading** menu with **Rendered**, **Solid**, and **Wireframe**. **Solid** and **Wireframe** skip lights, shadows, and materials, so heavy scenes move more smoothly while you edit. Exports always use the full picture.
+- A **Viewport shading** menu beside the editing camera button offers **Rendered**, **Solid**, and **Wireframe** for 3D scenes. **Solid** and **Wireframe** skip lights, shadows, and materials, so heavy scenes move more smoothly while you edit. The menu works for the editing camera and for the view through the project camera or a Camera+ camera. Exports always use the full picture.
 - Geometry+: draw a **Spline** in the 3D viewport. Choose **Draw spline** beside **Points**, click to add points, and click the first point to close the curve. You can also drag points, click the curve to insert one, and press **Delete** to remove one.
 - Geometry+: the new **Bezier** interpolation gives every point of a **Spline** two handles, as with the Pen. With the pen, drag right after a click to pull them. On an existing point, hold **Alt** and drag.
 - 3D Text+: **Random Scatter** has a **Field** (linear, box, sphere, cylinder, or noise), so only the letters inside a region scatter. Turn on **Edit field in viewport** to move it in the preview.
@@ -512,6 +512,7 @@ each line describes one visible change.
 
 ### Fixed
 
+- Graph Editor 2: keyframes copied from one point of a mask path can be pasted onto the same point of another mask.
 - ExpressText+: when several paths share a name, the **Object** menu of **Spline** now picks each of them.
 - Voronoi Fracture keeps its pieces when an animated **Twist** or **Warp** around it passes through zero.
 - Projects save again when a file in them can no longer be read, for example because it was moved, changed, or its drive was disconnected. Zoidium names the files and offers **Locate**, **Save without it**, and **Cancel**. Restore points leave such files out instead of failing.
