@@ -59,6 +59,16 @@ function createInvalidation(s) {
   children?.observe(viewport.el, { childList: true });
   // CM3 has no observable playhead. Reuse its existing render callback to
   // wake paths entering a clip without running a second idle animation loop.
+  function mayHavePath() {
+    const clips = viewport.objects, helpers = viewport.options?.helper3dObjects;
+    if (clips === undefined && helpers?.length === undefined) return true;
+    if (helpers?.length) return true;
+    if (viewport.renderMode || clips?.length !== 1) return false;
+    const axes = clips[0]?.object?.properties?.position?.objects;
+    if (!axes) return false;
+    for (const axis of axes) if (axis?.animated && !axis.expression) return true;
+    return false;
+  }
   let active = true, lastFrame;
   const hadOwnRender = Object.hasOwn(viewport, "_render"), original = viewport._render;
   function render() {
@@ -66,7 +76,7 @@ function createInvalidation(s) {
     const frame = editor.playback.currentFrame;
     if (active && frame !== lastFrame) {
       lastFrame = frame;
-      if (!s.models.length) s.requestDraw();
+      if (!s.models.length && mayHavePath()) s.requestDraw();
     }
     return result;
   }

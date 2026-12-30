@@ -16,6 +16,7 @@
 
   const VIEWPORT_RENDER_PATCH = "__zoidiumFramePacingRender";
   const VIEWPORT_RESIZE_PATCH = "__zoidiumFramePacingResize";
+  const PLAYBACK_UPDATE_PATCH = "__zoidiumFramePacingUpdate";
   const PLAYBACK_SCHEDULE_PATCH = "__zoidiumFramePacingUpdateSchedule";
   const TIME_EPSILON = 1e-6;
   const EMPTY_ARRAY = Object.freeze([]);
@@ -37,6 +38,7 @@
 
   const identities = new WeakMap();
   const viewportStates = new WeakMap();
+  const playbackStates = new WeakMap();
   const scheduleStates = new WeakMap();
   const watchedProjectChanges = new WeakSet();
   const watchedEventTargets = new WeakSet();
@@ -77,6 +79,36 @@
   function ensureViewportState(viewport) {
     trackViewport(viewport);
     return viewportStates.get(viewport);
+  }
+
+  function ensurePlaybackState(playback) {
+    let state = playbackStates.get(playback);
+    if (!state) {
+      state = { lastTimestamp: null, updating: false };
+      playbackStates.set(playback, state);
+    }
+    return state;
+  }
+
+  // CM3 enables panels before playback, so viewport.render runs before
+  // playback.update in every rAF turn and draws the previous playhead. Pull a
+  // pending playback tick ahead of the viewport draw; rescheduling playback
+  // before originalRender also keeps playback ahead on later frames.
+  function syncPlaybackBeforeViewport(viewport, timestamp) {
+    if (!isPacingActive()) return;
+    if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return;
+    const playback = viewport?.editor?.playback;
+    if (!playback || !playback.enabled || typeof playback._updateFn !== "function") return;
+    const state = ensurePlaybackState(playback);
+    if (state.updating || state.lastTimestamp === timestamp) return;
+    const pendingReq = playback.animFrameReq;
+    if (pendingReq == null) return;
+    playback.animFrameReq = null;
+    if (typeof global.cancelAnimationFrame === "function") {
+      global.cancelAnimationFrame(pendingReq);
+    }
+    state.lastTimestamp = timestamp;
+    playback._updateFn(timestamp);
   }
 
   function ensureScheduleState(schedule) {
@@ -446,8 +478,9 @@
     if (renderProto) {
       if (!hasPatchInChain(viewportCtor.prototype, VIEWPORT_RENDER_PATCH)) {
         const originalRender = renderProto.render;
-        renderProto.render = function pacedViewportRender() {
+        renderProto.render = function pacedViewportRender(timestamp) {
           const viewport = this;
+          syncPlaybackBeforeViewport(viewport, timestamp);
           ensureGlobalSubscriptions();
           ensureProjectChangeWatch(viewport.editor);
           const state = ensureViewportState(viewport);
@@ -513,8 +546,31 @@
   function installPlaybackHooks(PZ) {
     const playbackCtor = PZ?.ui?.playback;
     if (!playbackCtor || !playbackCtor.prototype) return false;
+    let patched = false;
+
+    const updateProto = findMethodOwner(playbackCtor.prototype, "update");
+    if (updateProto) {
+      if (!hasPatchInChain(playbackCtor.prototype, PLAYBACK_UPDATE_PATCH)) {
+        const originalUpdate = updateProto.update;
+        updateProto.update = function pacedPlaybackUpdate(timestamp) {
+          const state = ensurePlaybackState(this);
+          if (typeof timestamp === "number" && Number.isFinite(timestamp)) {
+            state.lastTimestamp = timestamp;
+          }
+          state.updating = true;
+          try {
+            return originalUpdate.apply(this, arguments);
+          } finally {
+            state.updating = false;
+          }
+        };
+        Object.defineProperty(updateProto, PLAYBACK_UPDATE_PATCH, { configurable: true, value: true });
+      }
+      patched = true;
+    }
+
     const scheduleProto = findMethodOwner(playbackCtor.prototype, "updateSchedule");
-    if (!scheduleProto) return false;
+    if (!scheduleProto) return patched;
     if (hasPatchInChain(playbackCtor.prototype, PLAYBACK_SCHEDULE_PATCH)) return true;
 
     const originalUpdateSchedule = scheduleProto.updateSchedule;

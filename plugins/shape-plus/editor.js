@@ -185,7 +185,8 @@ function install(context, Layer, Content, paths) {
       viewport.widget2d.edit = previous.edit;
     }
   }
-  let request;
+  let request, lastButtonsState = "";
+  const onFrame = () => tick();
   function tick(schedule = true) {
     if (disposed) return;
     const clip = editableClip(editor, viewport, Layer, PZ);
@@ -208,13 +209,17 @@ function install(context, Layer, Content, paths) {
       viewport.widget2d.el.style.visibility = "hidden";
       view.update();
     } else restoreWidget();
-    for (const { name, button, image } of buttons) {
-      button.disabled = !clip;
-      button.setAttribute("aria-pressed", String(!!clip && enabled && name === tool));
-      image.style.fill = name === "pen" ? "none" : enabled && name === tool && clip ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
-      image.style.color = enabled && name === tool && clip ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
+    const buttonsState = (clip ? "1" : "0") + (enabled ? "1" : "0") + tool;
+    if (buttonsState !== lastButtonsState) {
+      lastButtonsState = buttonsState;
+      for (const { name, button, image } of buttons) {
+        button.disabled = !clip;
+        button.setAttribute("aria-pressed", String(!!clip && enabled && name === tool));
+        image.style.fill = name === "pen" ? "none" : enabled && name === tool && clip ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
+        image.style.color = enabled && name === tool && clip ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
+      }
     }
-    if (schedule) request = window.requestAnimationFrame(() => tick());
+    if (schedule) request = window.requestAnimationFrame(onFrame);
   }
   const transformChanged = () => {
     if (view && viewport.widget2d.edit) {

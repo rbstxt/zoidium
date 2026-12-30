@@ -10,8 +10,9 @@ test("Player+ cycles own one native RAF and Render once never resumes drawing", 
     requestAnimationFrame(fn) { pending.set(++next, fn); return next; },
     cancelAnimationFrame(id) { pending.delete(id); },
   };
+  const seenTs = [];
   class Viewport {
-    constructor() { this.enabled = true; this._renderFn = () => { this.animFrameReq = window.requestAnimationFrame(this._renderFn); this._render(); }; }
+    constructor() { this.enabled = true; this._renderFn = ts => { seenTs.push(ts); this.animFrameReq = window.requestAnimationFrame(this._renderFn); this._render(); }; }
     _render() { renders++; gridDraws.push(Boolean(this.__zoidiumLivePreviewGrid)); }
     resize() {}
   }
@@ -21,11 +22,13 @@ test("Player+ cycles own one native RAF and Render once never resumes drawing", 
   document.querySelectorAll = selector => selector === "canvas" ? [{ parentElement: { pz_panel: viewport } }] : [toolbar];
   const context = { editor: { mainViewport: viewport }, window, document,
     PZ: { ui: { viewport: Viewport, generateIcon: () => new FakeElement("svg"), switchIcon() {} } } };
-  const tick = () => { const work = [...pending]; pending.clear(); for (const [, fn] of work) fn(); };
+  let now = 0;
+  const tick = () => { now += 16; const work = [...pending]; pending.clear(); for (const [, fn] of work) fn(now); };
   const button = cls => toolbar.children.find(child => child.classList.contains(cls));
-  viewport._renderFn();
+  viewport._renderFn(0);
   for (let i = 0; i < 10; i++) {
     await PlayerPlus.activate(context); tick();
+    assert.equal(seenTs.at(-1), now, "guarded rAF forwards the frame timestamp");
     assert.equal(pending.size, 1);
     PlayerPlus.deactivate();
     assert.equal(pending.size, 1, "disabling running drawing adds no RAF");

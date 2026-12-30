@@ -144,3 +144,31 @@ test("invalidation stops before the CM3 project root's unparented getter", () =>
   invalidation.dispose();
   assert.equal(listeners.size, 0);
 });
+
+test("playhead draws do not wake motion-path when no animated target is selected", () => {
+  const { createInvalidation } = require("../plugins/motion-path/invalidation.js");
+  const target = { addEventListener() {}, removeEventListener() {} };
+  let dirties = 0;
+  const staticClip = { object: { properties: { position: { objects: [{ animated: false }, { animated: false }] } } } };
+  const keyedClip = { object: { properties: { position: { objects: [{ animated: true, expression: null }] } } } };
+  const viewport = { el: target, canvas: target, objects: [], options: { helper3dObjects: [] }, _render() {} };
+  const editor = { playback: { currentFrame: 1 } };
+  const invalidation = createInvalidation({ window: target, document: target, editor, viewport,
+    models: [], requestDraw() { dirties++; } });
+
+  viewport._render();
+  editor.playback.currentFrame = 2;
+  viewport._render();
+  assert.equal(dirties, 0, "empty selection never wakes on playhead advance");
+
+  viewport.objects = [staticClip];
+  editor.playback.currentFrame = 3;
+  viewport._render();
+  assert.equal(dirties, 0, "unkeyed clip selection never wakes on playhead advance");
+
+  viewport.objects = [keyedClip];
+  editor.playback.currentFrame = 4;
+  viewport._render();
+  assert.equal(dirties, 1, "keyed position selection wakes on playhead advance");
+  invalidation.dispose();
+});
