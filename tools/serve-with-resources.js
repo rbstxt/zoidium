@@ -24,6 +24,7 @@ const liveProjectEntries = [
   "plugins/plugin-manager.js",
   "plugins/registry.json",
   "zoidium",
+  "zsmb",
   "zoidium-welcome-tour.css",
   "zoidium-welcome-tour.js",
 ];

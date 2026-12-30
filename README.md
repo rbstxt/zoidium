@@ -198,6 +198,7 @@ Zoidium/
 │   ├── runtime-policy.js      # local-first policy adapters
 │   └── direct-download.js     # in-place Blob download bridge
 ├── plugins/                   # extension sources and generated plugin bundles
+├── zsmb/                      # standalone ZSMB library, build, documentation, and example
 └── about/                     # notices and project information
 ```
 
@@ -214,7 +215,8 @@ pnpm run check:plugin-bundles
 ```
 
 `pnpm run build` and `pnpm run desktop:build` run the bundle build automatically. See
-[`plugins/README.md`](./plugins/README.md) for the bundle contract.
+[`plugins/README.md`](./plugins/README.md) for the bundle contract. The standalone
+ZSMB library is documented in [`zsmb/README.md`](./zsmb/README.md).
 
 ## Scope and attribution
 

@@ -34,6 +34,7 @@ const commonProjectEntries = [
   "about",
   "fonts",
   "zoidium",
+  "zsmb",
   "zoidium-welcome-tour.css",
   "zoidium-welcome-tour.js",
 ];
@@ -54,6 +55,7 @@ const protectedResourcePrefixes = [
   "plugins",
   "tools",
   "zoidium",
+  "zsmb",
   "desktop",
   "docs",
   "zoidium-welcome-tour.css",

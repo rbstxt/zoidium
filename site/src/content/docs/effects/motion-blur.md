@@ -84,4 +84,4 @@ Zoidium provides three motion-blur options depending on what is moving:
 - **Enabled:** Toggle **off** to compare with the unblurred input.
 - Reduced quality analyzes less fine detail and can respond differently to **Motion Sensitivity**. Full analysis is not guaranteed to match external motion-blur plugins on every clip. Exports always decode video through the native decoder, while previews may use a faster per-source decoder when verified compatible.
 
-Made by smokeartz.
+The original ZSMB was made by smokeartz. This is that engine as it is used in Zoidium.

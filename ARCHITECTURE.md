@@ -129,6 +129,7 @@ or content.
 
 - CM3 resources belong in the ignored cache or generated stages.
 - Zoidium runtime code belongs in `zoidium/`, `plugins/`, or the staging tools.
+- The standalone ZSMB library belongs in `zsmb/`. The editor does not load `zsmb/zsmb.js`.
 - Plugin source changes require a bundle rebuild and `pnpm run verify`.
 - New runtime files must be copied into every required stage and covered by a
   verification check.
