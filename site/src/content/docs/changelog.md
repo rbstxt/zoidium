@@ -509,6 +509,8 @@ each line describes one visible change.
 
 ### Fixed
 
+- ExpressText+: when several paths share a name, the **Object** menu of **Spline** now picks each of them.
+- Voronoi Fracture keeps its pieces when an animated **Twist** or **Warp** around it passes through zero.
 - Projects save again when a file in them can no longer be read, for example because it was moved, changed, or its drive was disconnected. Zoidium names the files and offers **Locate**, **Save without it**, and **Cancel**. Restore points leave such files out instead of failing.
 - Imported files up to 256 MB keep working when the original file is moved, changed, or deleted afterwards.
 - **Assets** shows a file that can no longer be read as missing, and **Locate** works on it.

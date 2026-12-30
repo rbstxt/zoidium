@@ -186,6 +186,24 @@ test("Spline object lookup uses the object name", () => {
   });
 });
 
+test("Paths with the same name can be picked one by one", () => {
+  withScene(({ h, spline }) => {
+    spline("Path").properties.point2.set([0, 20, 0], 0);
+    spline("Path").properties.point2.set([0, 60, 0], 0);
+    const text = h.text(h.container, "AAA");
+    const section = h.section("Spline", { splinePath: 3, splineObject: "Path" });
+    const property = section.objects.find((row) => row.definition.effectorKey === "splineObject");
+    const select = createSplineObjectControl(h.PZ, property, { document: makeDocument() }).children[0];
+    assert.deepEqual(select.children.slice(1).map((option) => [option.value, option.textContent]),
+      [["Path", "Path (1)"], ["Path (2)", "Path (2)"]]);
+    h.container.update(0);
+    assertPoint(anchorPoint(entries(h, text)[1]), [0, 20, 0], "a plain name keeps the first path");
+    property.set(select.children[2].value, 0);
+    h.container.update(0);
+    assertPoint(anchorPoint(entries(h, text)[1]), [0, 60, 0], "the second path");
+  });
+});
+
 test("A missing Spline object leaves letters unchanged", () => {
   withScene(({ h }) => {
     const text = h.text(h.container, "AAA");

@@ -42,7 +42,9 @@ function curveSubdivision(effectors, frame) {
   for (const effector of effectors) {
     const p = effector.properties;
     const intensity = p.angle || p.amount;
-    if (intensity && !numberPropertyValue(intensity, frame, 0)) continue;
+    // An animated effector keeps its level where it passes zero, so the shape
+    // and everything cut from it stay the same on every frame.
+    if (intensity && !intensity.animated && !intensity.expression && !numberPropertyValue(intensity, frame, 0)) continue;
     const isLegacy = effector.zoidiumSubdivisionMode === "legacy" &&
       (effector.zoidiumLegacySubdivisionLevel === undefined ||
         optionPropertyValue(p.subdivision, frame, 2) === effector.zoidiumLegacySubdivisionLevel);

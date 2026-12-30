@@ -1,5 +1,6 @@
 "use strict";
 
+const { splineValues } = require("./expresstext-run.js");
 const { kindOfKey } = require("./expresstext-sections.js");
 
 const DELAY_HINT = "Offsets each letter in time, in frames. Static Plain and Random values do not change. Animate their transform values, or use Random Noise or Turbulence with Animation speed. Shake needs a nonzero Position or Rotation amplitude, or Scale different from 1.";
@@ -34,7 +35,7 @@ function isSplinePathObject(object, PZ) {
     !!Shape && object instanceof Shape && object.objectType === 7;
 }
 
-// Paths in the owner's scene, labelled by their group path. Values stay object
+// Paths in the owner's scene, labelled by their group path. Values are object
 // names because existing projects and animation already store those names.
 function collectSplinePaths(PZ, property) {
   const owner = pathOwnerOf(PZ, property);
@@ -60,6 +61,8 @@ function collectSplinePaths(PZ, property) {
     seen.set(entry.label, index);
     entry.label += ` (${index})`;
   }
+  const values = splineValues(out.map(entry => entry.object));
+  out.forEach((entry, index) => { entry.value = values[index]; });
   return out;
 }
 
@@ -90,9 +93,8 @@ function createSplineObjectControl(PZ, property, context) {
     const paths = collectSplinePaths(PZ, property);
     const entries = [{ value: "", label: FIRST_SPLINE_LABEL }];
     let found = !current;
-    for (const path of paths) {
-      const value = objectName(path.object);
-      entries.push({ value, label: path.label });
+    for (const { value, label } of paths) {
+      entries.push({ value, label });
       if (value === current) found = true;
     }
     if (!found) entries.push({ value: current, label: `${current} (missing)`, disabled: true });

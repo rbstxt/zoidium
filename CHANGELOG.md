@@ -275,6 +275,8 @@ each line describes one visible change.
 
 ### Fixed
 
+- ExpressText+: when several paths share a name, the **Object** menu of **Spline** now picks each of them.
+- Voronoi Fracture keeps its pieces when an animated **Twist** or **Warp** around it passes through zero.
 - ZSMB no longer renders black at 1/2 quality and below on 3D Scenes that use a
   shared Camera+ layer, including after reopening a saved project or switching
   preview quality.

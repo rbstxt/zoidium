@@ -196,5 +196,13 @@ test("Twist and Warp serialize current for additions and preserve legacy counts 
         assert.equal(curvePolygonCount([object], 0), count, "undoing the selector restores the exact authored count");
       }
     }
+    for (const [factory, key] of [[createTwistClass, "angle"], [createWarpClass, "amount"]]) {
+      const Type = factory(PZ, THREE), object = new Type();
+      object.load({});
+      object.properties[key].set(0);
+      assert.equal(curvePolygonCount([object], 0), 1, "a still effector without effect splits nothing");
+      object.properties[key].animated = true;
+      assert.ok(curvePolygonCount([object], 0) > 1, "an animated one keeps its level at zero");
+    }
   } finally { state.library = previous; }
 });

@@ -453,11 +453,22 @@ function wireSplineAt(wire, frame) {
   return fn;
 }
 
+// The value that picks each path: its name, or "Name (2)" for the second
+// object with the same name. Projects that store a plain name keep the first.
+function splineValues(objects) {
+  const counts = new Map();
+  return objects.map(object => {
+    const name = (object.properties?.name?.get() || "3D object"), count = (counts.get(name) || 0) + 1;
+    counts.set(name, count);
+    return count > 1 ? `${name} (${count})` : name;
+  });
+}
+
 // Finds Geometry+ Spline objects and native Wire shapes in the text's scene
 // for one update.
 function createSplineObjectResolver(textObject) {
   const chain = objectChainOf(textObject), splines = [], samplers = new Map();
-  let dependencies = null;
+  let dependencies = null, values = null;
   getAncestorObject(chain[chain.length - 1])?.forEachItemOfType(state.PZ.object3d, object => {
     if (typeof object.zoidiumSplineAt === "function" || isWireShape(object)) splines.push(object);
   });
@@ -466,7 +477,7 @@ function createSplineObjectResolver(textObject) {
       const key = frame + "|" + name;
       if (samplers.has(key)) return samplers.get(key);
       const spline = name
-        ? splines.find(object => object.properties.name.get() === name)
+        ? splines[(values ||= splineValues(splines)).indexOf(name)]
         : splines.find(object => typeof object.zoidiumSplineAt === "function") || splines[0];
       const curve = spline
         ? typeof spline.zoidiumSplineAt === "function" ? spline.zoidiumSplineAt(frame) : wireSplineAt(spline, frame)
@@ -517,7 +528,7 @@ function letterRunFor(container, text, entries, frame, sharedEntries) {
 }
 
 module.exports = {
-  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, createSplineObjectResolver, expressUpdateOf,
+  collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, createSplineObjectResolver, splineValues, expressUpdateOf,
   hasMultipleContributingTexts, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf,
   throughParent, withExpressUpdate,
 };
