@@ -267,12 +267,14 @@ test("a hold with more glyphs than one generation reuses every text's Delay samp
     const after = cacheStats();
     const targets = after.targetMisses - warm.targetMisses;
     const params = after.paramMisses - warm.paramMisses;
-    // One new sample per glyph per held frame, like dev. Replaying the window
-    // after an eviction costs one sample per glyph per simulated step.
+    // One new sample per glyph per held frame, with no full-window replay.
     assert.ok(targets <= glyphsBuilt * 12, `held targets stay bounded: ${targets} for ${glyphsBuilt} glyphs`);
     assert.ok(params <= glyphsBuilt * 12, `held gates stay bounded: ${params} for ${glyphsBuilt} glyphs`);
-    assert.ok(after.targetHits > warm.targetHits, "held targets come from the cache");
-    assert.ok(after.paramHits > warm.paramHits, "held gates come from the cache");
+    // Scrubbing back to an earlier frame reuses cached samples for all 4 texts.
+    renderedWeights(h, text, 218);
+    const scrubbed = cacheStats();
+    assert.ok(scrubbed.targetHits > after.targetHits, "held targets come from the cache");
+    assert.ok(scrubbed.paramHits > after.paramHits, "held gates come from the cache");
   } finally {
     h.close();
   }

@@ -35,18 +35,29 @@ function sectionGroupOf(container, displayName) {
   return null;
 }
 
+const groupIndexCache = new WeakMap();
+
+function groupRowMap(group) {
+  const kids = group.objects || [];
+  const len = kids.length;
+  let cached = groupIndexCache.get(group);
+  if (cached && cached.kids === kids && cached.len === len) return cached.map;
+  const map = new Map();
+  for (let i = 0; i < len; i += 1) {
+    const child = kids[i];
+    const k = child && child.definition && child.definition.effectorKey;
+    if (k && !map.has(k)) map.set(k, child);
+  }
+  groupIndexCache.set(group, { kids, len, map });
+  return map;
+}
+
 function groupReader(group) {
   const reader = {
     get(key) {
       if (!group) return undefined;
       try {
-        const kids = group.objects || [];
-        for (let i = 0; i < kids.length; i += 1) {
-          const child = kids[i];
-          if (child && child.definition && child.definition.effectorKey === key) {
-            return child;
-          }
-        }
+        return groupRowMap(group).get(key);
       } catch (_error) {}
       return undefined;
     },

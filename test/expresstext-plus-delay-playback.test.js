@@ -165,3 +165,47 @@ test("a later stage reruns when an earlier Even stage reruns on grown travel", (
   }
   for (let frame = 0; frame <= 280; frame += 1) check(frame, "chained-even");
 });
+
+test("Blend and Spring extend incrementally on growing travel and handle mode switches to Even", (t) => {
+  setup(t);
+  const plain = layer("plain", { plainPosition: [0, 0, 0], plainStrength: 100 });
+  const track = plain.props.plainPosition.objects[0];
+  track.animated = true;
+  track.keyframes.push(new PZ.keyframe(0, 0, 1));
+  track.keyframes.push(new PZ.keyframe(300, 30, 1));
+  const blendDelay = layer("delay", { delayMode: 1, delayStrength: 80 });
+  const switchingDelay = layer("delay", { delayMode: 1, delayStrength: 80 });
+  switchingDelay.props.delayMode.animated = true;
+  switchingDelay.props.delayMode.keyframes.push(new PZ.keyframe(0, 15, 0));
+  stacks = [[plain, blendDelay], [plain, switchingDelay]];
+  for (let frame = 0; frame <= 10; frame += 1) check(frame, "grow-warmup");
+  const before = C.cacheStats();
+  // Pure Blend on monotonically growing travel: only 1 new sample per letter per frame, no window replay.
+  for (let frame = 11; frame <= 20; frame += 1) {
+    for (const index of CHECKED) {
+      const actual = D.evaluateStack(stacks[0], container, frame, index, list, bases[index]);
+      const expected = referenceStack(stacks[0], container, frame, index, list, bases[index], undefined, memo);
+      equalControls(actual, expected, `blend-grow letter${index} frame${frame}`);
+    }
+  }
+  const after = C.cacheStats();
+  assert.equal(after.targetMisses - before.targetMisses, CHECKED.length * 10);
+  assert.equal(after.targetHits - before.targetHits, 0);
+  // Switching from Blend (0..14) to Even (15..25) while travel grows matches reference bit-for-bit.
+  for (let frame = 11; frame <= 25; frame += 1) check(frame, "blend-to-even");
+});
+
+test("Delay cache holds 120 letters of one text without evicting earlier letters", (t) => {
+  setup(t);
+  const stack = buildStack(3, [1]);
+  const longList = { order: Array.from({ length: 120 }, (_, i) => i), total: 120 };
+  const owner = {};
+  const entries = [];
+  for (let i = 0; i < 120; i += 1) {
+    entries.push(C.delayCacheFor(stack, i, longList, [i * 10, 0, 0], { text: owner }));
+  }
+  assert.equal(new Set(entries).size, 120);
+  for (let i = 0; i < 120; i += 1) {
+    assert.equal(C.delayCacheFor(stack, i, longList, [i * 10, 0, 0], { text: owner }), entries[i]);
+  }
+});

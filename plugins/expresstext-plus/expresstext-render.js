@@ -5,9 +5,9 @@
 const { MAX_ANCESTOR_DEPTH, PZ_EULER_ORDERS, REPEATER_MAX_COPIES, LETTERS_SCOPE_PER_TEXT, state } = require("./expresstext-constants.js");
 const { isLetterSelected, numberValue } = require("./expresstext-select.js");
 const { hashLattice } = require("./expresstext-random.js");
-const { applyFieldWeight, letterContext, mayUseSharedField, readProp, readVector, withLetterReads } = require("./expresstext-eval.js");
-const { splitVoronoiCells, voronoiChunkPose } = require("./expresstext-voronoi.js");
-const { evaluateStack, plainListsAt } = require("./expresstext-delay.js");
+const { applyFieldWeight, blankControls, letterContext, mayUseSharedField, readProp, withLetterReads } = require("./expresstext-eval.js");
+const { prepareVoronoiLayers, splitVoronoiCells, updateVoronoiChunks } = require("./expresstext-voronoi.js");
+const { evaluateStack, evaluateStackInto, plainListsAt } = require("./expresstext-delay.js");
 const { EFFECTOR_PIVOT_KEYS, stackLayersFor } = require("./expresstext-sections.js");
 const { collectExpressObjects, copyMeshState, createLetterShapes, expressContainerOf, finiteBox, getAncestorObject, getExpressCenterOffset, getExpressLayout, getExpressProperties, getExpressTextCenter, lettersScopeOf, propertyValue, repeaterCopyOffset, repeaterCopyOpacity, repeaterSpecsFor } = require("./expresstext-layout.js");
 const { collectLetterRun, containerLetterRun, containerTexts, createFieldSampler, createSplineObjectResolver, expressUpdateOf, layoutLetterCount, letterRunFor, ownTransformOf, runForText, textsForRun, textWorldOf, throughParent } = require("./expresstext-run.js");
@@ -55,6 +55,7 @@ function disposeExpressRendering(splitState) {
   splitState.renderRoot = null;
   splitState.entries = [];
   splitState.signature = null;
+  splitState.sigParts = null;
   splitState.repeatLayers = null;
   // lastExtrudeOptions survives on purpose: the next build reads it as
   // the fallback when the live mesh holds the empty swap (restore drops
@@ -389,6 +390,7 @@ function buildExpressRendering(textObject, splitState, repeatCounts, voronoiSpec
           voronoiSpec.seed
         );
         const seedInt = Math.round(numberValue(voronoiSpec.seed, 1) * 1000);
+        const cz = (box.min[2] + box.max[2]) / 2;
         for (let ci = 0; ci < cells.length; ci += 1) {
           const cell = cells[ci];
           const geometry = new THREE.BufferGeometry();
@@ -397,17 +399,23 @@ function buildExpressRendering(textObject, splitState, repeatCounts, voronoiSpec
           setChunkAttribute(THREE, geometry, "uv", cell.uv, 2);
           const mesh = new THREE.Mesh(geometry, sourceMesh.material);
           mesh.name = `${unit.character}+${ci}`;
-          mesh.position.set(-cx, -cy, -(box.min[2] + box.max[2]) / 2);
+          mesh.position.set(-cx, -cy, -cz);
           copyMeshState(sourceMesh, mesh);
           const node = new THREE.Object3D();
           node.name = `Letter ${unit.index + 1} chunk ${ci}`;
+          node.visible = false;
           node.add(mesh);
           renderRoot.add(node);
+          const dx = cell.center[0] - cx;
+          const dy = cell.center[1] - cy;
+          const dz = cell.center[2] - cz;
+          const len = Math.hypot(dx, dy, dz);
           entry.chunks.push({
             node,
             mesh,
             geometry,
             center: cell.center,
+            dir: len > 1e-9 ? [dx / len, dy / len, dz / len] : [0, 1, 0],
             sign: [0, 1, 2].map((ax) =>
               hashLattice(ci, unit.index * 131 + ax * 17, seedInt) > 0.5 ? 1 : -1
             ),
@@ -457,45 +465,57 @@ function resetEuler(euler, x, y, z, order) {
   return euler;
 }
 
+function setNodePosition(THREE, node, x, y, z) {
+  if (typeof node.position.set === "function") node.position.set(x, y, z);
+  else node.position.copy(scratchFor(THREE).vector.set(x, y, z));
+}
+
 function applyLetterTransform(THREE, node, base, controls, pivotPoint, eulerOrder) {
   const order = PZ_EULER_ORDERS.has(eulerOrder) ? eulerOrder : "XYZ";
-  const scratch = scratchFor(THREE);
-  const euler = resetEuler(scratch.euler, controls.rotation[0], controls.rotation[1], controls.rotation[2], order);
+  const pos = controls.position;
+  const rot = controls.rotation;
+  const scl = controls.scale;
   const pivot = pivotPoint || base;
   const centered =
-    pivot[0] === base[0] && pivot[1] === base[1] && pivot[2] === base[2];
-  const v = scratch.vector;
+    pivot === base ||
+    (pivot[0] === base[0] && pivot[1] === base[1] && pivot[2] === base[2]);
+  node.matrixAutoUpdate = true;
   if (centered) {
     // Character pivot: the rotation spins the letter inside its position
     // offset (in place), so scattered letters turn without swinging out
     // of the text. Scale still rides the offset, as before.
-    v.set(
-      pivot[0] + controls.position[0] * controls.scale[0],
-      pivot[1] + controls.position[1] * controls.scale[1],
-      pivot[2] + controls.position[2] * controls.scale[2]
+    setNodePosition(
+      THREE,
+      node,
+      pivot[0] + pos[0] * scl[0],
+      pivot[1] + pos[1] * scl[1],
+      pivot[2] + pos[2] * scl[2]
     );
   } else {
     // Text pivot: orbit about the string center, as before.
-    const rot = scratch.matrix.makeRotationFromEuler(euler);
+    const scratch = scratchFor(THREE);
+    const euler = resetEuler(scratch.euler, rot[0], rot[1], rot[2], order);
+    const rotMat = scratch.matrix.makeRotationFromEuler(euler);
+    const v = scratch.vector;
     v.set(
-      base[0] + controls.position[0] - pivot[0],
-      base[1] + controls.position[1] - pivot[1],
-      base[2] + controls.position[2] - pivot[2]
+      base[0] + pos[0] - pivot[0],
+      base[1] + pos[1] - pivot[1],
+      base[2] + pos[2] - pivot[2]
     );
-    v.applyMatrix4(rot);
-    v.set(
-      pivot[0] + v.x * controls.scale[0],
-      pivot[1] + v.y * controls.scale[1],
-      pivot[2] + v.z * controls.scale[2]
+    v.applyMatrix4(rotMat);
+    setNodePosition(
+      THREE,
+      node,
+      pivot[0] + v.x * scl[0],
+      pivot[1] + v.y * scl[1],
+      pivot[2] + v.z * scl[2]
     );
   }
-  node.matrixAutoUpdate = true;
-  node.position.copy(v);
-  node.rotation.set(controls.rotation[0], controls.rotation[1], controls.rotation[2], order);
+  node.rotation.set(rot[0], rot[1], rot[2], order);
   node.scale.set(
-    Math.max(1e-6, controls.scale[0]),
-    Math.max(1e-6, controls.scale[1]),
-    Math.max(1e-6, controls.scale[2])
+    Math.max(1e-6, scl[0]),
+    Math.max(1e-6, scl[1]),
+    Math.max(1e-6, scl[2])
   );
 }
 
@@ -552,6 +572,51 @@ function usesExpressGeometry(text, frame) {
   return state.liveExpressCount > 0 && expressPlan(text, frame)?.producesGeometry === true;
 }
 
+function signatureUnchanged(textObject, splitState, repeaters, voronoiSpec) {
+  const parts = splitState.sigParts;
+  if (!parts || !splitState.renderRoot) return false;
+  const sourceMesh = textObject.threeObj;
+  if (!sourceMesh || sourceMesh.geometry !== splitState.emptyGeometry) return false;
+  const props = textObject.properties;
+  const text = propertyValue(props?.text, 0, "");
+  const size = propertyValue(props?.size, 0, [20, 3]);
+  const s0 = Array.isArray(size) ? size[0] : size;
+  const s1 = Array.isArray(size) ? size[1] : undefined;
+  const spacing = propertyValue(props?.spacing, 0, 0);
+  const hasFont = !!(textObject.font?.font3d?.data);
+  const positionMode = propertyValue(props?.positionMode, 0, 0);
+  if (parts.text !== text || parts.s0 !== s0 || parts.s1 !== s1 ||
+      parts.spacing !== spacing || parts.hasFont !== hasFont || parts.positionMode !== positionMode) {
+    return false;
+  }
+  if (parts.voronoiChunks !== (voronoiSpec ? voronoiSpec.chunks : -1) ||
+      parts.voronoiSeed !== (voronoiSpec ? voronoiSpec.seed : null)) {
+    return false;
+  }
+  const prevRefs = splitState.repeatLayers;
+  if (!prevRefs || prevRefs.length !== repeaters.length) return false;
+  for (let i = 0; i < repeaters.length; i += 1) {
+    if (prevRefs[i] !== repeaters[i].source || parts.repeatCounts[i] !== repeaters[i].copies) return false;
+  }
+  return true;
+}
+
+function recordSigParts(textObject, splitState, repeaters, voronoiSpec) {
+  const props = textObject.properties;
+  const size = propertyValue(props?.size, 0, [20, 3]);
+  splitState.sigParts = {
+    text: propertyValue(props?.text, 0, ""),
+    s0: Array.isArray(size) ? size[0] : size,
+    s1: Array.isArray(size) ? size[1] : undefined,
+    spacing: propertyValue(props?.spacing, 0, 0),
+    hasFont: !!(textObject.font?.font3d?.data),
+    positionMode: propertyValue(props?.positionMode, 0, 0),
+    voronoiChunks: voronoiSpec ? voronoiSpec.chunks : -1,
+    voronoiSeed: voronoiSpec ? voronoiSpec.seed : null,
+    repeatCounts: repeaters.map((r) => r.copies),
+  };
+}
+
 // Prepare geometry for every Text before evaluating the connected run. Native
 // source rebuilds can otherwise occur later in the Group update traversal.
 function prepareExpressRendering(textObject, splitState, { repeaters, voronoi: voronoiSpec }) {
@@ -563,21 +628,24 @@ function prepareExpressRendering(textObject, splitState, { repeaters, voronoi: v
     textObject.updateGeometry();
     textObject.geometryNeedsUpdate = false;
   }
-  const signature = expressSignature(textObject);
-  const repeatKey = repeaters.map((r) => r.copies).join(",");
-  const voronoiKey = voronoiSpec ? `${voronoiSpec.chunks}:${voronoiSpec.seed}` : "";
-  const fullSig = signature == null ? null : `${signature}|repeat:${repeatKey}|voronoi:${voronoiKey}`;
-  // Stable section identities (reorder-safe): wrapper layers churn every
-  // frame, their source objects do not.
-  const refs = repeaters.map((r) => r.source);
-  const refsChanged =
-    !splitState.repeatLayers ||
-    refs.length !== splitState.repeatLayers.length ||
-    refs.some((l, i) => l !== splitState.repeatLayers[i]);
-  if (!splitState.renderRoot || splitState.signature !== fullSig || refsChanged) {
-    if (!buildExpressRendering(textObject, splitState, repeaters.map((r) => r.copies), voronoiSpec)) return;
-    splitState.signature = fullSig;
-    splitState.repeatLayers = refs;
+  if (!signatureUnchanged(textObject, splitState, repeaters, voronoiSpec)) {
+    const signature = expressSignature(textObject);
+    const repeatKey = repeaters.map((r) => r.copies).join(",");
+    const voronoiKey = voronoiSpec ? `${voronoiSpec.chunks}:${voronoiSpec.seed}` : "";
+    const fullSig = signature == null ? null : `${signature}|repeat:${repeatKey}|voronoi:${voronoiKey}`;
+    // Stable section identities (reorder-safe): wrapper layers churn every
+    // frame, their source objects do not.
+    const refs = repeaters.map((r) => r.source);
+    const refsChanged =
+      !splitState.repeatLayers ||
+      refs.length !== splitState.repeatLayers.length ||
+      refs.some((l, i) => l !== splitState.repeatLayers[i]);
+    if (!splitState.renderRoot || splitState.signature !== fullSig || refsChanged) {
+      if (!buildExpressRendering(textObject, splitState, repeaters.map((r) => r.copies), voronoiSpec)) return;
+      splitState.signature = fullSig;
+      splitState.repeatLayers = refs;
+    }
+    recordSigParts(textObject, splitState, repeaters, voronoiSpec);
   }
   // Native parentChanged() can move the mesh without changing geometry.
   const sourceMesh = textObject.threeObj;
@@ -676,11 +744,15 @@ function createLetterEvaluator(textObject, stack, container, run, center, frame,
       }
     }
   }
+  const controlsScratch = blankControls();
   return {
     globalList,
     sharedPivot,
     aux,
     evaluate(entry, at = frame) {
+      if (at === frame) {
+        return evaluateStackInto(stack, containerProps, at, run.selfStart + entry.index, globalList, entry.base, aux, selectionLayers, controlsScratch);
+      }
       return evaluateStack(stack, containerProps, at, run.selfStart + entry.index, globalList, entry.base, aux, selectionLayers);
     },
   };
@@ -700,23 +772,27 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
   // already applies every Group transform, so copy only the native local pose.
   try {
     const root = splitState.renderRoot;
-    const local = root.parent === sourceMesh
-      ? { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], eulerOrder: "XYZ" }
-      : ownTransformOf(textObject, frame);
-    root.position.set(...local.position);
-    root.rotation.set(...local.rotation, local.eulerOrder);
-    root.scale.set(...local.scale);
     if (root.parent !== sourceMesh && sourceMesh.position && sourceMesh.rotation && sourceMesh.scale) {
       root.position.copy(sourceMesh.position);
       root.rotation.copy(sourceMesh.rotation);
       root.scale.copy(sourceMesh.scale);
+    } else {
+      const local = root.parent === sourceMesh
+        ? { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], eulerOrder: "XYZ" }
+        : ownTransformOf(textObject, frame);
+      root.position.set(local.position[0], local.position[1], local.position[2]);
+      root.rotation.set(local.rotation[0], local.rotation[1], local.rotation[2], local.eulerOrder);
+      root.scale.set(local.scale[0], local.scale[1], local.scale[2]);
     }
   } catch (_rootTransform) {}
   const { globalList, sharedPivot, aux, evaluate } = createLetterEvaluator(
     textObject, stack, container, run, splitState.textCenter, frame);
   const plainLists = plainListsAt(stack, frame);
   const usesEcho = repeaters.some((r) => r.mode === 2 && r.copies > 0);
-  for (const entry of splitState.entries) {
+  const hasChunks = splitState.entries.length > 0 && splitState.entries[0].chunks?.length > 0;
+  const voronoiLayers = hasChunks ? prepareVoronoiLayers(stack, frame, globalList, plainLists, aux) : null;
+  for (let ei = 0; ei < splitState.entries.length; ei += 1) {
+    const entry = splitState.entries[ei];
     copyMeshState(sourceMesh, entry.mesh);
     const globalIndex = run.selfStart + entry.index;
     const controls = evaluate(entry);
@@ -770,51 +846,7 @@ function updateExpressRendering(textObject, splitState, layers, frame) {
       }
     }
     if (entry.chunks && entry.chunks.length) {
-      // Shatter sums every voronoi layer (shared partition, richer motion).
-      let explode = 0;
-      const spin = [0, 0, 0];
-      let chunkWeight = 0;
-      for (const layer of stack) {
-        if (!layer || layer.kind !== "voronoi") continue;
-        if (!numberValue(readProp(layer.props, "voronoiEnable", frame, 1), 1)) continue;
-        const ctx = letterContext(layer.props, "voronoi", frame, globalIndex, globalList, plainLists);
-        if (!isLetterSelected(ctx.selected, globalIndex)) continue;
-        const w = applyFieldWeight(ctx.strength, layer.props, "voronoi", frame, entry.base, aux);
-        if (!(w > 0)) continue;
-        const local = frame - ctx.delay;
-        explode += numberValue(readProp(layer.props, "voronoiExplode", local, 0), 0) * w;
-        const sv = readVector(layer.props, "voronoiSpin", local, [0, 0, 0]);
-        spin[0] += sv[0] * w;
-        spin[1] += sv[1] * w;
-        spin[2] += sv[2] * w;
-        chunkWeight += w;
-      }
-      const shattered = chunkWeight > 0;
-      try {
-        entry.mesh.visible = !shattered;
-      } catch (_vis) {}
-      for (const chunk of entry.chunks) {
-        const node = chunk.node;
-        if (!shattered) {
-          node.visible = false;
-          continue;
-        }
-        node.visible = true;
-        const pose = voronoiChunkPose(chunk.center, entry.chunkCenter, explode, spin, chunk.sign);
-        node.position.set(
-          entry.anchor.position.x + pose.offset[0],
-          entry.anchor.position.y + pose.offset[1],
-          entry.anchor.position.z + pose.offset[2]
-        );
-        const baseArgs = eulerParts(entry.anchor.rotation);
-        node.rotation.set(
-          baseArgs[0] + pose.rotation[0],
-          baseArgs[1] + pose.rotation[1],
-          baseArgs[2] + pose.rotation[2],
-          baseArgs[3]
-        );
-        node.scale.copy(entry.anchor.scale);
-      }
+      updateVoronoiChunks(entry, voronoiLayers, frame, globalIndex, globalList, plainLists, aux);
     }
   }
 }
