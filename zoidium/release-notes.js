@@ -8,6 +8,27 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 345,
+      date: "2026-12-30",
+      added: [
+        "3D Text+: **Random Scatter** has a **Field**, so only the letters inside a region scatter. Turn on **Edit field in viewport** to move it in the preview.",
+        "ExpressText+: right-click a section such as **Plain** and choose **Rename…** to give it your own name.",
+        "ExpressText+: the **Spline** effector can also follow a **Wire** shape, and **Object** is now a menu of the paths in the scene.",
+        "Camera+: **Position Frequency** and **Rotation Frequency** of Vibrate can be keyframed without a jump in the shake.",
+        "Graph Editor 2: the **?** card has a **Wheel** setting with **Auto**, **Zoom**, and **Pan**.",
+      ],
+      changed: [
+        "ZSMB and Smart Motion Blur (**Optical Flow**) analyse motion far more accurately. 3D text no longer gets wobbly edges, blobs, or streaks, and trails run cleanly past the edges of letters and objects.",
+        "Voronoi Fracture cuts the original shape once and then moves the pieces, so animated effectors around it no longer slow it down. Existing projects that place another effector before Voronoi Fracture can show different piece shapes.",
+        "Filling the **Preview cache** disturbs playback less.",
+      ],
+      fixed: [
+        "Camera+ layers follow **Follow** and **Track To** constraints on their camera or its parent groups.",
+        "Graph Editor 2: a smooth or high-resolution mouse wheel zooms again instead of panning.",
+        "A 3D Text inside groups with an animated field no longer stays on \"Fracturing...\" with Voronoi Fracture.",
+      ],
+    },
+    {
       version: 344,
       date: "2026-12-23",
       added: [

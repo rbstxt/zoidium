@@ -10,7 +10,11 @@ each line describes one visible change.
 
 ### Added
 
-- ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline in the same 3D scene. Set **Path** to **Geometry+ Spline**. The letters follow the spline when it moves or its points are animated.
+- 3D Text+: **Random Scatter** has a **Field** (linear, box, sphere, cylinder, or noise), so only the letters inside a region scatter. Turn on **Edit field in viewport** to move it in the preview.
+- ExpressText+: right-click a section such as **Plain** and choose **Rename…** to give it your own name.
+- Camera+: **Position Frequency** and **Rotation Frequency** of Vibrate can be keyframed. The shake speeds up or slows down without jumping.
+- Graph Editor 2: the **?** card has a **Wheel** setting. **Auto** tells a mouse wheel from a trackpad, **Zoom** always zooms, and **Pan** always pans.
+- ExpressText+: the **Spline** effector can arrange letters along a Geometry+ Spline or a Wire shape in the same 3D scene. Set **Path** to **Spline / Wire** and pick the path from the **Object** menu. The letters follow the path when it moves or its points are animated.
 - ExpressText+: **Box** and **Sphere** fields have **Field falloff** and **Field curve** to set how wide and how bent their fade is.
 - Trapcode Particular has **Pre-run (s)**, so the first frame of a clip can already show an explosion or a moving stream.
 - Lights that cast shadows have **Shadow detail** (512 to 4096) for finer shadow edges.
@@ -326,6 +330,9 @@ each line describes one visible change.
 
 ### Changed
 
+- ZSMB and Smart Motion Blur (**Optical Flow**) analyse motion far more accurately. 3D text no longer gets wobbly edges, blobs, or streaks. Letters and objects blur past their own edges, still objects in front of a moving background stay sharp, and fast zooms, spins, and small projects blur cleanly.
+- Voronoi Fracture cuts the original shape once and then moves the pieces, so animated effectors around it no longer restart the cutting on every frame. Existing projects that place another effector before Voronoi Fracture can show different piece shapes.
+- The preview does less checking work while it plays, so filling the **Preview cache** disturbs playback less.
 - Camera+: **Position Amplitude** and **Rotation Amplitude** of Vibrate can be keyframed. The other Vibrate settings now have **Vibrate** in their name.
 - Masks with **Feather** or **Expansion** play much faster, above all with an animated path.
 - S_Glow is much faster across glow widths and quality levels, and **Atmosphere** renders at lower cost. Preview now follows the active viewport resolution instead of forcing the whole sequence to project resolution, and **Expand Borders** caps its padding to the graphics card texture limit instead of failing on extreme widths. Under **Blur Engine**, **Performance (legacy)** is now called **Compatibility (legacy)** because **AE Match (3-box)** is now faster. **Compatibility (legacy)** keeps the blur of older projects.
@@ -499,6 +506,9 @@ each line describes one visible change.
 
 ### Fixed
 
+- Camera+ layers follow **Follow** and **Track To** constraints on their camera or its parent groups.
+- Graph Editor 2: a smooth or high-resolution mouse wheel zooms again instead of panning.
+- A 3D Text inside groups with an animated field no longer stays on "Fracturing..." with Voronoi Fracture.
 - ZSMB and Smart Motion Blur (**Optical Flow**) keep their blur through fast zooms, spins, and whips instead of losing it or tearing the picture, and the first frame after a cut stays sharp.
 - Mask path keyframes edited in the graph editor are saved and can be undone.
 - In a small editor window, labels in **Settings** and **Export** › **Device** no longer slide under their controls, and floating windows stay inside when the editor gets smaller.
