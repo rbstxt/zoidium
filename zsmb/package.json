@@ -1,0 +1,14 @@
+{
+  "name": "zsmb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone ZSMB motion blur library for WebGL",
+  "main": "zsmb.js",
+  "files": [
+    "zsmb.js",
+    "example.html",
+    "README.md",
+    "README.ja.md"
+  ],
+  "license": "MIT"
+}

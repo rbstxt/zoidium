@@ -20,7 +20,7 @@ const hostGlobals = {
 
 module.exports = [
   {
-    ignores: ["plugins/alipfx/**", "plugins/mp4-export/vendor/**", "plugins/shape-plus/vendor/**", "zoidium/vendor/**", "**/bundle.json", "node_modules/**", "dist/**", "site/dist/**", "site/.astro/**", "site/node_modules/**", ".zoidium-resources/**"],
+    ignores: ["plugins/alipfx/**", "zsmb/zsmb.js", "plugins/mp4-export/vendor/**", "plugins/shape-plus/vendor/**", "zoidium/vendor/**", "**/bundle.json", "node_modules/**", "dist/**", "site/dist/**", "site/.astro/**", "site/node_modules/**", ".zoidium-resources/**"],
   },
   {
     files: ["**/*.js", "**/*.cjs"],
@@ -53,7 +53,7 @@ module.exports = [
     },
   },
   {
-    files: ["tools/**/*.js", "tools/**/*.cjs", "desktop/**", "test/**", "eslint.config.cjs"],
+    files: ["tools/**/*.js", "tools/**/*.cjs", "desktop/**", "test/**", "zsmb/**/*.js", "eslint.config.cjs"],
     languageOptions: { sourceType: "commonjs", globals: { ...globals.node } },
   },
 ];

@@ -13,7 +13,7 @@ const { execFileSync } = require("child_process");
 const MAX_LINES = 1000;
 const projectRoot = path.resolve(__dirname, "..");
 const SOURCE_PATTERN = /\.(?:c?js|mjs|css)$/;
-const GENERATED = [/^plugins\/alipfx\//, /(^|\/)bundle\.json$/, /^node_modules\//, /^dist\//];
+const GENERATED = [/^plugins\/alipfx\//, /(^|\/)bundle\.json$/, /^zsmb\/zsmb\.js$/, /^node_modules\//, /^dist\//];
 
 // Files that are still being split. Remove an entry in the same change that
 // brings the file under the limit; the check fails on stale entries.

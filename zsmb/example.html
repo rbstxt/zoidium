@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ZSMB example</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#16181d;color:#eceff4;font:14px/1.4 system-ui,sans-serif}
+    main{width:min(720px,calc(100vw - 32px))}
+    canvas{display:block;width:100%;height:auto;background:#000;border:1px solid #343946}
+    .controls{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:12px 0}
+    label{display:flex;gap:8px;align-items:center}
+    select,input{accent-color:#8ab4ff}
+    #status{min-height:1.4em;color:#ffb4b4}
+  </style>
+</head>
+<body>
+<main>
+  <h1>ZSMB example</h1>
+  <canvas id="view" width="480" height="270"></canvas>
+  <div class="controls">
+    <label><input id="enabled" type="checkbox" checked> Enabled</label>
+    <label>Amount <input id="amount" type="range" min="0" max="2" step="0.01" value="0.5"> <span id="amountValue">0.50</span></label>
+    <label>Quality <select id="quality"><option value="full">full</option><option value="half" selected>half</option><option value="quarter">quarter</option><option value="eighth">eighth</option></select></label>
+  </div>
+  <div id="status"></div>
+</main>
+<script src="./zsmb.js"></script>
+<script>
+"use strict";
+const view=document.getElementById("view");
+const status=document.getElementById("status");
+const enabled=document.getElementById("enabled");
+const amount=document.getElementById("amount");
+const amountValue=document.getElementById("amountValue");
+const quality=document.getElementById("quality");
+const gl=view.getContext("webgl2",{premultipliedAlpha:true})||view.getContext("webgl",{premultipliedAlpha:true});
+if(!gl){
+  status.textContent="WebGL is unavailable.";
+}else{
+  const width=view.width,height=view.height;
+  const scene=document.createElement("canvas");
+  scene.width=width;scene.height=height;
+  const context=scene.getContext("2d");
+  let blur;
+  try{
+    blur=createZSMB(gl,{width,height});
+  }catch(error){
+    status.textContent=error.message;
+  }
+  function textureFromCanvas(){
+    const texture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scene);
+    return texture;
+  }
+  function upload(texture){
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,scene);
+  }
+  function draw(time){
+    context.fillStyle="#05070d";
+    context.fillRect(0,0,width,height);
+    const x=(time*120)%(width+160)-80;
+    const y=height*0.5+Math.sin(time*2.1)*58;
+    context.fillStyle="#f25555";
+    context.fillRect(x-38,y-30,76,60);
+    context.fillStyle="#55a7ff";
+    context.fillRect(width-x-30,height*0.24+Math.cos(time*1.7)*24,60,42);
+    context.fillStyle="#f7f2df";
+    context.font="700 42px system-ui,sans-serif";
+    context.textAlign="center";
+    context.textBaseline="middle";
+    context.fillText("ZSMB",width/2+Math.sin(time*1.4)*120,height*0.72);
+  }
+  if(blur){
+    let current=null,previous=null,failed=false;
+    draw(0);
+    current=textureFromCanvas();
+    draw(-1/60);
+    previous=textureFromCanvas();
+    const frameRate=1/60;
+    function frame(milliseconds){
+      if(failed)return;
+      const time=milliseconds/1000;
+      draw(time);
+      upload(current);
+      draw(time-frameRate);
+      upload(previous);
+      amountValue.textContent=Number(amount.value).toFixed(2);
+      try{
+        blur.render({
+          current,
+          previous,
+          output:null,
+          amount:enabled.checked?Number(amount.value):0,
+          sensitivity:0.7,
+          quality:quality.value
+        });
+      }catch(error){
+        failed=true;
+        status.textContent=error.message;
+        return;
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    window.addEventListener("pagehide",()=>blur.dispose(),{once:true});
+  }
+}
+</script>
+</body>
+</html>

@@ -14,6 +14,7 @@ const sourceRoots = [
   "tools",
   "zoidium",
   "plugins",
+  "zsmb",
 ];
 
 function collectJavaScriptFiles(relativePath) {
