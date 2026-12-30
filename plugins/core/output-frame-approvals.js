@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "bbff4881489e97f8778f7bd49ec1a7f2241e60364381ec2474429bc0f0766b09",
+  "fingerprint": "58bb08749936c4100daf6e8a832c55548f7b42ad917299edf300951905ea45b1",
   "plugins": {
     "native-fx": {
       "version": "47",
@@ -59,7 +59,7 @@
       ]
     },
     "text-plus": {
-      "version": "41",
+      "version": "42",
       "cases": [
         "Character Transform",
         "Gradient Transform",
