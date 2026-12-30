@@ -98,6 +98,7 @@
       "./plugins/core/playback-media-clock.js",
       "./plugins/core/export-audio-trace.js",
       "./zoidium/direct-download.js",
+      "./plugins/core/project-unreadable-assets.js",
       "./plugins/core/project-files-shared.js",
       "./plugins/core/project-replace-backup.js",
       "./plugins/core/project-repair.js",

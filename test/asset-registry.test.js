@@ -7,6 +7,15 @@ const { withinCpuBudget } = require("./cpu-budget.cjs");
 const plain = value => JSON.parse(JSON.stringify(value));
 const settle = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
 
+test("missingFiles reads the live project instead of a stale registry snapshot", () => {
+  const f = fixture({ edits: true });
+  f.asset("missing", { file: null });
+  f.asset("attached");
+  f.asset("preset", { file: null, source: 3 });
+  f.asset("external", { file: null, external: true });
+  assert.equal(f.api.missingFiles(f.project).join(","), "missing");
+});
+
 test("nested groups and plugin child categories report authored property paths", () => {
   const f = fixture(); f.asset("image");
   const clip = f.child(f.project.sequence, new f.Clip("V2 Text"));

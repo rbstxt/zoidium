@@ -105,6 +105,26 @@ test("same-hash Locate uses native attachment, rebuilds consumers and never writ
   assert.equal((await f.api.locate("matching", file)).reason, "not-missing");
 });
 
+test("an attached file that cannot be read is missing and Locate can replace it", async () => {
+  const f = decodedFixture();
+  const error = Object.assign(new Error("file changed"), { name: "NotReadableError" });
+  const dead = { size: 12, type: "image/png", slice: () => ({ arrayBuffer: () => Promise.reject(error) }) };
+  const asset = f.asset("matching", { file: dead });
+  new f.PZ.asset.image(asset);
+  f.api.snapshot();
+  await flush(); f.flush();
+  const missing = f.api.snapshot().items.find(item => item.id === "matching");
+  assert.equal(missing.status, "missing");
+  assert.equal(missing.error, "The file can no longer be read.");
+  assert.equal(f.api.capabilities(missing).locate, true);
+  f.PZ.asset.hash = async file => file.key;
+  f.project.assets.locate = async file => { asset.file = file; asset.url = "blob:attached"; f.project.assets.onAssetCreated.update(); };
+  const file = Object.assign(new Blob(["bytes"]), { key: "matching", name: "image.png" });
+  assert.deepEqual(plain(await f.api.locate("matching", file)), { ok: true, reason: null, error: null });
+  assert.equal(asset.file, file);
+  assert.equal(f.api.snapshot().items[0].status, "ready");
+});
+
 test("different-hash Locate leaves bytes, decoder data, metadata and ownership untouched", async () => {
   const f = decodedFixture(), asset = f.asset("expected", { file: null, references: 2 });
   const data = new f.PZ.asset.image(asset).data;

@@ -67,7 +67,18 @@
     const size = Number(data && (data.size ?? data.byteLength));
     if (size > MAX_BYTES) throw new Error(label + " exceeds the " + LIMIT_LABEL + " safety limit.");
     if (data && typeof data.arrayBuffer === "function") {
-      const result = new Uint8Array(await bounded(data.arrayBuffer(), label, budget(size), undefined, onSlow));
+      let result;
+      try {
+        result = new Uint8Array(await bounded(data.arrayBuffer(), label, budget(size), undefined, onSlow));
+      } catch (error) {
+        if (error && (error.name === "NotReadableError" || error.name === "NotFoundError")) {
+          const wrapped = new Error(label + " can no longer be read. " + (error.message || String(error)));
+          wrapped.unreadableData = data;
+          wrapped.cause = error;
+          throw wrapped;
+        }
+        throw error;
+      }
       if (Number.isFinite(size) && result.byteLength !== size) throw new Error(label + " was read incompletely.");
       return result;
     }

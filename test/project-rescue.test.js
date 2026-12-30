@@ -114,6 +114,20 @@ async function readPz(blob) {
   return { entries, project: JSON.parse(entries.get("project").toString()), meta: JSON.parse(entries.get("meta").toString()) };
 }
 
+async function gzipTar(entries) {
+  const parts = [];
+  for (const [name, data] of entries) {
+    const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(await data.arrayBuffer());
+    const header = new Uint8Array(512);
+    header.set(new TextEncoder().encode(name));
+    header.set(new TextEncoder().encode(bytes.length.toString(8).padStart(11, "0") + "\0"), 124);
+    header[156] = 48;
+    parts.push(header, bytes, new Uint8Array((512 - bytes.length % 512) % 512));
+  }
+  parts.push(new Uint8Array(1024));
+  return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
+
 test("a healthy project is packaged with its assets and integrity data, then downloaded", async () => {
   const image = asset("image bytes", "photo.png");
   const page = createPage({ list: { [image.sha256]: image }, sequence: { objects: [{ type: "text", properties: { text: "hi" } }] } });
@@ -174,18 +188,49 @@ test("a stale node image selection gets a repaired copy and an untouched raw cop
 });
 
 test("unreadable files fall back to the in-page blob URL, and missing bytes are reported", async () => {
+  class DeadFile extends Blob {
+    arrayBuffer() { return Promise.reject(Object.assign(new Error("file moved"), { name: "NotReadableError" })); }
+  }
   const video = asset("video bytes", "clip.mp4");
+  const corrupt = asset("corrupt bytes", "corrupt.wav");
   const gone = asset("never read", "gone.png");
-  const page = createPage({ list: { [video.sha256]: video, [gone.sha256]: gone } });
+  const page = createPage({ list: { [video.sha256]: video, [corrupt.sha256]: corrupt, [gone.sha256]: gone } });
   video.url = page.window.URL.createObjectURL(new Blob(["video bytes"]));
-  video.file = { size: 11, arrayBuffer: () => Promise.reject(Object.assign(new Error("file moved"), { name: "NotReadableError" })) };
+  video.file = new DeadFile(["video bytes"]);
+  corrupt.file = new DeadFile(["corrupt bytes"]);
   gone.file = null;
   const api = await page.run();
+  assert.ok(api.outputs.rescued, "the package step still produces a project file");
   const pz = await readPz(api.outputs.rescued.blob);
   assert.equal(pz.entries.get(video.sha256).toString(), "video bytes");
+  assert.equal(pz.entries.has(corrupt.sha256), false);
   assert.equal(pz.entries.has(gone.sha256), false);
+  assert.deepEqual(JSON.parse(pz.entries.get("zoidium.json").toString()).missingAssets.sort(), [corrupt.sha256, gone.sha256].sort());
+  assert.equal(api.assets.find((entry) => entry.filename === "corrupt.wav").status, "MISSING");
   assert.equal(api.assets.find((entry) => entry.filename === "gone.png").status, "MISSING");
+  assert.ok(api.issues.some((entry) => /corrupt\.wav.*Locate/.test(entry.text)));
   assert.ok(api.issues.some((entry) => /gone\.png.*Locate/.test(entry.text)));
+});
+
+test("an unreadable attached file falls back to the newest restore point with its content id", async () => {
+  class DeadFile extends Blob {
+    arrayBuffer() { return Promise.reject(Object.assign(new Error("file moved"), { name: "NotReadableError" })); }
+  }
+  const media = asset("restore bytes", "clip.mp4");
+  media.file = new DeadFile(["restore bytes"]);
+  const records = [
+    { id: "old", projectName: "Saved", createdAt: 1, blob: await gzipTar([[media.sha256, "old bytes"]]) },
+    { id: "new", projectName: "Saved", createdAt: 2, blob: await gzipTar([[media.sha256, "restore bytes"]]) },
+  ];
+  const request = result => { const value = { result }; setTimeout(() => value.onsuccess && value.onsuccess()); return value; };
+  const database = { close() {}, transaction: () => ({ objectStore: () => ({ getAll: () => request(records) }) }) };
+  const indexedDB = { databases: async () => [{ name: "zoidium-restore-points" }], open: () => request(database) };
+  const page = createPage({ list: { [media.sha256]: media }, restore: indexedDB });
+  const api = await page.run();
+  const pz = await readPz(api.outputs.rescued.blob);
+  assert.equal(pz.entries.get(media.sha256).toString(), "restore bytes");
+  assert.equal(api.assets[0].status, "read from restore point");
+  assert.equal(api.steps.find(record => /^Package /.test(record.step)).status, "ok");
 });
 
 test("a hanging serializer is reported as STUCK and the fallback still rescues the project", async () => {

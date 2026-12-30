@@ -214,8 +214,14 @@
     // record these keys so validation tells them apart from lost entries.
     function missingFiles(project) {
       if (project !== global.CM?.project) return [];
-      return current().items.filter(item => item.source === "file" && item.asset &&
-        !item.asset.file && !item.asset.external).map(item => item.id);
+      // Read the project itself, not the throttled registry snapshot: a save
+      // can detach an unreadable file and serialize in the same task.
+      const preset = PZ.asset?.source?.PRESET ?? 3, external = PZ.asset?.source?.CLOUD ?? 4;
+      const list = project.assets?.list || {};
+      return Object.keys(list).filter(key => {
+        const asset = list[key];
+        return asset && asset.source !== preset && asset.source !== external && !asset.external && !asset.file;
+      });
     }
     return { importFiles, removeUnused, removeItems, missingFiles };
   };

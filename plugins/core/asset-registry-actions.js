@@ -65,7 +65,7 @@
         // Hash first. Native locate only mutates the matching placeholder.
         const key = await PZ.asset.hash(file);
         if (key !== item.key) return { ok: false, reason: "different", error: null };
-        if (global.CM?.project !== project || project.assets.list[item.key] !== item.asset || item.asset.file) return { ok: false, reason: "not-missing", error: null };
+        if (global.CM?.project !== project || project.assets.list[item.key] !== item.asset) return { ok: false, reason: "not-missing", error: null };
         await project.assets.locate(file);
         if (!item.asset.file) throw new Error("The file could not be attached to the project.");
         await recover(item);

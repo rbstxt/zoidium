@@ -129,6 +129,7 @@ function createHarness(options = {}) {
   });
   const source = fs.readFileSync(path.join(__dirname, "../plugins/core/project-files.js"), "utf8");
   const sharedSource = fs.readFileSync(path.join(__dirname, "../plugins/core/project-files-shared.js"), "utf8");
+  const unreadableSource = fs.readFileSync(path.join(__dirname, "../plugins/core/project-unreadable-assets.js"), "utf8");
   const io = require("./project-archive-harness.cjs").installArchive(windowObject);
   const encode = io.encode;
   const decode = io.decode;
@@ -143,6 +144,7 @@ function createHarness(options = {}) {
     return decode(source, ArchiveType);
   };
   vm.runInContext(sharedSource, context);
+  vm.runInContext(unreadableSource, context);
   vm.runInContext(source, context);
 
   function makeEditor() {

@@ -116,7 +116,7 @@
     throw new Error(label + " is not readable data (" + Object.prototype.toString.call(data) + ").");
   }
   async function toBlob(data, label) {
-    return data instanceof Blob ? data : new Blob([await toBytes(data, label)]);
+    return new Blob([await toBytes(data, label)]);
   }
   async function hex(buffer) {
     const digest = await global.crypto.subtle.digest("SHA-256", buffer);
@@ -358,20 +358,43 @@
       return record;
     });
   }
+  const restoreArchiveCache = new Map();
+  function decodeRestoreArchive(record, packed) {
+    const key = record.id || record.createdAt || packed;
+    if (!restoreArchiveCache.has(key)) restoreArchiveCache.set(key, decodeArchive(packed));
+    return restoreArchiveCache.get(key);
+  }
+  async function restorePointAsset(asset) {
+    const target = asset.sha256 || asset.name;
+    let points = api.restorePointList;
+    if (!points) {
+      try { points = await api.restorePoints(); } catch (_error) { points = []; }
+      api.restorePointList = points;
+    }
+    for (const record of points || []) {
+      try {
+        const packed = record.blob || record.projectBlob;
+        if (packed) {
+          const found = (await decodeRestoreArchive(record, packed)).find(entry => entry.name === target);
+          if (found) return await toBlob(found.data, "restore point copy of " + target);
+        }
+        const ref = (record.assetRefs || []).find(entry => entry.name === target);
+        if (ref) {
+          const database = await openRestoreDatabase();
+          try {
+            const stored = database && await readStore(database, "assets", "get", ref.id);
+            if (stored && stored.blob) return await toBlob(stored.blob, "restore point copy of " + target);
+          } finally { if (database) database.close(); }
+        }
+      } catch (error) { asset.note += (asset.note ? "; " : "") + "restore point unreadable: " + describe(error); }
+    }
+    return null;
+  }
   async function readAssetBytes(asset) {
     const label = "asset " + (asset.filename || asset.name);
     if (asset.file) {
       try {
-        const file = asset.file;
-        // Copy files up to 256 MB into memory so later disk changes cannot
-        // break packaging; larger ones stay disk-backed after a read probe.
-        if (file instanceof Blob && file.size > LARGE_BYTES) {
-          await toBytes(file.slice(0, 1), label);
-          await toBytes(file.slice(file.size - 1), label);
-          asset.bytes = file;
-        } else {
-          asset.bytes = await toBlob(file, label);
-        }
+        asset.bytes = await toBlob(asset.file, label);
         if (asset.bytes.size) { asset.status = "read"; return; }
         asset.bytes = null;
         asset.note = "attached file is empty";
@@ -381,9 +404,11 @@
       try {
         const response = await withTimeout(global.fetch(asset.url), 30000, "Reading the in-page copy of " + label);
         const blob = await withTimeout(response.blob(), budget(asset.size), "Reading the in-page copy of " + label);
-        if (blob.size) { asset.bytes = blob; asset.status = "read from in-page copy"; return; }
+        if (blob.size) { asset.bytes = await toBlob(blob, label); asset.status = "read from in-page copy"; return; }
       } catch (error) { asset.note += (asset.note ? "; " : "") + "in-page copy unreadable: " + describe(error); }
     }
+    const recovered = await restorePointAsset(asset);
+    if (recovered && recovered.size) { asset.bytes = recovered; asset.status = "read from restore point"; return; }
     asset.status = asset.needsBytes ? "MISSING" : "not needed (preset/external)";
   }
 
@@ -467,6 +492,8 @@
       entries.push({ name: asset.name, data: asset.bytes });
     }
     const metadata = { version: 1, name };
+    const missing = assets.filter(asset => asset.needsBytes && asset.status === "MISSING").map(asset => asset.key);
+    if (missing.length) metadata.missingAssets = missing;
     const total = entries.reduce((sum, entry) => sum + entry.data.size, 0);
     if (total > 4 * LARGE_BYTES || entries.some(entry => entry.data.size > 2 * LARGE_BYTES)) {
       issue("info", "Integrity data was left out to save memory (" + megabytes(total) + "). The file still opens without it.");

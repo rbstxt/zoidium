@@ -367,9 +367,41 @@ function createLoadVideoWithDecodeHint(dependencies) {
   return { loadVideoWithDecodeHint, markDisposed, forgetWarning, warned };
 }
 
+const PICKED_FILE_COPY_LIMIT = 256 * 1024 * 1024;
+
+// A picker File is a live handle to the disk path in Chromium. Read it once
+// in the background and replace it with a detached File when that read is
+// done; the asset can already be used from the original handle meanwhile.
+function schedulePickedFileCopy(asset, file, host) {
+  if (!asset || !file || !(file.size <= PICKED_FILE_COPY_LIMIT) ||
+      typeof file.stream !== "function" || host.__zoidiumDisablePickedFileCopy === true ||
+      typeof host.Response !== "function" || typeof host.File !== "function" ||
+      !host.URL || typeof host.URL.createObjectURL !== "function") {
+    return Promise.resolve(null);
+  }
+  return Promise.resolve().then(async () => {
+    const blob = await new host.Response(file.stream()).blob();
+    if (blob.size !== file.size) throw new Error("The picked file changed while it was copied.");
+    const copy = new host.File([blob], file.name, { type: file.type, lastModified: file.lastModified });
+    const copies = host.__zoidiumPickedFileCopies || (host.__zoidiumPickedFileCopies = new WeakMap());
+    copies.set(file, copy);
+    if (asset.file !== file) return null;
+    const previousUrl = asset.url;
+    asset.file = copy;
+    asset.size = copy.size;
+    asset.filename = copy.name;
+    asset.url = host.URL.createObjectURL(copy);
+    if (previousUrl && previousUrl !== asset.url && typeof host.URL.revokeObjectURL === "function") {
+      host.URL.revokeObjectURL(previousUrl);
+    }
+    return copy;
+  }).catch(() => null);
+}
+
 module.exports = {
   DEFAULT_PROBE_TIMEOUT_MS,
   SEEK_PAST_END,
+  PICKED_FILE_COPY_LIMIT,
   whenDurationKnown,
   buildDecodeWarning,
   buildFailedImportEntry,
@@ -379,6 +411,7 @@ module.exports = {
   createImportImageLayer,
   isAudioAsset,
   createLoadVideoWithDecodeHint,
+  schedulePickedFileCopy,
   activate(context) {
     const prototype = context.PZ && context.PZ.ui && context.PZ.ui.media && context.PZ.ui.media.prototype;
     const host = context.window;
@@ -453,7 +486,10 @@ module.exports = {
       const asset = await originalCreate.apply(this, arguments);
       // The list returns its existing asset for identical bytes, and that
       // asset keeps the file from the first import, so key by this file.
-      if (file && asset) probedAssets.set(file, asset);
+      if (file && asset) {
+        probedAssets.set(file, asset);
+        if (asset.file === file) schedulePickedFileCopy(asset, file, host);
+      }
       if (type === context.PZ.asset.type.AV && file && asset) {
         installed.forgetWarning(asset);
         if (/^video\//.test(file.type || "") && !importingFiles.has(file)) installed.loadVideoWithDecodeHint(asset);
@@ -461,6 +497,21 @@ module.exports = {
       return asset;
     };
     if (typeof originalCreate === "function") assetList.createFromFile = createFromFile;
+    const originalLocate = assetList && assetList.locate;
+    const locate = async function locateWithCopy(file) {
+      const result = await originalLocate.apply(this, arguments);
+      const list = this && this.list;
+      if (file && list) {
+        for (const key of Object.keys(list)) {
+          if (list[key] && list[key].file === file) {
+            schedulePickedFileCopy(list[key], file, host);
+            break;
+          }
+        }
+      }
+      return result;
+    };
+    if (typeof originalLocate === "function") assetList.locate = locate;
     context.lifecycle.onDispose(() => {
       installed.markDisposed();
       if (prototype.loadVideo === replacement) prototype.loadVideo = original;
@@ -471,6 +522,7 @@ module.exports = {
       if (prototype.importFile === importFile) prototype.importFile = originalImportFile;
       if (originalImageLayer) replaceImageLayer(imageLayer, originalImageLayer);
       if (assetList && assetList.createFromFile === createFromFile) assetList.createFromFile = originalCreate;
+      if (assetList && assetList.locate === locate) assetList.locate = originalLocate;
       if (host.ZoidiumVideoDecodeStatus === statusApi) {
         if (previousStatus) host.ZoidiumVideoDecodeStatus = previousStatus;
         else delete host.ZoidiumVideoDecodeStatus;
