@@ -215,6 +215,10 @@ function createHarness(options = {}) {
     path.join(__dirname, "../plugins/core/project-files-shared.js"),
     "utf8",
   );
+  const unreadableSource = fs.readFileSync(
+    path.join(__dirname, "../plugins/core/project-unreadable-assets.js"),
+    "utf8",
+  );
   const replaceBackupSource = fs.readFileSync(
     path.join(__dirname, "../plugins/core/project-replace-backup.js"),
     "utf8",
@@ -223,6 +227,7 @@ function createHarness(options = {}) {
   const encode = archiveIO.encode;
   archiveIO.encode = function (archive) { tarCalls += 1; return encode(archive); };
   vm.runInContext(sharedSource, context);
+  vm.runInContext(unreadableSource, context);
   vm.runInContext(replaceBackupSource, context);
   vm.runInContext(source, context);
 
@@ -471,6 +476,122 @@ test("a failed nested effect load leaves the rest of the project openable, as in
   assert.equal(finished, false, "later objects are still awaited");
   later.resolve();
   assert.equal(await loaded, project);
+});
+
+function unreadableFile() {
+  const error = Object.assign(new Error("file changed"), { name: "NotReadableError" });
+  const fail = () => Promise.reject(error);
+  return { size: 10, arrayBuffer: fail, stream() { throw error; }, slice() { return { arrayBuffer: fail }; } };
+}
+
+function projectWithBadAsset(harness, editor, file) {
+  editor.project.assets.list.badasset = { key: "badasset", sha256: "badasset", filename: "bad.png", size: 10, source: 1, file };
+  harness.PZ.project.save = archive => addProjectEntries(archive, {
+    assets: { badasset: { sha256: "badasset", filename: "bad.png", size: 10, source: 1 } }, media: [], sequence: {},
+  });
+}
+
+test("an unreadable asset error names its file, and a missing asset is recorded", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  projectWithBadAsset(harness, editor, unreadableFile());
+  await assert.rejects(harness.projectFiles.createArchive(editor), /bad\.png/);
+  editor.project.assets.list.badasset.file = null;
+  harness.windowObject.ZoidiumAssets = { missingFiles(project) {
+    return Object.keys(project.assets.list).filter(key => !project.assets.list[key].file);
+  } };
+  const result = await harness.projectFiles.createArchive(editor);
+  assert.ok(result.blob.size > 0);
+  const archive = await harness.projectFiles.openValidatedArchive(result.blob, "open");
+  const metadata = JSON.parse(await new Blob([archive.peekFile("zoidium.json").data]).text());
+  assert.deepEqual(metadata.missingAssets, ["badasset"]);
+});
+
+test("a read from a superseded picker file retries with its detached copy", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  const original = unreadableFile();
+  const copy = { size: 10, slice() { return { arrayBuffer: async () => new ArrayBuffer(1) }; } };
+  harness.windowObject.__zoidiumPickedFileCopies = new WeakMap([[original, copy]]);
+  const asset = { key: "badasset", sha256: "badasset", filename: "bad.png", file: copy };
+  harness.windowObject.ZoidiumUI = { async choose() { throw new Error("a detached copy must not ask"); } };
+  const handled = await harness.PZ.zoidium.projectUnreadableAssets.resolveError(
+    editor, { unreadableData: original }, [asset], { interactive: true }, new Map(),
+  );
+  assert.equal(handled, true);
+  assert.equal(asset.file, copy);
+});
+
+test("automatic archive creation omits and names unreadable files without asking", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  projectWithBadAsset(harness, editor, unreadableFile());
+  harness.windowObject.ZoidiumAssets = { missingFiles(project) {
+    return Object.keys(project.assets.list).filter(key => !project.assets.list[key].file);
+  } };
+  harness.windowObject.ZoidiumUI = { async choose() { throw new Error("automatic saves must not ask"); } };
+  const result = await harness.projectFiles.createArchive(editor, { omitUnreadable: true });
+  assert.equal(editor.project.assets.list.badasset.file, null);
+  assert.equal(result.unreadableAssetNames.join("\n"), "bad.png");
+  const archive = await harness.projectFiles.openValidatedArchive(result.blob, "open");
+  const metadata = JSON.parse(await new Blob([archive.peekFile("zoidium.json").data]).text());
+  assert.deepEqual(metadata.missingAssets, ["badasset"]);
+});
+
+test("the interactive dialog names one unreadable file", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  projectWithBadAsset(harness, editor, unreadableFile());
+  const prompts = [];
+  harness.windowObject.ZoidiumUI = { async choose(options) { prompts.push(options); return "cancel"; } };
+  await assert.rejects(harness.projectFiles.createArchive(editor, { interactive: true }), /Saving was cancelled/);
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].title, "bad.png can no longer be read");
+  assert.equal(prompts[0].choices.map(choice => choice.id).join(","), "locate,save-without,cancel");
+});
+
+test("Save without it still names a file detached by a concurrent automatic backup", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  projectWithBadAsset(harness, editor, unreadableFile());
+  harness.windowObject.ZoidiumAssets = { missingFiles(project) {
+    return Object.keys(project.assets.list).filter(key => !project.assets.list[key].file);
+  } };
+  harness.windowObject.ZoidiumUI = { async choose() {
+    editor.project.assets.list.badasset.file = null;
+    return "save-without";
+  } };
+  const result = await harness.projectFiles.createArchive(editor, { interactive: true });
+  assert.equal(result.unreadableAssetNames.join("\n"), "bad.png");
+});
+
+test("one interactive dialog lists unreadable files and Save without them retries", async () => {
+  const harness = createHarness();
+  const editor = harness.makeEditor();
+  projectWithBadAsset(harness, editor, unreadableFile());
+  editor.project.assets.list.badtwo = { key: "badtwo", sha256: "badtwo", filename: "second.wav", size: 10, source: 1, file: unreadableFile() };
+  harness.PZ.project.save = archive => addProjectEntries(archive, {
+    assets: {
+      badasset: { sha256: "badasset", filename: "bad.png", size: 10, source: 1 },
+      badtwo: { sha256: "badtwo", filename: "second.wav", size: 10, source: 1 },
+    }, media: [], sequence: {},
+  });
+  harness.windowObject.ZoidiumAssets = { missingFiles(project) {
+    return Object.keys(project.assets.list).filter(key => !project.assets.list[key].file);
+  } };
+  const prompts = [];
+  harness.windowObject.ZoidiumUI = { async choose(options) { prompts.push(options); return "save-without"; } };
+  const result = await harness.projectFiles.createArchive(editor, { interactive: true });
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].title, "2 files can no longer be read");
+  assert.match(prompts[0].message, /bad\.png/);
+  assert.match(prompts[0].message, /second\.wav/);
+  assert.equal(editor.project.assets.list.badasset.file, null);
+  assert.equal(editor.project.assets.list.badtwo.file, null);
+  assert.ok(result.blob.size > 0);
+  const archive = await harness.projectFiles.openValidatedArchive(result.blob, "open");
+  const metadata = JSON.parse(await new Blob([archive.peekFile("zoidium.json").data]).text());
+  assert.deepEqual(metadata.missingAssets.sort(), ["badasset", "badtwo"]);
 });
 
 module.exports = { createHarness, addProjectEntries, flush };

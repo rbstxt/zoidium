@@ -233,6 +233,7 @@
       // The archive builder validates the project data first and only builds
       // the TAR when the content differs from the newest restore point.
       archiveResult = await projectFiles.createArchive(editor, {
+        omitUnreadable: true,
         shouldSkip: function (fingerprint) {
           return (isAutomatic || reuse) && matchesSnapshot(state.snapshots[0] || null, fingerprint);
         },
@@ -266,6 +267,17 @@
         owner: store.sessionId,
       };
       await saveSnapshot(record, undefined, { independent: reuse });
+      if (archiveResult.unreadableAssetNames && archiveResult.unreadableAssetNames.length) {
+        var unreadableCount = archiveResult.unreadableAssetNames.length;
+        showToast({
+          title: unreadableCount === 1
+            ? "Restore point saved without an unreadable file"
+            : "Restore point saved without unreadable files",
+          message: archiveResult.unreadableAssetNames.join(", ") + (unreadableCount === 1
+            ? " could not be read and was left out. Locate it in Assets to include it again."
+            : " could not be read and were left out. Locate them in Assets to include them again."),
+        });
+      }
       state.lastBackup = {
         ...startKey,
         recordId: String(record.id),

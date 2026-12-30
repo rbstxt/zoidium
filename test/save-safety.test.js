@@ -165,6 +165,12 @@ test("a failed protective backup asks before replacing the project", async () =>
   }
 });
 
+test("unreadable byte reads are wrapped with their archive label", async () => {
+  const { io } = setup();
+  const error = Object.assign(new Error("file changed"), { name: "NotReadableError" });
+  await assert.rejects(io.bytes({ arrayBuffer: () => Promise.reject(error) }, "Entry abc123 (bad.png)"), /Entry abc123 \(bad\.png\) can no longer be read/);
+});
+
 test("I/O deadlines grow with the data size", () => {
   const { io } = setup();
   assert.equal(io.budget(0), 10000);

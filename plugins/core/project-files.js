@@ -13,7 +13,8 @@
   // which always runs first. Bind them here so the rest of this file is
   // unchanged.
   var shared = PZ.zoidium && PZ.zoidium.projectFilesShared;
-  if (!shared) throw new Error("Project file naming support is unavailable.");
+  var unreadableSupport = PZ.zoidium && PZ.zoidium.projectUnreadableAssets;
+  if (!shared || !unreadableSupport) throw new Error("Project file naming support is unavailable.");
   var DEFAULT_PROJECT_NAME = shared.DEFAULT_PROJECT_NAME;
   var normalizeProjectName = shared.normalizeProjectName;
   var fileNameForProject = shared.fileNameForProject;
@@ -399,11 +400,12 @@
   // options.shouldSkip(fingerprint) lets automatic backups stop before the
   // TAR is produced when the content is already stored. The result then has
   // skipped: true and no blob.
-  async function createArchiveUnlocked(editor, options) {
+  async function createArchiveUnlocked(editor, options, omitted) {
     return archiveIO.span("backup archive build", async () => {
       if (!editor || !editor.project) {
         throw new Error("There is no project to save.");
       }
+      omitted = omitted || new Map();
 
       var sourceProject = editor.project;
       var sourceRevision = getProjectRevision(editor);
@@ -423,6 +425,8 @@
       var projectName = getProjectName(editor);
       if (diskState) diskState.name = projectName;
       var assets = listAssets(editor.project);
+      var unreadable = await unreadableSupport.find(assets, onSlow);
+      if (unreadable.length && await unreadableSupport.resolveAssets(editor, unreadable, options, omitted)) return createArchiveUnlocked(editor, options, omitted);
       var assetLabels = Object.create(null);
       var fileNames = new Set(archive.files.map(function (entry) { return entry.name; }));
 
@@ -449,7 +453,12 @@
       for (var fileIndex = 0; fileIndex < archive.files.length; fileIndex += 1) {
         var fileEntry = archive.files[fileIndex];
         var label = "Entry " + fileEntry.name + (assetLabels[fileEntry.name] ? " (" + assetLabels[fileEntry.name] + ")" : "");
-        fileEntry.data = new Blob([await archiveIO.bytes(fileEntry.data, label, onSlow)]);
+        try {
+          fileEntry.data = new Blob([await archiveIO.bytes(fileEntry.data, label, onSlow)]);
+        } catch (error) {
+          if (await unreadableSupport.resolveError(editor, error, assets, options, omitted)) return createArchiveUnlocked(editor, options, omitted);
+          throw error;
+        }
       }
       var missingAssets = global.ZoidiumAssets?.missingFiles?.(sourceProject) || [];
       archive.addFileString("zoidium.json", JSON.stringify({
@@ -467,6 +476,7 @@
         packagedAssetCount: packagedAssetCount,
         fingerprint: fingerprint,
         diskState: diskState,
+        unreadableAssetNames: Array.from(omitted.values()),
       };
       if (options && typeof options.shouldSkip === "function" && await options.shouldSkip(fingerprint)) {
         assertProjectUnchanged(editor, { project: sourceProject, revision: sourceRevision, name: projectName });
@@ -629,6 +639,7 @@
       archiveResult = await createArchive(editor, { interactive: true, diskBaseline: true });
       savedState = archiveResult.diskState;
     } catch (error) {
+      if (unreadableSupport.isCancelled(error)) return null;
       emitError(editor, pickedHandle ? withEmptyTargetNote(error, null) : error, null, function () {
         return saveProject(editor);
       });

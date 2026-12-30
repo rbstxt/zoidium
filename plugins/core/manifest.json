@@ -336,6 +336,11 @@
       "phase": "pre-init"
     },
     {
+      "id": "project-unreadable-assets",
+      "source": "./plugins/core/project-unreadable-assets.js",
+      "phase": "pre-init"
+    },
+    {
       "id": "project-files-shared",
       "source": "./plugins/core/project-files-shared.js",
       "phase": "pre-init"
