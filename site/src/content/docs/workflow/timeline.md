@@ -147,6 +147,10 @@ Noise, shake, particles, time effects, and expressions keep their count from the
 
 When a single **Scene**, **Adjustment**, or **Shape+** clip is selected, the timeline keyframes panel shows logical path rows (**Masks > `<mask name>` > Mask Path** and **Shape+ > `<path name>` > Path**). Click a diamond to move the playhead, `Shift`-click to select multiple diamonds on a row, drag to retime them in one **Undo** step, or press `Delete` to remove selected keys. For full path and mask editing details, see [Shape+ and layer masks](/docs/2d-and-text/shape-plus/).
 
+## Change the volume of a sound clip
+
+Select the audio clip and open the **Edit** panel. **Volume** is in the **Audio** group, below **Media** and **Time**. `1` is the original level, `0.5` is half, and `2` is twice as loud. There is no upper limit, but loud sounds can distort above `1`. Use the stopwatch to keyframe a fade. The preview and every export with sound use the same volume.
+
 ## Linked timeline clips
 
 - Deleting a track removes its clips from any clip links. Linked clips on other tracks stay selectable and draggable.
