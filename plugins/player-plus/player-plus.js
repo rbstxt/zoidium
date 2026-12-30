@@ -140,14 +140,14 @@ const PlayerPlus = (() => {
       const originalFrame = viewport._renderFn;
       if (typeof originalFrame === "function") {
         const installation = state.installation;
-        const guardedFrame = () => {
-          if (!installation.active) return originalFrame();
+        const guardedFrame = (...args) => {
+          if (!installation.active) return originalFrame(...args);
           if (viewport.__zoidiumPlayerPlusPaused) {
             viewport.animFrameReq = null;
             return;
           }
           sampleAdaptive(viewport);
-          const result = originalFrame();
+          const result = originalFrame(...args);
           if (state.meter?.enabled) state.meter.sample(viewport);
           return result;
         };

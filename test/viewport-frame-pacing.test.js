@@ -877,3 +877,70 @@ test("works cleanly with main-viewport subclassing both before and after install
   assert.deepEqual(vp2.drawCalls, [9]);
   assert.equal(h.api.stats.renders, beforeRenders + 1);
 });
+
+test("pulls a pending playback tick ahead of viewport.render so each display frame draws the newest playhead", () => {
+  const h = createHarness();
+  const order = [];
+  let playbackTicks = 0;
+
+  h.Playback.prototype.update = function (ts) {
+    this.animFrameReq = h.sandbox.requestAnimationFrame(this._updateFn);
+    playbackTicks += 1;
+    order.push("playback@" + ts);
+    if (this.speed !== 0) this.currentFrame += 1;
+  };
+  h.api.install(h.PZ);
+
+  const pb = h.playback;
+  pb.enabled = true;
+  pb.speed = 1;
+  pb.currentFrame = 0;
+  pb._updateFn = (ts) => pb.update(ts);
+
+  // CM3 enables viewport before playback: viewport is queued first.
+  const second = new h.Viewport(h.editor);
+  h.viewport.animFrameReq = h.sandbox.requestAnimationFrame((ts) => {
+    order.push("vp1@" + ts);
+    h.viewport.render(ts);
+  });
+  second.animFrameReq = h.sandbox.requestAnimationFrame((ts) => {
+    order.push("vp2@" + ts);
+    second.render(ts);
+  });
+  pb.animFrameReq = h.sandbox.requestAnimationFrame(pb._updateFn);
+
+  const cancelled = new Set();
+  const baseCancel = h.sandbox.cancelAnimationFrame;
+  h.sandbox.cancelAnimationFrame = (id) => {
+    cancelled.add(id);
+    return baseCancel(id);
+  };
+
+  function flushFrame(ts) {
+    const batch = h.rafQueue.splice(0, h.rafQueue.length);
+    for (const item of batch) {
+      if (!cancelled.has(item.id)) item.fn(ts);
+    }
+  }
+
+  // Frame 1: vp1 runs before playback -> cancels playback's rAF, runs playback first, then both viewports draw frame 1.
+  flushFrame(16);
+  assert.equal(playbackTicks, 1, "playback runs once even with two viewports");
+  assert.deepEqual(h.viewport.drawCalls, [1]);
+  assert.deepEqual(second.drawCalls, [1]);
+
+  // Frame 2: playback was rescheduled ahead of viewport -> runs natively first, no duplicate tick.
+  order.length = 0;
+  flushFrame(32);
+  assert.equal(playbackTicks, 2);
+  assert.equal(order[0], "playback@32");
+  assert.deepEqual(h.viewport.drawCalls, [1, 2]);
+  assert.deepEqual(second.drawCalls, [1, 2]);
+
+  // Calling render() without a finite timestamp or with playback disabled never ticks playback.
+  h.viewport.render();
+  assert.equal(playbackTicks, 2);
+  pb.enabled = false;
+  h.viewport.render(48);
+  assert.equal(playbackTicks, 2);
+});
