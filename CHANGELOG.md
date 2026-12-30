@@ -7,6 +7,7 @@ each line describes one visible change.
 
 ### Added
 
+- The 3D editing camera has a **Viewport shading** menu with **Rendered**, **Solid**, and **Wireframe**. **Solid** and **Wireframe** skip lights, shadows, and materials, so heavy scenes move more smoothly while you edit. Exports always use the full picture.
 - Masks and Shape+ paths share one path editor. Q (or P) is the Pen: the
   first click draws a mask on a selected Scene or Adjustment layer, a path on a
   selected Shape+ layer, or a new Shape+ layer when nothing suitable is selected.
@@ -195,6 +196,7 @@ each line describes one visible change.
 
 ### Changed
 
+- The preview shows the newest frame at every screen refresh during playback, so it skips fewer frames. The timeline, the audio meter, and the viewport also do less work per frame.
 - ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
 - The effect eye button now sits in the same rightmost column on every effect
   row and matches the other header buttons. Press an eye and drag up or down

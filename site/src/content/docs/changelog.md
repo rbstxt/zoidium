@@ -10,6 +10,7 @@ each line describes one visible change.
 
 ### Added
 
+- The 3D editing camera has a **Viewport shading** menu with **Rendered**, **Solid**, and **Wireframe**. **Solid** and **Wireframe** skip lights, shadows, and materials, so heavy scenes move more smoothly while you edit. Exports always use the full picture.
 - Geometry+: draw a **Spline** in the 3D viewport. Choose **Draw spline** beside **Points**, click to add points, and click the first point to close the curve. You can also drag points, click the curve to insert one, and press **Delete** to remove one.
 - Geometry+: the new **Bezier** interpolation gives every point of a **Spline** two handles, as with the Pen. With the pen, drag right after a click to pull them. On an existing point, hold **Alt** and drag.
 - 3D Text+: **Random Scatter** has a **Field** (linear, box, sphere, cylinder, or noise), so only the letters inside a region scatter. Turn on **Edit field in viewport** to move it in the preview.
@@ -332,6 +333,7 @@ each line describes one visible change.
 
 ### Changed
 
+- The preview shows the newest frame at every screen refresh during playback, so it skips fewer frames. The timeline, the audio meter, and the viewport also do less work per frame.
 - ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
 - ZSMB and Smart Motion Blur (**Optical Flow**) analyse motion far more accurately. 3D text no longer gets wobbly edges, blobs, or streaks. Letters and objects blur past their own edges, still objects in front of a moving background stay sharp, and fast zooms, spins, and small projects blur cleanly.
 - Voronoi Fracture cuts the original shape once and then moves the pieces, so animated effectors around it no longer restart the cutting on every frame. Existing projects that place another effector before Voronoi Fracture can show different piece shapes.
