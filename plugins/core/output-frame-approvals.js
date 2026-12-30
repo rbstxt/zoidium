@@ -3,10 +3,10 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "a78dbe2586a4ab75a136989d74b25c35611b02d179d05637a7ebcc2681375d82",
+  "fingerprint": "65d019f0da18644e17f3bcbdde36d64b786c8a1c8061fdafed379b87a33d238d",
   "plugins": {
     "native-fx": {
-      "version": "47",
+      "version": "48",
       "cases": [
         "radialblurspin",
         "colorcurves",
