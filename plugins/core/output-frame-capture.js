@@ -23,8 +23,12 @@
         this.check();
       };
       // Yield a frame before checking. Unlike an idle callback, this task
-      // also runs during playback; input and history still postpone it.
-      this.timer = this.host.setTimeout(check, 16);
+      // also runs during playback; input and history still postpone it. A
+      // check waits for the graphics process, so playback shares one between
+      // several frames.
+      let playing = false;
+      for (const item of this.pending) if (item.controller.viewport.editor.playback?.speed) playing = true;
+      this.timer = this.host.setTimeout(check, playing ? 250 : 16);
     }
     cancelTimer() {
       if (this.timer === null) return;

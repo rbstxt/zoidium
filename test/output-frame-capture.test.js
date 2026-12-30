@@ -234,12 +234,12 @@ test("replacement after a clean check but before its promise callback still reje
   h.api.dispose();
 });
 
-test("the task timer verifies later and cancels its scheduled check on disposal", async () => {
+test("the task timer verifies later, less often during playback, and cancels its scheduled check on disposal", async () => {
   const h = await prepared();
   const { CaptureQueue } = require("../plugins/core/output-frame-capture.js");
   const { FrameStore } = require("../plugins/core/output-frame-store.js");
-  const tasks = new Map(); let id = 0;
-  const host = { setTimeout(fn, delay) { assert.equal(delay, 16); tasks.set(++id, fn); return id; },
+  const tasks = new Map(), delays = []; let id = 0;
+  const host = { setTimeout(fn, delay) { delays.push(delay); tasks.set(++id, fn); return id; },
     clearTimeout(key) { tasks.delete(key); } };
   const q = new CaptureQueue({ store: new FrameStore(1024), available: () => true, failed() {}, quiet: () => true,
     host, THREE: h.window.THREE });
@@ -250,6 +250,11 @@ test("the task timer verifies later and cancels its scheduled check on disposal"
   q.dispose();
   assert.equal(await promise, null);
   assert.equal(tasks.size, 0);
+  h.viewport.editor.playback.speed = 0;
+  q.disposed = false;
+  q.capture(h.viewport.__zoidiumOutputFrames, 2, () => 0);
+  assert.deepEqual(delays, [250, 16]);
+  q.dispose();
   h.api.dispose();
 });
 
