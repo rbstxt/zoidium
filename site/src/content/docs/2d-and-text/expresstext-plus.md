@@ -13,7 +13,7 @@ If a [Text+](/docs/2d-and-text/text-plus/) container owns the same **3D Text** o
 3. On the container's **Custom properties +** row, add one or more effector sections (**Shake**, **Plain**, **Random**, **Formula**, **Delay**, **Spline**, **Orbit**, **Repeater**, **Twist**, **Wrap**, or **Voronoi**).
 4. Drag section headers inside **Custom properties** to change evaluation order. Each drop is one **Undo** step, and saved or duplicated containers keep the order. Changing order affects transform composition and `kind-N` letter selections.
 
-Right-click a section row to rename it. The rename is one **Undo** step. Duplicated containers and reopened projects keep the new name.
+Right-click a section row and choose **Rename…**. The rename is one **Undo** step. Duplicated containers and reopened projects keep the new name.
 
 Each section evaluates per letter per frame. A **Delay** section trails the whole upstream stack.
 When a container holds multiple **3D Text** objects, use the container's **Letters** setting to choose whether each text evaluates on its own or all texts share one continuous run.
