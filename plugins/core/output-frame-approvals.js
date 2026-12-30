@@ -3,7 +3,7 @@
   "use strict";
   const receipt = {
   "schemaVersion": 1,
-  "fingerprint": "58bb08749936c4100daf6e8a832c55548f7b42ad917299edf300951905ea45b1",
+  "fingerprint": "3e06eab3c54180dacd10f6d8ebe206a3ac20b2a2e1ee62472c8cdac1e971dbe9",
   "plugins": {
     "native-fx": {
       "version": "47",
@@ -72,7 +72,7 @@
       ]
     },
     "repeater": {
-      "version": "52",
+      "version": "53",
       "cases": [
         "Repeater",
         "Linear Repeater",
@@ -130,7 +130,7 @@
       ]
     },
     "expresstext-plus": {
-      "version": "19",
+      "version": "20",
       "cases": [
         "ExpressText+",
         "ExpressText+-full"
@@ -223,7 +223,7 @@
       ]
     },
     "shape-plus": {
-      "version": "58",
+      "version": "59",
       "cases": [
         "render-vector-shape",
         "render-scene-mask",
