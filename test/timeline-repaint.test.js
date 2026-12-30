@@ -82,3 +82,44 @@ test("a click that changes the selection rebuilds the panels once", () => {
   selection.push("third");
   assert.equal(seen.length, 2, "later changes are reported as usual");
 });
+
+test("timeline scroll sync skips unchanged scrollLeft writes and audioMeter reorders once while idle", () => {
+  const context = host(), { PZ } = context;
+  let rafs = 0, timers = [];
+  context.requestAnimationFrame = () => ++rafs;
+  context.setTimeout = fn => { timers.push(fn); return timers.length; };
+  vm.runInContext(patch, context);
+  const trackScroll = () => {
+    let value = 0, writes = 0;
+    return {
+      get scrollLeft() { return value; },
+      set scrollLeft(v) { value = v; writes++; },
+      get writes() { return writes; },
+    };
+  };
+  const timeline = { scrollBar: { scrollLeft: 120 } };
+  const kf = { timeline, container: trackScroll() };
+  PZ.ui.timeline.keyframes.prototype.update.call(kf);
+  PZ.ui.timeline.keyframes.prototype.update.call(kf);
+  assert.equal(kf.container.writes, 1);
+
+  let waveformDraws = 0;
+  const tr = { timeline, videoContainer: trackScroll(), audioContainer: trackScroll(), waveform: { render() { waveformDraws++; } } };
+  PZ.ui.timeline.tracks.prototype.update.call(tr);
+  PZ.ui.timeline.tracks.prototype.update.call(tr);
+  assert.equal(tr.videoContainer.writes, 1);
+  assert.equal(tr.audioContainer.writes, 1);
+  assert.equal(waveformDraws, 2);
+
+  const meter = Object.assign(Object.create(PZ.ui.audioMeter.prototype), {
+    peak: 0, _updateFn() {}, editor: { enabled: true, playback: { speed: 0 } },
+  });
+  meter.update();
+  assert.equal(timers.length, 1, "first idle tick defers audioMeter to the end of the rAF queue");
+  assert.equal(rafs, 0);
+  timers.shift()();
+  assert.equal(rafs, 1);
+  meter.update();
+  assert.equal(timers.length, 0, "subsequent idle ticks reschedule directly");
+  assert.equal(rafs, 2);
+});

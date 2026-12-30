@@ -219,7 +219,8 @@ function install(context, Content, paths) {
     setMode("off");
   };
   viewport.widget2d.onEditChanged.watch(transformChanged);
-  let request;
+  let request, lastButtonState = "";
+  const onFrame = () => tick();
   function tick(schedule = true) {
     if (disposed) return;
     const found = maskClip(editor, viewport, PZ);
@@ -239,13 +240,17 @@ function install(context, Content, paths) {
       hideWidget();
       view.update();
     } else restoreWidget();
-    button.disabled = !found;
     const on = !!found && mode !== "off";
-    button.title = on ? `Mask ${mode === "pen" ? "pen" : "point editing"} (q)` : "Mask pen (q)";
-    button.setAttribute("aria-pressed", String(on));
-    image.style.fill = on ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
-    image.style.color = on ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
-    if (schedule) request = window.requestAnimationFrame(() => tick());
+    const buttonState = (found ? "1" : "0") + (on ? mode : "0");
+    if (buttonState !== lastButtonState) {
+      lastButtonState = buttonState;
+      button.disabled = !found;
+      button.title = on ? `Mask ${mode === "pen" ? "pen" : "point editing"} (q)` : "Mask pen (q)";
+      button.setAttribute("aria-pressed", String(on));
+      image.style.fill = on ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
+      image.style.color = on ? "var(--zui-toggle-on)" : "var(--zui-toggle-off)";
+    }
+    if (schedule) request = window.requestAnimationFrame(onFrame);
   }
   tick();
   context.lifecycle.onDispose(() => {
