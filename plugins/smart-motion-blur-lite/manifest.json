@@ -3,132 +3,132 @@
   "id": "smart-motion-blur-lite",
   "name": "ZSMB (beta 1.1)",
   "author": "Zoidium contributors",
-  "version": "58",
+  "version": "59",
   "kind": "native-fx",
   "description": "High-quality, lightweight optical flow & vector-based motion blur",
   "resources": [
     {
       "id": "flow-gl-js",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/gl.js?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/gl.js?v=59"
     },
     {
       "id": "flow-flow-js",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/flow.js?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/flow.js?v=59"
     },
     {
       "id": "flow-copy-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/copy.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/copy.glsl?v=59"
     },
     {
       "id": "flow-shrink-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/shrink.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/shrink.glsl?v=59"
     },
     {
       "id": "flow-pair-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/pair.glsl?v=59"
     },
     {
       "id": "flow-camera-vertex-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/camera-vertex.glsl?v=59"
     },
     {
       "id": "flow-camera-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/camera.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/camera.glsl?v=59"
     },
     {
       "id": "flow-band-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/band.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/band.glsl?v=59"
     },
     {
       "id": "flow-start-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/start.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/start.glsl?v=59"
     },
     {
       "id": "flow-track-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/track.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/track.glsl?v=59"
     },
     {
       "id": "flow-match-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/match.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/match.glsl?v=59"
     },
     {
       "id": "flow-relax-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/relax.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/relax.glsl?v=59"
     },
     {
       "id": "flow-sharpen-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/sharpen.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/sharpen.glsl?v=59"
     },
     {
       "id": "flow-tile-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/tile.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/tile.glsl?v=59"
     },
     {
       "id": "flow-near-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/near.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/near.glsl?v=59"
     },
     {
       "id": "flow-vote-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/vote.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/vote.glsl?v=59"
     },
     {
       "id": "flow-order-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/order.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/order.glsl?v=59"
     },
     {
       "id": "flow-keep-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/keep.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/keep.glsl?v=59"
     },
     {
       "id": "flow-blur-glsl",
       "type": "text",
-      "source": "/plugins/native-fx/smart-motion-blur/blur.glsl?v=58"
+      "source": "/plugins/native-fx/smart-motion-blur/blur.glsl?v=59"
     },
     {
       "id": "video-decoder",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/video-decoder.js?v=58"
+      "source": "/plugins/smart-motion-blur-lite/video-decoder.js?v=59"
     },
     {
       "id": "decoder-mediabunny",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=58",
+      "source": "/plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=59",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-license",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/LICENSE?v=58",
+      "source": "/plugins/mp4-export/vendor/LICENSE?v=59",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "decoder-notice",
       "type": "text",
-      "source": "/plugins/mp4-export/vendor/README.md?v=58",
+      "source": "/plugins/mp4-export/vendor/README.md?v=59",
       "optionalBundle": "mediabunny"
     },
     {
       "id": "tooltips",
       "type": "text",
-      "source": "/plugins/smart-motion-blur-lite/tooltips.js?v=58"
+      "source": "/plugins/smart-motion-blur-lite/tooltips.js?v=59"
     }
   ],
   "nativeEffects": [
@@ -136,7 +136,7 @@
       "id": "smart-motion-blur-lite",
       "name": "ZSMB (beta 1.1)",
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
-      "source": "./plugins/smart-motion-blur-lite/effect.js?v=58",
+      "source": "./plugins/smart-motion-blur-lite/effect.js?v=59",
       "requiresApis": [
         "defineFrameSampler",
         "modules",

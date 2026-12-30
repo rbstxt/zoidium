@@ -26,14 +26,14 @@
       "id": "core",
       "name": "Zoidium Core",
       "author": "Zoidium",
-      "version": "194",
+      "version": "195",
       "visibility": "hidden",
       "alwaysEnabled": true,
       "tagline": "Built-in core extensions",
       "description": "Hidden built-in extensions that always run. Not shown in the Plugins panel and never stored in projects.",
-      "manifest": "./plugins/core/manifest.json?v=194",
-      "bundle": "./plugins/core/bundle.json?v=194",
-      "integrity": "sha256-LVQrOX7UXA8ZbcGy8gKJELZKzMMarhhUWVREopZPcYA="
+      "manifest": "./plugins/core/manifest.json?v=195",
+      "bundle": "./plugins/core/bundle.json?v=195",
+      "integrity": "sha256-XPQHEnWqlYOVsiZjjodzWU15aBiTwFSByKvhB4v6VK0="
     },
     {
       "id": "easing-plus",
@@ -152,15 +152,15 @@
       "category": "utilities",
       "name": "Graph Editor 2",
       "author": "DaviFX",
-      "version": "30",
+      "version": "31",
       "itemCount": 1,
       "format": "graph editor",
       "tagline": "Rebuilt keyframe graph editor",
       "color": "#4f7dbf",
       "description": "Replaces the keyframe graph editor with DaviFX's Graph Editor 2: easing presets, tangent tools, ruler scrubbing, a track list with live values and a full keyboard set.",
-      "manifest": "./plugins/graph-plus/manifest.json?v=30",
-      "bundle": "./plugins/graph-plus/bundle.json?v=30",
-      "integrity": "sha256-2ew+2xP8o17fRHK+brFnoX3miBzv6NPXBBkK0viHkZY="
+      "manifest": "./plugins/graph-plus/manifest.json?v=31",
+      "bundle": "./plugins/graph-plus/bundle.json?v=31",
+      "integrity": "sha256-RSW1owaZP+bVmEg4067CNCZza3lD05dr9NqHd86LqgY="
     },
     {
       "id": "motion-path",
@@ -213,7 +213,7 @@
       "category": "scene",
       "name": "Effector",
       "author": "Zoidium",
-      "version": "51",
+      "version": "52",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "3D effectors",
@@ -221,9 +221,9 @@
       "color": "#6c7fb5",
       "description": "Adds procedural repeaters plus Twist, Warp and Voronoi Fracture effectors to 3D Scene.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/scene-plus/manifest.json?v=51",
-      "bundle": "./plugins/scene-plus/bundle.json?v=51",
-      "integrity": "sha256-Md+huuY2s8ZGcDSkeZEoVcIIcDT6L1tQlIHog0x0bc4="
+      "manifest": "./plugins/scene-plus/manifest.json?v=52",
+      "bundle": "./plugins/scene-plus/bundle.json?v=52",
+      "integrity": "sha256-m5t+y1faJKpL7H6a8zmoI1Ym9N6NhwlV/4JpwayoK7E="
     },
     {
       "id": "material-plus",
@@ -246,7 +246,7 @@
       "category": "scene",
       "name": "Text+",
       "author": "Zoidium",
-      "version": "40",
+      "version": "41",
       "defaultEnabled": true,
       "itemCount": 7,
       "format": "2D and 3D text",
@@ -255,16 +255,16 @@
       "description": "Adds per-character animation and 3D face materials to Text, plus advanced 3D bevel controls.",
       "credits": "Credits: DaviFX",
       "zoidiumOnly": true,
-      "manifest": "./plugins/text-plus/manifest.json?v=40",
-      "bundle": "./plugins/text-plus/bundle.json?v=40",
-      "integrity": "sha256-XNZVLADWZnhyM5maxLx7elotNhXiMwqaQB/S5H1D3dg="
+      "manifest": "./plugins/text-plus/manifest.json?v=41",
+      "bundle": "./plugins/text-plus/bundle.json?v=41",
+      "integrity": "sha256-nJqeYy3fX6kMVZOSRsv1rNnntIOfU+TbOyt6weVcRsU="
     },
     {
       "id": "expresstext-plus",
       "category": "scene",
       "name": "ExpressText+",
       "author": "DaviFX",
-      "version": "17",
+      "version": "18",
       "defaultEnabled": true,
       "itemCount": 11,
       "format": "3D text containers",
@@ -272,9 +272,9 @@
       "color": "#b2704f",
       "description": "Tracks separate 3D text letters and drives them with Shake, Plain, Random, Formula, Delay, Spline, Orbit, Repeater, Twist, Wrap and Voronoi effectors.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/expresstext-plus/manifest.json?v=17",
-      "bundle": "./plugins/expresstext-plus/bundle.json?v=17",
-      "integrity": "sha256-dsBYUMvp9CEy1v2LXB2nDFcxlh2gusQb/A83wKmS9qQ="
+      "manifest": "./plugins/expresstext-plus/manifest.json?v=18",
+      "bundle": "./plugins/expresstext-plus/bundle.json?v=18",
+      "integrity": "sha256-fxh7QFUqa55maiWjhaxhx9aNUngbNcjkGxEx+z8xSQo="
     },
     {
       "id": "particles-plus",
@@ -345,32 +345,32 @@
       "category": "scene",
       "name": "Camera+",
       "author": "DaviFX",
-      "version": "35",
+      "version": "36",
       "itemCount": 1,
       "format": "camera rig",
       "tagline": "Camera layers, 3D tracks and DOF",
       "color": "#3d7bc5",
       "description": "Adds a separate Camera+ object with depth of field, seeded vibrate and focus tools, Camera layers, and a 3D switch on video tracks that lets scenes and flat layers follow the shared camera. The default CM3 camera is left unchanged.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/camera-plus/manifest.json?v=35",
-      "bundle": "./plugins/camera-plus/bundle.json?v=35",
-      "integrity": "sha256-A5j0x1Qg5tUqW9Uixmo/3iov7JDkJ8CO2wCynNKVKJ4="
+      "manifest": "./plugins/camera-plus/manifest.json?v=36",
+      "bundle": "./plugins/camera-plus/bundle.json?v=36",
+      "integrity": "sha256-wzsS04OfbnZsjRDl64ipxlw6QhNTMMjCORfef6I4MjU="
     },
     {
       "id": "native-fx",
       "category": "adjustment",
       "name": "Native FX",
       "author": "Zoidium",
-      "version": "46",
+      "version": "47",
       "itemCount": 6,
       "format": "native effects",
       "tagline": "Native Effects and Time Tools",
       "color": "#c56b3d",
       "description": "Adds native filters, direct visual controls, and time effects.",
       "zoidiumOnly": true,
-      "manifest": "./plugins/native-fx/manifest.json?v=46",
-      "bundle": "./plugins/native-fx/bundle.json?v=46",
-      "integrity": "sha256-YW/JfGJDCEbrVMvnFv+YtyF6jdVQs63sovS4k/pjZwg="
+      "manifest": "./plugins/native-fx/manifest.json?v=47",
+      "bundle": "./plugins/native-fx/bundle.json?v=47",
+      "integrity": "sha256-Qig+Ff1a0isjlW/xSfAHkNvdLAaljlr0FEKXFUfK+YY="
     },
     {
       "id": "afterclip",
@@ -536,14 +536,14 @@
       "category": "adjustment",
       "name": "ZSMB (beta 1.1)",
       "author": "Zoidium contributors",
-      "version": "58",
+      "version": "59",
       "itemCount": 1,
       "format": "native effect",
       "tagline": "High-quality, lightweight optical flow & vector-based motion blur",
       "description": "High-quality, lightweight optical flow & vector-based motion blur",
-      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=58",
-      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=58",
-      "integrity": "sha256-saq+7Sq73k11XF0IA5T5GBQBKQs7iX+r6DpPE/ZX4eI=",
+      "manifest": "./plugins/smart-motion-blur-lite/manifest.json?v=59",
+      "bundle": "./plugins/smart-motion-blur-lite/bundle.json?v=59",
+      "integrity": "sha256-REptONEGq17fPwQzMq/EDf2nm4TCkp6K1IRjrHB6/xc=",
       "zoidiumOnly": true
     },
     {
