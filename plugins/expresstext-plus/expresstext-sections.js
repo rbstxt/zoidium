@@ -35,21 +35,22 @@ function sectionGroupOf(container, displayName) {
   return null;
 }
 
-const groupIndexCache = new WeakMap();
+// Where each row was found last. A hit is checked against the live children,
+// so rows that move or are replaced are searched again.
+const rowPositions = new WeakMap();
 
-function groupRowMap(group) {
-  const kids = group.objects || [];
-  const len = kids.length;
-  let cached = groupIndexCache.get(group);
-  if (cached && cached.kids === kids && cached.len === len) return cached.map;
-  const map = new Map();
-  for (let i = 0; i < len; i += 1) {
-    const child = kids[i];
-    const k = child && child.definition && child.definition.effectorKey;
-    if (k && !map.has(k)) map.set(k, child);
+function groupRow(group, key) {
+  const rows = group.objects || [];
+  let positions = rowPositions.get(group);
+  if (!positions) rowPositions.set(group, positions = new Map());
+  const known = rows[positions.get(key)];
+  if (known?.definition?.effectorKey === key) return known;
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i]?.definition?.effectorKey !== key) continue;
+    positions.set(key, i);
+    return rows[i];
   }
-  groupIndexCache.set(group, { kids, len, map });
-  return map;
+  return undefined;
 }
 
 function groupReader(group) {
@@ -57,7 +58,7 @@ function groupReader(group) {
     get(key) {
       if (!group) return undefined;
       try {
-        return groupRowMap(group).get(key);
+        return groupRow(group, key);
       } catch (_error) {}
       return undefined;
     },

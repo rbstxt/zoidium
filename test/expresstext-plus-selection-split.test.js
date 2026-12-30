@@ -420,3 +420,16 @@ test("Voronoi helpers deterministically partition triangles with finite data", (
   assert.equal(partialPose.rotation.length, 3);
   assert.ok(partialPose.rotation.every(Number.isFinite));
 });
+
+test("a section reader follows rows that move or are replaced", () => {
+  const row = (effectorKey, value) => ({ definition: { effectorKey }, value });
+  const group = { objects: [row("plainStrength", 1), row("plainSeed", 2)] };
+  const reader = T.groupReader(group);
+  assert.equal(reader.get("plainSeed").value, 2);
+  group.objects[1] = row("plainSeed", 3);
+  assert.equal(reader.get("plainSeed").value, 3);
+  group.objects.reverse();
+  assert.equal(reader.get("plainSeed").value, 3);
+  assert.equal(reader.get("plainStrength").value, 1);
+  assert.equal(reader.get("plainDelay"), undefined);
+});
