@@ -3,7 +3,7 @@
   "id": "core",
   "name": "Zoidium Core",
   "author": "Zoidium",
-  "version": "195",
+  "version": "196",
   "kind": "core",
   "visibility": "hidden",
   "alwaysEnabled": true,
@@ -639,59 +639,59 @@
   "modules": [
     {
       "id": "single-graph-window",
-      "source": "./plugins/core/single-graph-window.js?v=195"
+      "source": "./plugins/core/single-graph-window.js?v=196"
     },
     {
       "id": "font-load",
-      "source": "./plugins/core/font-load.js?v=195"
+      "source": "./plugins/core/font-load.js?v=196"
     },
     {
       "id": "keyframe-row-reveal",
-      "source": "./plugins/core/keyframe-row-reveal.js?v=195"
+      "source": "./plugins/core/keyframe-row-reveal.js?v=196"
     },
     {
       "id": "video-texture-alpha",
-      "source": "./plugins/core/video-texture-alpha.js?v=195"
+      "source": "./plugins/core/video-texture-alpha.js?v=196"
     },
     {
       "id": "video-decode-hint",
-      "source": "./plugins/core/video-decode-hint.js?v=195"
+      "source": "./plugins/core/video-decode-hint.js?v=196"
     },
     {
       "id": "video-playback-stream",
-      "source": "./plugins/core/video-playback-stream.js?v=195"
+      "source": "./plugins/core/video-playback-stream.js?v=196"
     },
     {
       "id": "output-frame-cache",
-      "source": "./plugins/core/output-frame-cache.js?v=195"
+      "source": "./plugins/core/output-frame-cache.js?v=196"
     },
     {
       "id": "media-drop",
-      "source": "./plugins/core/media-drop.js?v=195"
+      "source": "./plugins/core/media-drop.js?v=196"
     }
   ],
   "resources": [
     {
       "id": "video-frame-decoder",
       "type": "text",
-      "source": "./plugins/core/video-frame-decoder.js?v=195"
+      "source": "./plugins/core/video-frame-decoder.js?v=196"
     },
     {
       "id": "decoder-mediabunny",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=195",
+      "source": "./plugins/mp4-export/vendor/mediabunny-1.62.0.cjs?v=196",
       "optionalBundle": "video-decoder"
     },
     {
       "id": "decoder-license",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/LICENSE?v=195",
+      "source": "./plugins/mp4-export/vendor/LICENSE?v=196",
       "optionalBundle": "video-decoder"
     },
     {
       "id": "decoder-notice",
       "type": "text",
-      "source": "./plugins/mp4-export/vendor/README.md?v=195",
+      "source": "./plugins/mp4-export/vendor/README.md?v=196",
       "optionalBundle": "video-decoder"
     }
   ]

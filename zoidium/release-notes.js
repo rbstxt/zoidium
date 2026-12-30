@@ -8,6 +8,19 @@
 
   global.ZoidiumReleaseNotes = [
     {
+      version: 346,
+      date: "2026-12-30",
+      added: [
+        "Geometry+: draw a **Spline** in the 3D viewport with **Draw spline** beside **Points**. Drag points to move them, click the curve to insert one, and press **Delete** to remove one.",
+        "Geometry+: the **Bezier** interpolation gives every point of a **Spline** two handles.",
+      ],
+      changed: [],
+      fixed: [
+        "Projects save again when a file in them can no longer be read. Zoidium names the file and offers **Locate**, **Save without it**, and **Cancel**.",
+        "Imported files up to 256 MB keep working when the original file is moved, changed, or deleted.",
+      ],
+    },
+    {
       version: 345,
       date: "2026-12-30",
       added: [

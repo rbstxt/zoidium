@@ -3,7 +3,7 @@
   "id": "geometry-plus",
   "name": "Geometry+",
   "author": "Zoidium",
-  "version": "14",
+  "version": "15",
   "kind": "object",
   "objectCategory": "GEOMETRY+",
   "objectClassParent": {
@@ -104,38 +104,38 @@
     {
       "id": "geometry-helpers",
       "type": "text",
-      "source": "./plugins/geometry-plus/geometry-helpers.js?v=14"
+      "source": "./plugins/geometry-plus/geometry-helpers.js?v=15"
     },
     {
       "id": "spline-viewport",
       "type": "text",
-      "source": "./plugins/geometry-plus/spline-viewport.js"
+      "source": "./plugins/geometry-plus/spline-viewport.js?v=15"
     },
     {
       "id": "spline-math",
       "type": "text",
-      "source": "./plugins/geometry-plus/spline-math.js?v=14"
+      "source": "./plugins/geometry-plus/spline-math.js?v=15"
     },
     {
       "id": "tube-geometry",
       "type": "text",
-      "source": "./plugins/geometry-plus/tube-geometry.js?v=14"
+      "source": "./plugins/geometry-plus/tube-geometry.js?v=15"
     },
     {
       "id": "mesh-object-base",
       "type": "text",
-      "source": "./plugins/geometry-plus/mesh-object-base.js?v=14"
+      "source": "./plugins/geometry-plus/mesh-object-base.js?v=15"
     },
     {
       "id": "primitive-shapes",
       "type": "text",
-      "source": "./plugins/geometry-plus/primitive-shapes.js?v=14"
+      "source": "./plugins/geometry-plus/primitive-shapes.js?v=15"
     }
   ],
   "modules": [
     {
       "id": "geometry-plus-runtime",
-      "source": "./plugins/geometry-plus/geometry-plus.js?v=14"
+      "source": "./plugins/geometry-plus/geometry-plus.js?v=15"
     }
   ]
 }

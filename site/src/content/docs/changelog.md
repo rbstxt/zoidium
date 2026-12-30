@@ -10,6 +10,8 @@ each line describes one visible change.
 
 ### Added
 
+- Geometry+: draw a **Spline** in the 3D viewport. Choose **Draw spline** beside **Points**, click to add points, and click the first point to close the curve. You can also drag points, click the curve to insert one, and press **Delete** to remove one.
+- Geometry+: the new **Bezier** interpolation gives every point of a **Spline** two handles, as with the Pen. With the pen, drag right after a click to pull them. On an existing point, hold **Alt** and drag.
 - 3D Text+: **Random Scatter** has a **Field** (linear, box, sphere, cylinder, or noise), so only the letters inside a region scatter. Turn on **Edit field in viewport** to move it in the preview.
 - ExpressText+: right-click a section such as **Plain** and choose **Rename…** to give it your own name.
 - Camera+: **Position Frequency** and **Rotation Frequency** of Vibrate can be keyframed. The shake speeds up or slows down without jumping.
@@ -506,6 +508,9 @@ each line describes one visible change.
 
 ### Fixed
 
+- Projects save again when a file in them can no longer be read, for example because it was moved, changed, or its drive was disconnected. Zoidium names the files and offers **Locate**, **Save without it**, and **Cancel**. Restore points leave such files out instead of failing.
+- Imported files up to 256 MB keep working when the original file is moved, changed, or deleted afterwards.
+- **Assets** shows a file that can no longer be read as missing, and **Locate** works on it.
 - Camera+ layers follow **Follow** and **Track To** constraints on their camera or its parent groups.
 - Graph Editor 2: a smooth or high-resolution mouse wheel zooms again instead of panning.
 - A 3D Text inside groups with an animated field no longer stays on "Fracturing..." with Voronoi Fracture.
