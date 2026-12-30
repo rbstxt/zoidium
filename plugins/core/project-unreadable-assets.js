@@ -34,8 +34,10 @@
     }
   }
 
-  async function find(assets, onSlow) {
-    var checks = (assets || []).map(function (asset) { return probe(asset, onSlow); });
+  async function find(assets, onSlow, omitted) {
+    var checks = (assets || []).map(function (asset) {
+      return omitted.has(keyOf(asset)) ? null : probe(asset, onSlow);
+    });
     return (await Promise.all(checks)).filter(Boolean);
   }
 

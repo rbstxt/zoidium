@@ -400,12 +400,11 @@
   // options.shouldSkip(fingerprint) lets automatic backups stop before the
   // TAR is produced when the content is already stored. The result then has
   // skipped: true and no blob.
-  async function createArchiveUnlocked(editor, options, omitted) {
+  async function createArchiveUnlocked(editor, options, omitted = new Map()) {
     return archiveIO.span("backup archive build", async () => {
       if (!editor || !editor.project) {
         throw new Error("There is no project to save.");
       }
-      omitted = omitted || new Map();
 
       var sourceProject = editor.project;
       var sourceRevision = getProjectRevision(editor);
@@ -425,9 +424,7 @@
       var projectName = getProjectName(editor);
       if (diskState) diskState.name = projectName;
       var assets = listAssets(editor.project);
-      var unreadable = (await unreadableSupport.find(assets, onSlow)).filter(function (asset) {
-        return !omitted.has(asset.sha256 || asset.key);
-      });
+      var unreadable = await unreadableSupport.find(assets, onSlow, omitted);
       if (unreadable.length && await unreadableSupport.resolveAssets(editor, unreadable, options, omitted)) return createArchiveUnlocked(editor, options, omitted);
       archive.files = archive.files.filter(function (entry) { return !omitted.has(entry.name); });
       var assetLabels = Object.create(null);
