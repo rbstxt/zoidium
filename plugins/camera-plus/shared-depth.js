@@ -133,6 +133,7 @@ parts.sharedDepth = function ({ PZ, THREE, teardown, patchMethod, masterAt, cach
   }, teardown);
   return {
     begin(compositor, frame) {
+      if (compositor.renderer?.__zoidiumViewportShading?.()) return;
       const sequence = compositor._sequence;
       const master = typeof cachedMasterAt === "function"
         ? cachedMasterAt(compositor, sequence, frame)

@@ -31,7 +31,7 @@ function fixture() {
     { enabled: true, clips: [clip] }, { enabled: true, clips: [{ object: { color: "red" } }] },
   ], parentProject: { assets: { list: { source: { url: "first", sha256: "a" } } } },
   toJSON() { return { properties: this.properties, videoTracks: this.videoTracks }; } };
-  const root = { readBuffer: { width: 80, height: 40 } };
+  const root = { readBuffer: { width: 80, height: 40 }, renderer: { shadowMap: {} } };
   const stage = { layer, clip, effect, effectIndex: 1, trackIndex: 0 };
   return { prefix, effect, suffix, layer, clip, sequence, root, stage, key: scope => key(sequence, root, stage, scope) };
 }
@@ -72,6 +72,7 @@ test("every serialized input change matters, including keys, graph controls, tim
     h => { h.root.__zoidiumRenderSettings = { mode: "contain", aspectRatio: [1, 1] }; },
     h => { h.root.renderer = { shadowMap: { type: 2 } }; },
     h => { h.root.renderer = { shadowMap: { enabled: true } }; },
+    h => { h.root.renderer.__zoidiumViewportShading = () => "Solid"; },
     h => { h.sequence.parentProject.assets.list.source.url = "second"; },
     h => { h.sequence.parentProject.assets.list.source = { url: "first", sha256: "a" }; },
   ]) {

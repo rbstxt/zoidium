@@ -568,6 +568,7 @@
           assetCompletion(asset, assetId)]),
       gl.drawingBufferWidth, gl.drawingBufferHeight,
       viewport.__zoidiumPlayerPlusExactEffects === true,
+      viewport.shadingSelect?.value || "Rendered",
       viewport.compositor.readBuffer?.width ?? null,
       viewport.compositor.readBuffer?.height ?? null,
       viewport.compositor.__zoidiumRenderSettings || null,

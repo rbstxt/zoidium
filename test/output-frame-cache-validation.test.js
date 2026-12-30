@@ -14,6 +14,27 @@ function input(h, type, event) {
   h.events.get(type)({ type, ...event });
 }
 
+test("the viewport shading mode separates cached preview pixels", async t => {
+  const h = harness();
+  t.after(() => h.api.dispose());
+  h.viewport.shadingSelect = { value: "Rendered" };
+  h.viewport.renderPixel = () => h.viewport.shadingSelect.value === "Solid" ? 25 : 50;
+  await h.warm(); h.cool();
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, true);
+  assert.equal(h.viewport.renderer.pixel, 50);
+
+  h.viewport.shadingSelect.value = "Solid";
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, false, "a Rendered frame is never reused as Solid");
+  assert.equal(h.viewport.renderer.pixel, 25);
+
+  h.viewport.shadingSelect.value = "Rendered";
+  h.viewport._render();
+  assert.equal(h.viewport.__zoidiumCachedFrame, false, "mode changes reset the old namespace");
+  assert.equal(h.viewport.renderer.pixel, 50);
+});
+
 for (const replaceLoad of [false, true]) {
   test("a cache size reset resumes paused video prefetch with " + (replaceLoad ? "a new load" : "the same load"), async t => {
     const h = harness({ prefetch: true });

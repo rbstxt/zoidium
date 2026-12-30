@@ -5,29 +5,47 @@
   const viewport = PZ.ui.viewport.prototype;
   const modes = ["Rendered", "Solid", "Wireframe"];
   const key = "zoidium.viewport-shading." + (window.ZOIDIUM_LAYOUT || "clipmaker");
+  function activeMode(view) {
+    const mode = view.shadingSelect?.value;
+    return mode === "Solid" || mode === "Wireframe" ? mode : null;
+  }
+
+  function ensureSelect(view) {
+    if (view.shadingSelect) return;
+    const camera = document.querySelector('.toolbarpanel button[title="editing camera (c)"]');
+    if (!camera) {
+      if (!view.shadingSelectQueued && !view.shadingSelectRetried && typeof window.setTimeout === "function") {
+        view.shadingSelectQueued = true;
+        window.setTimeout(() => {
+          view.shadingSelectQueued = false;
+          view.shadingSelectRetried = true;
+          ensureSelect(view);
+        }, 0);
+      }
+      return;
+    }
+    const select = view.shadingSelect = document.createElement("select");
+    select.className = "pz-inputbox";
+    select.title = "Viewport shading";
+    select.setAttribute("aria-label", select.title);
+    select.style.cssText = "flex:none;width:96px;height:24px;vertical-align:middle";
+    for (const mode of modes) select.add(new window.Option(mode));
+    try {
+      const saved = window.localStorage.getItem(key);
+      if (modes.includes(saved)) select.value = saved;
+    } catch { /* Storage is optional. */ }
+    select.onchange = () => {
+      try { window.localStorage.setItem(key, select.value); } catch { /* Keep the session choice. */ }
+      select.blur();
+    };
+    camera.after(select);
+  }
+
   const editChanged = viewport.editChanged;
   viewport.editChanged = function () {
     editChanged.call(this);
-    if (!this.shadingSelect && this.renderMode) {
-      const camera = document.querySelector('.toolbarpanel button[title="editing camera (c)"]');
-      if (!camera) return;
-      const select = this.shadingSelect = document.createElement("select");
-      select.className = "pz-inputbox";
-      select.title = "Viewport shading";
-      select.setAttribute("aria-label", select.title);
-      select.style.cssText = "flex:none;width:96px;height:24px;vertical-align:middle";
-      for (const mode of modes) select.add(new window.Option(mode));
-      try {
-        const saved = window.localStorage.getItem(key);
-        if (modes.includes(saved)) select.value = saved;
-      } catch { /* Storage is optional. */ }
-      select.onchange = () => {
-        try { window.localStorage.setItem(key, select.value); } catch { /* Keep the session choice. */ }
-        select.blur();
-      };
-      camera.after(select);
-    }
-    if (this.shadingSelect) this.shadingSelect.hidden = !this.renderMode;
+    if (this.renderer) this.renderer.__zoidiumViewportShading = () => activeMode(this);
+    ensureSelect(this);
   };
 
   const previews = new WeakMap();
@@ -112,12 +130,7 @@
     }
   }
 
-  const render = viewport._render;
-  viewport._render = function () {
-    const mode = this.shadingSelect?.value;
-    if (!this.renderMode || !mode || mode === "Rendered") return render.apply(this, arguments);
-    const colors = new Map(), { renderer, camera, scene } = this;
-    update(this, this.editor.playback.currentFrame - this.layer.parent.start, colors);
+  function drawShaded(renderer, camera, scene, target, mode, colors, draw) {
     const shadows = renderer.shadowMap.render, direct = renderer.renderBufferDirect;
     renderer.shadowMap.render = function (lights, world, eye) {
       if (world !== scene || eye !== camera) return shadows.apply(this, arguments);
@@ -126,7 +139,7 @@
     // picking, nested offscreen draws, sprites, and editor helpers on layer 1.
     renderer.renderBufferDirect = function (eye, fog, geometry, source, object, group) {
       let material = source;
-      if (eye === camera && !renderer.getRenderTarget() && (object.layers.mask & 1)) {
+      if (eye === camera && renderer.getRenderTarget() === target && (object.layers.mask & 1)) {
         if (object.__zoidiumOpticalFlareQuad) return;
         if (object.isPoints && source.vertexShader?.includes("varying vec4 vColor;")) {
           material = preview(source, true);
@@ -139,7 +152,7 @@
             material.uniforms.cutoff.value = source.alphaTest || 0.1;
           } else material.uniforms.cutoff.value = 0;
           material.wireframe = mode === "Wireframe";
-          const tint = material.uniforms.tint.value, rgb = colors.get(source);
+          const tint = material.uniforms.tint.value, rgb = colors?.get(source);
           if (rgb) tint.fromArray(rgb);
           else if (source.color) tint.copy(source.color);
           else tint.setHex(0xcccccc);
@@ -148,11 +161,43 @@
       return direct.call(this, eye, fog, geometry, material, object, group);
     };
     try {
-      renderer.render(scene, camera);
-      this.lastFrame = -1;
+      return draw();
     } finally {
       renderer.renderBufferDirect = direct;
       renderer.shadowMap.render = shadows;
     }
+  }
+
+  const renderPass = THREE.RenderPass?.prototype?.render;
+  if (renderPass) {
+    THREE.RenderPass.prototype.render = function (renderer, target) {
+      const mode = renderer.__zoidiumViewportShading?.();
+      if (!mode) return renderPass.apply(this, arguments);
+      const args = arguments, pass = this;
+      const envMap = pass.envMap, motionBlur = pass.motionBlur;
+      const envMapRender = envMap?.render, motionBlurRender = motionBlur?.render;
+      return drawShaded(renderer, this.camera, this.scene, target, mode, null, () => {
+        if (envMapRender) envMap.render = skip;
+        if (motionBlurRender) motionBlur.render = skip;
+        try {
+          return renderPass.apply(pass, args);
+        } finally {
+          if (envMapRender) envMap.render = envMapRender;
+          if (motionBlurRender) motionBlur.render = motionBlurRender;
+        }
+      });
+    };
+  }
+
+  const render = viewport._render;
+  viewport._render = function () {
+    const mode = activeMode(this);
+    if (!this.renderMode || !mode) return render.apply(this, arguments);
+    const colors = new Map(), { renderer, camera, scene } = this;
+    update(this, this.editor.playback.currentFrame - this.layer.parent.start, colors);
+    return drawShaded(renderer, camera, scene, null, mode, colors, () => {
+      renderer.render(scene, camera);
+      this.lastFrame = -1;
+    });
   };
 })(window);

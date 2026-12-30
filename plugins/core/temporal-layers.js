@@ -741,6 +741,7 @@
     // Plugin state changes also dispose every runtime; the epoch keeps a stale
     // preview key from matching across one without reading every plugin state.
     const settings = [compositor.__zoidiumRenderSettings,
+      compositor.renderer?.__zoidiumViewportShading?.() || "Rendered",
       [compositor.renderer?.shadowMap?.type, compositor.renderer?.shadowMap?.enabled], pluginStateEpoch,
       frameSamplerReuseDisabled(), math.temporalMode(stage?.effect), math.temporalMode(scope?.effect),
       preserveInputRGB === true];

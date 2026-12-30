@@ -208,6 +208,7 @@
         project.sequence.videoTracks.map(track => track.enabled),
         gl.drawingBufferWidth, gl.drawingBufferHeight,
         viewport.__zoidiumPlayerPlusExactEffects === true,
+        viewport.shadingSelect?.value || "Rendered",
         [viewport.compositor?.readBuffer?.width ?? null, viewport.compositor?.readBuffer?.height ?? null],
         viewport.compositor.__zoidiumRenderSettings || null,
         renderer.shadowMap.enabled, renderer.shadowMap.type, renderer.gammaInput, renderer.gammaOutput,

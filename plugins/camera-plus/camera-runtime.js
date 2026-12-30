@@ -336,9 +336,10 @@ function activateCameraPlus(context, teardown) {
   patchMethod(renderPassProto, "render", function renderWithCameraPlus(renderer, target, readTarget, forceClear) {
     const state = this.__cameraPlusState;
     const pass = this;
+    const shaded = !!renderer.__zoidiumViewportShading?.();
     function draw(output, clear) {
       const dof = pass.__cameraPlusDof;
-      if (!live || !dof || !dof.enabled || pass.__cameraPlusGlobalDof) {
+      if (!live || shaded || !dof || !dof.enabled || pass.__cameraPlusGlobalDof) {
         return originalRender.call(pass, renderer, output, readTarget, clear);
       }
       const previous = pass.scene.overrideMaterial;
@@ -351,7 +352,7 @@ function activateCameraPlus(context, teardown) {
         pass.scene.overrideMaterial = previous;
       }
     }
-    if (live && state && state.motion && !state.sampling) {
+    if (live && !shaded && state && state.motion && !state.sampling) {
       state.sampling = true;
       try {
         return state.blur.render(renderer, target, state.time, state.motion,

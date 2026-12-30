@@ -71,6 +71,52 @@ test("an active Camera+ syncs the scene pass while the viewport keeps orbiting",
   assert.equal(ctx.PZ.ui.viewport.prototype._render, original);
 });
 
+test("viewport shading skips Camera+ depth of field and camera motion blur", () => {
+  const { ctx, runtime, scene } = setup();
+  runtime.activate(ctx.context);
+  try {
+    const camera = addCameraPlus(ctx, scene, { active: 1 });
+    camera.properties.motionBlur.enabled.set(1);
+    camera.properties.motionBlur.samples.set(3);
+    camera.properties.motionBlur.shutter.set(0.5);
+    camera.properties.depthOfField.enabled.set(1);
+    scene.update(5);
+    assert.ok(scene.pass.__cameraPlusState.motion, "the camera would otherwise use motion blur");
+    assert.ok(scene.pass.__cameraPlusDof?.enabled, "the camera would otherwise use depth of field");
+    const target = {};
+    const renderer = {
+      draws: 0,
+      __zoidiumViewportShading: () => "Solid",
+      render() { this.draws += 1; },
+    };
+    scene.pass.render(renderer, target, null, true);
+    assert.equal(renderer.draws, 1, "one plain scene draw replaces both post effects");
+  } finally { runtime.deactivate(); }
+});
+
+test("viewport shading skips shared Camera+ depth of field setup", () => {
+  const ctx = harness.createContext();
+  const parts = {};
+  for (const file of ["scene-dof.js", "shared-depth.js"]) new Function("PZ", "THREE", "parts", harness.readPluginSource(file))(ctx.PZ, ctx.THREE, parts);
+  let lookups = 0;
+  const depth = parts.sharedDepth({
+    PZ: ctx.PZ,
+    THREE: ctx.THREE,
+    teardown: [],
+    patchMethod() {},
+    masterAt() { lookups += 1; },
+    cachedMasterAt: null,
+    CameraLayer: class {},
+  });
+  const compositor = {
+    _sequence: {},
+    renderer: { __zoidiumViewportShading: () => "Solid" },
+  };
+  depth.begin(compositor, 5);
+  assert.equal(lookups, 0, "no camera or depth target work starts");
+  assert.equal(compositor.__cameraPlusGlobalDof, undefined);
+});
+
 test("the runtime sources reference no viewport render path", () => {
   for (const name of ["camera-runtime.js", "scene-dof.js"]) {
     const source = harness.readPluginSource(name);
