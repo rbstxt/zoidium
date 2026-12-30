@@ -251,4 +251,15 @@ test("Graph+ copy pastes duplicate-named curves by property address", () => {
   proto.pasteAtPlayhead.call(self);
   assert.equal(writes.length, 1);
   assert.equal(writes[0][0], propB, "pasted native tracks keep their source property address");
+
+  // Point 1 of another mask takes the keys, although its curve has another name.
+  writes.length = 0;
+  propA.definition.name = "a X";
+  propA.getAddress = () => ["0", "zoidiumMasks", "m1", "0", "path", "0", "0"];
+  propB.definition.name = "a Y";
+  propB.getAddress = () => ["0", "zoidiumMasks", "m1", "0", "path", "0", "1"];
+  const track = (name, place) => ({ name, address: "0.zoidiumMasks.m2.0.path.0." + place, keyframes: [{ frame: 0, value: place }] });
+  self._clipCache = JSON.stringify([{ baseType: "propertyList", assets: [], data: {}, tracks: [track("e Y", 1), track("e X", 0)] }]);
+  proto.pasteAtPlayhead.call(self);
+  assert.deepEqual(writes.map(([target, list]) => [target.definition.name, list[0].value]), [["a Y", 1], ["a X", 0]]);
 });

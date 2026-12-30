@@ -292,11 +292,18 @@ PZ.ui.graph.prototype.pasteAtPlayhead = function () {
       var groups = self.editableGroups ? self.editableGroups() : self.propGroups();
       var targets = [];
       var byAddress = new Map();
+      // The same point of another mask or path: two targets with one place are ambiguous.
+      var byPlace = new Map();
+      var placeOf = function (address) { return /\.path\.[^]*$/.exec(address || "")?.[0]; };
       for (var gi = 0; gi < groups.length; gi++) {
         var targetProp = groups[gi].pz_object;
         if (expressionOf(targetProp) || groups[gi].style.display === "none") continue;
         targets.push(groups[gi]);
-        try { byAddress.set(targetProp.getAddress().join("."), groups[gi]); } catch (error) { gpWarnOnce("paste-address:" + gi, "reading a property address failed", error); }
+        try {
+          var targetAddress = targetProp.getAddress().join("."), place = placeOf(targetAddress);
+          byAddress.set(targetAddress, groups[gi]);
+          if (place) byPlace.set(place, byPlace.has(place) ? null : groups[gi]);
+        } catch (error) { gpWarnOnce("paste-address:" + gi, "reading a property address failed", error); }
       }
       for (var ai = 0; ai < packages.length; ai++) {
         var pkg = packages[ai];
@@ -304,7 +311,7 @@ PZ.ui.graph.prototype.pasteAtPlayhead = function () {
         for (var ei = 0; ei < pkg.entries.length; ei++) {
           var trackEntry = pkg.entries[ei];
           if (!trackEntry.address) continue;
-          var target = byAddress.get(trackEntry.address);
+          var target = byAddress.get(trackEntry.address) || byPlace.get(placeOf(trackEntry.address));
           if (!target || pasted.has(target)) continue;
           pasted.add(target);
           trackEntry.used = true;
