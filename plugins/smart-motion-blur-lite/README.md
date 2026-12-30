@@ -74,4 +74,4 @@ The preview decoder loads Mediabunny 1.62.0 from `plugins/mp4-export/vendor/`
 on demand through this plugin's optional bundle, so ZSMB works when the MP4
 Export plugin is disabled.
 
-The original ZSMB was made by smokeartz. This is that engine as it is used in Zoidium.
+smokeartz made the original ZSMB. This version is reworked for Zoidium: same motion, faster analysis.

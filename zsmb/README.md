@@ -2,7 +2,7 @@
 
 ZSMB is a standalone WebGL motion blur library. It estimates motion between two frames on one CPU thread and reconstructs a directional line blur on the GPU. It has no runtime dependencies.
 
-The original ZSMB was made by smokeartz. This is that engine as it is used in Zoidium.
+smokeartz made the original ZSMB. This version is reworked for Zoidium: same motion, faster analysis, and its own WebGL driver.
 
 ## Quick start
 
@@ -150,9 +150,11 @@ The motion field uses a floating-point texture. The driver prefers filterable 32
 
 ## WebGL state
 
-`render` saves and restores the WebGL state that it changes. This includes framebuffer bindings, the viewport, the current program, and the 2D texture binding on every texture unit. It also includes the active texture unit, the array buffer binding, vertex attribute state, the enable flags for blending, depth, scissor, stencil, and face culling, the color mask, and the pixel-store modes used for readback and upload.
+`render` saves and restores the WebGL state that it changes. This includes framebuffer bindings, the viewport, the current program, the active texture unit, and the 2D texture bindings on texture units 0 and 1. It also includes the array buffer binding, vertex attribute state, the enable flags for blending, depth, scissor, stencil, and face culling, the color mask, and the pixel-store modes used for readback and upload. The pixel-store state includes `UNPACK_FLIP_Y_WEBGL` and `UNPACK_PREMULTIPLY_ALPHA_WEBGL`; both are off while the motion field uploads.
 
-The method does not change texture parameters or pixel data on the input textures. It does change the contents of `output`, or the canvas when `output` is `null`. The readback check calls `gl.getError()`, so it clears a previously recorded GL error.
+On WebGL 2, the saved state also includes the `PIXEL_PACK_BUFFER` and `PIXEL_UNPACK_BUFFER` bindings and the sampler bindings on texture units 0 and 1. The driver unbinds them while it reads input pixels and uploads the motion field, then restores them.
+
+The driver uses only texture units 0 and 1. It selects unit 0 before internal texture work, so it does not change texture bindings on other units. The method does not change texture parameters or pixel data on the input textures. It does change the contents of `output`, or the canvas when `output` is `null`. The readback check calls `gl.getError()`, so it clears a previously recorded GL error.
 
 ## How it works
 
@@ -188,4 +190,4 @@ The same command is available as `pnpm run build:zsmb`. The output is determinis
 
 ## License
 
-MIT. The original ZSMB was made by smokeartz. This is that engine as it is used in Zoidium.
+MIT.

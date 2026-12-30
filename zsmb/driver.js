@@ -238,10 +238,12 @@ function create(gl, sources) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  function resetPixelStore() {
+  function prepareState() {
     gl.getError();
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (webgl2) {
       gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
       gl.pixelStorei(gl.PACK_SKIP_ROWS, 0);
@@ -249,14 +251,18 @@ function create(gl, sources) {
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+      gl.bindSampler(0, null);
+      gl.bindSampler(1, null);
     }
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   function saveState() {
     const state = {
       program: gl.getParameter(gl.CURRENT_PROGRAM),
       arrayBuffer: gl.getParameter(gl.ARRAY_BUFFER_BINDING),
-      renderbuffer: gl.getParameter(gl.RENDERBUFFER_BINDING),
       viewport: gl.getParameter(gl.VIEWPORT),
       activeTexture: gl.getParameter(gl.ACTIVE_TEXTURE),
       blend: gl.isEnabled(gl.BLEND),
@@ -267,6 +273,8 @@ function create(gl, sources) {
       colorMask: gl.getParameter(gl.COLOR_WRITEMASK),
       packAlignment: gl.getParameter(gl.PACK_ALIGNMENT),
       unpackAlignment: gl.getParameter(gl.UNPACK_ALIGNMENT),
+      unpackFlipY: gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL),
+      unpackPremultiplyAlpha: gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL),
       textures: [],
     };
     if (webgl2) {
@@ -278,6 +286,9 @@ function create(gl, sources) {
       state.unpackRowLength = gl.getParameter(gl.UNPACK_ROW_LENGTH);
       state.unpackSkipRows = gl.getParameter(gl.UNPACK_SKIP_ROWS);
       state.unpackSkipPixels = gl.getParameter(gl.UNPACK_SKIP_PIXELS);
+      state.packBuffer = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+      state.unpackBuffer = gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING);
+      state.samplers = [];
     } else {
       state.framebuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     }
@@ -296,10 +307,10 @@ function create(gl, sources) {
         });
       }
     }
-    const textureUnits = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
-    for (let unit = 0; unit < textureUnits; unit++) {
+    for (let unit = 0; unit < 2; unit++) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       state.textures.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
+      if (webgl2) state.samplers.push(gl.getParameter(gl.SAMPLER_BINDING));
     }
     gl.activeTexture(state.activeTexture);
     return state;
@@ -321,6 +332,7 @@ function create(gl, sources) {
     for (let unit = 0; unit < state.textures.length; unit++) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, state.textures[unit]);
+      if (webgl2) gl.bindSampler(unit, state.samplers[unit]);
     }
     gl.activeTexture(state.activeTexture);
     if (webgl2) {
@@ -332,13 +344,16 @@ function create(gl, sources) {
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, state.unpackRowLength);
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, state.unpackSkipRows);
       gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, state.unpackSkipPixels);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, state.packBuffer);
+      gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, state.unpackBuffer);
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, state.framebuffer);
     }
     gl.pixelStorei(gl.PACK_ALIGNMENT, state.packAlignment);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, state.unpackAlignment);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, state.unpackFlipY);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, state.unpackPremultiplyAlpha);
     gl.bindBuffer(gl.ARRAY_BUFFER, state.arrayBuffer);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, state.renderbuffer);
     gl.useProgram(state.program);
     gl.viewport(state.viewport[0], state.viewport[1], state.viewport[2], state.viewport[3]);
     if (state.blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
@@ -392,7 +407,7 @@ function create(gl, sources) {
     readScaledPair,
     uploadField,
     renderBlur,
-    resetPixelStore,
+    prepareState,
     saveState,
     restoreState,
     dispose,

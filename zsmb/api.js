@@ -128,7 +128,7 @@ function createFactory(sources) {
       const output = parameters.output === undefined ? null : parameters.output;
       const state = gpu.saveState();
       try {
-        gpu.resetPixelStore();
+        gpu.prepareState();
         if (amount === 0 || sensitivity === 0) {
           gpu.copy(current, output, frameWidth, frameHeight);
           return;
