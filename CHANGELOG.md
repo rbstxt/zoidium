@@ -195,6 +195,7 @@ each line describes one visible change.
 
 ### Changed
 
+- ExpressText+ plays and scrubs far more smoothly with many **Plain** sections, animated fields, and Text+ layers, and above all with **Delay** on long texts.
 - The effect eye button now sits in the same rightmost column on every effect
   row and matches the other header buttons. Press an eye and drag up or down
   across other effects to set them all the same way; the drag is one undo step.
